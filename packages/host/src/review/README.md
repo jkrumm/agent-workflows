@@ -181,7 +181,7 @@ message naming the git or ledger read), never `covered: false`.
 yields every commit's parent, tree and subject; one `git rev-list --parents` yields the commit graph of the range's head
 and the jobs' heads, from which every ancestry and "does the head exist" test is answered in process (generation numbers
 cut the walk); REVIEW.md of a revision is read once. The router runs once per commit, four commits at a time. The tests
-run cheapest first, each over every eligible job before the next (tree or history match; patch-id; replay; none-tier delta), so a
+run cheapest first, each over every eligible job before the next (tree or history match; patch-id; replay; none or tests-only delta), so a
 covered commit costs no git process per job, and the git-backed ones run only for a job whose files include one of the
 commit's. Measured on the live ledger, 8 commits at load 14: 41 s before, 2 s after, the same verdicts.
 

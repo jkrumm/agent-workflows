@@ -8,7 +8,7 @@
 import type { ReviewContext } from './context.ts'
 import type { Job } from './ledger.ts'
 import { patchId, replayTree, repoIdentity, resolveRoot, tryGit } from './repo.ts'
-import { atLeast, type GitRunner, maxTier, routeRange, type Tier } from './route.ts'
+import { atLeast, type GitRunner, maxTier, routeRange, TEST, type Tier } from './route.ts'
 import { type CoveredOutputValue, ReviewError } from './schema.ts'
 import { scopeProblem, splitRange } from './scope.ts'
 
@@ -240,11 +240,13 @@ export async function covered(ctx: ReviewContext, input: { cwd: string; range: s
       (job) => job.headTree === tree || reaches(sha, job.head),
       (job) => overlaps(job) && samePatch(job, parent, sha),
       (job) => overlaps(job) && sameReplay(job, parent, sha, tree),
-      async (job) =>
-        overlaps(job) &&
-        has(job.head) &&
-        (await routeRange({ git: routingGit, repo: root, base: job.head, head: sha }).catch(() => null))?.tier ===
-          'none',
+      async (job) => {
+        if (!overlaps(job) || !has(job.head)) return false
+        // the squash's delta from the job's head is docs-only or tests-only: no code a review would read, and land
+        // takes such a commit without one
+        const delta = await routeRange({ git: routingGit, repo: root, base: job.head, head: sha }).catch(() => null)
+        return delta !== null && (delta.tier === 'none' || delta.changes.every((c) => TEST.test(c.path)))
+      },
     ]
     let coveredBy: string | null = null
     const blocking = new Set<string>()

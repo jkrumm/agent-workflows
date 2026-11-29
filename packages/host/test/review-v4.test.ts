@@ -720,6 +720,20 @@ describe('covered', () => {
     expect(deep.covered).toBe(false)
   })
 
+  test('a squash of a covered change plus tests-only commits is covered: the job head to the squash routes light', async () => {
+    const s = service()
+    const root = repo({ 'REVIEW.md': REVIEW_MD, 'src/a.ts': lines(2) })
+    const start = git(root, 'rev-parse', 'HEAD')
+    write(root, 'src/a.ts', lines(3))
+    const job = await ready(s.prepare({ cwd: root }))
+    await s.submit({ jobId: job.jobId, attempt: 1, reply: fakeReviewer(job.jobDir) })
+    const squash = commit(root, { 'src/a.ts': lines(3), 'test/a.test.ts': lines(2) }, 'squash the branch')
+
+    const out = await s.covered({ cwd: root, range: `${start}..HEAD` })
+    expect(out.commits[0]).toMatchObject({ sha: squash, required: 'light', coveredBy: job.jobId })
+    expect(out.covered).toBe(true)
+  })
+
   describe('open important findings', () => {
     const reviewed = async (findings: { tag: 'important' | 'nit'; file: string; message: string }[]) => {
       const s = service()
