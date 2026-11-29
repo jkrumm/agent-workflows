@@ -5,6 +5,7 @@ import type { Usage } from '../context.ts'
 import { CapabilityCallError } from '../errors.ts'
 import { createRegistry } from '../registry.ts'
 import { gatewayTransports } from '../transports/index.ts'
+import { answerSchema, narrowCallerSchema } from './caller-schema.ts'
 import { createCapabilities } from './index.ts'
 import { MAX_READ_TEXT_CHARS } from './read.ts'
 
@@ -116,6 +117,35 @@ describe('llm.read', () => {
     expect(said).toContain('1 key(s) the schema does not name')
     expect(said).not.toContain('IBAN')
     expect(said).not.toContain('Mustermann')
+  })
+
+  test('a failure inside a nullable object keeps its path, and still names no made-up key', async () => {
+    gateway.on('messages', answer({ ...GOOD, object: { name: 7, 'Erika Mustermann': 1 } }))
+    const error = await caught(read(input))
+    const said = `${error.message} ${JSON.stringify(error.data)}`
+    expect(said).toContain('object.name: Invalid input: expected string')
+    expect(said).toContain('object: 1 key(s) the schema does not name')
+    expect(said).not.toContain('Mustermann')
+  })
+
+  // One accepted value and one refused value per format the subset takes: a format nothing enforces would pass as validated.
+  test.each<[string, string, string]>([
+    ['date', '2026-11-29', '29.11.2026'],
+    ['date-time', '2026-11-29T14:00:00+01:00', '2026-11-29 14:00'],
+    ['time', '14:00:00+01:00', '2pm'],
+    ['duration', 'P3D', '3 days'],
+    ['email', 'a@example.com', 'nope'],
+    ['hostname', 'example.com', 'not a host!'],
+    ['uri', 'mailto:a@example.com', 'not a uri'],
+    ['ipv4', '192.0.2.1', '999.0.0.1'],
+    ['ipv6', '2001:db8::1', 'zz::1'],
+    ['uuid', '01a228fb-1fa9-729a-90e2-7f23f4cf3de5', '1234'],
+  ])('format %s is enforced on the answer', (format, good, bad) => {
+    const schema = answerSchema(
+      narrowCallerSchema({ type: 'object', properties: { v: { type: 'string', format } }, required: ['v'] }),
+    )
+    expect(schema.safeParse({ v: good }).success).toBe(true)
+    expect(schema.safeParse({ v: bad }).success).toBe(false)
   })
 
   test.each<[string, Record<string, unknown>]>([

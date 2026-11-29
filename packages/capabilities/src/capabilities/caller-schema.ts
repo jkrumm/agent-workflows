@@ -146,6 +146,25 @@ export function narrowCallerSchema(schema: unknown): JsonSchema {
 
 const MAX_ISSUES = 20
 
+type Issue = z.core.$ZodIssue
+
+/**
+ * An issue as the paths and rules under it. zod reports a failed union as a bare "Invalid input" with each branch's issues
+ * nested, so a nullable object would lose where it failed: the branches that got past the type check speak for it.
+ */
+function reasons(issue: Issue, base: PropertyKey[]): { path: PropertyKey[]; message: string }[] {
+  const path = [...base, ...issue.path]
+  if (issue.code === 'unrecognized_keys') {
+    return [{ path, message: `${issue.keys.length} key(s) the schema does not name` }]
+  }
+  if (issue.code === 'invalid_union') {
+    const wrongType = (branch: Issue[]) => branch.every((i) => i.code === 'invalid_type' && i.path.length === 0)
+    const near = issue.errors.filter((branch) => !wrongType(branch))
+    if (near.length > 0) return near.flatMap((branch) => branch.flatMap((i) => reasons(i, path)))
+  }
+  return [{ path, message: issue.message }]
+}
+
 /**
  * A zod schema that holds a model's answer to the narrowed caller schema and hands it back as the model wrote it. Its
  * reasons name paths and rules only: they land in error text, which reaches spans, so they never quote the answer. A key
@@ -156,10 +175,8 @@ export function answerSchema(narrowed: JsonSchema) {
   return z.unknown().superRefine((value, ctx) => {
     const checked = check.safeParse(value)
     if (checked.success) return
-    for (const issue of checked.error.issues.slice(0, MAX_ISSUES)) {
-      const message =
-        issue.code === 'unrecognized_keys' ? `${issue.keys.length} key(s) the schema does not name` : issue.message
-      ctx.addIssue({ code: 'custom', path: issue.path, message })
+    for (const reason of checked.error.issues.flatMap((issue) => reasons(issue, [])).slice(0, MAX_ISSUES)) {
+      ctx.addIssue({ code: 'custom', ...reason })
     }
   })
 }
