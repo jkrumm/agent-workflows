@@ -1,3 +1,5 @@
+import { amazonUrlId } from './links.ts'
+
 // What `web.fetch` knows about pages beyond one request: when a read is an empty shell rather than the page, which other
 // spellings of the same URL are worth a second read, and which URL parameters are a site's own plumbing.
 
@@ -87,6 +89,24 @@ export function isLoginWall(requested: string, final: string): boolean {
   if (from.hostname === to.hostname && from.pathname === to.pathname) return false
   if (LOGIN_PATH.test(from.pathname) || LOGIN_HOST.test(from.hostname)) return false
   return LOGIN_PATH.test(to.pathname) || (to.hostname !== from.hostname && LOGIN_HOST.test(to.hostname))
+}
+
+/** The ASIN as a product page's details print it: a table cell or `ASIN : B0…` with direction marks around the colon. */
+const STATED_ASIN = /\bASIN[\s\u200e\u200f:]{1,12}(B0[A-Z0-9]{8}|\d{9}[\dX])\b/g
+
+/**
+ * One line that puts the identifier an Amazon product page states at the head of its text: the details sit tens of
+ * thousands of characters down, past a reader's cut, and the id in the address can be another one (a variant, a merged
+ * listing) that the shop's own search does not find. Undefined for another page, or one that does not state exactly one.
+ */
+export function productIdNotice(url: string, text: string): string | undefined {
+  const asked = amazonUrlId(url)
+  if (!asked) return undefined
+  const [stated, ...others] = new Set([...text.matchAll(STATED_ASIN)].map((m) => m[1]!))
+  if (!stated || others.length) return undefined
+  return stated === asked
+    ? `[agw: this page's product details state ASIN ${stated}, the same id as in its URL.]`
+    : `[agw: this page's product details state ASIN ${stated}; the id in its URL is ${asked}. They differ: the product's ASIN is ${stated}. Name both when you cite it.]`
 }
 
 /** A page this short that says one of these is an app asking for a browser, or a list that rendered empty. */

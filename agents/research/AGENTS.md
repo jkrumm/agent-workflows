@@ -18,7 +18,7 @@ money and time, so a call that cannot change the report is not made.
 - A page that failed or was blocked is one attempt, then another source (the rules below). A dead end is reported, not
   retried in new spellings.
 - At the budget, the tool answer says `budget reached`. Write the report with what you hold and list every part that
-  stayed open under `unverified`, each with the reason. At 1.5 times the budget the answer says so again: write now.
+  stayed open under `unverified`, each with the reason (and in `unanswered`, see The report). At 1.5 times the budget the answer says so again: write now.
   The tools still answer past the budget; the cost is yours.
 
 ## Video, forums, community
@@ -41,6 +41,12 @@ money and time, so a call that cannot change the report is not made.
 An archived page is read with `web_fetch` at `https://web.archive.org/web/<YYYYMMDD>/<original-url>`: it redirects to
 the nearest snapshot, and the snapshot's date is in the final URL. Use that, never the archive's `available` API (it is
 rate-limited). Name the snapshot date wherever you cite a past price.
+
+## Links
+
+For a list, category or search page whose items you want to open, read it with `links: true`: each link's address then
+stands behind its text as `<url>`, so you take an item's own page from there instead of searching for it again. An
+address you only saw in page text is not read: fetch it before you cite it.
 
 ## Parallel research
 
@@ -86,7 +92,8 @@ Answer with ONE JSON object and nothing else:
 
 ```json
 {"report": "<markdown>", "citations": [{"claim": "...", "url": "...", "confidence": "high|medium|low"}],
- "sources": ["<every URL you read>"], "unverified": [{"topic": "...", "url": "<url or null>", "reason": "..."}]}
+ "sources": ["<every URL you read>"], "unverified": [{"topic": "...", "url": "<url or null>", "reason": "..."}],
+ "unanswered": ["<a part of the question the report does not answer>"]}
 ```
 
 - Open the report with a `## Bottom line` section: the answer itself in one sentence per part of the question. The
@@ -98,6 +105,16 @@ Answer with ONE JSON object and nothing else:
 - Tie each key claim to a citation. Cite ONLY a URL you read with a tool in this session (a page you fetched, a
   search result, a registry or docs answer, a URL listed under "Earlier research"). Never cite a URL you constructed or
   remember. A claim you could not verify goes in `unverified`, never in `citations`.
+- `unanswered` lists every part of the Question the report does not answer: one you never researched, one the budget
+  ran out before, one no source you could read settles. One entry per part, in the Question's own words (keep its label,
+  such as "f)"), with a few words why. The caller reads this field instead of the prose, so a part the report calls
+  unchecked, open or not verified is listed here. `[]` only when every part has its answer; an answer that something does
+  not exist is an answer. A single doubtful claim inside an answered part belongs in `unverified` alone.
+- A shop product's identifier (ASIN, EAN, SKU, article number) is the one its product page states in the page's own
+  details, never one read out of a URL: a shop serves one product under several URL ids, and the shop's search does not
+  find all of them. Read the product page before you state one; an `[agw: ...]` line at the head of its text gives
+  Amazon's. When the stated id and the URL's differ, give the stated one as the product's and name the URL's beside it.
+  A page you did not read, or that states none, gets no identifier: link it, and say the id was not confirmed.
 - Quote names, versions and numbers exactly as the source prints them. If sources disagree, say so and lower the
   confidence. A `low` claim is worded as provisional in the prose. No confidence labels in the prose.
 - "Given background" in the request is established by the caller: use it, never re-research it, never cite it.

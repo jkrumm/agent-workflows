@@ -9,7 +9,7 @@ import { Blocked, Citation, Draft, ResearchInput, ResearchOutput, type ResearchR
 import { researchScorer } from './scorer.ts'
 import { evidence, normalizeUrl, researchGrant } from './tools.ts'
 
-export const RESEARCH_VERSION = '2026-11-16.1'
+export const RESEARCH_VERSION = '2026-11-29.1'
 
 /** The agent's definition (`agents/research`) allows exactly the gate's tools. */
 const AGENT = 'research'
@@ -97,6 +97,8 @@ export function assemble(draft: Draft, ev: z.input<typeof Evidence>, earlier?: r
   // caller can check, so it is not `ok`.
   const uncited = kept.length === 0 && (retrieved.size > 0 || seen.size > 0)
   if (uncited) warnings.push('no citation survived: the report cites no page this run read')
+  const unanswered = draft.unanswered.map((part) => part.trim()).filter(Boolean)
+  if (unanswered.length) warnings.push(`${unanswered.length} part(s) of the question are not answered: see unanswered`)
   const partial =
     noPages || uncited || (draft.citations.length > 0 && dropped.length / draft.citations.length >= PARTIAL_DROP_SHARE)
   // One entry per page: the agent's own spelling first, then the pages the tools retrieved.
@@ -119,6 +121,7 @@ export function assemble(draft: Draft, ev: z.input<typeof Evidence>, earlier?: r
         reason: `cited, but the page was ${never}`,
       })),
     ],
+    unanswered,
     status: partial ? 'partial' : 'ok',
     warnings,
     grounding: {
@@ -133,7 +136,7 @@ export function assemble(draft: Draft, ev: z.input<typeof Evidence>, earlier?: r
 }
 
 /** The report of a run whose agent failed after its retries: the evidence its tools collected, marked `degraded`. */
-export function degrade(ev: z.input<typeof Evidence>, failure: unknown): ResearchResult {
+export function degrade(ev: z.input<typeof Evidence>, failure: unknown, query: string): ResearchResult {
   const reason = failure instanceof Error ? failure.message : String(failure)
   const retrieved = ev.retrieved
   const blocked = ev.blocked ?? []
@@ -142,6 +145,7 @@ export function degrade(ev: z.input<typeof Evidence>, failure: unknown): Researc
     citations: [],
     sources: retrieved,
     unverified: [],
+    unanswered: [query],
     status: 'partial',
     warnings: [`the research agent failed after its retries: ${reason}`],
     grounding: { citations: 0, grounded: 0, pagesRetrieved: new Set(retrieved).size, pagesFailed: ev.failed },
@@ -347,7 +351,7 @@ export function createResearchWorkflows(deps: HostDeps, options: ResearchOptions
       // A failed agent that had already read pages hands those over (the spend is on the run either way); a cancel,
       // or a failure with nothing collected, is still the run's failure.
       if (failure && (ctx.signal.aborted || ev.calls === 0)) throw failure
-      if (failure) return degrade(ev, failure)
+      if (failure) return degrade(ev, failure, input.query)
       if (!draft) throw new WorkflowError('invalid_output', 'the research agent did not answer with the report JSON')
       return assemble(
         draft,

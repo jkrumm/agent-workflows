@@ -20,8 +20,9 @@ import { askHumanAssist, type HumanAnswer, type HumanAssist } from './human-assi
 import { pinnedFetch } from './pinned.ts'
 import { formatTranscript, videoIdOf } from './youtube.ts'
 import { isPrivateAddress } from './ssrf.ts'
-import { alternateUrls, cleanUrl, incompleteReason, isLoginWall } from './pages.ts'
+import { alternateUrls, cleanUrl, incompleteReason, isLoginWall, productIdNotice } from './pages.ts'
 import { parseHtml } from './text.ts'
+import { linkTarget } from './links.ts'
 
 const GATEWAY = { AGW_API_SECRET: 'agw-token', AGW_GATEWAY_URL: 'http://127.0.0.1:7794' }
 const SONAR_URL = 'http://127.0.0.1:7794/openai/v1/chat/completions'
@@ -271,6 +272,33 @@ describe('web.search', () => {
 })
 
 describe('web.fetch', () => {
+  test('a list page gives the URL of every item; links false gives the bare text, from the same read', async () => {
+    const list = ['one', 'two', 'three'].map((n) => `<li><a href="/item/${n}">Item ${n}</a> 9,99 €</li>`).join('')
+    const n = net({ 'https://shop.example.com/list': html(`<html><body><ul>${list}</ul></body></html>`) })
+    const { call } = run(n.deps)
+    const linked = (await call('web.fetch', { url: 'https://shop.example.com/list' })) as { text: string }
+    for (const item of ['one', 'two', 'three'])
+      expect(linked.text).toContain(`Item ${item} <https://shop.example.com/item/${item}> 9,99 €`)
+    const bare = (await call('web.fetch', { url: 'https://shop.example.com/list', links: false })) as {
+      text: string
+      cached: boolean
+    }
+    expect(bare).toMatchObject({ cached: true, text: 'Item one 9,99 €\n\nItem two 9,99 €\n\nItem three 9,99 €' })
+  })
+
+  test("a product page's stated ASIN heads the text, past any cut", async () => {
+    const body = `<html><body><h1>RM4C Mini</h1><p>${'Beschreibung. '.repeat(400)}</p><table><tr><th>ASIN</th><td>B0CNCKFZK9</td></tr></table></body></html>`
+    const n = net({ 'https://www.amazon.de/dp/B0G4RJ2ZQW': html(body) })
+    const out = (await run(n.deps).call('web.fetch', {
+      url: 'https://www.amazon.de/dp/B0G4RJ2ZQW',
+      maxChars: 500,
+    })) as { text: string; truncated: boolean }
+    expect(out.truncated).toBe(true)
+    expect(out.text).toStartWith(
+      "[agw: this page's product details state ASIN B0CNCKFZK9; the id in its URL is B0G4RJ2ZQW.",
+    )
+  })
+
   const PAGE = `<html><head><title>A &amp; B</title><script>evil()</script></head><body><nav>menu</nav><main><h1>Heading</h1><p>${'Body text. '.repeat(40)}</p><style>p{}</style></main></body></html>`
 
   test('a direct read: title, text without scripts and chrome, final URL', async () => {
@@ -925,6 +953,8 @@ describe('parseHtml (HTMLRewriter)', () => {
       'unclosed <article>': '<article>'.repeat(size / 9),
       'unclosed <title': '<title '.repeat(size / 7),
       'unclosed attribute quotes': '<a href="'.repeat(size / 9),
+      'unclosed links with text': '<a href="/x">t'.repeat(size / 14),
+      'many links': '<a href="/x">t</a>'.repeat(size / 18),
       'opening tags with no end': `<div${' x'.repeat(size / 2)}`,
       'unclosed comment': `<!--${'x'.repeat(size)}`,
       ampersands: '&amp'.repeat(size / 4),
@@ -934,9 +964,61 @@ describe('parseHtml (HTMLRewriter)', () => {
     }
     for (const [name, body] of Object.entries(shapes)) {
       const started = performance.now()
-      await parseHtml(body)
+      await parseHtml(body, 'https://example.com/')
       expect({ name, fast: performance.now() - started < 3_000 }).toEqual({ name, fast: true })
     }
+  })
+
+  test('a link keeps its address behind its text, once per address; the plain text holds none', async () => {
+    const items = ['B0AAAAAAA1', 'B0AAAAAAA2', 'B0AAAAAAA3']
+    const tile = (id: string, n: number) =>
+      `<li><a href="/Item-${n}/dp/${id}/ref=sr_1_${n}?crid=x&amp;dib=y"><img src="i.png"></a>` +
+      `<h2><a href="/Item-${n}/dp/${id}/ref=sr_1_${n}?crid=x"><span>Item ${n}</span></a></h2>` +
+      `<a href="/dp/${id}#customerReviews">4,5 Sterne</a> <span>${n}9,99 €</span></li>`
+    const body = `<html><body><main><ul>${items.map((id, i) => tile(id, i + 1)).join('')}</ul></main></body></html>`
+    const page = await parseHtml(body, 'https://www.amazon.de/s?k=blaster')
+    for (const [i, id] of items.entries()) {
+      expect(page.linked).toContain(`Item ${i + 1} <https://www.amazon.de/dp/${id}>`)
+      expect(page.linked!.split(`/dp/${id}>`)).toHaveLength(2)
+    }
+    expect(page.text).not.toContain('http')
+    expect(page.text).toBe((await parseHtml(body)).text)
+  })
+
+  test('which addresses are printed: resolved against <base>, tracking dropped, nothing that is not a page', async () => {
+    const { linked } = await parseHtml(
+      '<head><base href="/docs/"></head><body><p><a href="a?utm_source=x&amp;id=2#top">A</a> <a href="#here">here</a> ' +
+        '<a href="javascript:alert(1)">js</a> <a href="mailto:a@example.com">mail</a> ' +
+        '<a href="https://user:secret@other.example.org/p">B</a> ' +
+        `<a href="/${'x'.repeat(600)}">long</a> \uE0000\uE001 &#xE000;0&#xE001; end</p></body>`,
+      'https://example.com/start',
+    )
+    expect(linked).toStartWith('A <https://example.com/docs/a?id=2> here js mail B <https://other.example.org/p> long')
+    expect(linked).not.toContain('secret')
+    expect(linked).not.toContain('start')
+  })
+
+  test('a sponsored Amazon link is the item it leads to, and never another origin', () => {
+    const base = 'https://www.amazon.de/s?k=x'
+    expect(linkTarget('/sspa/click?ie=UTF8&url=%2FName%2Fdp%2FB0AAAAAAA1%2Fref%3Dsr', base)).toBe(
+      'https://www.amazon.de/dp/B0AAAAAAA1',
+    )
+    expect(linkTarget('/sspa/click?url=%2F%2Fevil.example.com%2Fx', base)).toStartWith('https://www.amazon.de/sspa/')
+    expect(linkTarget('https://example.com/a/dp/B0AAAAAAA1/more', base)).toBe(
+      'https://example.com/a/dp/B0AAAAAAA1/more',
+    )
+  })
+
+  test("an Amazon product page's stated ASIN is read from its details, only when it states exactly one", () => {
+    const url = 'https://www.amazon.de/dp/B0G4RJ2ZQW'
+    expect(productIdNotice(url, 'Produktinformation\nASIN\nB0CNCKFZK9\n')).toContain(
+      'state ASIN B0CNCKFZK9; the id in its URL is B0G4RJ2ZQW. They differ',
+    )
+    expect(productIdNotice(url, 'ASIN \u200f : \u200e B0G4RJ2ZQW')).toContain('the same id as in its URL')
+    expect(productIdNotice(url, 'ASIN\tB0CNCKFZK9\nASIN\tB0AAAAAAA1')).toBeUndefined()
+    expect(productIdNotice(url, 'no details')).toBeUndefined()
+    expect(productIdNotice('https://www.amazon.de/s?k=x', 'ASIN: B0CNCKFZK9')).toBeUndefined()
+    expect(productIdNotice('https://shop.example.com/dp/B0G4RJ2ZQW', 'ASIN: B0CNCKFZK9')).toBeUndefined()
   })
 
   test('forms, navigation and buttons keep their content: an ASP.NET page is one form', async () => {
@@ -1582,7 +1664,13 @@ describe('isPrivateAddress', () => {
 function fakeBrowser(
   snapshots: { url?: string; title: string; text: string }[],
   requests: { url: string; resourceType: string; frameId?: string }[] = [],
-  document: { status?: number; address?: string; requestOpenUntilPoll?: number } = {},
+  document: {
+    status?: number
+    address?: string
+    requestOpenUntilPoll?: number
+    /** What the link snapshot of the accepted page answers. */
+    linked?: { text: string; hrefs: string[] }
+  } = {},
 ) {
   const closed: string[] = []
   const navigated: string[] = []
@@ -1659,6 +1747,8 @@ function fakeBrowser(
         } else if (method === 'Page.addScriptToEvaluateOnNewDocument') {
           scripts.push(params.source)
           ws.send(JSON.stringify({ id, result: { identifier: '1' } }))
+        } else if (method === 'Runtime.evaluate' && String(params.expression).includes('hrefs')) {
+          ws.send(JSON.stringify({ id, result: { result: { value: JSON.stringify(document.linked ?? {}) } } }))
         } else if (method === 'Runtime.evaluate') {
           if (polls === document.requestOpenUntilPoll)
             ws.send(JSON.stringify({ method: 'Network.loadingFinished', params: { requestId: 'api' } }))
@@ -1807,6 +1897,22 @@ describe('web.fetch through a real browser', () => {
         ['direct', 0],
         ['browser', 0],
       ])
+    } finally {
+      browser.stop()
+    }
+  })
+
+  test("the rendered page's links come back with it, marked where the page showed them", async () => {
+    const marked = `${REAL}\nItem one\uE0000\uE001\n4,5 Sterne\uE0001\uE001`
+    const browser = fakeBrowser([{ url: 'https://shop.example.com/list', title: 'List', text: REAL }], [], {
+      linked: { text: marked, hrefs: ['https://shop.example.com/item/1', 'https://shop.example.com/item/1#reviews'] },
+    })
+    try {
+      const { call } = run({ ...blockedNet().deps, browser: browser.read })
+      const out = (await call('web.fetch', { url: 'https://shop.example.com/list' })) as { text: string; via: string }
+      expect(out.via).toBe('browser')
+      expect(out.text).toEndWith('Item one <https://shop.example.com/item/1>\n4,5 Sterne')
+      expect(browser.closed).toEqual(['tab-1'])
     } finally {
       browser.stop()
     }

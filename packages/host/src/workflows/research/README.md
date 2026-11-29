@@ -2,7 +2,7 @@
 
 `src/workflows/research/`: `agw research <query> [--depth quick|standard|deep] [--context …] [--follow-up <runId>]`
 answers research-gateway's report shape (`report`, `citations [{claim, url, confidence}]`, `sources`,
-`unverified [{topic, url, reason}]`, `status` `ok|partial`, `warnings`, `degraded` when the agent failed) plus a code-counted `grounding` and the
+`unverified [{topic, url, reason}]`, `unanswered [part]`, `status` `ok|partial`, `warnings`, `degraded` when the agent failed) plus a code-counted `grounding` and the
 agent's `tools` counts. `--depth` defaults to `standard`. A long run waits like check and review: after
 `AGW_WAIT_BUDGET_S` the CLI exits 10 with `agw run wait <runId>`. The shape is the winner of the three-way comparison
 (`docs/research/2026-10-28-research-three-way.md`: one agent with the platform's web tools); the other arms are gone.
@@ -34,6 +34,12 @@ agent's `tools` counts. `--depth` defaults to `standard`. A long run waits like 
   `grounding` counts before the drop. A run that read pages and has no citation left (none submitted, or all dropped) is
   `partial` with the warning `no citation survived`, never `ok`. A report that is only a stand-in word (`PLACEHOLDER`,
   `<markdown>`, `TBD`, `...`) is not a draft: it gets the one re-ask like a non-JSON answer, then `invalid_output`.
+- **Unanswered** (`unanswered` in the output): the parts of the question the report does not answer, as the agent lists
+  them (a part the budget never reached, one no source settles), plus one warning. It is the agent's own statement, not
+  derived in code, and does not change `status`, which is about grounding: a caller that needs every part answered
+  checks both. A `degraded` run lists the whole question.
+- **Product identifiers.** The agent states a shop product's id as the product page gives it, never as a URL spells it
+  (`agents/research`); `web.fetch` puts an Amazon page's stated ASIN at the head of its text.
 - **Degraded** (`degraded: "<reason>"` in the output): an agent that fails after its two attempts (or its re-ask) with
   at least one gate call on the ledger does not fail the run. The result is `status: partial` with the pages it
   retrieved as `sources`, the `blocked` list and the `tools` counts, no citations, and a `report` that says the agent

@@ -10,7 +10,7 @@ import { type Pin, type ResolvedWebDeps, requireKey, webUsage, within } from './
 import { extractPdfPages, PdfTimeout } from './pdf.ts'
 import { TAVILY_USD_PER_CREDIT } from './search.ts'
 import { assertPublicUrl, HostUnresolved, publicOnlyPolicy } from './ssrf.ts'
-import { alternateUrls, cleanUrl, incompleteReason, isLoginWall } from './pages.ts'
+import { alternateUrls, cleanUrl, incompleteReason, isLoginWall, productIdNotice } from './pages.ts'
 import { readStackExchange, StackExchangeQuota, stackExchangeQuestion } from './stackexchange.ts'
 import { cut, parseHtml } from './text.ts'
 import { archiveNotice, findSnapshot, snapshotMiss } from './wayback.ts'
@@ -29,6 +29,12 @@ export const fetchInput = z.object({
     .boolean()
     .default(false)
     .describe('Read the page again even if this process read it within the last 6 hours (prices, live status)'),
+  links: z
+    .boolean()
+    .default(true)
+    .describe(
+      "Print each link's address behind its text as ` <url>`, once per address, so a list page gives the URLs of its items. Pass false for the bare text, which fits more prose into maxChars. A PDF, a Stack Exchange answer and a Tavily Extract read carry no addresses",
+    ),
   render: z
     .boolean()
     .default(false)
@@ -176,7 +182,7 @@ export class ReadCache {
 
   /** Keeps the read, unless a read that started later is already there (a slow read must not bury a fresh one). */
   set(key: string, read: Read, via: CachedRead['via'], startedAt: number): CachedRead {
-    const size = Buffer.byteLength(read.text)
+    const size = Buffer.byteLength(read.text) + Buffer.byteLength(read.linked ?? '')
     const newer = this.entries.get(key)
     if (newer && newer.at > startedAt) return { read, via, at: Date.now(), size }
     this.delete(key)
@@ -286,6 +292,8 @@ interface Read {
   finalUrl: string
   title?: string
   text: string
+  /** `text` with the links' addresses in it, when the page had links. What a read is judged on is always `text`. */
+  linked?: string
   /** Why this read is the shell of the page and not the page: almost no text in a lot of script-carrying markup, a JavaScript-required notice, a list without its items. */
   incomplete?: string
   /** The body was longer than the read cap, so the text is a prefix of the page. */
@@ -526,11 +534,11 @@ async function direct(deps: ResolvedWebDeps, startUrl: string, signal: AbortSign
     }
     let page: Awaited<ReturnType<typeof parseHtml>>
     try {
-      page = await parseHtml(body)
+      page = await parseHtml(body, current)
     } catch (error) {
       throw new DirectFailure(`page could not be parsed: ${describe(error)}`)
     }
-    const { title, text } = page
+    const { title, text, linked } = page
     if (text === '') throw new DirectFailure('no text on the page', false, undefined, 'no-text')
     const scriptShell = text.length < THIN_CHARS && text.length * 10 < body.length && /<script\b/i.test(body)
     const incomplete = scriptShell
@@ -540,6 +548,7 @@ async function direct(deps: ResolvedWebDeps, startUrl: string, signal: AbortSign
       finalUrl: current,
       ...(title ? { title } : {}),
       text,
+      ...(linked ? { linked } : {}),
       ...(capped ? { capped } : {}),
       ...(incomplete ? { incomplete } : {}),
     }
@@ -681,7 +690,8 @@ export const createFetch = (deps: ResolvedWebDeps) => {
     input: fetchInput,
     output: fetchOutput,
     cli: { positional: ['url'], defaultFormat: 'json' },
-    async handler({ url, maxChars, fresh, render, humanAssist }, ctx) {
+    async handler({ url, maxChars, links, fresh, render, humanAssist }, ctx) {
+      const cutAt = { maxChars, links }
       const key = ReadCache.key(url)
       const startedAt = Date.now()
       // A rendered read is not answered by a plain read of the same page: that is what it was asked to get past.
@@ -689,7 +699,7 @@ export const createFetch = (deps: ResolvedWebDeps) => {
       const hit = cached && render && cached.via === 'direct' ? undefined : cached
       if (hit) {
         ctx.addUsage(webUsage('cache', 0))
-        return shape(url, hit.read, hit.via, maxChars, { cached: true, at: hit.at }, { legs: [], startedAt })
+        return shape(url, hit.read, hit.via, cutAt, { cached: true, at: hit.at }, { legs: [], startedAt })
       }
       // A host that turned the last read away at a wall is not read again for the wall interval: no browser settle, no
       // paid read. `fresh` asks for a read of its own, and a pass of it clears the verdict.
@@ -717,7 +727,7 @@ export const createFetch = (deps: ResolvedWebDeps) => {
             url,
             found.read,
             found.via,
-            maxChars,
+            cutAt,
             { cached: true, at: found.at },
             { legs: [], startedAt },
             found.tried,
@@ -875,7 +885,12 @@ export const createFetch = (deps: ResolvedWebDeps) => {
                 if (!(error instanceof HostUnresolved)) throw error
                 throw new BrowserFailure(error.message)
               }
-              const read = { finalUrl: page.finalUrl, ...(page.title ? { title: page.title } : {}), text: page.text }
+              const read = {
+                finalUrl: page.finalUrl,
+                ...(page.title ? { title: page.title } : {}),
+                text: page.text,
+                ...(page.linked ? { linked: page.linked } : {}),
+              }
               const why = incompleteReason(page.finalUrl, page.text)
               if (!why) {
                 outcome = 'ok'
@@ -1000,6 +1015,9 @@ export const createFetch = (deps: ResolvedWebDeps) => {
                       finalUrl: read.finalUrl,
                       ...(read.title ? { title: read.title } : {}),
                       text: `${archiveNotice(snapshot.at, snapshot.snapshotUrl)}\n\n${read.text}`,
+                      ...(read.linked
+                        ? { linked: `${archiveNotice(snapshot.at, snapshot.snapshotUrl)}\n\n${read.linked}` }
+                        : {}),
                       ...(read.capped ? { capped: true } : {}),
                       archivedAt,
                     },
@@ -1069,7 +1087,7 @@ export const createFetch = (deps: ResolvedWebDeps) => {
           url,
           found.read,
           found.via,
-          maxChars,
+          cutAt,
           { cached: false, at: found.at },
           { legs: found.legs, startedAt },
           found.tried,
@@ -1083,7 +1101,7 @@ export const createFetch = (deps: ResolvedWebDeps) => {
         url,
         found.read,
         found.via,
-        maxChars,
+        cutAt,
         { cached: false, at: found.at },
         { legs: found.legs, startedAt },
         found.tried,
@@ -1115,12 +1133,15 @@ function shape(
   url: string,
   read: Read,
   via: Via,
-  maxChars: number,
+  asked: { maxChars: number; links: boolean },
   when: { cached: boolean; at: number },
   timing: { legs: Leg[]; startedAt: number },
   tried?: string[],
 ) {
-  const { text, truncated } = cut(wellFormed(read.text), maxChars)
+  // The product's own id goes in front: it survives any cut, and the page states it too far down to reach one.
+  const notice = productIdNotice(read.finalUrl, read.text)
+  const body = (asked.links ? read.linked : undefined) ?? read.text
+  const { text, truncated } = cut(wellFormed(notice ? `${notice}\n\n${body}` : body), asked.maxChars)
   // Cut at the caller's `maxChars`, or at the read cap before the text was even extracted: either way, not the whole page.
   return {
     url,
