@@ -347,10 +347,18 @@ const linkSnapshotExpression = `(() => {
   // An over-long <base> is no base: a relative link under it is left out, as in the plain read.
   const base = document.querySelector("base[href]")
   const noRelative = base !== null && base.getAttribute("href").length > ${MAX_HREF_CHARS}
+  const absolute = (href) => {
+    try {
+      new URL(href.trim())
+      return true
+    } catch {
+      return false
+    }
+  }
   const hrefs = [], added = []
   for (const a of document.body.querySelectorAll("a[href]")) {
     if (!(a instanceof HTMLAnchorElement) || !a.innerText || !a.innerText.trim()) continue
-    if (noRelative && !/^[a-z][a-z0-9+.-]*:/i.test(a.getAttribute("href").trim())) continue
+    if (noRelative && !absolute(a.getAttribute("href"))) continue
     if (a.href.length > ${MAX_HREF_CHARS} || hrefs.length >= ${MAX_LINKS}) continue
     const marker = document.createTextNode(String.fromCharCode(0xe000) + hrefs.length + String.fromCharCode(0xe001))
     hrefs.push(a.href)
