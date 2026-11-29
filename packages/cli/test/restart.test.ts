@@ -40,11 +40,22 @@ function markRestart(home: string, epoch: number) {
   writeFileSync(join(marks, HOST_LABEL), `${epoch}\n`)
 }
 
+/**
+ * A port nothing else binds for the twenty seconds a test keeps it free. bind(0) draws from the ephemeral range, which
+ * the parallel test files' fake hosts use: a port freed here was taken by one of them, and its 401 exits the ping 3.
+ * So pick below every common ephemeral range (Linux 32768+, macOS 49152+) and probe it free.
+ */
 async function freePort(): Promise<number> {
-  const probe = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() })
-  const port = probe.port as number
-  await probe.stop(true)
-  return port
+  for (let attempt = 1; ; attempt++) {
+    const port = 10_000 + Math.floor(Math.random() * 20_000)
+    try {
+      const probe = Bun.serve({ port, hostname: '127.0.0.1', fetch: () => new Response() })
+      await probe.stop(true)
+      return port
+    } catch (error) {
+      if (attempt === 50) throw error
+    }
+  }
 }
 
 function agw(home: string, url: string, args: string[], env: Record<string, string> = {}) {
