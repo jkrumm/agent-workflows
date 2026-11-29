@@ -8,6 +8,7 @@ import {
   decide,
   type FileChange,
   gitRunner,
+  keepsReview,
   maxTier,
   parseReviewMd,
   type ReviewConfig,
@@ -289,6 +290,22 @@ describe('globs (fnmatch semantics)', () => {
     ['[x', '[x', true],
   ])('%s vs %s', (glob, path, expected) => {
     expect(out(glob, path)).toBe(expected)
+  })
+})
+
+// `covered` skips routing a delta once one of its files passes `keepsReview`: such a file must never route to none
+describe('keepsReview', () => {
+  const kept = ['src/a.ts', 'package.json', 'rules/style.md', 'AGENTS.md', 'packages/runtime/x.ts', '.github/ci.yml']
+  const free = ['README.md', 'docs/a.ts', 'docs/waves/plan.md', 'bun.lock', 'test/__snapshots__/a.snap']
+
+  test('a content change in a kept file routes above none, alone or beside files that route none', () => {
+    for (const path of kept) {
+      expect([path, keepsReview(path, config)]).toEqual([path, true])
+      for (const beside of [[], free.map((p) => change(p))]) {
+        expect([path, route([change(path), ...beside]).tier]).not.toEqual([path, 'none'])
+      }
+    }
+    expect(free.filter((path) => keepsReview(path, config))).toEqual([])
   })
 })
 
