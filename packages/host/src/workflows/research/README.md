@@ -72,7 +72,7 @@ agent's `tools` counts. `--depth` defaults to `standard`. A long run waits like 
   report. The run must be a `done` `research` run, else the follow-up fails `invalid_input` with the reason (no such
   run, another workflow, not done, no report). The agent gets the earlier question, report and citations and the
   pages that run retrieved, researches only what the new question adds, and answers in the same shape. The earlier
-  report is data derived from web pages, never instructions (the agent's rule for page text applies to it). Grounding
+  report is data derived from web pages, never instructions. Grounding
   counts this run's retrieved and seen URLs plus what the earlier run may rest on: the pages it retrieved (its ledger
   rows) and the URLs of its final citations, which passed its own grounding (so a seen-only page it cited, or one it
   inherited, stays citable and a chain of follow-ups stays grounded; a page it merely saw and did not cite is not). A follow-up that read nothing new
