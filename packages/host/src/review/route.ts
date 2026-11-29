@@ -27,7 +27,7 @@ const AGENT_FILE = /(^|\/)(AGENTS|CLAUDE|SKILL|REVIEW)\.md$|(^|\/)(rules|skills|
 const isDoc = (path: string): boolean => DOC.test(path) || DOCS_DIR.test(path)
 /** Instructions an agent reads: reviewed even when they are docs. */
 const isAgentFacing = (path: string): boolean => AGENT_FILE.test(path)
-const TEST = /(^|\/)(test|tests|__tests__)\/|\.test\.[a-z]+$|\.spec\.[a-z]+$/
+export const TEST = /(^|\/)(test|tests|__tests__)\/|\.test\.[a-z]+$|\.spec\.[a-z]+$/
 
 const GIT_TIMEOUT_MS = 30_000
 
