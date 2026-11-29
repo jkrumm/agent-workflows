@@ -337,9 +337,20 @@ const snapshotExpression = (html: boolean) =>
  */
 const linkSnapshotExpression = `(() => {
   if (!document.body) return JSON.stringify({text: "", hrefs: []})
+  // The page's own marker characters go, as in the plain read: only the markers below reach renderLinks.
+  const stray = new RegExp(String.fromCharCode(0xe000) + "|" + String.fromCharCode(0xe001), "g")
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const clean = node.data.replace(stray, "")
+    if (clean !== node.data) node.data = clean
+  }
+  // An over-long <base> is no base: a relative link under it is left out, as in the plain read.
+  const base = document.querySelector("base[href]")
+  const noRelative = base !== null && base.getAttribute("href").length > ${MAX_HREF_CHARS}
   const hrefs = [], added = []
   for (const a of document.body.querySelectorAll("a[href]")) {
     if (!(a instanceof HTMLAnchorElement) || !a.innerText || !a.innerText.trim()) continue
+    if (noRelative && !/^[a-z][a-z0-9+.-]*:/i.test(a.getAttribute("href").trim())) continue
     if (a.href.length > ${MAX_HREF_CHARS} || hrefs.length >= ${MAX_LINKS}) continue
     const marker = document.createTextNode(String.fromCharCode(0xe000) + hrefs.length + String.fromCharCode(0xe001))
     hrefs.push(a.href)

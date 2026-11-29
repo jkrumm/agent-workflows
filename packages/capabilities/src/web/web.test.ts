@@ -1019,7 +1019,7 @@ describe('parseHtml (HTMLRewriter)', () => {
 
   test('an over-long <base> leaves its relative links out and keeps the absolute ones', async () => {
     const { linked } = await parseHtml(
-      `<head><base href="/${'d/'.repeat(2_100)}"></head><body><a href="rel">Rel</a> <a href="https://other.example.org/p">Abs</a></body>`,
+      `<head><base href="https://example.com/?q=${'d'.repeat(4_200)}"></head><body><a href="rel">Rel</a> <a href="https://other.example.org/p">Abs</a></body>`,
       'https://example.com/start',
     )
     expect(linked).toBe('Rel Abs <https://other.example.org/p>')
