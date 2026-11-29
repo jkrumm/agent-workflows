@@ -36,12 +36,15 @@ const Confidence = z.enum(['high', 'medium', 'low'])
 export const Citation = z.object({ claim: z.string(), url: z.string(), confidence: Confidence })
 const Unverified = z.object({ topic: z.string(), url: z.string().max(2048).nullable(), reason: z.string() })
 
+const Unanswered = z.array(z.string())
+
 /** What an agent submits: research-gateway's `SubmittedReport`. Status, warnings and grounding are derived in code. */
 export const Draft = z.object({
   report: z.string().min(1),
   citations: z.array(Citation).default([]),
   sources: z.array(z.string()).default([]),
   unverified: z.array(Unverified).default([]),
+  unanswered: Unanswered.default([]),
 })
 export type Draft = z.output<typeof Draft>
 
@@ -74,6 +77,9 @@ export const ResearchOutput = z.object({
   citations: z.array(Citation),
   sources: z.array(z.string()),
   unverified: z.array(Unverified),
+  unanswered: Unanswered.default([]).describe(
+    'The parts of the question the report does not answer (never researched, the budget ran out first, or no source could be read), as the agent listed them; empty when it listed none. A gap does not change `status`, which is about grounding',
+  ),
   status: z.enum(['ok', 'partial']),
   warnings: z.array(z.string()),
   grounding: Grounding,

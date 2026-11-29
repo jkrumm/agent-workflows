@@ -1,3 +1,5 @@
+import { linkMarker, renderLinks, stripMarkers, unmarked } from './links.ts'
+
 const ENTITIES: Record<string, string> = {
   amp: '&',
   lt: '<',
@@ -20,7 +22,10 @@ function decodeEntities(text: string): string {
         body[1]?.toLowerCase() === 'x' ? Number.parseInt(body.slice(2), 16) : Number.parseInt(body.slice(1), 10)
       if (!Number.isInteger(code) || code <= 0 || code > 0x10ffff) return whole
       // A lone surrogate is not a character: a browser shows U+FFFD, and the text must stay valid UTF-16 for what reads it.
-      return code >= 0xd800 && code <= 0xdfff ? '\ufffd' : String.fromCodePoint(code)
+      // Nor may a page write a link marker's own characters (`links.ts`) as an entity.
+      return (code >= 0xd800 && code <= 0xdfff) || code === 0xe000 || code === 0xe001
+        ? '\ufffd'
+        : String.fromCodePoint(code)
     }
     return ENTITIES[body.toLowerCase()] ?? whole
   })
@@ -59,8 +64,14 @@ const tidy = (text: string) =>
  * page when it is at least half of it, else `<article>`'s, else the whole page: a teaser `<article>` must not hide a
  * page. Text is untrusted page content and stays data. Rejects if the rewriter does; the caller treats that as a page
  * it cannot read.
+ *
+ * With `pageUrl`, `linked` is the same text with each link's address behind it (`renderLinks`); `text` never holds one.
+ * An anchor without text (an image) is left out.
  */
-export async function parseHtml(html: string): Promise<{ title?: string; text: string }> {
+export async function parseHtml(
+  html: string,
+  pageUrl?: string,
+): Promise<{ title?: string; text: string; linked?: string }> {
   let all = ''
   let main = ''
   let article = ''
@@ -70,6 +81,9 @@ export async function parseHtml(html: string): Promise<{ title?: string; text: s
   let inMain = 0
   let inArticle = 0
   let inTitle = 0
+  const hrefs: string[] = []
+  const anchors: { wrote: boolean }[] = [] // the open links, innermost last
+  let baseHref: string | undefined
 
   const emit = (text: string) => {
     all += text
@@ -92,7 +106,15 @@ export async function parseHtml(html: string): Promise<{ title?: string; text: s
         if (name === 'main') inMain++
         if (name === 'article') inArticle++
         if (block && skip === 0) emit('\n')
+        if (name === 'base') baseHref ??= el.getAttribute('href') ?? undefined
+        const href = pageUrl !== undefined && name === 'a' && skip === 0 ? el.getAttribute('href') : null
+        const anchor = href !== null && el.canHaveContent ? { wrote: false } : undefined
+        if (anchor) anchors.push(anchor)
         const leave = () => {
+          if (anchor) {
+            anchors.splice(anchors.lastIndexOf(anchor), 1)
+            if (anchor.wrote) emit(linkMarker(hrefs.push(decodeEntities(href!)) - 1))
+          }
           if (isTitle) inTitle--
           if (raw) skip--
           if (name === 'main') inMain--
@@ -107,16 +129,33 @@ export async function parseHtml(html: string): Promise<{ title?: string; text: s
     .onDocument({
       text(chunk) {
         if (inTitle > 0) title += chunk.text
-        if (skip === 0) emit(chunk.text)
+        if (skip > 0) return
+        if (chunk.text.trim() !== '') {
+          // Innermost first, stopping at one already marked: those under it were marked with it, so unclosed links cost nothing.
+          for (let n = anchors.length - 1; n >= 0 && !anchors[n]!.wrote; n--) anchors[n]!.wrote = true
+        }
+        emit(unmarked(chunk.text))
       },
     })
 
   await rewriter.transform(new Response(html)).text()
 
-  const whole = tidy(all)
-  const scoped = [main, article].map(tidy).find((text) => text !== '' && text.length >= whole.length * SCOPE_SHARE)
+  const plain = (buffer: string) => tidy(stripMarkers(buffer))
+  const whole = plain(all)
+  const scoped = [main, article]
+    .map((buffer) => ({ buffer, text: plain(buffer) }))
+    .find(({ text }) => text !== '' && text.length >= whole.length * SCOPE_SHARE)
+  const text = scoped?.text ?? whole
   const cleanTitle = decodeEntities(title).replace(/\s+/g, ' ').trim().slice(0, TITLE_CHARS)
-  return { ...(cleanTitle ? { title: cleanTitle } : {}), text: scoped ?? whole }
+  const page = { ...(cleanTitle ? { title: cleanTitle } : {}), text }
+  if (pageUrl === undefined || hrefs.length === 0) return page
+  let base = pageUrl
+  try {
+    if (baseHref !== undefined) base = new URL(decodeEntities(baseHref), pageUrl).toString()
+  } catch {
+    // An unreadable `<base>` leaves the page's own address.
+  }
+  return { ...page, linked: renderLinks(tidy(scoped?.buffer ?? all), hrefs, base, pageUrl) }
 }
 
 /** `text` cut to at most `max` UTF-16 units without splitting a surrogate pair. */

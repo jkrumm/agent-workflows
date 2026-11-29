@@ -1,3 +1,4 @@
+import { renderLinks } from './links.ts'
 import { isLoginWall } from './pages.ts'
 
 /** A page as a real browser rendered it. `challenge` is a bot wall that did not clear within the settle time. */
@@ -8,6 +9,8 @@ export interface BrowserPage {
   challenge: boolean
   /** The page asked for redirected to a sign-in page (`isLoginWall`): what was read is the wall, not the page. */
   loginWall?: boolean
+  /** `text` with each link's address behind it (`renderLinks`), read once the page is the answer. */
+  linked?: string
   /** The document's `outerHTML` after the same settle, only when the read asked for it (`options.html`). */
   html?: string
 }
@@ -325,6 +328,42 @@ const snapshotExpression = (html: boolean) =>
     html ? ', html: document.documentElement.outerHTML' : ''
   }})`
 
+/**
+ * The page's text with a marker behind every link that shows text, and the addresses the markers stand for. The markers
+ * go into the live document, because only the rendered text knows what is visible, and come out again in the same
+ * evaluation.
+ */
+const linkSnapshotExpression = `(() => {
+  if (!document.body) return JSON.stringify({text: "", hrefs: []})
+  const hrefs = [], added = []
+  for (const a of document.body.querySelectorAll("a[href]")) {
+    if (!(a instanceof HTMLAnchorElement) || !a.innerText || !a.innerText.trim()) continue
+    const marker = document.createTextNode(String.fromCharCode(0xe000) + hrefs.length + String.fromCharCode(0xe001))
+    hrefs.push(a.href)
+    a.appendChild(marker)
+    added.push(marker)
+  }
+  const text = document.body.innerText
+  for (const marker of added) marker.remove()
+  return JSON.stringify({text, hrefs})
+})()`
+
+/** The linked text of the page the tab shows, or undefined when it holds no link or cannot be read: the plain text stands. */
+async function readLinked(session: Session, finalUrl: string): Promise<string | undefined> {
+  try {
+    const evaluated = await session.send<{ result: { value?: string } }>('Runtime.evaluate', {
+      expression: linkSnapshotExpression,
+      returnByValue: true,
+    })
+    const snap = JSON.parse(evaluated.result.value ?? '{}') as { text?: string; hrefs?: unknown[] }
+    const hrefs = (snap.hrefs ?? []).map(String)
+    if (!snap.text || hrefs.length === 0) return undefined
+    return renderLinks(snap.text.trim().slice(0, MAX_TEXT_CHARS), hrefs, finalUrl)
+  } catch {
+    return undefined
+  }
+}
+
 type Paused = { requestId: string; frameId?: string; resourceType?: string; request: { url: string } }
 type Received = { type?: string; frameId?: string; response: { status: number; remoteIPAddress?: string } }
 
@@ -493,10 +532,13 @@ export async function readViaCdp(
       signal.throwIfAborted()
 
       /** The snapshot as the read's answer, unless the page was refused or answered with an error status that is no challenge. */
-      const accept = (page: BrowserPage) => {
+      const accept = async (page: BrowserPage) => {
         if (guard.refused) throw new BrowserRefused('the page leads to a non-public address')
         if (!page.challenge && guard.status >= 400) throw new BrowserFailure(`the page answered HTTP ${guard.status}`)
-        return page
+        if (page.challenge || page.loginWall) return page
+        const linked = await readLinked(session!, page.finalUrl)
+        signal.throwIfAborted()
+        return linked ? { ...page, linked } : page
       }
       const began = Date.now()
       const settleMs = timing.settleMs ?? SETTLE_MS
@@ -548,7 +590,7 @@ export async function readViaCdp(
           unchanged >= 1 &&
           (guard.inFlight.size === 0 || unchanged >= QUIET_POLLS)
         )
-          return accept(last)
+          return await accept(last)
         if (
           Date.now() >= (last?.challenge || (last?.loginWall && owner) ? began + challengeMs : settledFrom + settleMs)
         )
@@ -556,7 +598,7 @@ export async function readViaCdp(
         await Bun.sleep(timing.pollMs ?? POLL_MS)
       }
       if (!last) throw new BrowserFailure('the page could not be read')
-      return accept(last)
+      return await accept(last)
     } finally {
       signal.removeEventListener('abort', onAbort)
       session?.close()

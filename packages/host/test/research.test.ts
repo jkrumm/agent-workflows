@@ -199,7 +199,18 @@ describe('research workflow on a fake host', () => {
     const evidenceStep = await sql.step(runId, 'tools')
     expect(Number(evidenceStep?.cost)).toBeCloseTo(0.005)
     expect(Object.keys(out).sort()).toEqual(
-      ['blocked', 'citations', 'grounding', 'report', 'sources', 'status', 'tools', 'unverified', 'warnings'].sort(),
+      [
+        'blocked',
+        'citations',
+        'grounding',
+        'report',
+        'sources',
+        'status',
+        'tools',
+        'unanswered',
+        'unverified',
+        'warnings',
+      ].sort(),
     )
   })
 
@@ -407,7 +418,7 @@ describe('research workflow on a fake host', () => {
 
   test('a healthy run carries no degraded marker', () => {
     const out = assemble(
-      { report: 'r', citations: [], sources: [], unverified: [] },
+      { report: 'r', citations: [], sources: [], unverified: [], unanswered: [] },
       {
         retrieved: [PG_DOCS],
         seen: [],
@@ -424,8 +435,10 @@ describe('research workflow on a fake host', () => {
     const out = degrade(
       { retrieved: [PG_DOCS], seen: [], failed: 2, counts: { web_fetch: 3 }, calls: 3, blocked },
       new Error('boom'),
+      'Postgres port?',
     )
     expect(out).toMatchObject({ status: 'partial', degraded: 'boom', sources: [PG_DOCS], blocked })
+    expect(out.unanswered).toEqual(['Postgres port?'])
     expect(out.grounding).toEqual({ citations: 0, grounded: 0, pagesRetrieved: 1, pagesFailed: 2 })
     expect(ResearchOutput.safeParse(out).success).toBe(true)
   })
@@ -478,6 +491,7 @@ describe('follow-up on a finished report', () => {
           ],
           sources: [PG_DOCS],
           unverified: [],
+          unanswered: [],
         }),
       }
     })
@@ -533,6 +547,7 @@ describe('follow-up on a finished report', () => {
             citations: [{ claim: hostile, url: `${PG_DOCS}#port`, confidence: 'high' }],
             sources: [],
             unverified: [],
+            unanswered: [],
           }),
         }
       }),
@@ -707,7 +722,13 @@ describe('follow-up on a finished report', () => {
       'research',
       'done',
       { query: 'Postgres port?' },
-      { ...degrade({ retrieved: [PG_DOCS], seen: [], failed: 0, counts: {}, calls: 1 }, new Error('boom')) },
+      {
+        ...degrade(
+          { retrieved: [PG_DOCS], seen: [], failed: 0, counts: {}, calls: 1 },
+          new Error('boom'),
+          'Postgres port?',
+        ),
+      },
     )
     const untouched = new FakeAgentHost(async () => {
       throw new Error('the agent must not start')
@@ -734,7 +755,7 @@ describe('assemble', () => {
   const cite = (url: string) => ({ claim: url, url, confidence: 'high' as const })
 
   test('the grounding rule: unretrieved is unverified, 10 % dropped is partial, URLs match normalized', () => {
-    const base = { report: 'r', sources: [], unverified: [] }
+    const base = { report: 'r', sources: [], unverified: [], unanswered: [] }
     const nineOfTen = assemble(
       { ...base, citations: [...Array.from({ length: 9 }, () => cite(`${PG_DOCS}/`)), cite(NEVER_READ)] },
       ev,
@@ -746,7 +767,7 @@ describe('assemble', () => {
   })
 
   test('pages read but no citation standing is partial with a warning, never ok', () => {
-    const base = { report: 'r', sources: [], unverified: [] }
+    const base = { report: 'r', sources: [], unverified: [], unanswered: [] }
     const none = assemble({ ...base, citations: [] }, ev)
     expect(none.status).toBe('partial')
     expect(none.warnings).toContain('no citation survived: the report cites no page this run read')
@@ -754,6 +775,15 @@ describe('assemble', () => {
     expect(allDropped.status).toBe('partial')
     expect(allDropped.warnings).toContain('no citation survived: the report cites no page this run read')
     expect(assemble({ ...base, citations: [cite(PG_DOCS)] }, ev).warnings).toEqual([])
+  })
+
+  test('the parts the agent left open are a field and a warning; the status stays about grounding', () => {
+    const draft = { report: 'r', sources: [], unverified: [], citations: [cite(PG_DOCS)] }
+    const open = assemble({ ...draft, unanswered: ['f) the price history: the budget ran out first', '  '] }, ev)
+    expect(open.unanswered).toEqual(['f) the price history: the budget ran out first'])
+    expect(open.warnings).toEqual(['1 part(s) of the question are not answered: see unanswered'])
+    expect(open.status).toBe('ok')
+    expect(assemble({ ...draft, unanswered: [] }, ev)).toMatchObject({ unanswered: [], warnings: [] })
   })
 
   test('a placeholder report is no report', () => {
@@ -785,6 +815,7 @@ describe('assemble', () => {
         citations: [{ claim: 'c', url: challenged, confidence: 'high' as const }],
         sources: [challenged],
         unverified: [{ topic: 't', url: challenged, reason: 'x' }],
+        unanswered: [],
       },
       { ...ev, retrieved: [...evidenceOfRun.retrieved] },
     )
@@ -795,14 +826,18 @@ describe('assemble', () => {
   })
 
   test('earlier pages ground a citation but are not this run’s pages', () => {
-    const out = assemble({ report: 'r', citations: [cite(PG_BLOG)], sources: [PG_BLOG], unverified: [] }, ev, [PG_BLOG])
+    const out = assemble(
+      { report: 'r', citations: [cite(PG_BLOG)], sources: [PG_BLOG], unverified: [], unanswered: [] },
+      ev,
+      [PG_BLOG],
+    )
     expect(out.status).toBe('ok')
     expect(out.grounding.pagesRetrieved).toBe(1)
     expect(out.sources).toEqual([PG_BLOG, PG_DOCS])
   })
 
   test('a follow-up says why a citation was dropped and when it read nothing new', () => {
-    const base = { report: 'r', sources: [], unverified: [] }
+    const base = { report: 'r', sources: [], unverified: [], unanswered: [] }
     const none = { retrieved: [], seen: [], failed: 0, counts: {}, calls: 0 }
     const dropped = assemble({ ...base, citations: [cite(NEVER_READ)] }, none, [PG_DOCS])
     expect(dropped.warnings).toEqual([
@@ -857,11 +892,16 @@ describe('assemble', () => {
   test('assemble hands blocked pages over and says so in a warning', () => {
     const blocked = [{ url: 'https://shop.example.com/machine', reason: 'cloudflare-challenge' }]
     const cited = [{ claim: 'c', url: PG_DOCS, confidence: 'high' as const }]
-    const out = assemble({ report: 'r', citations: cited, sources: [], unverified: [] }, { ...ev, blocked })
+    const out = assemble(
+      { report: 'r', citations: cited, sources: [], unverified: [], unanswered: [] },
+      { ...ev, blocked },
+    )
     expect(out.blocked).toEqual(blocked)
     expect(out.warnings).toEqual(['1 page(s) turned the reader away: see blocked'])
     expect(out.status).toBe('ok')
-    expect(assemble({ report: 'r', citations: cited, sources: [], unverified: [] }, ev).blocked).toEqual([])
+    expect(
+      assemble({ report: 'r', citations: cited, sources: [], unverified: [], unanswered: [] }, ev).blocked,
+    ).toEqual([])
   })
 })
 
@@ -1114,6 +1154,7 @@ describe('research scorer', () => {
     ],
     sources: [],
     unverified: [],
+    unanswered: [],
     status: 'ok',
     warnings: [],
     grounding: { citations: 4, grounded: 3, pagesRetrieved: 2, pagesFailed: 0 },

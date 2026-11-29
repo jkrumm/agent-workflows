@@ -9,7 +9,7 @@ import type { Depth } from './schema.ts'
 export const TOOL_BUDGET: Record<Depth, number> = { quick: 4, standard: 12, deep: 40 }
 
 const BUDGET_LINE = (depth: Depth) =>
-  `Tool-call budget: ${TOOL_BUDGET[depth]} calls in all (a search, a page read, docs, a package, a video and \`web_ask\` each count one). Stop earlier when the stop rule is met; at the budget write the report and list what stayed open under \`unverified\`.`
+  `Tool-call budget: ${TOOL_BUDGET[depth]} calls in all (a search, a page read, docs, a package, a video and \`web_ask\` each count one). Stop earlier when the stop rule is met; at the budget write the report and list what stayed open under \`unverified\`, and every part of the question left unanswered under \`unanswered\`.`
 
 /** How much work a depth asks for: research-gateway's depth profiles (`src/agent/depth.ts`), as one directive each. */
 const EFFORT: Record<Depth, string> = {
@@ -106,4 +106,4 @@ export function researchTask(input: {
 
 export const JSON_ONLY_REASK =
   'Your last answer was not the JSON object the instructions ask for. Answer again with ONLY that JSON object ' +
-  '({"report", "citations", "sources", "unverified"}), no prose and no code fence around it.'
+  '({"report", "citations", "sources", "unverified", "unanswered"}), no prose and no code fence around it.'
