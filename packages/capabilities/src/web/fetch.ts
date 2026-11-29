@@ -438,7 +438,13 @@ function decodeBody(bytes: Uint8Array, contentType: string): string {
  * address and then go anywhere, the metadata service included. Refusals throw `URL_REFUSED`; any other trouble is a
  * `DirectFailure` the chain moves past.
  */
-async function direct(deps: ResolvedWebDeps, startUrl: string, signal: AbortSignal): Promise<Read> {
+async function direct(
+  deps: ResolvedWebDeps,
+  startUrl: string,
+  signal: AbortSignal,
+  /** The address the page's relative links belong to, when it is not the one read: a raw archive capture keeps the original page's hrefs. */
+  linksOf?: string,
+): Promise<Read> {
   let current = startUrl
   for (let hop = 0; ; hop++) {
     // Vetted once per hop; the request connects to these addresses and DNS is not asked again.
@@ -534,7 +540,7 @@ async function direct(deps: ResolvedWebDeps, startUrl: string, signal: AbortSign
     }
     let page: Awaited<ReturnType<typeof parseHtml>>
     try {
-      page = await parseHtml(body, current)
+      page = await parseHtml(body, linksOf ?? current)
     } catch (error) {
       throw new DirectFailure(`page could not be parsed: ${describe(error)}`)
     }
@@ -848,6 +854,7 @@ export const createFetch = (deps: ResolvedWebDeps) => {
           try {
             const page = await browser(target, ctx.signal, {
               onTabWait: (ms) => (waitMs = ms),
+              links: true,
               ...(host && challengedHosts.recall(host) ? { challengedHost: true } : {}),
               ...(ownerClearing ? { challengeMs: deps.humanAssist.solveMs } : {}),
             })
@@ -1002,7 +1009,7 @@ export const createFetch = (deps: ResolvedWebDeps) => {
               failures.push(snapshot.message)
             } else {
               try {
-                const read = await direct(deps, snapshot.snapshotUrl, ctx.signal)
+                const read = await direct(deps, snapshot.snapshotUrl, ctx.signal, url)
                 const why = snapshotMiss(read, url)
                 if (why) {
                   timeline('wayback', began, 'incomplete')

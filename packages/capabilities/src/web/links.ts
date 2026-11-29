@@ -7,6 +7,8 @@ const MARKER = /\uE000(\d+)\uE001/g
 const STRAY = /[\uE000\uE001]/g
 /** A longer address is tracking or inline data: it would cost more text than it tells. */
 const MAX_LINK_CHARS = 500
+/** An href longer than this is not even parsed: tracking can be cut to a short address, megabytes of inline data cannot. */
+export const MAX_HREF_CHARS = 4_096
 const TRACKING_PARAM = /^(?:utm_\w+|gclid|fbclid|msclkid)$/i
 const AMAZON_HOST = /(?:^|\.)amazon\.(?:[a-z]{2,3}|com?\.[a-z]{2})$/i
 const AMAZON_ITEM = /\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})(?=\/|$)/i
@@ -14,7 +16,7 @@ const AMAZON_ITEM = /\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})(?=\/|$)/i
 /** The marker of the `index`th link of a page. */
 export const linkMarker = (index: number) => `${OPEN}${index}${CLOSE}`
 export const stripMarkers = (text: string) => text.replace(MARKER, '')
-/** Page text without the characters markers are made of: a page cannot write one. */
+/** HTML text without the characters markers are made of. The rendered page keeps its own; `renderLinks` bounds what they cost. */
 export const unmarked = (text: string) => text.replace(STRAY, '')
 
 /** The id an Amazon product address names, or undefined for any other address. It need not be the ASIN the page states. */
@@ -42,6 +44,7 @@ const withoutFragment = (url: URL) => {
 export function linkTarget(href: string, base: string, page: string = base): string | undefined {
   let url: URL
   let self: string
+  if (href.length > MAX_HREF_CHARS) return undefined
   // A jump within the page is no page of its own, whatever `<base>` makes of it.
   if (/^#(?![/!])/.test(href.trim())) return undefined
   try {
@@ -67,19 +70,30 @@ export function linkTarget(href: string, base: string, page: string = base): str
 /**
  * Marked page text with each link's address behind its text as ` <url>`. An address is printed once, behind the first
  * link that leads there (a list entry links its item from the title, the rating and the price).
+ *
+ * The text is hostile and megabytes long, and this runs on the host's event loop: a link's address is worked out once
+ * however often its marker repeats (a rendered page can write markers), and no pattern here backtracks over a run.
  */
 export function renderLinks(marked: string, hrefs: readonly string[], base: string, page: string = base): string {
   const printed = new Set<string>()
-  return marked
-    .replace(MARKER, (_whole, index: string) => {
-      const href = hrefs[Number(index)]
-      const target = href === undefined ? undefined : linkTarget(href, base, page)
-      if (!target || printed.has(target)) return ''
-      printed.add(target)
-      return ` <${target}>`
-    })
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n /g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
+  const used = new Set<number>()
+  return (
+    marked
+      .replace(MARKER, (_whole, digits: string) => {
+        const index = Number(digits)
+        const href = hrefs[index]
+        if (href === undefined || used.has(index)) return ''
+        used.add(index)
+        const target = linkTarget(href, base, page)
+        if (!target || printed.has(target)) return ''
+        printed.add(target)
+        return ` <${target}>`
+      })
+      .split('\n')
+      // An address behind a block stands on a line of its own, without the space that parts it from text.
+      .map((line) => (line.startsWith(' <') ? line.slice(1) : line).trimEnd())
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  )
 }

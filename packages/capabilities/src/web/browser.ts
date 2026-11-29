@@ -1,4 +1,4 @@
-import { renderLinks } from './links.ts'
+import { MAX_HREF_CHARS, renderLinks } from './links.ts'
 import { isLoginWall } from './pages.ts'
 
 /** A page as a real browser rendered it. `challenge` is a bot wall that did not clear within the settle time. */
@@ -19,6 +19,8 @@ export interface BrowserPage {
 export type BrowserRead = (url: string, signal: AbortSignal, options?: BrowserReadOptions) => Promise<BrowserPage>
 
 export interface BrowserReadOptions {
+  /** Also hand back the page's text with its link addresses (`BrowserPage.linked`). Taking it marks the live document. */
+  links?: boolean
   /** Also hand back the page's raw HTML (`BrowserPage.html`): for a caller that parses markup, not text. */
   html?: boolean
   /** Told how long the read waited for one of the process's tab slots (0 when one was free): the queue is part of the browser leg's latency. */
@@ -328,6 +330,9 @@ const snapshotExpression = (html: boolean) =>
     html ? ', html: document.documentElement.outerHTML' : ''
   }})`
 
+/** Links marked per page: far above any real list, a bound on what a hostile page can make the host parse. */
+const MAX_LINKS = 20_000
+
 /**
  * The page's text with a marker behind every link that shows text, and the addresses the markers stand for. The markers
  * go into the live document, because only the rendered text knows what is visible, and come out again in the same
@@ -338,6 +343,7 @@ const linkSnapshotExpression = `(() => {
   const hrefs = [], added = []
   for (const a of document.body.querySelectorAll("a[href]")) {
     if (!(a instanceof HTMLAnchorElement) || !a.innerText || !a.innerText.trim()) continue
+    if (a.href.length > ${MAX_HREF_CHARS} || hrefs.length >= ${MAX_LINKS}) continue
     const marker = document.createTextNode(String.fromCharCode(0xe000) + hrefs.length + String.fromCharCode(0xe001))
     hrefs.push(a.href)
     a.appendChild(marker)
@@ -535,7 +541,7 @@ export async function readViaCdp(
       const accept = async (page: BrowserPage) => {
         if (guard.refused) throw new BrowserRefused('the page leads to a non-public address')
         if (!page.challenge && guard.status >= 400) throw new BrowserFailure(`the page answered HTTP ${guard.status}`)
-        if (page.challenge || page.loginWall) return page
+        if (!options.links || page.challenge || page.loginWall) return page
         const linked = await readLinked(session!, page.finalUrl)
         signal.throwIfAborted()
         return linked ? { ...page, linked } : page
