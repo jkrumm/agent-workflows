@@ -59,6 +59,8 @@ export const ERRORS = {
   INVALID_INPUT: { status: 422, message: 'Input rejected' },
   /** The thing asked for does not exist (a package a registry has never heard of, a crate with no stable version). The call worked; the answer is "no". */
   NOT_FOUND: { status: 404, message: 'Not found' },
+  /** Something on this machine that runs on demand (the local ClickStack) is not up. Nothing was sent; the message says how to start it. */
+  NOT_RUNNING: { status: 503, message: 'A local dependency is not running' },
   /** The caller's signal aborted the call. */
   CANCELLED: { status: 499, message: 'Cancelled' },
 } as const

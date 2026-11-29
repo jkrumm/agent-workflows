@@ -18,7 +18,7 @@ const MIN_TOOLS_TOTAL_CHARS = 100_000
 const envField = z
   .enum(['local', 'prod'])
   .default('prod')
-  .describe("Which ClickStack: the mini's local one or production")
+  .describe("Which ClickStack: production, or the mini's local one (on demand, not running by default)")
 const maxChars = z
   .int()
   .min(1)

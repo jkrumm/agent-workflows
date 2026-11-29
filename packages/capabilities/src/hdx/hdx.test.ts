@@ -478,11 +478,29 @@ describe('error mapping', () => {
     )
   })
 
-  test('an unreachable server is UPSTREAM_ERROR and the message does not carry the URL', async () => {
-    const { by, opts } = setup({ env: { HYPERDX_LOCAL_URL: 'http://127.0.0.1:1' } })
+  test('a refused local connection is NOT_RUNNING, sent once, and names how to start it, not the URL', async () => {
+    let sends = 0
+    const { by, opts } = setup({
+      env: { HYPERDX_LOCAL_URL: 'http://127.0.0.1:1' },
+      deps: {
+        fetch: (url, init) => {
+          sends++
+          return fetch(url, init)
+        },
+      },
+    })
     const error = await errorOf(by['hdx.tools'].call({ env: 'local' }, opts))
-    expect(error).toMatchObject({ code: 'UPSTREAM_ERROR' })
-    expect(error.message).toBe('hdx local unreachable')
+    expect(error).toMatchObject({ code: 'NOT_RUNNING', status: 503 })
+    expect(error.message).toContain('make -C ~/SourceRoot/vps clickstack-up')
+    expect(error.message).not.toContain('127.0.0.1')
+    expect(sends).toBe(1)
+  })
+
+  test('an unreachable prod server is UPSTREAM_ERROR and the message does not carry the URL', async () => {
+    const { by, opts } = setup({ env: { HYPERDX_PROD_URL: 'http://127.0.0.1:1', HYPERDX_PROD_ACCESS_KEY: KEY } })
+    const error = await errorOf(by['hdx.tools'].call({ env: 'prod' }, opts))
+    expect(error).toMatchObject({ code: 'UPSTREAM_ERROR', data: { exhausted: true } })
+    expect(error.message).toBe('hdx prod unreachable')
   })
 })
 
