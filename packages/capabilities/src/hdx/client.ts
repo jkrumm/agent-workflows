@@ -1,5 +1,5 @@
 import { fail } from '../errors.ts'
-import { Attempt, withRetries } from '../transports/http.ts'
+import { Attempt, isConnectRefused, withRetries } from '../transports/http.ts'
 import { type HdxEnv, hdxBase, hdxKey, type ResolvedHdxDeps } from './deps.ts'
 
 /** How much of an error body travels in the message: enough for a validation error, not a page. */
@@ -104,6 +104,12 @@ async function send(
       if (error instanceof Error && error.name === 'TimeoutError')
         throw new Attempt(`hdx ${hdxEnv} timed out after ${deps.timeoutMs / 1000} s`, false)
       if (error instanceof Error && error.name === 'AbortError') throw error
+      // The local ClickStack is on demand, so a refused connection is its normal state, not an outage to retry.
+      if (hdxEnv === 'local' && isConnectRefused(error))
+        throw fail(
+          'NOT_RUNNING',
+          'hdx local is not running (it is on demand): start it with `make -C ~/SourceRoot/vps clickstack-up`, or use env prod',
+        )
       // The cause names the URL; the message names the environment only.
       throw new Attempt(`hdx ${hdxEnv} unreachable`, true)
     }

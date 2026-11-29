@@ -26,7 +26,7 @@ The `agw` objects there are a copy; this directory is the one that gets applied.
 | Alert | Tile | Interval | Fires when |
 |-|-|-|-|
 | gateway silent | Gateway spans / 1 h | 1h | fewer than 1 `agw-gateway` span |
-| failed runs | Failed root runs per workflow | 1h | a workflow (not `cap.web.*`) has >= 3 failed root runs, a `NOT_FOUND` answer not counted |
+| failed runs | Failed root runs per workflow | 1h | a workflow (not `cap.web.*`) has >= 3 failed root runs, a `NOT_FOUND` or `NOT_RUNNING` answer not counted |
 | failed web runs | Failed root runs per web capability | 1h | a `cap.web.*` capability has >= 20 failed root runs |
 | gateway errors | Gateway error spans | 15m | >= 5 error spans, caller `modelpick` excluded |
 | error logs | Error logs / 15 min | 15m | >= 3 error-level logs of `agw`, `agw-gateway`, `agw-audio` |
@@ -34,7 +34,7 @@ The `agw` objects there are a copy; this directory is the one that gets applied.
 | dead workflow | Workflows with every run failed in 6 h | 1h | a workflow with >= 3 root runs in 6 h failed every one |
 
 A failed root run is `agw.run` span with `agw.run.id = agw.run.root_id`, `StatusCode = 'Error'`, purpose not `verify`
-or `eval` (the deploy's probes fail on purpose: 136 of the 14 days' failures are `door.speech` probes). A run that ends in a capability's `NOT_FOUND` (`"code":"NOT_FOUND"` in `agw.error.message`) is not a failed run of the per-workflow tile either: asking for a part number or package nobody lists is the lookup's answer, not a breakage (2026-11-17: 23 `cap.shop.offers` runs in four minutes, every one "idealo has no product with part number …"). The reason table still lists them, and the dead-workflow alert still fires when every run of a workflow fails, whatever the reason, so a parser that stopped finding anything is not hidden. The cost and
+or `eval` (the deploy's probes fail on purpose: 136 of the 14 days' failures are `door.speech` probes). A run that ends in a capability's `NOT_FOUND` (`"code":"NOT_FOUND"` in `agw.error.message`) is not a failed run of the per-workflow tile either: asking for a part number or package nobody lists is the lookup's answer, not a breakage (2026-11-17: 23 `cap.shop.offers` runs in four minutes, every one "idealo has no product with part number …"). `NOT_RUNNING` is not counted there either: the local ClickStack is on demand, so `agw hdx query --env local` while it is down is the caller's missing step, answered with the command that starts it (2026-11-29: three such calls from two sessions fired the alert). The reason table still lists both, and the dead-workflow alert still fires when every run of a workflow fails, whatever the reason, so a parser that stopped finding anything is not hidden. The cost and
 dead-workflow tiles are raw SQL with a fixed window anchored at `{endDateMilliseconds}`, so they hold the same number
 on the dashboard and in the alert. To silence one: `agw hdx write clickstack_save_alert` with its id and a changed
 threshold, or delete the file and the live alert; `agw hdx query clickstack_get_alert '{}'` finds the id.
