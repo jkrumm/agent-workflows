@@ -41,9 +41,9 @@ function markRestart(home: string, epoch: number) {
 }
 
 /**
- * A port nothing else binds for the twenty seconds a test keeps it free. bind(0) draws from the ephemeral range, which
- * the parallel test files' fake hosts use: a port freed here was taken by one of them, and its 401 exits the ping 3.
- * So pick below every common ephemeral range (Linux 32768+, macOS 49152+) and probe it free.
+ * A port below every common ephemeral range (Linux 32768+, macOS 49152+), probed free now. bind(0) draws from the
+ * ephemeral range, which the parallel test files' fake hosts use: a port freed from there was taken by one of them, and
+ * its 401 exits the ping 3. Nothing reserves the port after the probe; only a fixed-port listener could still take it.
  */
 async function freePort(): Promise<number> {
   for (let attempt = 1; ; attempt++) {
