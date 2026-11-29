@@ -955,6 +955,7 @@ describe('parseHtml (HTMLRewriter)', () => {
       'unclosed attribute quotes': '<a href="'.repeat(size / 9),
       'unclosed links with text': '<a href="/x">t'.repeat(size / 14),
       'many links': '<a href="/x">t</a>'.repeat(size / 18),
+      'a megabyte base under many links': `<base href="https://example.com/${'a/'.repeat(500_000)}">${'<a href=a>x</a>'.repeat(65_000)}`,
       'opening tags with no end': `<div${' x'.repeat(size / 2)}`,
       'unclosed comment': `<!--${'x'.repeat(size)}`,
       ampersands: '&amp'.repeat(size / 4),
@@ -1005,9 +1006,13 @@ describe('parseHtml (HTMLRewriter)', () => {
       'one marker repeated': [marker.repeat(300_000), [`/a?${'q=1&'.repeat(1_000)}`]],
       'a megabyte href repeated': [marker.repeat(300_000), [`/a?${'q=1&'.repeat(250_000)}`]],
     }
+    const longBase = `https://example.com/${'a/'.repeat(500_000)}`
+    const many = Array.from({ length: 20_000 }, (_, i) => `a${i}`)
+    const marked = many.map((_, i) => `x\uE000${i}\uE001\n`).join('')
+    shapes['many links under a megabyte base'] = [marked, many]
     for (const [name, [text, hrefs]] of Object.entries(shapes)) {
       const started = performance.now()
-      renderLinks(text, hrefs, 'https://example.com/')
+      renderLinks(text, hrefs, name.endsWith('base') ? longBase : 'https://example.com/')
       expect({ name, fast: performance.now() - started < 3_000 }).toEqual({ name, fast: true })
     }
   })
@@ -1938,7 +1943,13 @@ describe('web.fetch through a real browser', () => {
   })
 
   test('the raw HTML comes back only when asked for', async () => {
-    const browser = fakeBrowser([{ title: 'Jura E4', text: REAL, html: '<html><body>raw</body></html>' } as never])
+    const browser = fakeBrowser(
+      [{ title: 'Jura E4', text: REAL, html: '<html><body>raw</body></html>' } as never],
+      [],
+      {
+        linked: { text: `Item\uE0000\uE001`, hrefs: ['https://shop.example.com/item'] },
+      },
+    )
     try {
       const withHtml = await browser.read('https://shop.example.com/jura-e4', new AbortController().signal, {
         html: true,

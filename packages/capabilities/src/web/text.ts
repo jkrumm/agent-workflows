@@ -1,4 +1,4 @@
-import { linkMarker, renderLinks, stripMarkers, unmarked } from './links.ts'
+import { linkMarker, MAX_HREF_CHARS, renderLinks, stripMarkers, unmarked } from './links.ts'
 
 const ENTITIES: Record<string, string> = {
   amp: '&',
@@ -153,7 +153,8 @@ export async function parseHtml(
   if (pageUrl === undefined || hrefs.length === 0) return page
   let base = pageUrl
   try {
-    if (baseHref !== undefined) base = new URL(decodeEntities(baseHref), pageUrl).toString()
+    if (baseHref !== undefined && baseHref.length <= MAX_HREF_CHARS)
+      base = new URL(decodeEntities(baseHref), pageUrl).toString()
   } catch {
     // An unreadable `<base>` leaves the page's own address.
   }
