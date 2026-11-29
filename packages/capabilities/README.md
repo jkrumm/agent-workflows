@@ -138,6 +138,19 @@ All four are `POST` with a JSON body. The model comes from the route; an eval ru
 
 **Token effect / cache effect.** Output is a handful of tokens, so cost is almost all input. Same fixed-prefix layout and rate-based cost as `llm.summarize`. Titling a text you already summarized with `llm.summarize` is cheaper on the summary than on the original.
 
+### `llm.read` — route `llm.read` (`anthropic`, the HARD tier)
+
+`agw llm read --instructions '<what to read out>' --schema @schema.json < document.txt`, JSON output. Input `{ text, instructions, schema }`, output `{ answer, model }`; HTTP `POST /llm/read`. The reading model for a private document: one tool-free call (no web, no vault), Sonnet medium, with the tier's GPT-on-IU fallback.
+
+- **The document is stdin only** (`x-cli.stdinOnly`): the CLI refuses `--text <value>`, which the process list would show, and does not echo it. `--text -` and a plain pipe are the two forms.
+- **Trust.** `instructions` and `schema` are the caller's own words and reach the model as instructions, so never build them from document text. `text` is fenced as data under a per-call random token, fence markers made inert, rules before it and a re-assertion after.
+- **Limits.** `text` at most 120 000 characters, `instructions` 8 000, `schema` 20 000 of JSON. More is refused, never cut. The answer's ceiling is the tier's 32 000 tokens.
+- **The schema is a closed subset** (`src/capabilities/caller-schema.ts`); anything else is `BAD_REQUEST` before a call, so no keyword passes as validated without being enforced. The root is `type: object`. Allowed: `type` (a list for scalars only), `properties`, `required`, `items`, `enum`, `const`, `anyOf`, `description`, `title`, `format` (`date`, `date-time`, `time`, `duration`, `email`, `hostname`, `uri`, `ipv4`, `ipv6`, `uuid`), the string, number and array bounds and `pattern`. Every object names its properties and is closed. Refused: `$ref`, `allOf`, `oneOf`, `not`, `default`, open maps, tuples, and a keyword beside `anyOf` or `enum`. A nullable object or array is `anyOf: [{…}, {"type":"null"}]`. A field the document may not hold should be nullable or optional.
+- **Validation.** The wire carries the schema as structured output (§Schema output); `answer` is then checked against all of it, re-asked once, then `INVALID_OUTPUT`. The reason names paths and rules, never a value or a key the model made up, because error text reaches spans.
+- **What is kept.** Like every capability over HTTP it is a `cap.llm.read` run: the run row in the host's Postgres holds the input (document included) and the answer, as `decide` does. Spans, logs and usage rows carry neither.
+
+**Token effect / cache effect.** The document is sent once (measured 2026-11-29: 96 000 characters of German were 57 000 input tokens, $0.12 and 2.6 s on the primary; the fallback took the same schema); the fixed system prompt comes first, the request and schema follow, the document last. A rejected answer costs a second full call.
+
 ### `decide` — route `decide` (`iu-decision`)
 
 `agw decide --questions '{"q":{"type":"choice","instructions":"…","options":{"a":"…","b":"…"}}}'`, state from stdin; JSON output. Input `{ state, questions }` where each question is `choice` (`options`: id → description, 2 to 255) or `boolean`. Output `{ answers, model, truncatedChars, latencyMs, usage }` (`usage`: see `triage`): a choice answers `{ choice, confidence, probabilities }`, a boolean `{ value, confidence, probability }` (`probability` is P(true), `value` is `probability >= 0.5`). The API rounds probabilities to two decimals. The model cannot search or read anything: `state` is its whole world. State beyond 60 000 characters is cut and reported in `truncatedChars`.

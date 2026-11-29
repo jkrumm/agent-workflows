@@ -12,6 +12,11 @@ export interface CliSpec {
   positional?: string[]
   /** Input property read from stdin when it is not given as an argument or flag. */
   stdin?: string
+  /**
+   * Default: false. True: the CLI takes the `stdin` property from stdin only and refuses it as a flag value, for a private
+   * text, which argv would show in the process list. HTTP and in-process calls are as for any property.
+   */
+  stdinOnly?: boolean
   /** Default: false. */
   mutating?: boolean
   /** Default: `plain`. */
@@ -41,7 +46,7 @@ export interface CliResume {
 export type ResolvedCliSpec = Required<
   Pick<CliSpec, 'command' | 'positional' | 'mutating' | 'defaultFormat' | 'kind'>
 > &
-  Pick<CliSpec, 'stdin' | 'plainField' | 'resume' | 'hidden' | 'serverOnly' | 'typedFlags'>
+  Pick<CliSpec, 'stdin' | 'stdinOnly' | 'plainField' | 'resume' | 'hidden' | 'serverOnly' | 'typedFlags'>
 
 export interface RouteSpec {
   /** Default: `POST`. */
@@ -103,6 +108,8 @@ export function resolveDefinition<I extends z.ZodObject, O extends z.ZodType>(
     if (!properties.includes(name))
       throw new Error(`capability ${def.id}: cli names "${name}", not a property of its input`)
   }
+  if (def.cli?.stdinOnly && (!def.cli.stdin || def.cli.positional?.includes(def.cli.stdin)))
+    throw new Error(`capability ${def.id}: stdinOnly needs a stdin property that is not positional`)
   return {
     cli: {
       command: def.cli?.command ?? def.id.split('.'),
@@ -112,6 +119,7 @@ export function resolveDefinition<I extends z.ZodObject, O extends z.ZodType>(
       kind: def.cli?.kind ?? 'capability',
       ...(def.cli?.resume ? { resume: def.cli.resume } : {}),
       ...(def.cli?.stdin ? { stdin: def.cli.stdin } : {}),
+      ...(def.cli?.stdinOnly ? { stdinOnly: true } : {}),
       ...(def.cli?.plainField ? { plainField: def.cli.plainField } : {}),
       ...(def.cli?.hidden ? { hidden: true } : {}),
       ...(def.cli?.serverOnly ? { serverOnly: true } : {}),

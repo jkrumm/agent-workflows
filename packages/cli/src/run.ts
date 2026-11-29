@@ -243,6 +243,14 @@ class Runner {
     // An optional one is read when given as `-`, the Unix marker for "from stdin".
     const stdinField = command.fields.find((f) => f.name === command.x.stdin)
     if (stdinField) {
+      const given = values[stdinField.name]
+      if (command.x.stdinOnly && given !== undefined && given !== '-') {
+        // The value is not echoed: it is the private text.
+        throw usage(
+          `--${stdinField.flag} is read from stdin only: pipe it, a value on the command line shows in the process list`,
+          `usage: ${usageLine(command)}`,
+        )
+      }
       const explicit = values[stdinField.name] === '-'
       const implicit = stdinField.required && values[stdinField.name] === undefined && !this.io.stdinIsTTY
       if (explicit || implicit) {
