@@ -22,7 +22,7 @@ import { formatTranscript, videoIdOf } from './youtube.ts'
 import { isPrivateAddress } from './ssrf.ts'
 import { alternateUrls, cleanUrl, incompleteReason, isLoginWall, productIdNotice } from './pages.ts'
 import { parseHtml } from './text.ts'
-import { linkTarget, renderLinks } from './links.ts'
+import { linkTarget, MAX_LINKS, renderLinks } from './links.ts'
 
 const GATEWAY = { AGW_API_SECRET: 'agw-token', AGW_GATEWAY_URL: 'http://127.0.0.1:7794' }
 const SONAR_URL = 'http://127.0.0.1:7794/openai/v1/chat/completions'
@@ -1012,9 +1012,35 @@ describe('parseHtml (HTMLRewriter)', () => {
     shapes['many links under a megabyte base'] = [marked, many]
     for (const [name, [text, hrefs]] of Object.entries(shapes)) {
       const started = performance.now()
-      renderLinks(text, hrefs, name.endsWith('base') ? longBase : 'https://example.com/')
+      renderLinks(text, hrefs, name.endsWith('base') ? longBase : 'https://example.com/', 'https://example.com/')
       expect({ name, fast: performance.now() - started < 3_000 }).toEqual({ name, fast: true })
     }
+  })
+
+  test('an over-long <base> leaves its relative links out and keeps the absolute ones', async () => {
+    const { linked } = await parseHtml(
+      `<head><base href="/${'d/'.repeat(2_100)}"></head><body><a href="rel">Rel</a> <a href="https://other.example.org/p">Abs</a></body>`,
+      'https://example.com/start',
+    )
+    expect(linked).toBe('Rel Abs <https://other.example.org/p>')
+  })
+
+  test('links past MAX_LINKS print no address', () => {
+    const hrefs = Array.from({ length: MAX_LINKS + 5 }, (_, i) => `https://example.com/${i}`)
+    const marked = hrefs.map((_, i) => `x\uE000${i}\uE001 `).join('')
+    const linked = renderLinks(marked, hrefs, 'https://example.com/', 'https://example.com/')
+    expect(linked.split(' <').length - 1).toBe(MAX_LINKS)
+    expect(linked).toContain(`example.com/${MAX_LINKS - 1}>`)
+    expect(linked).not.toContain(`example.com/${MAX_LINKS}>`)
+  })
+
+  test('105000 relative links under a 4000-character base stay fast and print nothing', () => {
+    const base = `https://example.com/${'a/'.repeat(1_990)}`
+    const hrefs = Array.from({ length: 105_000 }, (_, i) => `b${i}`)
+    const marked = hrefs.map((_, i) => `\uE000${i}\uE001`).join(' ')
+    const started = performance.now()
+    const linked = renderLinks(marked, hrefs, base, base)
+    expect({ linked, fast: performance.now() - started < 3_000 }).toEqual({ linked: '', fast: true })
   })
 
   test('direction marks written as entities do not hide the stated ASIN', async () => {
@@ -1024,11 +1050,13 @@ describe('parseHtml (HTMLRewriter)', () => {
 
   test('a sponsored Amazon link is the item it leads to, and never another origin', () => {
     const base = 'https://www.amazon.de/s?k=x'
-    expect(linkTarget('/sspa/click?ie=UTF8&url=%2FName%2Fdp%2FB0AAAAAAA1%2Fref%3Dsr', base)).toBe(
+    expect(linkTarget('/sspa/click?ie=UTF8&url=%2FName%2Fdp%2FB0AAAAAAA1%2Fref%3Dsr', base, base)).toBe(
       'https://www.amazon.de/dp/B0AAAAAAA1',
     )
-    expect(linkTarget('/sspa/click?url=%2F%2Fevil.example.com%2Fx', base)).toStartWith('https://www.amazon.de/sspa/')
-    expect(linkTarget('https://example.com/a/dp/B0AAAAAAA1/more', base)).toBe(
+    expect(linkTarget('/sspa/click?url=%2F%2Fevil.example.com%2Fx', base, base)).toStartWith(
+      'https://www.amazon.de/sspa/',
+    )
+    expect(linkTarget('https://example.com/a/dp/B0AAAAAAA1/more', base, base)).toBe(
       'https://example.com/a/dp/B0AAAAAAA1/more',
     )
   })

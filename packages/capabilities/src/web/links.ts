@@ -9,6 +9,8 @@ const STRAY = /[\uE000\uE001]/g
 const MAX_LINK_CHARS = 500
 /** An href longer than this is not even parsed: tracking can be cut to a short address, megabytes of inline data cannot. */
 export const MAX_HREF_CHARS = 4_096
+/** Links marked per page: far above any real list, a bound on what a hostile page can make the host parse. */
+export const MAX_LINKS = 20_000
 const TRACKING_PARAM = /^(?:utm_\w+|gclid|fbclid|msclkid)$/i
 const AMAZON_HOST = /(?:^|\.)amazon\.(?:[a-z]{2,3}|com?\.[a-z]{2})$/i
 const AMAZON_ITEM = /\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})(?=\/|$)/i
@@ -39,9 +41,10 @@ const withoutFragment = (url: URL) => {
 /**
  * The address a link is printed as, or undefined for one that is no page of its own (not http(s), the page itself, an
  * address too long to be worth it). Absolute, without credentials, fragment or tracking parameters. An Amazon product
- * link, sponsored ones included, is cut to `/dp/<id>`: its real form is hundreds of characters of tracking.
+ * link, sponsored ones included, is cut to `/dp/<id>`: its real form is hundreds of characters of tracking. Without a
+ * `base` (an over-long `<base>`) a relative address is no address.
  */
-export function linkTarget(href: string, base: string, page: string = base): string | undefined {
+export function linkTarget(href: string, base: string | undefined, page: string): string | undefined {
   let url: URL
   let self: string
   if (href.length > MAX_HREF_CHARS) return undefined
@@ -74,10 +77,12 @@ export function linkTarget(href: string, base: string, page: string = base): str
  * The text is hostile and megabytes long, and this runs on the host's event loop: a link's address is worked out once
  * however often its marker repeats (a rendered page can write markers), and no pattern here backtracks over a run.
  */
-export function renderLinks(marked: string, hrefs: readonly string[], base: string, page: string = base): string {
+export function renderLinks(marked: string, hrefs: readonly string[], base: string | undefined, page: string): string {
   // A page writes these two as well (`<base>`, `history.replaceState`), and every link is resolved against them: one too
-  // long to be an address costs the page its links rather than the host a parse of it per link.
-  const resolvable = base.length <= MAX_HREF_CHARS && page.length <= MAX_HREF_CHARS
+  // long to be an address costs the page its links rather than the host a parse of it per link. A relative link under a
+  // `<base>` that long is left out, not resolved against the page.
+  const resolvable = page.length <= MAX_HREF_CHARS
+  const resolveAgainst = base !== undefined && base.length <= MAX_HREF_CHARS ? base : undefined
   const printed = new Set<string>()
   const used = new Set<number>()
   return (
@@ -85,9 +90,9 @@ export function renderLinks(marked: string, hrefs: readonly string[], base: stri
       .replace(MARKER, (_whole, digits: string) => {
         const index = Number(digits)
         const href = hrefs[index]
-        if (!resolvable || href === undefined || used.has(index)) return ''
+        if (!resolvable || index >= MAX_LINKS || href === undefined || used.has(index)) return ''
         used.add(index)
-        const target = linkTarget(href, base, page)
+        const target = linkTarget(href, resolveAgainst, page)
         if (!target || printed.has(target)) return ''
         printed.add(target)
         return ` <${target}>`
