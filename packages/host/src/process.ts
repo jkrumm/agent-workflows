@@ -9,6 +9,8 @@ export type ExecOptions = {
   timeoutMs: number
   env?: Record<string, string>
   signal?: AbortSignal
+  /** Written to the helper's stdin, which is otherwise closed. */
+  stdin?: string
 }
 
 /** What the review and the factory run helpers through: argv, no shell. Tests replace it; it never throws. */
@@ -75,12 +77,12 @@ export const createExec =
   (source: Env): Exec =>
   async (argv, options) => {
     const failed = (message: string): ExecResult => ({ stdout: '', stderr: message, code: null, timedOut: false })
-    let proc: Bun.Subprocess<'ignore', 'pipe', 'pipe'>
+    let proc: Bun.Subprocess<'ignore' | Uint8Array, 'pipe', 'pipe'>
     try {
       proc = Bun.spawn([...argv], {
         cwd: options.cwd,
         env: { ...helperEnv(source), ...options.env },
-        stdin: 'ignore',
+        stdin: options.stdin === undefined ? 'ignore' : new TextEncoder().encode(options.stdin),
         stdout: 'pipe',
         stderr: 'pipe',
         detached: true, // its own process group: a timeout or abort signals the group, grandchildren included

@@ -1015,9 +1015,9 @@ describe('covered', () => {
       pool,
       schema: db.schema,
       stateDir,
-      git: (cwd, args) => {
+      git: (cwd, args, stdin) => {
         spawned++
-        return gitRunner(cwd, args)
+        return gitRunner(cwd, args, stdin)
       },
       env: process.env,
     })
@@ -1039,6 +1039,90 @@ describe('covered', () => {
     // every job touches the file, the worst case. Before: ~4 processes per (commit, job) pair, 474 here; now the commit
     // facts and the graph once, the router per commit, and git per pair only for the commits no free test covers
     expect(spawned).toBeLessThan(300)
+  }, 120_000)
+
+  describe('the reviewed head plus changes that route none', () => {
+    const files = {
+      'REVIEW.md': '---\nnone: [gen/**]\n---\n',
+      'src/a.ts': lines(20),
+      'src/[id].ts': lines(2),
+      'gen/out.ts': lines(2),
+    }
+    const edited = lines(20).replace('line10 = 10', 'line10 = 100')
+    const reviewed = async (changes: Record<string, string>) => {
+      const s = service()
+      const root = repo(files)
+      const start = git(root, 'rev-parse', 'HEAD')
+      for (const [path, content] of Object.entries(changes)) write(root, path, content)
+      const job = await ready(s.prepare({ cwd: root }))
+      await s.submit({ jobId: job.jobId, attempt: 1, reply: fakeReviewer(job.jobDir) })
+      return { s, root, start, job }
+    }
+
+    // one squash commit with the reviewed change and something more: no patch or replay can match it
+    test('a doc, a REVIEW.md-none file or whitespace on top of the reviewed change keeps it covered', async () => {
+      const extras: Record<string, string>[] = [
+        { 'docs/x.md': '# plan\n' },
+        { 'gen/out.ts': lines(5) },
+        { 'src/a.ts': `${edited}\n\n` },
+      ]
+      for (const extra of extras) {
+        const { s, root, start, job } = await reviewed({ 'src/a.ts': edited, 'src/[id].ts': lines(3) })
+        const sha = commit(root, extra, 'squash')
+        const out = await s.covered({ cwd: root, range: `${start}..HEAD` })
+        expect(out.commits.map((c) => [c.sha, c.coveredBy])).toEqual([[sha, job.jobId]])
+      }
+    })
+
+    test('an added file the review read, plus a doc, stays covered', async () => {
+      const { s, root, start, job } = await reviewed({ 'src/new.ts': lines(3) })
+      commit(root, { 'docs/x.md': '# plan\n' }, 'squash')
+      const out = await s.covered({ cwd: root, range: `${start}..HEAD` })
+      expect(out.commits[0]).toMatchObject({ coveredBy: job.jobId })
+    })
+
+    test('a code change on top of the reviewed change does not', async () => {
+      const extras: Record<string, string>[] = [{ 'src/[id].ts': lines(4) }, { 'src/other.ts': lines(2) }]
+      for (const extra of extras) {
+        const { s, root, start } = await reviewed({ 'src/a.ts': edited })
+        commit(root, extra, 'squash')
+        const out = await s.covered({ cwd: root, range: `${start}..HEAD` })
+        expect(out.commits[0]).toMatchObject({ coveredBy: null, reason: 'stale' })
+      }
+    })
+  })
+
+  // a busy repo holds more than a thousand jobs: a stale commit must not pay several git processes for each of them
+  test('a stale commit of files no review names together costs at most one more git process per extra review', async () => {
+    let spawned = 0
+    const counting = createReviewService({
+      pool,
+      schema: db.schema,
+      stateDir,
+      git: (cwd, args, stdin) => {
+        spawned++
+        return gitRunner(cwd, args, stdin)
+      },
+      env: process.env,
+    })
+    const cost = async (reviews: number) => {
+      const s = service()
+      const root = repo({ 'src/a.ts': lines(2) })
+      for (let i = 0; i < reviews; i++) {
+        write(root, 'src/a.ts', lines(3 + i))
+        const job = await ready(s.prepare({ cwd: root }))
+        await s.submit({ jobId: job.jobId, attempt: 1, reply: fakeReviewer(job.jobDir) })
+        commit(root, {}, `reviewed ${i}`)
+      }
+      const files = { 'src/a.ts': `${lines(30)}export const late = 1\n`, 'src/b.ts': lines(2) }
+      const late = commit(root, files, 'late')
+      spawned = 0
+      const out = await counting.covered({ cwd: root, range: 'HEAD~1..HEAD' })
+      expect(out.commits[0]).toMatchObject({ sha: late, reason: 'stale' })
+      return spawned
+    }
+    // the disproving file is one process per distinct pair of blobs, so each older head adds at most that one
+    expect((await cost(12)) - (await cost(2))).toBeLessThanOrEqual(10)
   }, 120_000)
 
   test('route answers the decision alone', async () => {

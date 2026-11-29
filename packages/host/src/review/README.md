@@ -177,13 +177,21 @@ head is neither `c`'s tree, nor a descendant of `c`, nor the same patch or repla
 `no-review`) or `uncovered`. A range `covered` could not read is not an answer: the call fails (non-zero exit, a
 message naming the git or ledger read), never `covered: false`.
 
-**Cost.** `covered` is ledger and git only, and its price is git processes (the host runs it at load 30). One `git log`
-yields every commit's parent, tree and subject; one `git rev-list --parents` yields the commit graph of the range's head
-and the jobs' heads, from which every ancestry and "does the head exist" test is answered in process (generation numbers
-cut the walk); REVIEW.md of a revision is read once. The router runs once per commit, four commits at a time. The tests
-run cheapest first, each over every eligible job before the next (tree or history match; patch-id; replay; none or tests-only delta), so a
-covered commit costs no git process per job, and the git-backed ones run only for a job whose files include one of the
-commit's. Measured on the live ledger, 8 commits at load 14: 41 s before, 2 s after, the same verdicts.
+**Cost.** `covered` is ledger and git only, and its price is git processes (the host runs it at load 30, and a busy repo
+holds more than a thousand jobs in the window). One `git log` yields every commit's parent, tree and subject; one
+`git rev-list` yields the commit graph of the range's head and the jobs' bases and heads, from which ancestry, "does the
+head exist" and a job's own commits are answered in process (generation numbers cut the walk); REVIEW.md of a revision is
+read once. The router runs once per commit, four commits at a time. The tests run cheapest first, each over every eligible
+job before the next (tree or history match; patch-id; replay; none or tests-only delta), so a covered commit costs no git process
+per job. For a commit no free test covers, what differs between two trees is read in batches (`git diff-tree --stdin`,
+200 pairs per process):
+
+- A patch-id is computed only for a reviewed change that names exactly the commit's files.
+- `J.head..c` is routed only for a head no modified file disproves: a real content change (whitespace and blank lines
+  aside) in a file that needs review (`route.ts` `keepsReview`) and is no test means the delta is neither none nor
+  tests-only. That check is one git process per distinct pair of blobs, not per job.
+
+Measured on the live ledger, one stale 38-file commit against 1,341 jobs: 223 s before, 4 s after, the same verdict.
 
 **Patch-id and replay match.** A lead reviews, fixes, rebases on a master that moved and squash-merges, so the merged
 commit's tree is never the reviewed tree. Two tests cover that, each against the same *reviewed changes*: `J`'s whole

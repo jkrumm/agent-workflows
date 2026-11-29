@@ -2,13 +2,25 @@
 // The wave gate and the software factory read `covered`; the router is `routeRange`, never a second copy.
 //
 // It answers from the ledger and from git, never from a model, and its cost is the number of git processes: the host runs
-// it at load 30. So every question about history (is A an ancestor of B, does the reviewed head exist) is answered from one
-// in-process commit graph, the commit facts come from one `git log`, and a git call per (commit, job) pair is made only
-// for a job that touched the commit's files, after the free tests failed.
+// it at load 30, and a busy repo holds more than a thousand jobs in the window. So every question about history (is A an
+// ancestor of B, which commits are a job's, does the reviewed head exist) is answered from one in-process commit graph,
+// the commit facts come from one `git log`, what differs between two trees comes from batched `git diff-tree` calls, and
+// a git process for a (commit, job) pair is made only for a job those reads cannot rule out.
 import type { ReviewContext } from './context.ts'
 import type { Job } from './ledger.ts'
-import { patchId, replayTree, repoIdentity, resolveRoot, tryGit } from './repo.ts'
-import { atLeast, type GitRunner, maxTier, routeRange, TEST, type Tier } from './route.ts'
+import { diffTrees, patchId, replayTree, repoIdentity, resolveRoot, tryGit } from './repo.ts'
+import {
+  atLeast,
+  DEFAULT_REVIEW_CONFIG,
+  type GitRunner,
+  keepsReview,
+  maxTier,
+  parseReviewMd,
+  type ReviewConfig,
+  routeRange,
+  TEST,
+  type Tier,
+} from './route.ts'
 import { type CoveredOutputValue, ReviewError } from './schema.ts'
 import { scopeProblem, splitRange } from './scope.ts'
 
@@ -17,6 +29,8 @@ const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 /** Commits routed at once: git processes in flight, not CPU. */
 const CONCURRENCY = 4
 const RELATED_LIMIT = 3
+/** A longer list of paths is not named to git: the unrestricted diff answers. */
+const NAMED_PATHS = 200
 const FIELD = '\x1f'
 const RECORD = '\x1e'
 
@@ -27,23 +41,32 @@ interface CommitFacts {
   subject: string
 }
 
-/** The commit graph of the range's head and the jobs' heads, with generation numbers to cut every ancestry walk short. */
+/** One reviewed change, `git diff base head`, that a landed commit can repeat. */
+type Change = [base: string, head: string]
+
+/** The commit graph of the range's head and the jobs' bases and heads, with generation numbers to cut every ancestry walk short. */
 interface Graph {
   has: (sha: string) => boolean
+  treeOf: (sha: string) => string | undefined
+  /** The non-merge commits of `base..head` as (parent, commit), oldest first. */
+  commitsOf: (base: string, head: string) => Change[]
   /** `a` is `b` or an ancestor of `b`. A commit the graph does not hold is nobody's ancestor. */
   reaches: (a: string, b: string) => boolean
 }
 
 async function commitGraph(git: GitRunner, root: string, tip: string, heads: string[]): Promise<Graph> {
   // `--ignore-missing`: a job head that was a snapshot commit and has been collected is left out, never an error
-  const out = await tryGit(git, root, ['rev-list', '--parents', '--topo-order', '--ignore-missing', tip, ...heads])
+  const format = ['--no-commit-header', '--format=%H %T %P', '--topo-order', '--ignore-missing']
+  const out = await tryGit(git, root, ['rev-list', ...format, tip, ...heads])
   if (out === null) throw new Error(`could not read the commit graph of ${root}`)
   const parents = new Map<string, string[]>()
+  const trees = new Map<string, string>()
   const order: string[] = []
   for (const line of out.split('\n')) {
-    const [sha, ...rest] = line.split(' ')
-    if (!sha) continue
-    parents.set(sha, rest)
+    const [sha, tree, ...rest] = line.split(' ')
+    if (!sha || !tree) continue
+    trees.set(sha, tree)
+    parents.set(sha, rest.filter(Boolean))
     order.push(sha)
   }
   // topo order lists a child before its parents: walking it backwards sees every parent first
@@ -77,7 +100,31 @@ async function commitGraph(git: GitRunner, root: string, tip: string, heads: str
     verdicts.set(key, found)
     return found
   }
-  return { has: (sha) => parents.has(sha), reaches }
+  const commitsOf = (base: string, head: string): Change[] => {
+    if (!parents.has(base) || !parents.has(head)) return []
+    const found: Change[] = []
+    const seen = new Set<string>()
+    const stack = [head]
+    while (stack.length > 0) {
+      const sha = stack.pop()!
+      if (seen.has(sha) || reaches(sha, base)) continue
+      seen.add(sha)
+      const mine = parents.get(sha) ?? []
+      if (mine.length === 1) found.push([mine[0]!, sha])
+      stack.push(...mine)
+    }
+    return found.reverse()
+  }
+  return { has: (sha) => parents.has(sha), treeOf: (sha) => trees.get(sha), commitsOf, reaches }
+}
+
+const pathSet = (paths: string[]): string => [...paths].sort().join('\n')
+
+/** One line of `diff-tree --raw`: `:<mode> <mode> <old> <new> <status>\t<path>`. */
+function rawEntry(line: string) {
+  const [meta = '', ...rest] = line.split('\t')
+  const [, , from = '', to = '', status = ''] = meta.split(' ')
+  return { from, to, status, path: rest.join('\t') }
 }
 
 /** `items` through `work`, at most `limit` at a time; the results keep the order of `items`. */
@@ -154,7 +201,8 @@ export async function covered(ctx: ReviewContext, input: { cwd: string; range: s
     args[0] === 'show' && args[1]?.endsWith(':REVIEW.md') ? reviewMd(args[1], () => git(cwd, args)) : git(cwd, args)
 
   const graphOf = memo<Graph>()
-  const graph = () => graphOf('graph', () => commitGraph(git, root, tip, [...new Set(candidates.map((j) => j.head))]))
+  const graph = () =>
+    graphOf('graph', () => commitGraph(git, root, tip, [...new Set(candidates.flatMap((j) => [j.diffBase, j.head]))]))
 
   // A reviewed change that was rebased or replayed: another tree. Two shapes land it: a squash-merge (one commit that
   // carries the whole job's change) and a rebase-merge (one commit per job commit, every SHA new). Both are matched
@@ -164,7 +212,6 @@ export async function covered(ctx: ReviewContext, input: { cwd: string; range: s
   const idOf = (base: string, head: string, options: { context?: 0 } = {}) =>
     patchIds(`${options.context ?? 'full'} ${base} ${head}`, () => patchId(git, root, base, head, options))
   const replays = memo<string | null>()
-  const jobCommits = memo<[parent: string, sha: string][]>()
   // A multi-round thread chains: round N's diffBase is round N-1's head, so a squash of the whole branch equals no single
   // job's patch but the cumulative one, from the first round's diffBase to this job's head.
   const chainStart = (job: Job): string => {
@@ -178,39 +225,105 @@ export async function covered(ctx: ReviewContext, input: { cwd: string; range: s
     }
   }
   // The reviewed changes a commit can repeat, cheapest first: the job's whole diff, the thread's chain up to it, each
-  // of its commits. A job head that no longer exists fails every git call on it: no match.
-  const anyChange = async (job: Job, matches: (base: string, head: string) => Promise<boolean>): Promise<boolean> => {
-    if (await matches(job.diffBase, job.head)) return true
+  // of its commits. A change whose head or base no longer exists is not listed.
+  const changesOf = (known: Graph, job: Job): Change[] => {
+    if (!known.has(job.head)) return []
     const first = chainStart(job)
-    if (first !== job.diffBase && (await matches(first, job.head))) return true
-    const commits = await jobCommits(job.id, async () => {
-      // no merges, so each line is a commit and its one parent; with real SHAs a one-commit job is the same (base, head)
-      // as its whole diff and is asked about once
-      const range = `${job.diffBase}..${job.head}`
-      const listed = await tryGit(git, root, ['rev-list', '--parents', '--reverse', '--no-merges', range])
-      return (listed?.split('\n') ?? []).flatMap((line): [string, string][] => {
-        const [sha, parent] = line.split(' ')
-        return sha && parent ? [[parent, sha]] : []
-      })
-    })
-    return (await pooled(commits, CONCURRENCY, ([base, head]) => matches(base, head))).includes(true)
+    const whole: Change[] = [[job.diffBase, job.head]]
+    if (first !== job.diffBase) whole.push([first, job.head])
+    return [...whole.filter(([base]) => known.has(base)), ...known.commitsOf(job.diffBase, job.head)]
   }
-  const samePatch = async (job: Job, parent: string, sha: string): Promise<boolean> => {
+  // Equal patch-ids (with or without context) name the same files, so only a change of exactly the commit's files is ever
+  // asked for one. The file sets of all jobs' changes are read once, in batches.
+  const changeIndex = memo<Map<string, Change[]>>()
+  const indexed = () =>
+    changeIndex('changes', async () => {
+      const known = await graph()
+      const byJob = new Map(candidates.map((job) => [job.id, changesOf(known, job)]))
+      const distinct = [...new Map([...byJob.values()].flat().map((c) => [c.join(' '), c])).values()]
+      const trees = distinct.map(([base, head]): [string, string] => [known.treeOf(base)!, known.treeOf(head)!])
+      const listed = await diffTrees(git, root, trees, { args: ['--name-status'] })
+      const files = new Map(
+        distinct.map((c, i) => [c.join(' '), pathSet(listed[i]!.map((line) => line.slice(line.indexOf('\t') + 1)))]),
+      )
+      const index = new Map<string, Change[]>()
+      for (const [id, changes] of byJob) {
+        for (const change of changes) {
+          const key = `${id}\n${files.get(change.join(' '))}`
+          const same = index.get(key)
+          if (same) same.push(change)
+          else index.set(key, [change])
+        }
+      }
+      return index
+    })
+  // the whole diff comes first and answers a squash: the others are asked only when it did not match
+  const anyChange = async ([first, ...rest]: Change[], matches: (base: string, head: string) => Promise<boolean>) => {
+    if (!first) return false
+    if (await matches(...first)) return true
+    return (await pooled(rest, CONCURRENCY, (change) => matches(...change))).includes(true)
+  }
+  const samePatch = async (changes: Change[], parent: string, sha: string): Promise<boolean> => {
+    if (changes.length === 0) return false
     const mine = await idOf(parent, sha)
     if (!mine) return false // an empty or unreadable diff matches nothing, and no job's patch needs computing
-    return anyChange(job, async (base, head) => (await idOf(base, head)) === mine)
+    return anyChange(changes, async (base, head) => (await idOf(base, head)) === mine)
   }
   // A master that changed a context line of the reviewed change alters its patch-id but not the change. Git's own merge
   // decides: the commit is covered when replaying the reviewed change onto its parent gives exactly its tree. The
   // context-free patch-id only spares a merge per (commit, job) pair for changes that cannot give that tree.
-  const sameReplay = async (job: Job, parent: string, sha: string, tree: string): Promise<boolean> => {
+  const sameReplay = async (changes: Change[], parent: string, sha: string, tree: string): Promise<boolean> => {
+    if (changes.length === 0) return false
     const mine = await idOf(parent, sha, { context: 0 })
-    if (!mine || !(await graph()).has(job.head)) return false
-    return anyChange(job, async (base, head) => {
+    if (!mine) return false
+    return anyChange(changes, async (base, head) => {
       if ((await idOf(base, head, { context: 0 })) !== mine) return false
       const replayed = await replays(`${base} ${head} ${parent}`, () => replayTree(git, root, base, head, parent))
       return replayed === tree
     })
+  }
+
+  // `J.head..c` routes to none or is tests-only only if no other file that needs review has a real content change between
+  // the two trees. One modified file that does disproves it, for every job that holds the same two blobs: routing (three
+  // diffs of two distant trees) is left to the jobs nothing disproves. A file only added or only removed disproves
+  // nothing: it can be a rename.
+  const contentChanges = memo<boolean>()
+  const hasContent = (from: string, to: string, entry: ReturnType<typeof rawEntry>) =>
+    contentChanges(`${entry.from} ${entry.to} ${entry.path}`, async () => {
+      const flags = ['--numstat', '--no-renames', '-w', '--ignore-blank-lines']
+      const out = await tryGit(git, root, ['--literal-pathspecs', 'diff', ...flags, from, to, '--', entry.path])
+      const [added, removed] = (out ?? '').split('\t')
+      return Number(added) + Number(removed) > 0
+    })
+  const configs = memo<ReviewConfig>()
+  const configOf = (object: string) =>
+    configs(object, async () => parseReviewMd(await tryGit(git, root, ['show', object])).config)
+  const disproven = async (from: string, to: string, lines: string[]): Promise<boolean> => {
+    const entries = lines.map(rawEntry)
+    // the config the router would read: REVIEW.md at the job's head, which is `to`'s unless the two differ
+    const own = entries.find((e) => e.path === 'REVIEW.md')
+    let config = DEFAULT_REVIEW_CONFIG
+    if (!own) config = await configOf(`${to}:REVIEW.md`)
+    else if (!/^0+$/.test(own.from)) config = await configOf(own.from)
+    for (const entry of entries) {
+      if (entry.status !== 'M' || entry.from === entry.to) continue
+      if (TEST.test(entry.path) || !keepsReview(entry.path, config)) continue
+      if (await hasContent(from, to, entry)) return true
+    }
+    return false
+  }
+  /** The head trees of `jobs` nothing disproves against `tree`: first over the commit's own files, then all. */
+  const notDisproven = async (jobs: Job[], tree: string, paths: string[]): Promise<Set<string>> => {
+    let left = [...new Set(jobs.map((j) => j.headTree))]
+    const named = paths.length <= NAMED_PATHS ? [[...new Set([...paths, 'REVIEW.md'])]] : []
+    for (const only of [...named, undefined]) {
+      const pairs = left.map((from): [string, string] => [from, tree])
+      const diffs = await diffTrees(git, root, pairs, { args: ['--raw', '--no-abbrev'], paths: only })
+      const kept: string[] = []
+      for (const [i, from] of left.entries()) if (!(await disproven(from, tree, diffs[i]!))) kept.push(from)
+      left = kept
+    }
+    return new Set(left)
   }
 
   const examine = async (fact: CommitFacts): Promise<CoveredOutputValue['commits'][number]> => {
@@ -234,14 +347,23 @@ export async function covered(ctx: ReviewContext, input: { cwd: string; range: s
     const eligible = atRequired.filter((job) => skipped(job).length === 0)
     const atTier = eligible.some(overlaps)
 
+    const files = pathSet([...touched])
+    const repeats = async (job: Job) => (await indexed()).get(`${job.id}\n${files}`) ?? []
+    const deltas = memo<Set<string>>()
+    const undisproven = () =>
+      deltas('heads', () => {
+        const jobs = eligible.filter((job) => overlaps(job) && has(job.head))
+        return notDisproven(jobs, tree, [...touched])
+      })
+
     // The ways a job's head can cover the commit, cheapest first and each over every eligible job before the next one
     // starts: a covered commit is found by a free test and never pays for a git process per job.
     const ways: ((job: Job) => boolean | Promise<boolean>)[] = [
       (job) => job.headTree === tree || reaches(sha, job.head),
-      (job) => overlaps(job) && samePatch(job, parent, sha),
-      (job) => overlaps(job) && sameReplay(job, parent, sha, tree),
+      async (job) => overlaps(job) && samePatch(await repeats(job), parent, sha),
+      async (job) => overlaps(job) && sameReplay(await repeats(job), parent, sha, tree),
       async (job) => {
-        if (!overlaps(job) || !has(job.head)) return false
+        if (!overlaps(job) || !has(job.head) || !(await undisproven()).has(job.headTree)) return false
         // the squash's delta from the job's head is docs-only or tests-only: no code a review would read, and land
         // takes such a commit without one
         const delta = await routeRange({ git: routingGit, repo: root, base: job.head, head: sha }).catch(() => null)
