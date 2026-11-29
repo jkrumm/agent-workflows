@@ -279,20 +279,21 @@ function retryPrompt(prompt: string, rejected: string, reason: string): string {
 }
 
 /**
- * A completion that must come back as JSON matching `schema`: a tolerant parse, then one re-ask with
+ * A completion that must come back as JSON matching `schema` (`jsonSchema`: its wire form, given when zod's `schema`
+ * cannot say it): a tolerant parse, then one re-ask with
  * the rejection reason, then `INVALID_OUTPUT`. A transport failure is not re-asked (the adapter
  * already retried it, and a second pass would only bill twice). The re-ask goes to the route that answered, so a call
  * that fell back stays on the fallback.
  */
 export async function completeJson<S extends z.ZodType>(
   deps: LlmDeps,
-  args: Omit<CompleteArgs, 'json' | 'raw' | 'jsonSchema'> & { schema: S },
+  args: Omit<CompleteArgs, 'json' | 'raw'> & { schema: S },
 ): Promise<{ data: z.output<S>; route: ResolvedRoute; attempts: number }> {
   const { schema, ...rest } = args
   let prompt = args.prompt
   let reason = ''
   // The wire form of the schema, or null when zod's type has none (a record, a transform): then JSON syntax only.
-  const jsonSchema = toJsonSchema(schema)
+  const jsonSchema = args.jsonSchema ?? toJsonSchema(schema)
   let answered: ResolvedRoute | undefined
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const { text, route } = await complete(

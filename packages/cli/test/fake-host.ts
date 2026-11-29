@@ -24,6 +24,7 @@ export interface Workflow {
   mutating?: boolean
   plainField?: string
   stdin?: string
+  stdinOnly?: boolean
   positional?: string[]
   /** Overrides `x-cli.kind`, to serve one the CLI does not know. */
   kind?: string
@@ -138,6 +139,14 @@ export const FIXTURE_WORKFLOWS: Workflow[] = [
     summary: 'An optional field read from stdin',
     input: { type: 'object', properties: { text: { type: 'string' } } },
     stdin: 'text',
+    outcome: (input) => ({ output: { text: input.text ?? null } }),
+  },
+  {
+    id: 'fixture.private',
+    summary: 'A private text read from stdin only',
+    input: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+    stdin: 'text',
+    stdinOnly: true,
     outcome: (input) => ({ output: { text: input.text ?? null } }),
   },
   {
@@ -256,6 +265,7 @@ function workflowOperation(w: Workflow) {
       mutating: w.mutating ?? false,
       defaultFormat: 'json',
       ...(w.stdin ? { stdin: w.stdin } : {}),
+      ...(w.stdinOnly ? { stdinOnly: true } : {}),
       ...(w.plainField ? { plainField: w.plainField } : {}),
       kind: w.kind ?? 'workflow',
       ...(w.serverOnly ? { serverOnly: true } : {}),

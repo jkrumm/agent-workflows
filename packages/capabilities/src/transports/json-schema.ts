@@ -65,10 +65,20 @@ const ZOD_CANNOT_CONVERT = /cannot be represented in JSON Schema|^Cycle detected
 export function toJsonSchema(schema: z.ZodType): JsonSchema | null {
   try {
     const raw = z.toJSONSchema(schema, { io: 'output', unrepresentable: 'throw', cycles: 'throw', reused: 'inline' })
+    return toWireSchema(raw)
+  } catch (error) {
+    if (error instanceof Error && ZOD_CANNOT_CONVERT.test(error.message)) return null
+    throw error
+  }
+}
+
+/** The same for a schema that is already a JSON Schema document (`llm.read`'s caller schema, once narrowed). */
+export function toWireSchema(raw: unknown): JsonSchema | null {
+  try {
     const converted = convert(raw)
     return converted.type === 'object' ? converted : null
   } catch (error) {
-    if (error instanceof Unsupported || (error instanceof Error && ZOD_CANNOT_CONVERT.test(error.message))) return null
+    if (error instanceof Unsupported) return null
     throw error
   }
 }

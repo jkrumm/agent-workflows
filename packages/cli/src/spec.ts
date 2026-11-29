@@ -21,6 +21,8 @@ export interface XCli {
   mutating: boolean
   defaultFormat: 'json' | 'plain'
   stdin?: string
+  /** The `stdin` property is never taken from argv. */
+  stdinOnly?: boolean
   plainField?: string
   kind: 'capability' | 'workflow' | 'run'
   resume?: { command: string[]; positional: string[] }
@@ -165,6 +167,7 @@ function readXCli(raw: Partial<XCli>): XCli | string {
     mutating: raw.mutating === true,
     defaultFormat: raw.defaultFormat === 'json' ? 'json' : 'plain',
     ...(typeof raw.stdin === 'string' ? { stdin: raw.stdin } : {}),
+    ...(raw.stdinOnly === true ? { stdinOnly: true } : {}),
     ...(typeof raw.plainField === 'string' ? { plainField: raw.plainField } : {}),
     kind,
     ...(raw.serverOnly === true ? { serverOnly: true } : {}),

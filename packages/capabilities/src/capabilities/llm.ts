@@ -11,6 +11,7 @@ import { createNarrativeCompose } from './narrative-compose.ts'
 import { createOverviewClassify } from './overview-classify.ts'
 import { createProseReview } from './prose-review.ts'
 import { createProseWrite } from './prose-write.ts'
+import { createRead } from './read.ts'
 import { createSummarize } from './summarize.ts'
 import { createTitle } from './title.ts'
 import { createTriage } from './triage.ts'
@@ -20,6 +21,7 @@ export function createLlmCapabilities(deps: LlmDeps) {
   return [
     createSummarize(deps),
     createTitle(deps),
+    createRead(deps),
     createDecide(deps),
     createTriage(deps),
     createProseReview(deps),

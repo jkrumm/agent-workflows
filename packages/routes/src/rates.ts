@@ -20,6 +20,7 @@ import otel from './table/otel.ts'
 import overview from './table/overview.ts'
 import podcast from './table/podcast.ts'
 import prose from './table/prose.ts'
+import read from './table/read.ts'
 import research from './table/research.ts'
 import retrospective from './table/retrospective.ts'
 import triage from './table/triage.ts'
@@ -44,6 +45,7 @@ export const ROUTE_GROUPS: Readonly<Record<string, Readonly<Record<string, Route
   overview,
   podcast,
   prose,
+  read,
   research,
   retrospective,
   triage,

@@ -167,6 +167,23 @@ describe('agw against the fake host', () => {
     expect(arg.stdout).toBe('from argv\n')
   })
 
+  test('a stdinOnly field is piped, and refused as a flag value without echoing it', async () => {
+    const b = box()
+    const piped = await agw(b, ['fixture', 'private'], { stdin: 'from stdin' })
+    expect(piped.json()).toMatchObject({ status: 'done', output: { text: 'from stdin' } })
+    const dashed = await agw(b, ['fixture', 'private', '--text', '-'], { stdin: 'from stdin' })
+    expect(dashed.json()).toMatchObject({ status: 'done', output: { text: 'from stdin' } })
+    for (const argv of [['--text', 'a secret'], ['--text=a secret']]) {
+      const refused = await agw(b, ['fixture', 'private', ...argv], { stdin: 'ignored' })
+      expect(refused.code).toBe(EXIT.usage)
+      expect(refused.stderr).toContain('--text is read from stdin only')
+      expect(refused.stdout + refused.stderr).not.toContain('a secret')
+    }
+    const help = await agw(b, ['fixture', 'private', '--help'])
+    expect(help.stdout).toContain('< text')
+    expect(help.stdout).toContain('read from stdin only')
+  })
+
   test('flag types: integer, boolean, enum, and JSON through a $ref', async () => {
     const b = box()
     const r = await agw(b, [
@@ -236,7 +253,7 @@ describe('agw against the fake host', () => {
     expect(r.code).toBe(EXIT.usage)
     expect(r.error?.message).toBe("unknown command 'llm nope'")
     // llm.summarize stays skipped (its `format` input collides with --format) until capabilities rename it.
-    expect(r.error?.hint).toMatch(/^agw llm (summarize\|)?title$/)
+    expect(r.error?.hint).toMatch(/^agw llm read\|(summarize\|)?title$/)
     expect(host.requests.filter((q) => q.path === '/openapi.json').length).toBe(before + 1)
   })
 

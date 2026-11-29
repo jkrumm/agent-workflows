@@ -168,6 +168,11 @@ const variadicField = (command: Command): Field | undefined => {
   return last && isStringList(last.schema) ? last : undefined
 }
 
+function stdinNote(command: Command, f: Field): string {
+  if (command.x.stdinOnly) return 'read from stdin only, never a value on the command line'
+  return f.required ? 'read from stdin when omitted' : 'pass - to read from stdin'
+}
+
 const flagSyntax = (f: Field) => (isBoolean(f) ? `--${f.flag}|--no-${f.flag}` : `--${f.flag} <${typeLabel(f)}>`)
 
 export function usageLine(command: Command): string {
@@ -176,7 +181,10 @@ export function usageLine(command: Command): string {
     const label = field?.required && command.x.stdin !== name ? `<${name}>` : `[${name}]`
     return field && field === variadicField(command) ? `${label}...` : label
   })
-  const flags = flagFields(command).map((f) => (f.required ? flagSyntax(f) : `[${flagSyntax(f)}]`))
+  const stdinOnly = command.x.stdinOnly ? command.x.stdin : undefined
+  const flags = flagFields(command)
+    .filter((f) => f.name !== stdinOnly)
+    .map((f) => (f.required ? flagSyntax(f) : `[${flagSyntax(f)}]`))
   const globalSyntax: Record<string, string> = {
     format: '[--format json|plain]',
     commit: '[--commit]',
@@ -185,7 +193,8 @@ export function usageLine(command: Command): string {
     budget: '[--budget <seconds>]',
   }
   const globals = globalFlags(command).map((g) => globalSyntax[g] as string)
-  return [BIN, ...command.words, ...positional, ...flags, ...globals].join(' ')
+  const piped = stdinOnly ? [`< ${stdinOnly}`] : []
+  return [BIN, ...command.words, ...positional, ...flags, ...globals, ...piped].join(' ')
 }
 
 /** A text command whose answer can be cut: names the cap and where the cut is reported. */
@@ -211,7 +220,7 @@ export function helpText(command: Command, below: Command[] = []): string {
       f.required ? 'required' : '',
       f.schema.default !== undefined ? `default ${JSON.stringify(f.schema.default)}` : '',
       typeof f.schema.maximum === 'number' ? `max ${f.schema.maximum}` : '',
-      command.x.stdin === f.name ? (f.required ? 'read from stdin when omitted' : 'pass - to read from stdin') : '',
+      command.x.stdin === f.name ? stdinNote(command, f) : '',
     ].filter(Boolean)
     return `  ${label.padEnd(22)} ${facts.join(', ')}${f.schema.description ? ` — ${f.schema.description}` : ''}`
   }
