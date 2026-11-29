@@ -115,6 +115,13 @@ function match(path: string, globs: string[]): string | null {
   return null
 }
 
+/**
+ * A content change at `path` is enough for `decide` to route its range above `none`: not a plain doc and not in
+ * REVIEW.md `none`. `covered` rules jobs out with it, so it changes with `decide`'s `none` rules.
+ */
+export const keepsReview = (path: string, config: ReviewConfig): boolean =>
+  (!isDoc(path) || isAgentFacing(path)) && match(path, config.none) === null
+
 /** A test is never sensitive; a doc only when the glob names docs itself (`rules/security.md`), not a package dir. */
 function sensitive(path: string, globs: string[]): boolean {
   if (TEST.test(path)) return false
@@ -228,10 +235,10 @@ export function decide(input: {
 }
 
 export type Classifier = (input: { changes: FileChange[]; facts: RouteFacts }) => Promise<Tier | null>
-export type GitRunner = (cwd: string, args: string[]) => Promise<string>
+export type GitRunner = (cwd: string, args: string[], stdin?: string) => Promise<string>
 
-export const gitRunner: GitRunner = async (cwd, args) => {
-  const result = await defaultExec(['git', ...args], { cwd, timeoutMs: GIT_TIMEOUT_MS })
+export const gitRunner: GitRunner = async (cwd, args, stdin) => {
+  const result = await defaultExec(['git', ...args], { cwd, timeoutMs: GIT_TIMEOUT_MS, stdin })
   if (result.code === 0) return result.stdout
   const why = result.timedOut ? 'timed out' : result.stderr.trim() || `exit ${result.code}`
   throw new Error(`git ${args.join(' ')}: ${why}`)

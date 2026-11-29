@@ -57,6 +57,40 @@ export async function patchId(
   }
 }
 
+/** Pairs per `diff-tree` process: bounds one call's run time (the hang guard) and its output. */
+const PAIRS_PER_CALL = 200
+
+/**
+ * `git diff-tree --stdin` over many (from, to) tree pairs: the output lines of each pair, in the order asked. One process
+ * per `PAIRS_PER_CALL` pairs, never one per pair. `paths` are literal file names. Every tree must exist.
+ */
+export async function diffTrees(
+  git: GitRunner,
+  cwd: string,
+  pairs: [from: string, to: string][],
+  options: { args: string[]; paths?: string[] },
+): Promise<string[][]> {
+  const args = ['--literal-pathspecs', 'diff-tree', '--stdin', '-r', '--no-renames', ...options.args]
+  if (options.paths) args.push('--', ...options.paths)
+  const answers = new Map<string, string[]>()
+  for (let start = 0; start < pairs.length; start += PAIRS_PER_CALL) {
+    const asked = pairs.slice(start, start + PAIRS_PER_CALL)
+    const out = await git(cwd, args, asked.map(([from, to]) => `${from} ${to}\n`).join(''))
+    // a pair that differs answers with a header line of its two ids, then lines that each hold a tab. One with nothing to
+    // show may leave the header out (it does under a pathspec), so an answer is found by its header, never by position
+    let lines: string[] = []
+    for (const line of out.split('\n')) {
+      if (!line) continue
+      if (line.includes('\t')) lines.push(line)
+      else {
+        lines = []
+        answers.set(line, lines)
+      }
+    }
+  }
+  return pairs.map(([from, to]) => answers.get(`${from} ${to}`) ?? [])
+}
+
 /**
  * The tree of `git diff base head` applied to `onto` by git's own three-way merge, as a rebase does it. null on a
  * conflict or any failed git call. Only unreferenced objects land in the object store.
