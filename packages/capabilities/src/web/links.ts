@@ -75,6 +75,9 @@ export function linkTarget(href: string, base: string, page: string = base): str
  * however often its marker repeats (a rendered page can write markers), and no pattern here backtracks over a run.
  */
 export function renderLinks(marked: string, hrefs: readonly string[], base: string, page: string = base): string {
+  // A page writes these two as well (`<base>`, `history.replaceState`), and every link is resolved against them: one too
+  // long to be an address costs the page its links rather than the host a parse of it per link.
+  const resolvable = base.length <= MAX_HREF_CHARS && page.length <= MAX_HREF_CHARS
   const printed = new Set<string>()
   const used = new Set<number>()
   return (
@@ -82,7 +85,7 @@ export function renderLinks(marked: string, hrefs: readonly string[], base: stri
       .replace(MARKER, (_whole, digits: string) => {
         const index = Number(digits)
         const href = hrefs[index]
-        if (href === undefined || used.has(index)) return ''
+        if (!resolvable || href === undefined || used.has(index)) return ''
         used.add(index)
         const target = linkTarget(href, base, page)
         if (!target || printed.has(target)) return ''
