@@ -22,7 +22,7 @@ import { formatTranscript, videoIdOf } from './youtube.ts'
 import { isPrivateAddress } from './ssrf.ts'
 import { alternateUrls, cleanUrl, incompleteReason, isLoginWall, productIdNotice } from './pages.ts'
 import { parseHtml } from './text.ts'
-import { linkTarget } from './links.ts'
+import { linkTarget, renderLinks } from './links.ts'
 
 const GATEWAY = { AGW_API_SECRET: 'agw-token', AGW_GATEWAY_URL: 'http://127.0.0.1:7794' }
 const SONAR_URL = 'http://127.0.0.1:7794/openai/v1/chat/completions'
@@ -998,6 +998,25 @@ describe('parseHtml (HTMLRewriter)', () => {
     expect(linked).not.toContain('start')
   })
 
+  test('rendering a hostile page text stays linear: long space runs, repeated forged markers, a huge href', () => {
+    const marker = '\uE0000\uE001'
+    const shapes: Record<string, [string, string[]]> = {
+      'a long run of spaces without a newline': [`${marker}${' '.repeat(2_000_000)}x`, ['/a']],
+      'one marker repeated': [marker.repeat(300_000), [`/a?${'q=1&'.repeat(1_000)}`]],
+      'a megabyte href repeated': [marker.repeat(300_000), [`/a?${'q=1&'.repeat(250_000)}`]],
+    }
+    for (const [name, [text, hrefs]] of Object.entries(shapes)) {
+      const started = performance.now()
+      renderLinks(text, hrefs, 'https://example.com/')
+      expect({ name, fast: performance.now() - started < 3_000 }).toEqual({ name, fast: true })
+    }
+  })
+
+  test('direction marks written as entities do not hide the stated ASIN', async () => {
+    const { text } = await parseHtml('<ul><li><span>ASIN &rlm; : &lrm;</span> <span>B0CNCKFZK9</span></li></ul>')
+    expect(productIdNotice('https://www.amazon.de/dp/B0G4RJ2ZQW', text)).toContain('state ASIN B0CNCKFZK9')
+  })
+
   test('a sponsored Amazon link is the item it leads to, and never another origin', () => {
     const base = 'https://www.amazon.de/s?k=x'
     expect(linkTarget('/sspa/click?ie=UTF8&url=%2FName%2Fdp%2FB0AAAAAAA1%2Fref%3Dsr', base)).toBe(
@@ -1924,6 +1943,8 @@ describe('web.fetch through a real browser', () => {
       const withHtml = await browser.read('https://shop.example.com/jura-e4', new AbortController().signal, {
         html: true,
       })
+      // The links are web.fetch's own ask: a read for the HTML does not mark the page.
+      expect(withHtml.linked).toBeUndefined()
       expect(withHtml.html).toBe('<html><body>raw</body></html>')
       const without = await browser.read('https://shop.example.com/jura-e4', new AbortController().signal)
       expect(without.html).toBeUndefined()
@@ -3722,6 +3743,20 @@ describe('web.fetch: the Stack Exchange API and archive legs', () => {
       })
       return { n, ...run({ ...n.deps, env: options.env ?? { TAVILY_API_KEY: 't' } }) }
     }
+
+    test("an archived page's relative links are the original site's, not the archive's", async () => {
+      const { call } = await setup(
+        3,
+        html(
+          `<html><body><p>${REAL}</p><a href="/item/1">One</a> <a href="item/2">Two</a> <a href="https://other.example.org/3">Three</a></body></html>`,
+        ),
+      )
+      const out = (await call('web.fetch', { url: 'https://example.com/wall' })) as { via: string; text: string }
+      expect(out.via).toBe('wayback')
+      expect(out.text).toContain(
+        'One <https://example.com/item/1> Two <https://example.com/item/2> Three <https://other.example.org/3>',
+      )
+    })
 
     test('a recent snapshot answers, says it is an archived copy and carries its date; the answer names the leg', async () => {
       const { n, call, usage } = await setup(

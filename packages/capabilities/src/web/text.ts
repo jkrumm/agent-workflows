@@ -10,6 +10,8 @@ const ENTITIES: Record<string, string> = {
   ndash: '–',
   mdash: '—',
   hellip: '…',
+  lrm: '\u200e',
+  rlm: '\u200f',
   copy: '©',
   laquo: '«',
   raquo: '»',
