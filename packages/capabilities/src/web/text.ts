@@ -151,10 +151,11 @@ export async function parseHtml(
   const cleanTitle = decodeEntities(title).replace(/\s+/g, ' ').trim().slice(0, TITLE_CHARS)
   const page = { ...(cleanTitle ? { title: cleanTitle } : {}), text }
   if (pageUrl === undefined || hrefs.length === 0) return page
-  let base = pageUrl
+  let base: string | undefined = pageUrl
   try {
-    if (baseHref !== undefined && baseHref.length <= MAX_HREF_CHARS)
-      base = new URL(decodeEntities(baseHref), pageUrl).toString()
+    // An over-long `<base>` is no base: its relative links are left out, not resolved against the page's address.
+    if (baseHref !== undefined)
+      base = baseHref.length <= MAX_HREF_CHARS ? new URL(decodeEntities(baseHref), pageUrl).toString() : undefined
   } catch {
     // An unreadable `<base>` leaves the page's own address.
   }

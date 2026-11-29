@@ -1,4 +1,4 @@
-import { MAX_HREF_CHARS, renderLinks } from './links.ts'
+import { MAX_HREF_CHARS, MAX_LINKS, renderLinks } from './links.ts'
 import { isLoginWall } from './pages.ts'
 
 /** A page as a real browser rendered it. `challenge` is a bot wall that did not clear within the settle time. */
@@ -330,9 +330,6 @@ const snapshotExpression = (html: boolean) =>
     html ? ', html: document.documentElement.outerHTML' : ''
   }})`
 
-/** Links marked per page: far above any real list, a bound on what a hostile page can make the host parse. */
-const MAX_LINKS = 20_000
-
 /**
  * The page's text with a marker behind every link that shows text, and the addresses the markers stand for. The markers
  * go into the live document, because only the rendered text knows what is visible, and come out again in the same
@@ -364,7 +361,7 @@ async function readLinked(session: Session, finalUrl: string): Promise<string | 
     const snap = JSON.parse(evaluated.result.value ?? '{}') as { text?: string; hrefs?: unknown[] }
     const hrefs = (snap.hrefs ?? []).map(String)
     if (!snap.text || hrefs.length === 0) return undefined
-    return renderLinks(snap.text.trim().slice(0, MAX_TEXT_CHARS), hrefs, finalUrl)
+    return renderLinks(snap.text.trim().slice(0, MAX_TEXT_CHARS), hrefs, finalUrl, finalUrl)
   } catch {
     return undefined
   }
