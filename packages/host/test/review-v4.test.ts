@@ -10,6 +10,7 @@ import { reviewLedger } from '../src/review/ledger.ts'
 import { normalizeOrigin } from '../src/review/repo.ts'
 import { gitRunner } from '../src/review/route.ts'
 import type { PrepareOutputValue, ReviewOutputV4Value } from '../src/review/schema.ts'
+import { patchId } from '../src/review/repo.ts'
 import { commit, fakeReviewer, git, lines, makeRepo, write } from './support/review-repo.ts'
 
 const db = freshSchema('rv4')
@@ -1040,6 +1041,22 @@ describe('covered', () => {
     // facts and the graph once, the router per commit, and git per pair only for the commits no free test covers
     expect(spawned).toBeLessThan(300)
   }, 120_000)
+
+  // `covered` asks for a patch-id only of a reviewed change naming exactly the commit's files
+  test('git patch-id differs for the same hunk in another file', async () => {
+    const root = repo({ 'src/a.ts': lines(5), 'src/b.ts': lines(5) })
+    const base = git(root, 'rev-parse', 'HEAD')
+    const idFor = async (path: string) => {
+      git(root, 'checkout', '-q', '--detach', base)
+      const sha = commit(root, { [path]: `${lines(5)}export const added = 1\n` })
+      return [await patchId(gitRunner, root, base, sha), await patchId(gitRunner, root, base, sha, { context: 0 })]
+    }
+    const [a, a0] = await idFor('src/a.ts')
+    const [b, b0] = await idFor('src/b.ts')
+    expect(a).toBeString()
+    expect(b).not.toBe(a)
+    expect(b0).not.toBe(a0)
+  })
 
   describe('the reviewed head plus changes that route none', () => {
     const files = {

@@ -26,8 +26,8 @@ export const isAncestor = async (git: GitRunner, cwd: string, a: string, b: stri
   (await tryGit(git, cwd, ['merge-base', '--is-ancestor', a, b])) !== null
 
 /**
- * The stable patch-id of `git diff base head`: equal for two diffs with the same added, removed **and context** lines,
- * whatever the line numbers. `context: 0` leaves the context out, so it also matches added lines that sit somewhere else
+ * The stable patch-id of `git diff base head`: equal for two diffs of the same files with the same added, removed **and
+ * context** lines, whatever the line numbers. `context: 0` leaves the context out, so it also matches added lines that sit somewhere else
  * in the file: a filter, never proof on its own. null for an empty diff or any failed git call (never an error).
  */
 export async function patchId(
