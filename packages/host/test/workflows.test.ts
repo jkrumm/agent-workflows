@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { createCapabilities, createRegistry } from '@agent-workflows/capabilities'
 import { fakeTransports } from '@agent-workflows/testing/transports'
 import { withOutputType } from '../src/operations.ts'
-import { createFactoryAsk } from '../src/workflows/factory-ask/index.ts'
+import { createFactoryScreen } from '../src/workflows/factory-screen/index.ts'
 import { discoverWorkflowModules } from '../src/workflows/registry.ts'
 import { createCheckWorkflows } from '../src/workflows/check/index.ts'
 import { createNarrative } from '../src/workflows/narrative/index.ts'
@@ -515,14 +515,16 @@ describe('serverOnly', () => {
   })
 
   test('the emitted x-cli carries serverOnly only where it is set', async () => {
-    const entries = createFactoryAsk()
+    const entries = createFactoryScreen({
+      registry: createRegistry(createCapabilities({ transports: fakeTransports({}), env: {} })),
+    })
     const host = await startTestHost({ prefix: 'wfso', extra: [entries] })
     try {
       const doc = (await host.host.openapi()) as {
         paths: Record<string, Record<string, { 'x-cli'?: { command: string[]; serverOnly?: boolean } }>>
       }
       const x = Object.values(doc.paths).flatMap((ops) => Object.values(ops).map((op) => op['x-cli']))
-      expect(x.find((c) => c?.command.join(' ') === 'factory-ask')?.serverOnly).toBe(true)
+      expect(x.find((c) => c?.command.join(' ') === 'factory-screen')?.serverOnly).toBe(true)
       expect(x.find((c) => c?.command.join(' ') === 'run status')?.serverOnly).toBeUndefined()
     } finally {
       await host.close()

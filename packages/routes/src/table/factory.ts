@@ -6,10 +6,6 @@ const routes = {
   // 2026-11-21: "those agw flows should be very enabled and have all at hand to do good decisions"). Volumes are production
   // runs of the 7 days to 2026-11-21 (agw.runs, purpose not eval); a HARD call costs about 20 times an EASY one before the
   // case file adds its input.
-  // Software-factory's Judge on a lead's `factory issue ask`: an agent step with read, glob and grep over the repo's checkout
-  // (agents/factory-ask), on HARD since the 2026-11-11 eval (docs/evals/2026-11-11-factory-ask-judge.md). 58 calls a week;
-  // as one call it cost about $0.01, as an agent that reads the repo a few times that.
-  'factory.ask': { wire: 'opencode', ...HARD.agent },
   // Software-factory's steward: what ends a stalled Issue's stall when the factory's own rules do not say (wake, requeue,
   // backoff, drop, an errand or none; never a question for the owner). 81 calls a week. Eval: `factory-steward`, 16 cases.
   'factory.steward': { wire: 'anthropic', ...HARD.call },
@@ -30,13 +26,9 @@ const routes = {
   // or unsure. Evidence is the same source's other requests of 14 days; the guard turns a not_needed without evidence into unsure.
   // Stays EASY: the guard makes the cheap direction the safe one. 1 call a week. Eval: `factory-errand-needed`, 14 cases.
   'factory.errandneeded': { wire: 'anthropic', ...EASY.call },
-  // Software-factory's look at a gate's Spec before the owner is paged: ready, or back to its lead with what to sharpen. An agent
-  // step with read, glob and grep over the repo's checkout (agents/factory-spec-look), the Judge's own seat. Once per gate Spec.
-  // Eval: `factory-spec-look`.
-  'factory.speclook': { wire: 'opencode', ...HARD.agent },
   // Software-factory's plan steward (agents/factory-plan): an agent step with a shell and read tools in the project's checkout
   // and the factory's read verbs, called when work in one project stops moving; it answers typed plan changes with proofs.
-  // The Judge's seat: it reads and weighs Issues like the Judge, and a wrong edge costs a lead hours. No eval suite yet.
+  // It weighs Issues, and a wrong edge costs a lead hours. No eval suite yet.
   'factory.plan': { wire: 'opencode', ...HARD.agent },
   // Software-factory's hygiene loop: an agent step with read-only tools (read, glob, grep) over a checkout; it reads several
   // files and judges text, so the default agent tier. Eval: `factory-hygiene`, 3 cases (docs/evals/2026-11-16-factory-decision-suites.md); the guard bounds what it can say.

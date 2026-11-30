@@ -27,37 +27,6 @@ export {
   type DigestOutput,
   type DigestResult,
 } from './capabilities/digest.ts'
-// The `factory-ask` workflow builds the Judge's task message, its answer schema and its guards here; the agent step is the workflow's.
-export {
-  ASK_SUBMIT_RETRY,
-  askNonce,
-  askOfJudge,
-  buildFactoryAskPrompt,
-  clipAsk,
-  factoryAskInput,
-  factoryAskOutput,
-  factoryAskOutputFor,
-  factoryJudgeInput,
-  guardAsk,
-  guardJudge,
-  type AskLook,
-  type FactoryAskInput,
-  type FactoryAskOutput,
-  type FactoryJudgeInput,
-} from './capabilities/factory-ask.ts'
-// The `factory-spec-look` workflow builds the Judge's look at a gate's Spec: its task message, answer schema and guard.
-export {
-  buildFactorySpecLookPrompt,
-  factorySpecLookInput,
-  factorySpecLookOutput,
-  guardSpecLook,
-  SPEC_LOOK_NOTE_MAX_CHARS,
-  SPEC_LOOK_SUBMIT_RETRY,
-  SPEC_LOOK_VERDICTS,
-  specLookNonce,
-  type FactorySpecLookInput,
-  type FactorySpecLookOutput,
-} from './capabilities/factory-spec-look.ts'
 // The `factory-plan` workflow: the plan steward's input, answer, op ids, guard and task message.
 export {
   buildFactoryPlanPrompt,

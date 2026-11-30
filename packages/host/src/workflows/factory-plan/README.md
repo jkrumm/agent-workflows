@@ -44,5 +44,5 @@ echo '{"project":"example-app","checkout":"/path/to/example-app","event":{"kind"
 
 ## Route
 
-`factory.plan` (`packages/routes/src/table/factory.ts`): the `HARD` tier's agent seat (`HARD.agent`, OpenCode), the
-Judge's seat: it weighs Issues like the Judge, and a wrong edge costs a lead hours.
+`factory.plan` (`packages/routes/src/table/factory.ts`): the `HARD` tier's agent seat (`HARD.agent`, OpenCode). It
+weighs Issues, and a wrong edge costs a lead hours.
