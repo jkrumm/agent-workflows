@@ -409,10 +409,11 @@ describe('agent steps', () => {
 
   test('host progress keeps a long agent alive', async () => {
     const host = new FakeAgentHost(async (s) => {
-      await s.sleep(500, 40)
+      await s.sleep(1500, 40)
       return { output: { answer: 'slow but alive' } }
     })
-    const wf = agentWorkflow('agent.alive', { idleTimeoutMs: 120 })
+    // The window also covers open, prompt and their journal writes, which report no progress: wide enough for a loaded runner.
+    const wf = agentWorkflow('agent.alive', { idleTimeoutMs: 1000 })
     const rt = testRuntime({ schema: db.schema, workflows: [wf], host })
     await rt.open()
     try {
@@ -488,12 +489,12 @@ describe('agent edge cases', () => {
     class SlowPromptHost extends FakeAgentHost {
       override async prompt(handle: Json): Promise<void> {
         prompts++
-        if (prompts === 1) await Bun.sleep(250) // outlives the idle timeout, resolves during the retry
+        if (prompts === 1) await Bun.sleep(1500) // outlives the idle timeout, resolves during the retry
         return super.prompt(handle)
       }
     }
     const host = new SlowPromptHost(async (s) => {
-      await s.sleep(300, 20)
+      await s.sleep(1000, 20)
       return { output: { answer: s.id } }
     })
     const wf = defineWorkflow({
@@ -506,7 +507,7 @@ describe('agent edge cases', () => {
           agent: 'helper',
           prompt: 'q',
           output: answer,
-          idleTimeoutMs: 100,
+          idleTimeoutMs: 1000, // the second attempt's open, prompt and journal writes must fit in it on a loaded runner
           retry: { attempts: 2, backoffMs: 10 },
         }),
     })

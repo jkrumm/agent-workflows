@@ -117,13 +117,13 @@ describe('idle timeout', () => {
         const ticks = await ctx.step(
           'busy',
           async ({ progress }) => {
-            for (let i = 0; i < 10; i++) {
+            for (let i = 0; i < 30; i++) {
               await Bun.sleep(40)
               progress()
             }
-            return 10
+            return 30
           },
-          { idleTimeoutMs: 100 },
+          { idleTimeoutMs: 1000 },
         )
         return { ticks }
       },
@@ -132,7 +132,7 @@ describe('idle timeout', () => {
     await rt.open()
     try {
       const { runId } = await rt.start(wf, {}, { purpose: 'build' })
-      expect((await rt.wait(runId)).output).toEqual({ ticks: 10 })
+      expect((await rt.wait(runId)).output).toEqual({ ticks: 30 })
     } finally {
       await rt.close()
     }
