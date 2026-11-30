@@ -30,9 +30,9 @@ echo '{"issue":"issue_12","repo":"app","title":"…","kind":"bug","cause":"block
   `lead_gone` stall and nothing else ends one, so a `requeue` of another stall and any other action on `lead_gone` become
   `none` (software-factory's `checkAnswer` holds the same rule). The schema refuses an `errand` without its errand and an errand
   on any other action. An errand whose `command` or `check` is not a whole line or a whole backtick span of the stall's
-  `detail` or of a note becomes `none` too: the factory runs the check in a shell, so the seat neither writes shell text nor cuts it
-  short. That does not make
-  the text safe (the stall is untrusted data); the factory owns what it runs, and holds an errand to the rules of a lead's.
+  `detail` or of a note becomes `none` too, so the seat neither writes shell text nor cuts it short. The boundary is the
+  factory's: it runs neither string of a steward's errand and stores both as words in the Errand's detail, which a person
+  reads before running anything (the stall is untrusted data). It also holds the errand to the shape rules of a lead's.
 - **A failure fails the run.** A call that fails gives no answer; `none` is the model's own answer or a guard's, and the factory
   waits the stall out (a backoff) after a few of them.
 
