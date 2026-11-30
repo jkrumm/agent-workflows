@@ -38,7 +38,10 @@ export type LogShipper = {
   shutdown(): Promise<void>
 }
 
-/** A failed export goes to stderr and nowhere else: shipping its own failure would loop. */
+/**
+ * A failed export goes to stderr and nowhere else: shipping its own failure would loop. The batch processor is told the
+ * batch is settled: it would report a failure through `diag`, which `Telemetry` points at this shipped logger.
+ */
 class StderrReportingExporter implements LogRecordExporter {
   constructor(private readonly inner: LogRecordExporter) {}
 
@@ -48,7 +51,7 @@ class StderrReportingExporter implements LogRecordExporter {
         const reason = result.error ? errorMessage(result.error) : 'unknown'
         console.error(`[agw-logs] log export failed (${logs.length} records): ${reason}`)
       }
-      done(result)
+      done({ code: ExportResultCode.SUCCESS })
     })
   }
 
