@@ -187,10 +187,10 @@ export const quoteKey = (text: string) =>
     .replace(/^[>\s"'`“”‘’]+|["'`“”‘’\s]+$/g, '')
     .trim()
 
-/** The normalised proof: a `path:line` written into `path` gets its line moved out. */
 /** Whether a quote is long enough to prove anything: `""`, `>` or a single word match any text. */
 const proves = (quote: string) => quoteKey(quote).length >= MIN_QUOTE_CHARS
 
+/** The normalised proof: a `path:line` written into `path` gets its line moved out. */
 function proofOf(p: PlanProof): PlanProof {
   const split = splitPathLine(p.path)
   return { path: split.path, line: p.line ?? split.line, quote: p.quote.trim() }
@@ -375,7 +375,8 @@ An op's target and a join's \`into\` are among the members listed below; \`after
 
 Every op has \`proof\`: \`{"path": "<repo-relative path>", "line": <n>, "quote": "<the line, verbatim>"}\` for a file of the
 checkout, or \`{"path": "", "line": null, "quote": "<the line, verbatim>"}\` for a line of the event data or of a command's
-output. A path outside the checkout, a line past a file's end or a quote the file does not hold removes the op. A split's quote
+output. A path outside the checkout, a line past a file's end, a quote the file does not hold or a quote under
+${MIN_QUOTE_CHARS} characters removes the op. A split's quote
 is from the subject's facts. An op you cannot prove is not answered.
 
 ## Output

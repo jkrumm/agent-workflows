@@ -34,7 +34,8 @@ echo '{"project":"example-app","checkout":"/path/to/example-app","event":{"kind"
   `text` or `parts`), so the same op has the same id across calls whatever its proof says.
 - **Guards in code** (`guardPlan`, after the step, so a replay gets them too). An op is removed when: it has no proof; its
   target, or a join's `into`, is not among `members`; its proof path leaves the checkout (by name, absolute, or through a
-  link), is no file there, its line is past the end, or its quote is not in the file; an `edge_add`'s quote has fewer than
+  link), is no file there, its line is past the end, or its quote is not in the file; its quote is under 8 characters once
+  whitespace and quote marks are off (it would match any text); an `edge_add`'s quote has fewer than
   three words besides paths (a file is no need); an `amend` names a path the checkout does not hold (strict: every slashed
   token and file name counts); a `split` is of another node than the subject, or its quote is not in the subject's facts,
   detail or notes. A duplicate id keeps its first; at most 12 ops remain. The `paths` step is journaled, so a replay judges the
