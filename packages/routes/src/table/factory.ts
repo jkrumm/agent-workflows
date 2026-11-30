@@ -11,8 +11,7 @@ const routes = {
   // as one call it cost about $0.01, as an agent that reads the repo a few times that.
   'factory.ask': { wire: 'opencode', ...HARD.agent },
   // Software-factory's steward: what ends a stalled Issue's stall when the factory's own rules do not say (wake, requeue,
-  // backoff, drop, an errand or none; never a question for the owner). 81 calls a week (EASY: $0.001 a call). Eval:
-  // `factory-steward`, 16 cases.
+  // backoff, drop, an errand or none; never a question for the owner). 81 calls a week. Eval: `factory-steward`, 16 cases.
   'factory.steward': { wire: 'anthropic', ...HARD.call },
   // Software-factory's queue loop: `after` edges and a tie-break order for a repo's queued Issues; the owner's `prio` stands.
   // 529 calls a week (EASY: $0.0007 a call). Eval: `factory-queue`, 10 cases (docs/evals/2026-11-16-factory-decision-suites.md).
