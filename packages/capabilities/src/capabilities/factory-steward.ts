@@ -101,9 +101,10 @@ const quotable = (text: string): string[] =>
  * `lead_gone` stall and nothing else; every other action ends every other stall: each of them puts the Issue back to its
  * lead or ends it, and a lead that is gone needs a new attempt (the factory's `checkAnswer` holds the same rule).
  * An errand's `command` and `check` are each a whole line or a whole backtick span of the stall's detail or of a note
- * (`quotable`): the factory runs the check in a shell, so a string the model composed or cut short never gets there. That
- * is no proof the text is safe (the stall is untrusted), only that the seat added none of its own. Anything else is
- * `none`: fails closed, never rewrites an answer.
+ * (`quotable`). The factory runs neither (software-factory's `asWordsOnly` stores them as words in the Errand's detail);
+ * a person may, so a string the model composed or cut short never reaches them. This is the second line, not the
+ * boundary, and no proof the text is safe: the stall is untrusted. Anything else is `none`: fails closed, never rewrites
+ * an answer.
  */
 export function guardSteward(
   answer: FactoryStewardOutput,
