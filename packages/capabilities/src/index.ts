@@ -58,6 +58,30 @@ export {
   type FactorySpecLookInput,
   type FactorySpecLookOutput,
 } from './capabilities/factory-spec-look.ts'
+// The `factory-plan` workflow: the plan steward's input, answer, op ids, guard and task message.
+export {
+  buildFactoryPlanPrompt,
+  factoryPlanAnswer,
+  factoryPlanInput,
+  factoryPlanKey,
+  factoryPlanOutput,
+  guardPlan,
+  MAX_PLAN_OPS,
+  PLAN_EVENTS,
+  PLAN_OPS,
+  PLAN_SUBMIT_RETRY,
+  pathsIn,
+  planLookups,
+  planNonce,
+  planOpId,
+  quoteKey,
+  type FactoryPlanAnswer,
+  type FactoryPlanInput,
+  type FactoryPlanOutput,
+  type PathLook,
+  type PathLooks,
+  type PlanOp,
+} from './capabilities/factory-plan.ts'
 // Every factory judge's optional case file.
 export {
   CASE_OUTCOMES,
