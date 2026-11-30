@@ -159,7 +159,7 @@ while another is eligible stays `ok`, and so does a registry with no enabled poo
 refusal took out is `pools[].unproven` and counts for `ok` again only once it serves a request: its mark expiring (1 h for
 balance) lets it be picked, but a refused pool must not flap `/health` to 200 until the next retry fails. So with every
 pool refused and no request since, `/health` stays degraded. The mark and `unproven` are in memory: after a restart the
-pools count until the first refusal. The deploy treats `no-eligible-pool`
+pools count until the first refusal. The deploy and `make verify` treat `no-eligible-pool`
 alone as up: credit is no property of a build. `ledger.flushError` carries the last flush failure,
 `pools[].reconcileError` the last reconcile failure kind. The runway fields are `docs/gateway.md` §Credit pacing.
 

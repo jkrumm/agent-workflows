@@ -9,7 +9,10 @@
 # The gateway must be healthy at the recorded build (data/gateway-build), and three real Haiku calls through it must behave
 # and be recorded: a credit-pool call, the same call again that reads the cache, and a Claude-Code-shaped one that goes to
 # IU; their `usage.records` rows (billing api_credit, api_credit, api_key/personal) and `usage.gateway_picks` rows must
-# appear within 120 s. A fourth Haiku call with the `agw-opencode` door token (the token the host hands OpenCode)
+# appear within 120 s. Credit is no property of a build: a /health that is degraded for `no-eligible-pool` alone (as in
+# scripts/deploy.sh) passes too, and when call 1 is then served by iu-api, calls 1 and 2 are expected there with api_key
+# personal rows, and the credit-pool checks (a pool pays calls 1 and 2, call 2 reads the cache, which IU does not
+# guarantee, api_credit rows) are printed as skipped. Any other degraded reason fails. A fourth Haiku call with the `agw-opencode` door token (the token the host hands OpenCode)
 # must land lane agw_workflow. agw holds no provider key, so the smoke run's and the cap.llm.title run's model calls are
 # the gateway's: each run needs `source='gateway'` rows, every one qualifying (lane agw_workflow, workflow and step in
 # lane_detail, a priced cost, billing api_credit on a pool /health names or api_key personal, never api_credit with no
@@ -211,13 +214,19 @@ door_status=$(print -r -- "header = \"authorization: Bearer $secret\"" | curl -s
 ok "image door: 401 without a caller token, studio 400 envelope on a bad body"
 
 # 8. the gateway: healthy at the recorded build, three real calls, their usage rows
-gw_health=$(curl -sS --max-time 5 "$GATEWAY_URL/health") || fail "no answer from $GATEWAY_URL/health"
-[[ "$(print -r -- "$gw_health" | jq -r '.status')" == "ok" ]] || fail "gateway /health is not ok: $gw_health"
+# Sets gw_health and gw_state: ok, or no-pool (degraded for no eligible credit pool alone). Anything else fails.
+read_gw_health() {
+  gw_health=$(curl -sS --max-time 5 "$GATEWAY_URL/health") || fail "no answer from $GATEWAY_URL/health"
+  gw_state=$(print -r -- "$gw_health" | jq -r 'if .status == "ok" then "ok"
+    elif .status == "degraded" and .reasons == ["no-eligible-pool"] then "no-pool" else "bad" end' 2>/dev/null)
+  [[ "$gw_state" == "ok" || "$gw_state" == "no-pool" ]] || fail "gateway /health is not ok: $gw_health"
+}
+read_gw_health
 gw_build=$(tr -d '[:space:]' < "$GATEWAY_BUILD_FILE" 2>/dev/null)
 [[ -n "$gw_build" ]] || fail "$GATEWAY_BUILD_FILE missing: no gateway build was recorded"
 [[ "$(print -r -- "$gw_health" | jq -r '.build')" == "$gw_build" ]] \
   || fail "the running gateway reports build $(print -r -- "$gw_health" | jq -r '.build'), $GATEWAY_BUILD_FILE says $gw_build"
-ok "gateway /health ok (build $gw_build)"
+ok "gateway /health $gw_state (build $gw_build)"
 
 gw_secret=$(sed -n 's/^AGW_API_SECRET=//p' "$AGW_ENV_FILE" 2>/dev/null | head -n 1)
 [[ -n "$gw_secret" ]] || fail "AGW_API_SECRET not found in $AGW_ENV_FILE (make deploy writes it)"
@@ -257,8 +266,24 @@ gateway_call
 [[ "$gw_status" == "200" ]] || fail "gateway call 1 (credit pool) got $gw_status: $(head -c 400 "$gw_resp")"
 [[ -n "$gw_id" ]] || fail "gateway call 1 answered without x-agw-request-id"
 id1=$gw_id; pool=$gw_pool
-[[ -n "$pool" && "$pool" != "iu-api" ]] || fail "gateway call 1 was not paid from a credit pool (x-agw-pool '${pool:-missing}')"
-ok "gateway call 1: 200, credit pool $pool, request $id1"
+[[ -n "$pool" ]] || fail "gateway call 1 answered without x-agw-pool"
+# Which checks apply is decided by who served call 1. A pool: all of them (it may have come back since /health was
+# read). iu-api: only if /health, read again after the call (a pool may have run out since), names no eligible pool. The
+# first answer stays in run_health: section 9 judges the earlier runs' rows against it.
+run_health=$gw_health
+credit_checks=1
+skipped_note=""  # appended to the PASS line
+if [[ "$pool" == "iu-api" ]]; then
+  read_gw_health
+  [[ "$gw_state" == "no-pool" ]] || fail "gateway call 1 was not paid from a credit pool (x-agw-pool 'iu-api') while /health has an eligible one: $gw_health"
+  credit_checks=0
+  skipped_note=" (credit-pool checks SKIPPED: no eligible credit pool)"
+  pools_out=$(print -r -- "$gw_health" | jq -r '[.pools[]? | .id + " " + (.outReason // "unproven")] | join(", ")')
+  skip "credit-pool checks: no eligible credit pool ($pools_out). Not checked: calls 1 and 2 paid by a pool, call 2 reading the cache, their api_credit rows. Expected on iu-api instead"
+  ok "gateway call 1: 200, pool iu-api, request $id1"
+else
+  ok "gateway call 1: 200, credit pool $pool, request $id1"
+fi
 
 gateway_call
 [[ "$gw_status" == "200" ]] || fail "gateway call 2 (repeat) got $gw_status: $(head -c 400 "$gw_resp")"
@@ -266,8 +291,8 @@ gateway_call
 id2=$gw_id
 [[ "$gw_pool" == "$pool" ]] || fail "gateway call 2 went to '${gw_pool:-missing}', call 1 to $pool (the session must stay on its pool)"
 cache_read=$(jq -r '.usage.cache_read_input_tokens // 0' "$gw_resp" 2>/dev/null)
-(( ${cache_read:-0} > 0 )) || fail "gateway call 2 read no cache (usage.cache_read_input_tokens '${cache_read:-null}'): $(head -c 400 "$gw_resp")"
-ok "gateway call 2: 200, pool $pool, $cache_read cache-read tokens, request $id2"
+(( ! credit_checks || ${cache_read:-0} > 0 )) || fail "gateway call 2 read no cache (usage.cache_read_input_tokens '${cache_read:-null}'): $(head -c 400 "$gw_resp")"
+ok "gateway call 2: 200, pool $pool, ${cache_read:-0} cache-read tokens, request $id2"
 
 gateway_call -H 'x-app: cli'
 [[ "$gw_status" == "200" ]] || fail "gateway call 3 (Claude-Code-shaped) got $gw_status: $(head -c 400 "$gw_resp")"
@@ -312,10 +337,15 @@ done
 (( ${picks:-0} == 4 )) || fail "usage.gateway_picks has ${picks:-0} of 4 request ids within ${GATEWAY_POLL_SECS}s"
 for id in $id1 $id2; do
   IFS='|' read -r _ g_billing g_account g_key g_cost g_read g_write _ <<< "$(row_of "$id")"
-  [[ "$g_billing" == "api_credit" ]] || fail "request $id: billing '$g_billing', expected api_credit"
-  [[ "$g_account" == "$pool" ]] || fail "request $id: account '$g_account', expected the pool $pool"
+  if (( credit_checks )); then
+    [[ "$g_billing" == "api_credit" ]] || fail "request $id: billing '$g_billing', expected api_credit"
+    [[ "$g_account" == "$pool" ]] || fail "request $id: account '$g_account', expected the pool $pool"
+  else
+    [[ "$g_billing" == "api_key" ]] || fail "request $id: billing '$g_billing', expected api_key"
+    [[ "$g_key" == "personal" ]] || fail "request $id: api_key '$g_key', expected personal"
+  fi
   [[ -n "$g_cost" ]] && (( g_cost > 0 )) || fail "request $id: cost_usd '${g_cost:-null}', expected > 0"
-  if [[ "$id" == "$id2" ]]; then
+  if (( credit_checks )) && [[ "$id" == "$id2" ]]; then
     (( ${g_read:-0} > 0 )) || fail "request $id: cache_read_tokens '${g_read:-null}', expected > 0 (the repeat reads the cache)"
   else
     (( ${g_write:-0} + ${g_read:-0} > 0 )) || fail "request $id: cache_write_5m_tokens '${g_write:-null}' + cache_read_tokens '${g_read:-null}', expected > 0"
@@ -327,7 +357,9 @@ IFS='|' read -r _ g_billing g_account g_key g_cost _ <<< "$(row_of "$id3")"
 IFS='|' read -r _ _ _ _ _ _ _ g_lane g_caller _ <<< "$(row_of "$id4")"
 [[ "$g_lane" == "agw_workflow" ]] || fail "request $id4 (agw-opencode): lane '$g_lane', expected agw_workflow"
 [[ "$g_caller" == "agw-opencode" ]] || fail "request $id4: lane_detail.caller '$g_caller', expected agw-opencode"
-ok "gateway usage: $id1 and $id2 api_credit on $pool (priced, cache columns set), $id3 api_key personal, $id4 agw_workflow as agw-opencode; 4 gateway_picks rows"
+paid="api_credit on $pool"
+(( credit_checks )) || paid="api_key personal on iu-api"
+ok "gateway usage: $id1 and $id2 $paid (priced, cache columns set), $id3 api_key personal, $id4 agw_workflow as agw-opencode; 4 gateway_picks rows"
 
 # 9. the runs' own model calls went through the gateway: agw holds no provider key, so the smoke run and the
 # cap.llm.title run each have gateway rows, every one of them qualifying, and agw recorded none of its own for them. The
@@ -336,8 +368,8 @@ ok "gateway usage: $id1 and $id2 api_credit on $pool (priced, cache columns set)
 # depends on the wire and the pools: cheap.title is an anthropic-wire route, paid from a credit pool while one is
 # eligible; a drained pool answers 402 (no row) and the route's GPT fallback goes to IU. So api_credit must name a pool
 # /health lists and needs an eligible one, api_key must be the personal key.
-eligible=$(print -r -- "$gw_health" | jq -r '[.pools[]? | select(.eligible == true) | .id] | join(",")')
-pool_ids=$(print -r -- "$gw_health" | jq -r '[.pools[]?.id] | join(",")')
+eligible=$(print -r -- "$run_health" | jq -r '[.pools[]? | select(.eligible == true) | .id] | join(",")')
+pool_ids=$(print -r -- "$run_health" | jq -r '[.pools[]?.id] | join(",")')
 runs_sql="select run_id, source, lane, billing, coalesce(account, ''), coalesce(api_key, ''), coalesce(lane_detail->>'workflow', ''), coalesce(lane_detail->>'step', ''), coalesce(cost_usd::text, '') from usage.records
   where run_id = any(string_to_array(:'runs', ',')) and source in ('gateway', 'agent-workflows') order by run_id, source_id"
 # The outbox's view of one run: its ended steps with usage, how many are not synced yet, how many failed to sync.
@@ -404,4 +436,4 @@ for rid in $run_id $cap_id; do
   ok "run $rid: steps synced, $run_why; no agent-workflows row"
 done
 
-print "verify: PASS run $run_id, cap run $cap_id, audio run $audio_run, gateway pool $pool requests $id1 $id2 $id3, agw-opencode request $id4"
+print "verify: PASS run $run_id, cap run $cap_id, audio run $audio_run, gateway pool $pool requests $id1 $id2 $id3, agw-opencode request $id4${skipped_note}"
