@@ -15,8 +15,7 @@ Cases and reports hold private code and findings, so they never enter this repo:
 No human checks the review ground truth (owner decision, 2026-11-02; `docs/review-v2.md` §Ground truth step 5,
 §Matching and judging). The labels are validated by two-labeller consensus (below), and the findings by two judges on
 different vendors. Every report that rests on it states `limit: "LLM consensus (labellers a/b, judges a/b), no human
-check"` (`GT_LIMIT`): the mine's `report.json` and output. `src/gt-stats.ts` holds the
-Wilson interval.
+check"` (`GT_LIMIT`): the mine's `report.json` and output.
 
 Judge calibration (`agw eval gt calibrate`, a single-judge mode gated by `judge-calibration.json`) was removed
 2026-11-03: it had no source of judge-`a` calls. Wave 11 may add a calibration back with a real source.
