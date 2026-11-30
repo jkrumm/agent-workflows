@@ -200,9 +200,10 @@ no extra path rules are needed.
 
 ### Accepted risk: one server, one door token, shell reach
 
-**The `check` agent's boundary is its shell.** It runs with `permissions.shell: true`; the `edit` and `write` tools are
+**The shell agents' boundary is their shell.** `check` and `factory-plan` run with `permissions.shell: true`; the `edit` and `write` tools are
 refused, but a shell can still write any file the user can (`echo > file`, `git checkout`, …). Nothing in the policy
-confines it; the boundary is the agent's prompt and the throwaway tree it is pointed at.
+confines it; the boundary is the agent's prompt and the tree it is pointed at. Their shells also hold `FACTORY_READ_TOKEN`
+(when the host has it): any shell agent can read the factory's state, and the factory refuses that token every write.
 
 One server and one door token serve every agent; the server's env holds no provider key, only the token of the caller
 `agw-opencode` and the server password. A shell-capable agent can read anything the user can (the password file, the

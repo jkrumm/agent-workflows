@@ -42,6 +42,8 @@ const MAX_AMEND_CHARS = 4_000
 const MAX_PART_CHARS = 1_000
 const MAX_PARTS = 8
 const MAX_QUOTE_CHARS = 1_000
+/** A quote shorter than this, once whitespace and quote marks are off, matches almost any text and proves nothing. */
+const MIN_QUOTE_CHARS = 8
 /** An edge_add's quote needs this many words besides paths: a line that only names a file proves no need. */
 const MIN_NEED_WORDS = 3
 
@@ -186,6 +188,9 @@ export const quoteKey = (text: string) =>
     .trim()
 
 /** The normalised proof: a `path:line` written into `path` gets its line moved out. */
+/** Whether a quote is long enough to prove anything: `""`, `>` or a single word match any text. */
+const proves = (quote: string) => quoteKey(quote).length >= MIN_QUOTE_CHARS
+
 function proofOf(p: PlanProof): PlanProof {
   const split = splitPathLine(p.path)
   return { path: split.path, line: p.line ?? split.line, quote: p.quote.trim() }
@@ -201,7 +206,7 @@ export function planLookups(answer: FactoryPlanAnswer): Array<{ path: string; qu
   }
   for (const op of answer.ops.slice(0, MAX_RAW_OPS)) {
     const p = proofOf(op.proof)
-    if (p.path) want(p.path, p.quote || undefined)
+    if (p.path) want(p.path, proves(p.quote) ? p.quote : undefined)
     if (op.kind === 'amend' && op.text) for (const path of pathsIn(op.text)) want(path)
   }
   return [...wanted].map(([path, quotes]) => ({ path, quotes: [...quotes].filter(Boolean) }))
@@ -238,12 +243,13 @@ type Checked = { op: PlanOp } | { why: string }
 
 /** Why a proof does not hold, or null: no proof at all, a path outside the checkout or not a file there, a line past its end, a quote not in it. */
 function proofFault(p: PlanProof, looks: PathLooks): string | null {
-  if (!p.path && !p.quote) return 'no proof'
+  if (!p.path && !proves(p.quote)) return 'no proof'
   if (!p.path) return null
   const look = looks[p.path]
   if (!look || !look.inside) return 'proof path outside the checkout'
   if (look.kind !== 'file') return 'proof path not a file in the checkout'
   if (p.line !== null && p.line > look.lines) return 'proof line past the end of the file'
+  if (p.quote && !proves(p.quote)) return 'quote too short to prove anything'
   if (p.quote && !look.found.includes(quoteKey(p.quote))) return 'quote not in the proof file'
   return null
 }
@@ -276,7 +282,8 @@ function check(op: RawOp, input: FactoryPlanInput, looks: PathLooks, members: Se
       const parts = (op.parts ?? []).map((part) => collapseLine(part)).filter(Boolean)
       if (parts.length < 2) return { why: 'split into fewer than two parts' }
       if (op.target !== input.event.subject) return { why: 'split of another node than the subject' }
-      if (!p.quote || !data.includes(quoteKey(p.quote))) return { why: 'split not proven by a quote of the facts' }
+      if (!proves(p.quote) || !data.includes(quoteKey(p.quote)))
+        return { why: 'split not proven by a quote of the facts' }
       return { op: { kind: 'split', ...base, parts, id: planOpId({ kind: op.kind, target: op.target, parts }) } }
     }
     case 'join': {
