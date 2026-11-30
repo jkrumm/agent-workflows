@@ -192,7 +192,7 @@ evalReserveUsd > 0` at the current meter; a request's own cost is not known befo
 usual one, soonest expiry first. **An eval request never reaches IU.** With no candidate it is refused, `x-agw-fallback`
 or not. So it is when it is Claude-Code-shaped (it could only go to IU) or **forced** (`x-agw-upstream: iu`): eval beats
 forced, and a probe that needs IU must not carry `x-agw-purpose: eval`. The refusal is recorded in `gateway_picks` as
-`picked = refused`, `reason = eval-reserve`, `eval-claude-code` or `eval-forced`, with no ledger row and no upstream call. Its span ends unset, not as an Error: the designed answer, read from `agw.gateway.status` and `agw.gateway.pick_reason`. Every other
+`picked = refused`, `reason = eval-reserve`, `eval-claude-code` or `eval-forced`, with no ledger row and no upstream call. Its span ends unset, not as an Error (§Ledger rows and spans). Every other
 purpose picks, orders and falls back exactly as before.
 
 **The overshoot.** The meter counts a response once it ends, so concurrent eval requests overshoot the reserve by up to their
@@ -345,6 +345,11 @@ body byte, `agw.gateway.route` and `agw.gateway.effort` when the caller sent the
 response carries `x-agw-request-id`, the row's `source_id`, and `x-agw-pool`. The resource carries `service.name` and
 `service.version` (the deployed sha, `AGW_VERSION`), `service.namespace=agw`, `deployment.environment.name` (`prod` when a deploy started it, `dev` otherwise) and `host.name` (`AGW_MACHINE`), and warn and error log lines go to the same collector as OTLP logs
 (service `agw-gateway`; the stderr file stays).
+
+**Span status.** A span is an Error when the request failed: an upstream or gateway status of 400 or above, a cut or a
+broken stream. A refusal the pick decides is not one: the 402 of `x-agw-fallback: none` hands the caller's route fallback the
+word, and the eval 403 is that request's answer. Both end unset, with `agw.gateway.status`, `agw.gateway.pool=refused` and
+`agw.gateway.pick_reason`, so pool exhaustion stays queryable; `/health` reports it as `no-eligible-pool`.
 
 **Dropping the probes.** `agw.gateway.caller` is the door caller on every span (`agw`, `agw-opencode`, `hermes`, `oc`,
 `modelpick`, …). modelpick's benchmark probes are about 20 % of the ledger rows at a high error rate by design, so an
