@@ -149,11 +149,12 @@ describe('factory-plan workflow', () => {
       parts: ['a', 'b'],
       proof: { ...none, quote: 'touches five files' },
     }
-    const out = await outputOf([split, unproven])
+    // A quote that is only quote marks, or one short word, is in any text and proves nothing.
+    const marks = { ...unproven, proof: { ...none, quote: ' "`" ' } }
+    const short = { ...unproven, proof: { ...none, quote: 'Add' } }
+    const out = await outputOf([split, unproven, marks, short])
     expect(out.ops).toEqual([expect.objectContaining({ kind: 'split', parts: split.parts })])
-    expect(out.removed).toEqual([
-      { kind: 'split', target: 'issue_12', why: 'split not proven by a quote of the facts' },
-    ])
+    expect(out.removed.map((r) => r.why)).toEqual(['split not proven by a quote of the facts', 'no proof', 'no proof'])
   })
 
   test('an edge_add proven only by a shared file is removed; one proven by a quoted need stands', async () => {
@@ -211,6 +212,7 @@ describe('factory-plan workflow', () => {
       { ...edgeRemove, target: 'issue_99' },
       { kind: 'join', target: 'issue_13', into: 'issue_77', proof: { ...none, quote: 'same title' } },
       { ...edgeRemove, proof: { path: 'docs/plan.md', line: 3, quote: 'a line nobody wrote' } },
+      { ...edgeRemove, proof: { path: 'docs/plan.md', line: 3, quote: 'edge' } },
       { kind: 'join', target: 'issue_13', into: 'issue_9', proof: { ...none, quote: 'same title, same change' } },
     ])
     expect(out.removed.map((r) => r.why)).toEqual([
@@ -218,6 +220,7 @@ describe('factory-plan workflow', () => {
       'target outside the project',
       'join into itself or into a node outside the project',
       'quote not in the proof file',
+      'quote too short to prove anything',
     ])
     expect(out.ops).toEqual([expect.objectContaining({ kind: 'join', target: 'issue_13', into: 'issue_9' })])
   })

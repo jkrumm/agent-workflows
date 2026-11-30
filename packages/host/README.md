@@ -39,6 +39,7 @@ Names only; values come from 1Password through `secrets-run`, never from the rep
 | `AGW_DRIFT_RATE`, `AGW_DRIFT_INTERVAL_S` | no | drift: the share of finished production runs scored after the fact (default `0.1`, `0` turns it off) and the tick (default 300 s); a bad value refuses to start |
 | `AGW_EVAL_DIR`, `AGW_EVAL_HOME` | no | `agw eval run`: where `<workflow>/cases.jsonl` live (default `~/.local/share/agent-workflows/eval`) and the root a case's `repo` is relative to (default `$HOME`) |
 | `AGW_VOICE_PATH` | no | the voice guide `prose` checks and names in its brief; default the brain vault's `voice.md`. Unreadable or empty: `prose` fails before any model call, naming this variable |
+| `FACTORY_READ_TOKEN` | no | the factory's read-only token: the OpenCode server passes it to its tool shells, so the plan steward (`src/workflows/factory-plan/README.md`) runs `factory read` verbs (`.env.tpl` resolves it; unset, those verbs exit 3). Never the owner token |
 | `FACTORY_TOKEN`, `AGW_FACTORY_BIN`, `AGW_AGENT_STALE_HOURS`, `AGW_CLAUDE_ACCOUNT_BIN` | no | the agents overview (§Host reads, `src/workflows/overview/README.md` §Environment): the token the `factory read` calls need (`.env.tpl` resolves it; without it `agw agents` answers no projects and a warning), the factory CLI (default `~/.local/bin/factory`, else `factory` on `PATH`), the stale threshold and the `claude-account` CLI of the Max quota |
 | `AGW_BRAIN_DIR` | no | the vault the `brain.*` capabilities read (default `~/SourceRoot/brain`); a path that is no directory is `NOT_CONFIGURED` |
 
