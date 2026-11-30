@@ -2213,6 +2213,28 @@ describe('health and shutdown', () => {
     expect((await fetch(`${empty.url}/health`)).status).toBe(200)
   })
 
+  test('/health stays degraded after a refused pool’s mark expires, until the pool serves', async () => {
+    let aheadMs = 0
+    let funded = false
+    anthropic.reply(() => (funded ? anthropicReply() : Response.json(BALANCE_REFUSAL, { status: 400 })))
+    const gw = start({ registry: [pool('a')], now: () => new Date(Date.now() + aheadMs) })
+    const health = async () => (await fetch(`${gw.url}/health`)).status
+    const send = async () => await (await gw.call(MESSAGES, jsonBody(request()))).text()
+
+    await send()
+    expect(await health()).toBe(503)
+    aheadMs = 3_600_001
+    expect(gw.pools.status()[0]).toMatchObject({ eligible: true, unproven: true })
+    expect(await health()).toBe(503)
+    await send()
+    expect(await health()).toBe(503)
+    funded = true
+    aheadMs = 7_200_002
+    expect(await health()).toBe(503)
+    await send()
+    expect(await health()).toBe(200)
+  })
+
   test('shutdown lets a stream finish, then its row is in the ledger', async () => {
     let release = () => {}
     const gate = new Promise<void>((resolve) => {
