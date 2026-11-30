@@ -5,7 +5,7 @@
   "interval": "1h",
   "threshold": 3,
   "thresholdType": "above",
-  "message": "A workflow had 3 or more failed root runs in an hour (not counted: verify and eval runs, a NOT_FOUND answer of a lookup that found nothing, and a NOT_RUNNING answer for an on-demand local dependency that is not up). The group names the workflow; the dashboard's reason table and `agw runs` show why. Definition: packages/hyperdx/README.md.",
+  "message": "A workflow had 3 or more failed root runs in an hour (not counted: verify and eval runs, a NOT_FOUND answer of a lookup that found nothing, and a NOT_RUNNING answer for an on-demand local dependency that is not up). The group names the workflow; `agw hdx query clickstack_search` on the Traces source shows why (the query: packages/hyperdx/README.md). Definition: packages/hyperdx/README.md.",
   "tags": ["agw"],
   "channels": [{ "type": "webhook", "webhook": "Factory door" }]
 }
