@@ -20,23 +20,17 @@ import {
 // and the output contract are built in this file.
 
 export const STALL_CAUSES = ['wall', 'unreported', 'blocked', 'lead_gone', 'regressed'] as const
-export const STEWARD_ACTIONS = ['wake', 'requeue', 'raise_decision', 'none'] as const
-/**
- * The prompt's wording of the lines that push toward a Decision, measured as arms (`agw eval run factory-steward --arm`,
- * workflow param `stewardWording`; `docs/evals/2026-11-16-steward-wording.md`). `pushing` is the wording production had until
- * 2026-11-16 (`do not shy away from it`, `a Decision is better than a guess`, a repeated wake is `not a fix: choose
- * raise_decision`); `neutral` replaces the first two; `neutral-wake` also the repeated-wake sentence, and is the production
- * wording: it scored best on the 14 labelled stalls. One line back to the old behaviour: `DEFAULT_STEWARD_WORDING`.
- */
-export const STEWARD_WORDINGS = ['pushing', 'neutral', 'neutral-wake'] as const
-export const DEFAULT_STEWARD_WORDING = 'neutral-wake' satisfies (typeof STEWARD_WORDINGS)[number]
-export type StewardWording = (typeof STEWARD_WORDINGS)[number]
+/** What may end a stall: software-factory's `STEWARD_ACTIONS`. None of them asks the owner a question. */
+export const STEWARD_ACTIONS = ['wake', 'requeue', 'backoff', 'drop', 'errand', 'none'] as const
+/** What an Errand needs from the owner: software-factory's `StewardErrand.need`. */
+const STEWARD_ERRAND_NEEDS = ['secret', 'hands', 'place'] as const
 
 const MAX_TEXT_CHARS = 4_000
 const MAX_NOTES = 20
 const MAX_HISTORY = 40
 const MAX_LINE_CHARS = 500
-const MAX_OPTIONS = 10
+const MAX_SUMMARY_CHARS = 200
+const MAX_COMMAND_CHARS = 2_000
 
 export const factoryStewardInput = z.object({
   issue: identifier(64).describe('The Issue id, e.g. issue_12; an identifier the factory supplies'),
@@ -62,51 +56,31 @@ export const factoryStewardInput = z.object({
 })
 export type FactoryStewardInput = z.output<typeof factoryStewardInput>
 
-/** What the capability takes: the stall, and an eval arm's prompt wording (the workflow sets it, only from an arm param). */
-const factoryStewardCall = factoryStewardInput.extend({
-  wording: z
-    .enum(STEWARD_WORDINGS)
-    .optional()
-    .describe('Eval arm only; production sends none and gets the default wording'),
+const line = (max: number) => z.string().trim().min(1).max(max)
+
+/** What only a person's hands can end: the factory raises it as an Errand and holds it to the rules of a lead's. */
+const stewardErrand = z.object({
+  summary: line(MAX_SUMMARY_CHARS).describe('What the person does'),
+  detail: z.string().max(MAX_TEXT_CHARS).nullable().optional(),
+  need: z.enum(STEWARD_ERRAND_NEEDS),
+  command: line(MAX_COMMAND_CHARS).describe('The exact command the person runs'),
+  check: line(MAX_COMMAND_CHARS).describe('A shell command that exits 0 while the Errand is still needed'),
 })
 
-const text = z.string().trim().min(1).max(MAX_TEXT_CHARS)
-
-/** A Decision the steward asks the owner's chain to settle: the same required fields a lead's `factory issue ask` has. */
-const stewardDecision = z.object({
-  question: text,
-  recommendation: text.describe('The label of one option'),
-  checked: text.describe('What was looked at before asking'),
-  options: z
-    .array(z.object({ label: text, reversible: z.boolean(), cost: text }))
-    .min(2)
-    .max(MAX_OPTIONS),
-  noAnswer: z.object({
-    consequence: text,
-    default: text.nullable().describe('The label of a reversible option taken after the wait, or null'),
-    waitMinutes: z
-      .number()
-      .int()
-      .min(1)
-      .max(10_080)
-      .nullable()
-      .describe('Minutes before the default; null without one'),
-  }),
-})
-
-const checkShape = (v: { action: string; note: string; decision: unknown }, ctx: z.RefinementCtx) => {
-  if (v.action === 'raise_decision' && v.decision === null)
-    ctx.addIssue({ code: 'custom', message: 'raise_decision carries the Decision form' })
-  if (v.action !== 'raise_decision' && v.decision !== null)
-    ctx.addIssue({ code: 'custom', message: 'only raise_decision carries a Decision form' })
+const checkShape = (v: { action: string; errand: unknown }, ctx: z.RefinementCtx) => {
+  if (v.action === 'errand' && v.errand === null) ctx.addIssue({ code: 'custom', message: 'errand carries the errand' })
+  if (v.action !== 'errand' && v.errand !== null)
+    ctx.addIssue({ code: 'custom', message: 'only errand carries an errand' })
 }
 
+/** The wire twin of software-factory's `StewardAnswer` (`packages/contract/src/loops.ts`). */
 export const factoryStewardOutput = z
   .object({
     action: z.enum(STEWARD_ACTIONS),
-    note: z.string().max(MAX_TEXT_CHARS).describe('What the lead should hear when it wakes; empty for none'),
+    note: z.string().max(MAX_TEXT_CHARS).describe('What the lead should hear, or what the action says; empty for none'),
     reason: rawReason.describe(`The deciding fact: ${REASON_ASK}`),
-    decision: stewardDecision.nullable(),
+    errand: stewardErrand.nullable().default(null),
+    checked: z.string().max(MAX_TEXT_CHARS).optional().describe('The facts the answer rests on, a line each'),
   })
   .superRefine(checkShape)
 export type FactoryStewardOutput = z.output<typeof factoryStewardOutput>
@@ -115,13 +89,14 @@ const unavailable = (why: string): FactoryStewardOutput => ({
   action: 'none',
   note: '',
   reason: clipReason(why),
-  decision: null,
+  errand: null,
 })
 
 /**
  * The code-side guard, applied by the workflow after the step so a replayed result is held to it too. `requeue` ends a
- * `lead_gone` stall and nothing else; `wake` ends every other stall; a Decision must offer a recommended option that is
- * one of its options and a default that is reversible. Anything else is `none`: fails closed, never rewrites an answer.
+ * `lead_gone` stall and nothing else; every other action ends every other stall: each of them puts the Issue back to its
+ * lead or ends it, and a lead that is gone needs a new attempt (the factory's `checkAnswer` holds the same rule).
+ * Anything else is `none`: fails closed, never rewrites an answer.
  */
 export function guardSteward(
   answer: FactoryStewardOutput,
@@ -130,52 +105,15 @@ export function guardSteward(
   if (answer.action === 'none') return answer
   if (answer.action === 'requeue' && stall.cause !== 'lead_gone')
     return unavailable('guard: requeue ends only a lead_gone stall')
-  if (answer.action === 'wake' && stall.cause === 'lead_gone')
-    return unavailable('guard: a lead_gone stall is ended by requeue')
-  if (answer.action === 'raise_decision' && stall.cause === 'lead_gone')
-    return unavailable('guard: a lead_gone stall is ended by requeue; a Decision cannot start a new attempt')
-  if (answer.action !== 'raise_decision' || !answer.decision) return answer
-  const { decision } = answer
-  const labels = decision.options.map((option) => option.label.toLowerCase())
-  if (new Set(labels).size !== labels.length) return unavailable('guard: two options have the same label')
-  if (!labels.includes(decision.recommendation.toLowerCase()))
-    return unavailable('guard: the recommendation is not one of the options')
-  const fallback = decision.noAnswer.default
-  if (fallback !== null) {
-    const option = decision.options.find((o) => o.label.toLowerCase() === fallback.toLowerCase())
-    if (!option) return unavailable('guard: the default is not one of the options')
-    if (!option.reversible) return unavailable('guard: a default must be a reversible option')
-    if (decision.noAnswer.waitMinutes === null) return unavailable('guard: a default needs its wait')
-  } else if (decision.noAnswer.waitMinutes !== null) return unavailable('guard: a wait needs the default it ends with')
+  if (answer.action !== 'requeue' && stall.cause === 'lead_gone')
+    return unavailable(`guard: a lead_gone stall is ended by requeue, not ${answer.action}`)
   return answer
 }
 
-const WORDING = {
-  settled: {
-    pushing: 'and only then reaches the owner: do not shy away from it.',
-    neutral: 'and only then reaches the owner. Raise one when the work needs a choice, not to avoid answering.',
-  },
-  thin: {
-    pushing: 'When the facts are thin, a Decision is better than a guess (except for lead_gone, where it is none).',
-    neutral:
-      'Choose the action the facts support. When they support none of wake, requeue or a Decision, answer none: the factory raises a Decision of its own after a few such answers.',
-  },
-  repeat: {
-    pushing:
-      'A wake that repeats a stall (stewardWakes is high, or the\nhistory shows the same stall again) is not a fix: choose raise_decision.',
-    neutral:
-      'A wake that repeats a stall (stewardWakes is high, or the\nhistory shows the same stall again) is a reason to read the facts again: raise a Decision only when they show a choice is needed.',
-  },
-} as const
-
-const instructions = (wording: StewardWording) => {
-  const neutral = wording !== 'pushing'
-  const settled = WORDING.settled[neutral ? 'neutral' : 'pushing']
-  const thin = WORDING.thin[neutral ? 'neutral' : 'pushing']
-  const repeat = WORDING.repeat[wording === 'neutral-wake' ? 'neutral' : 'pushing']
-  return `You are the steward of a software factory. One Issue of the owner's repository is stalled: a machine cause
-stopped its work, no person has to act, and the factory's own rules did not say what to do. You decide the one action that
-ends the stall. You have no tools. Answer from the stall below and the rules here only.
+const INSTRUCTIONS = `You are the steward of a software factory. One Issue of the owner's repository is stalled: a machine cause
+stopped its work and the factory's own rules did not say what to do. You decide the one action that ends the stall. No
+action asks the owner a question: the decision is yours. You have no tools. Answer from the stall below and the rules here
+only.
 
 ${untrustedPreamble({
   block: 'stall',
@@ -195,32 +133,41 @@ ${untrustedPreamble({
 ## The actions
 
 - wake: end the stall and put the Issue back to the lead; the note, if any, is the first thing it reads. Use it when a
-  note, a fresh start of the same lead or a changed fact lets the work go on. Never for lead_gone.
+  note, a fresh start of the same lead or a changed fact lets the work go on. Use it too when the lead stopped on a choice:
+  the note settles it, taking the option a revert undoes. Never for lead_gone.
 - requeue: only for lead_gone. A new attempt starts with a fresh lead. Use it when the history shows the earlier attempts
   failed for a reason a fresh start can fix (a lost terminal, a limit, a crash), not when the same error repeats.
-- raise_decision: never for lead_gone (an answer cannot start a new attempt: use requeue, or none). The work cannot go on without a choice that is not yours: what is blocked, whether to try again, drop
-  the Issue or change its scope, what to do about a regression. Write the form completely: the question, a recommendation
-  that is exactly one option's label, what you checked in the facts above, two to five options each with its cost and
-  whether it can be taken back, and what happens with no answer. A default is allowed only when it is a reversible option,
-  and then the wait in minutes is required. Prefer a reversible default when waiting is harmless. The Decision is settled
-  by standing policy, then a judge, then the default, ${settled}
-- none: you cannot tell. The factory raises a Decision of its own after a few such answers.
+- backoff: the cause is outside the lead's reach and may pass (an offline machine, a provider outage, a release not out
+  yet). The factory waits, longer each time, then wakes the lead; once its waits are spent on an unchanged cause it drops
+  the Issue. The note says what to check on waking. Never for lead_gone.
+- drop: the work cannot be done or is no longer wanted. The factory closes the Issue and keeps what is left as a signal.
+  The note names the cause and what is left. Never for lead_gone.
+- errand: only a person's hands end it. Fill "errand": summary (what the person does, one line, at most 200 characters);
+  need (secret: something only the owner holds, such as a work-account secret, a password or a biometric; hands: a device,
+  a portal or a physical step; place: a command that must run on the owner's MacBook); command (the exact command the
+  person runs); check (a shell command that exits 0 while the errand is still needed, and non-zero once it is done);
+  detail (more steps, or null). "checked" says what in the facts shows that no agent, token or CLI can do it. Take the
+  command and the check from the facts, never invent them: when the facts do not give both, wake the lead with a note to
+  raise the errand itself. Never for lead_gone.
+- none: you cannot tell, or no action here is allowed. After a few asks with no usable answer the factory waits the stall
+  out on its own.
 
-${thin} ${repeat}
+Choose the action the facts support; when they support none, answer none. A wake that repeats a stall (stewardWakes is
+high, or the history shows the same stall again) is not a fix: choose backoff when the cause may pass, and drop when it
+will not.
 
 ## Output
 
 ${JSON_ANSWER}
 
-{"action": "wake" | "requeue" | "raise_decision" | "none", "note": "...", "reason": "${REASON_ASK}", "decision": null | {"question": "...", "recommendation": "<an option label>", "checked": "...", "options": [{"label": "...", "reversible": true, "cost": "..."}], "noAnswer": {"consequence": "...", "default": null, "waitMinutes": null}}}
+{"action": ${STEWARD_ACTIONS.map((a) => `"${a}"`).join(' | ')}, "note": "...", "reason": "${REASON_ASK}", "checked": "...", "errand": null | {"summary": "...", "need": ${STEWARD_ERRAND_NEEDS.map((n) => `"${n}"`).join(' | ')}, "command": "...", "check": "...", "detail": null}}
 
-"decision" is null unless the action is raise_decision, and then it is the full form. "note" is empty or what the lead should
-read first, in English.`
-}
+"errand" is null unless the action is errand, and then it is filled in. "checked" holds the facts the answer rests on, a
+line each. "note" is in English; it is empty only when there is nothing to say.`
 
 /** What each part of the case file is for when a stall is judged. */
 const CASE_PURPOSES: CasePurposes = {
-  issue: 'what the work is; a stall that fights the filed scope is a reason for a Decision, not a wake',
+  issue: 'what the work is; a stall that fights the filed scope is not ended by a wake',
   ownerNotes: "the owner's steer; a note the lead has not acted on is often what a wake should say",
   repo: "the repo's rules; a block they already settle is a wake with the rule as the note",
   open: 'what else is in the queue; a stall waiting on another open Issue is not ended by a wake',
@@ -231,11 +178,7 @@ const CASE_PURPOSES: CasePurposes = {
 }
 
 /** The fenced prompt: rules, the trusted lines, the untrusted stall under a per-call fence, the case file, a re-assertion after. */
-export function buildFactoryStewardPrompt(
-  input: FactoryStewardInput,
-  nonce: string,
-  wording: StewardWording = DEFAULT_STEWARD_WORDING,
-): string {
+export function buildFactoryStewardPrompt(input: FactoryStewardInput, nonce: string): string {
   const safe = neutralizeFenceMarkers
   const list = (lines: readonly string[]) => (lines.length ? lines.map((l) => `- ${safe(l)}`).join('\n') : '(none)')
   const stall = [
@@ -253,7 +196,7 @@ export function buildFactoryStewardPrompt(
     `Attempt: ${input.attempt}; restarts: ${input.restarts}; regressions: ${input.regressions}; steward wakes: ${input.stewardWakes}`,
   ].join('\n')
   return (
-    instructions(wording) +
+    INSTRUCTIONS +
     `\n\n## Facts the factory supplies\n\n${facts}` +
     fencePreamble({
       heading: '## The stall',
@@ -274,16 +217,16 @@ export function buildFactoryStewardPrompt(
 export const createFactorySteward = (deps: LlmDeps) =>
   defineCapability({
     id: 'factory.steward',
-    summary: 'Decide what a stalled Issue needs: wake it, requeue it or raise a Decision (route factory.steward)',
-    input: factoryStewardCall,
+    summary: 'Decide the one action that ends a stalled Issue’s stall (route factory.steward)',
+    input: factoryStewardInput,
     output: factoryStewardOutput,
     // Not served: only the `factory-steward` workflow calls it (no free prompt on the seat).
     internal: true,
-    async handler({ wording, ...input }, ctx) {
+    async handler(input, ctx) {
       const text = [input.title, input.detail, ...input.notes, ...input.history].map((t) => neutralizeFenceMarkers(t))
       const { data } = await completeJson(deps, {
         routeId: 'factory.steward',
-        prompt: buildFactoryStewardPrompt(input, fenceNonce([...text, ...caseTexts(input.case)]), wording),
+        prompt: buildFactoryStewardPrompt(input, fenceNonce([...text, ...caseTexts(input.case)])),
         schema: factoryStewardOutput,
         ctx,
       })

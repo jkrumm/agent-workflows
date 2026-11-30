@@ -1,5 +1,8 @@
 # The steward's prompt: the lines that push toward a Decision, measured (2026-11-16)
 
+> 2026-11-30: history. The steward no longer raises a Decision, so the three lines, their arms (`stewardWording`) and the
+> rollback below are gone from the code.
+
 **Decision: `factory.steward` runs the `neutral-wake` wording.** It answered the 14 labelled stalls right 76 % of the time
 against 62 % for the wording production had, and it does it by sending fewer stalls to a Decision (precision of
 `raise_decision` 0.92 against 0.44) without losing the ones that need one (recall 0.83 against 1.00). The route is unchanged

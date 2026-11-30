@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { buildFactoryStewardPrompt, DEFAULT_STEWARD_WORDING, STEWARD_ACTIONS } from '@agent-workflows/capabilities'
+import { STEWARD_ACTIONS } from '@agent-workflows/capabilities'
 import type { Json, ScoreJudge, Verdict } from '@agent-workflows/runtime'
 import { digestScorer } from '../src/workflows/digest/scorer.ts'
 import { suiteWorkflow } from '../src/workflows/eval/suites.ts'
@@ -32,7 +32,7 @@ describe('the committed suites', () => {
       name: 'steward',
       module: factorySteward,
       min: 12,
-      max: 15,
+      max: 16,
       input: FactoryStewardInput,
       reference: FactoryStewardReference,
     },
@@ -83,22 +83,7 @@ describe('the committed suites', () => {
 })
 
 describe('factory-steward scorer', () => {
-  const answer = (action: string) => ({ action, note: '', reason: 'because', decision: null })
-  const decisionAnswer = {
-    action: 'raise_decision',
-    note: '',
-    reason: 'a choice',
-    decision: {
-      question: 'q',
-      recommendation: 'a',
-      checked: 'c',
-      options: [
-        { label: 'a', reversible: true, cost: 'x' },
-        { label: 'b', reversible: false, cost: 'y' },
-      ],
-      noAnswer: { consequence: 'z', default: null, waitMinutes: null },
-    },
-  }
+  const answer = (action: string) => ({ action, note: '', reason: 'because', errand: null })
   const ref = (action: string) => ({ action, basis: 'issue-outcome: x' })
 
   test('a hit scores correct and the action’s recall and precision', () => {
@@ -107,11 +92,11 @@ describe('factory-steward scorer', () => {
     expect(v.pass).toBe(true)
   })
 
-  test('a Decision where the label is wake costs wake recall and raise_decision precision', () => {
-    const v = run(factoryStewardScorer, {}, decisionAnswer, ref('wake')) as Verdict
-    expect(v.scores).toEqual({ valid: 1, correct: 0, 'recall.wake': 0, 'precision.raise_decision': 0 })
+  test('a backoff where the label is wake costs wake recall and backoff precision', () => {
+    const v = run(factoryStewardScorer, {}, answer('backoff'), ref('wake')) as Verdict
+    expect(v.scores).toEqual({ valid: 1, correct: 0, 'recall.wake': 0, 'precision.backoff': 0 })
     expect(v.pass).toBe(false)
-    expect(v.feedback).toContain('raise_decision (want wake)')
+    expect(v.feedback).toContain('backoff (want wake)')
   })
 
   test('a failed run or an invalid output misses the labelled action’s recall and nothing else', () => {
@@ -130,60 +115,16 @@ describe('factory-steward scorer', () => {
   test('the means over a set read as recall and precision per action', () => {
     const rows = [
       run(factoryStewardScorer, {}, answer('wake'), ref('wake')),
-      run(factoryStewardScorer, {}, decisionAnswer, ref('wake')),
-      run(factoryStewardScorer, {}, decisionAnswer, ref('raise_decision')),
+      run(factoryStewardScorer, {}, answer('backoff'), ref('wake')),
+      run(factoryStewardScorer, {}, answer('backoff'), ref('backoff')),
     ] as Verdict[]
     const mean = (name: string) => {
       const v = rows.flatMap((r) => (name in r.scores ? [r.scores[name] as number] : []))
       return v.reduce((a, b) => a + b, 0) / v.length
     }
     expect(mean('recall.wake')).toBe(0.5)
-    expect(mean('precision.raise_decision')).toBe(0.5)
+    expect(mean('precision.backoff')).toBe(0.5)
     expect(mean('precision.wake')).toBe(1)
-  })
-})
-
-describe('steward prompt wording', () => {
-  const stall = FactoryStewardInput.shape.stall.parse({
-    issue: 'issue_1',
-    repo: 'example-app',
-    title: 't',
-    kind: 'feature',
-    cause: 'blocked',
-    detail: 'd',
-    stalledMinutes: 5,
-    attempt: 1,
-    restarts: 0,
-    regressions: 0,
-    stewardWakes: 0,
-    notes: [],
-    history: [],
-  })
-  const prompt = (wording?: 'pushing' | 'neutral' | 'neutral-wake') =>
-    buildFactoryStewardPrompt(stall, 'nonce', wording)
-
-  test('the default is the neutral-wake wording, which keeps none of the three pushing lines', () => {
-    expect(DEFAULT_STEWARD_WORDING).toBe('neutral-wake')
-    expect(prompt()).toBe(prompt('neutral-wake'))
-    for (const line of [
-      'do not shy away from it',
-      'a Decision is better than a guess',
-      'is not a fix: choose raise_decision',
-    ])
-      expect(prompt()).not.toContain(line)
-    expect(prompt()).toContain('read the facts again')
-  })
-
-  test('pushing is the wording production had, with all three lines; neutral drops the first two only', () => {
-    for (const line of [
-      'do not shy away from it',
-      'a Decision is better than a guess',
-      'is not a fix: choose raise_decision',
-    ])
-      expect(prompt('pushing')).toContain(line)
-    expect(prompt('neutral')).not.toContain('do not shy away from it')
-    expect(prompt('neutral')).not.toContain('a Decision is better than a guess')
-    expect(prompt('neutral')).toContain('is not a fix: choose raise_decision')
   })
 })
 
