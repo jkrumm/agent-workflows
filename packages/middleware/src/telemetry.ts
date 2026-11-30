@@ -88,7 +88,10 @@ class SpanCounter implements SpanProcessor {
   }
 }
 
-/** Wraps the real exporter: a failed export is logged with its span count, never silent. */
+/**
+ * Wraps the real exporter: a failed export is logged here with its span count, never silent. The batch processor is told
+ * the batch is settled: it would report a failure again through `diag`, and one lost batch is one error line.
+ */
 class LoggingExporter implements SpanExporter {
   exported = 0
   failed = 0
@@ -113,7 +116,7 @@ class LoggingExporter implements SpanExporter {
           error: result.error ? errorMessage(result.error) : 'unknown',
         })
       }
-      done(result)
+      done({ code: ExportResultCode.SUCCESS })
     })
   }
 
@@ -280,7 +283,7 @@ export class Telemetry {
       },
     )
     const ok = await Promise.race([
-      // A failed batch rejects forceFlush at once, with another one possibly still under way.
+      // forceFlush does not wait for an export the batch timer already started.
       flushed.then((done) => this.exporter.drained().then(() => done)),
       new Promise<false>((resolve) => {
         timer = setTimeout(() => resolve(false), this.flushTimeoutMs)

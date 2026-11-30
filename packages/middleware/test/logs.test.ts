@@ -77,6 +77,34 @@ describe('createLogShipper', () => {
   })
 })
 
+describe('a receiver that is down', () => {
+  const down = (seen: { batches: number }) => ({
+    export: (_items: unknown, done: (result: { code: number; error: Error }) => void) => {
+      seen.batches++
+      done({ code: 1, error: new Error('Export failed with retryable status') })
+    },
+    shutdown: async () => {},
+    forceFlush: async () => {},
+  })
+
+  test('one failed span export is one error line, and a failed log export ships nothing about itself', async () => {
+    const logs = { batches: 0 }
+    const spans = { batches: 0 }
+    const shipper = createLogShipper({ ...OPTIONS, exporter: down(logs) })
+    const base = sink()
+    const t = new Telemetry({ logger: shipper.wrap(base), exporter: down(spans), scheduledDelayMillis: 1 })
+    t.provider.getTracer('test').startSpan('s').end()
+    // Long enough for the batch timers: a failure that ships its own report would start another log batch each time.
+    await Bun.sleep(50)
+    expect(await t.flush()).toBe(true)
+    await t.shutdown()
+    await shipper.shutdown()
+    expect(base.lines).toEqual(['error telemetry: span export failed'])
+    expect(spans.batches).toBe(1)
+    expect(logs.batches).toBe(1)
+  })
+})
+
 describe('service.version', () => {
   const resourceOf = async (options: { version?: string }) => {
     const spans = new InMemorySpanExporter()
