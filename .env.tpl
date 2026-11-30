@@ -16,6 +16,10 @@ HYPERDX_DOMAIN=op://vps/config/DOMAIN
 # The factory (software-factory) is the one producer of agent state: `agw agents` reads `factory read overview` and
 # `factory read sessions --live`, which need this token in their environment (exit 3 without it).
 FACTORY_TOKEN=op://mini/software-factory/FACTORY_TOKEN
+# The factory's read-only token: the OpenCode server passes it to its tool shells (packages/opencode-host serverEnv), so the
+# plan steward (agents/factory-plan) runs `factory read chain`, `factory project plan` and `factory issue show`. Never the
+# owner token above: a shell agent can run any command.
+FACTORY_READ_TOKEN=op://mini/software-factory/FACTORY_READ_TOKEN
 # Host (scripts/launch.sh). The API secret is also what `make deploy` writes into the CLI's env file.
 AGW_API_SECRET=op://mini/agent-workflows/API_SECRET
 # Span export. The key is a separate var: secrets-run resolves whole-value refs only, launch.sh builds the header.

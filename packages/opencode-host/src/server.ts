@@ -112,9 +112,11 @@ export function installPlugin(root: string): string {
 
 /**
  * The server's complete environment, an explicit allow-list: the process basics, the server's own state roots, the
- * gateway's address and door token, and `OTEL_SDK_DISABLED`. Nothing else from the host's env (provider keys,
- * `AGW_API_SECRET`, `CLAUDE_*`, database URLs, the ClickStack ingest key in `OTEL_EXPORTER_OTLP_HEADERS`) reaches the
- * server or a tool shell. The door token opens the gateway only. `HOME` is the server's own
+ * gateway's address and door token, `OTEL_SDK_DISABLED`, and the factory's read-only token and address when the host holds
+ * them. Nothing else from the host's env (provider keys, `AGW_API_SECRET`, `CLAUDE_*`, database URLs, the ClickStack
+ * ingest key in `OTEL_EXPORTER_OTLP_HEADERS`, the factory's owner token `FACTORY_TOKEN`) reaches the server or a tool
+ * shell. The door token opens the gateway only; `FACTORY_READ_TOKEN` lets a shell agent (the plan steward) run the
+ * factory's read verbs, and the factory refuses it every write. `HOME` is the server's own
  * (`<root>/home`), so no `~/.claude` or `~/.agents` file reaches an agent and a tool shell starts there; the binary is
  * spawned by absolute path, so no shim needs the user's home.
  */
@@ -144,6 +146,11 @@ export function serverEnv(input: { root: string; password: string; config: Recor
     // `Project.activate`) were 871,916 of 7 days against 33,087 for agw, the gateway and audio together. The runs' spans
     // are the host's; OpenCode 2.0.32 does not read `OTEL_TRACES_SAMPLER`, so there is no sampling to turn on.
     OTEL_SDK_DISABLED: 'true',
+  }
+  // The factory's reads for a shell agent: the read-only token and the server's address, never the owner token.
+  for (const name of ['FACTORY_READ_TOKEN', 'FACTORY_URL'] as const) {
+    const value = env[name]?.trim()
+    if (value) out[name] = value
   }
   return out
 }

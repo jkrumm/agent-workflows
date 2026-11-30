@@ -150,6 +150,7 @@ describe('OpenCodeServer', () => {
       ...['OPENCODE_DB', 'OPENCODE_DISABLE_FILEWATCHER', 'OPENCODE_DISABLE_CLAUDE_CODE'],
       ...['OPENCODE_DISABLE_MODELS_FETCH', 'OPENCODE_DISABLE_AUTOUPDATE', 'OPENCODE_SERVER_PASSWORD'],
       ...['OPENCODE_CONFIG_CONTENT', 'AGW_GATEWAY_URL', 'AGW_GATEWAY_TOOL_TOKEN', 'OTEL_SDK_DISABLED'],
+      ...['FACTORY_READ_TOKEN', 'FACTORY_URL'],
     ])
     // Bun's own runtime adds a few to the child's view of process.env.
     expect(names.filter((n) => !allowed.has(n) && !n.startsWith('BUN_') && n !== '_')).toEqual([])
@@ -397,6 +398,20 @@ describe('serverEnv', () => {
     expect(Object.keys(out).filter((name) => name.startsWith('OTEL_EXPORTER_OTLP_'))).toEqual([])
     expect(out.OTEL_SDK_DISABLED).toBe('true')
     expect(JSON.stringify(out)).not.toContain('sekret')
+  })
+
+  test("the factory's read token and address pass for a shell agent; its owner token never does", () => {
+    const out = envOf({
+      ...GATEWAY,
+      FACTORY_TOKEN: 'sekret-owner',
+      FACTORY_READ_TOKEN: ' read-only ',
+      FACTORY_URL: 'http://127.0.0.1:7793',
+    })
+    expect(out.FACTORY_READ_TOKEN).toBe('read-only')
+    expect(out.FACTORY_URL).toBe('http://127.0.0.1:7793')
+    expect('FACTORY_TOKEN' in out).toBe(false)
+    expect(JSON.stringify(out)).not.toContain('sekret')
+    expect('FACTORY_READ_TOKEN' in envOf(GATEWAY)).toBe(false)
   })
 
   test('both gateway variables are required; the message names the variable, never a value', () => {

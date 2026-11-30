@@ -149,7 +149,10 @@ turn's tokens; the gateway's usage rows do.
   `OPENCODE_DISABLE_MODELS_FETCH=1`, `OPENCODE_DISABLE_AUTOUPDATE=1`, the server password, the generated config,
   `AGW_GATEWAY_URL` and `AGW_GATEWAY_TOOL_TOKEN` (`gatewayFromEnv`, both required, the start fails naming the variable; on the
   mini `.env.tpl` sets the URL and `scripts/launch.sh` reads the token from the `agw-opencode` line of `data/door-tokens`), and
-  `OTEL_SDK_DISABLED=true`. Nothing else: no provider key, no `AGW_API_SECRET`, no `CLAUDE_*`, no database URL.
+  `OTEL_SDK_DISABLED=true`, and `FACTORY_READ_TOKEN` and `FACTORY_URL` when the host holds them, so a shell agent (the plan
+  steward, `agents/factory-plan`) runs the factory's read verbs; the factory refuses that token every write. Nothing else: no
+  provider key, no `AGW_API_SECRET`, no `CLAUDE_*`, no database URL, never the owner's `FACTORY_TOKEN`. The change restarts the
+  server once on the next deploy (the launch fingerprint covers the env).
 - **Config** (`buildServerConfig`, built once per server spawn from the route table): three providers with a model row
   for every `opencode`-wire route and its fallback, each row carrying exactly the efforts the model's provider takes
   (`effortsOf` in `@agent-workflows/routes`: a Sonnet no `none`, DeepSeek `none`/`low`/`high`/`max`), so a step whose run's arm moves its route to another of these models or effort opens on the
