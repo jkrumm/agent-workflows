@@ -45,7 +45,6 @@ export {
   RejectReason,
   Sha,
 } from './gt.ts'
-export { wilson } from './gt-stats.ts'
 export {
   type Acceptance,
   acceptRecord,
