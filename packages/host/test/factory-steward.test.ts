@@ -1,4 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { existsSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import {
+  buildFactoryStewardPrompt,
+  factoryStewardInput,
+  factoryStewardOutput,
+  STEWARD_ACTIONS,
+} from '@agent-workflows/capabilities'
 import { messageResponse, startFakeGateway } from '@agent-workflows/testing/gateway'
 import { createFactorySteward } from '../src/workflows/factory-steward/index.ts'
 import stewardModule from '../src/workflows/factory-steward/module.ts'
@@ -6,7 +15,12 @@ import fixture from './fixtures/software-factory-loops.json'
 import { type Body, startTestHost, type TestHost } from './support.ts'
 
 const stall = fixture.steward.input
-const wake = fixture.steward.output
+const wake = { ...fixture.steward.output, errand: null }
+const errand = fixture.steward.errandOutput
+const answerOf = (action: string) => (action === 'errand' ? errand : { ...wake, action })
+
+/** The factory's own fixture, read when software-factory is checked out; skipped where it is not (CI). */
+const FACTORY_FIXTURE = join(homedir(), 'SourceRoot', 'software-factory', 'packages/contract/fixtures/loops.json')
 const tokens = { input_tokens: 900, output_tokens: 80 }
 
 const promptOf = (request: { body: Record<string, unknown> } | undefined) =>
@@ -60,7 +74,7 @@ describe('factory-steward workflow', () => {
     expect(Object.fromEntries(sent[0]?.headers ?? [])).toMatchObject({
       'x-agw-run-id': body.runId,
       'x-agw-workflow': 'factory-steward',
-      'x-agw-step': 'steward',
+      'x-agw-step': 'steward-2',
     })
     const prompt = promptOf(sent[0])
     expect(prompt).toContain('Cause: blocked')
@@ -77,10 +91,10 @@ describe('factory-steward workflow', () => {
     })
   })
 
-  test('a Decision passes through when its form is complete', async () => {
-    answers(fixture.steward.decisionOutput)
+  test('an errand passes through with its command and check', async () => {
+    answers(errand)
     const { body } = await run()
-    expect(body.output).toEqual(fixture.steward.decisionOutput)
+    expect(body.output).toEqual(errand)
     answers(wake)
   })
 
@@ -93,47 +107,67 @@ describe('factory-steward workflow', () => {
   })
 })
 
-describe('the guard', () => {
-  test('requeue ends only a lead_gone stall', async () => {
-    answers({ ...wake, action: 'requeue' })
-    const { body } = await run()
-    expect(body.output).toMatchObject({ action: 'none', decision: null })
-    expect(body.output.reason).toContain('requeue ends only a lead_gone stall')
-    answers(wake)
-  })
+describe('every action', () => {
+  const prompt = buildFactoryStewardPrompt(factoryStewardInput.parse(stall), 'nonce')
 
-  test('a lead_gone stall is not given a Decision either: only a requeue starts a new attempt', async () => {
-    answers(fixture.steward.decisionOutput)
-    const { body } = await run({ cause: 'lead_gone' })
-    expect(body.output).toMatchObject({ action: 'none', decision: null })
-    expect(body.output.reason).toContain('requeue')
-    answers(wake)
-  })
-
-  test('a lead_gone stall is not woken', async () => {
-    const { body } = await run({ cause: 'lead_gone' })
-    expect(body.output).toMatchObject({ action: 'none' })
-    expect(body.output.reason).toContain('lead_gone')
-  })
-
-  test('a Decision whose default is not reversible is refused', async () => {
-    const bad = structuredClone(fixture.steward.decisionOutput)
-    bad.decision.options[0] = { label: 'wait', reversible: false, cost: 'for good' }
-    answers(bad)
-    const { body } = await run()
-    expect(body.output).toMatchObject({ action: 'none' })
-    expect(body.output.reason).toContain('reversible')
-    answers(wake)
-  })
-
-  test('a Decision whose recommendation is not an option is refused', async () => {
-    answers({
-      ...fixture.steward.decisionOutput,
-      decision: { ...fixture.steward.decisionOutput.decision, recommendation: 'sleep' },
+  for (const action of STEWARD_ACTIONS)
+    test(`${action}: the prompt names it and the schema takes it`, () => {
+      expect(prompt).toContain(`\n- ${action}: `)
+      expect(prompt).toContain(`"${action}"`)
+      expect(factoryStewardOutput.safeParse(answerOf(action)).success).toBe(true)
     })
-    const { body } = await run()
-    expect(body.output).toMatchObject({ action: 'none' })
+
+  test('the schema takes no other action, an errand only with errand, and a whole one', () => {
+    expect(factoryStewardOutput.safeParse({ ...wake, action: 'ask' }).success).toBe(false)
+    expect(factoryStewardOutput.safeParse({ ...wake, action: 'errand' }).success).toBe(false)
+    expect(factoryStewardOutput.safeParse({ ...errand, action: 'backoff' }).success).toBe(false)
+    for (const missing of ['summary', 'need', 'command', 'check'])
+      expect(factoryStewardOutput.safeParse({ ...errand, errand: { ...errand.errand, [missing]: '' } }).success).toBe(
+        false,
+      )
+  })
+
+  test('a repeated wake names backoff, then drop', () => {
+    expect(prompt).toMatch(/is not a fix: choose backoff when the cause may pass, and drop when it\s+will not/)
+  })
+})
+
+describe('software-factory’s fixture', () => {
+  test.skipIf(!existsSync(FACTORY_FIXTURE))('its steward examples parse with the workflow’s schemas', () => {
+    const theirs = JSON.parse(readFileSync(FACTORY_FIXTURE, 'utf8')).steward
+    expect(factoryStewardInput.safeParse(theirs.input).success).toBe(true)
+    for (const answer of [theirs.output, theirs.errandOutput])
+      expect(factoryStewardOutput.parse(answer)).toMatchObject(answer)
+  })
+})
+
+describe('the guard', () => {
+  const guarded = async (answer: unknown, over: Record<string, unknown> = {}) => {
+    answers(answer)
+    const { body } = await run(over)
     answers(wake)
+    return body.output
+  }
+
+  test('requeue ends only a lead_gone stall', async () => {
+    const output = await guarded(answerOf('requeue'))
+    expect(output).toMatchObject({ action: 'none', errand: null })
+    expect(output.reason).toContain('requeue ends only a lead_gone stall')
+  })
+
+  test('a lead_gone stall is requeued', async () => {
+    expect(await guarded(answerOf('requeue'), { cause: 'lead_gone' })).toMatchObject({ action: 'requeue' })
+  })
+
+  for (const action of ['wake', 'backoff', 'drop', 'errand'])
+    test(`a lead_gone stall gets no ${action}`, async () => {
+      const output = await guarded(answerOf(action), { cause: 'lead_gone' })
+      expect(output).toMatchObject({ action: 'none', errand: null })
+      expect(output.reason).toContain(`ended by requeue, not ${action}`)
+    })
+
+  test('backoff and drop end a blocked stall', async () => {
+    for (const action of ['backoff', 'drop']) expect(await guarded(answerOf(action))).toMatchObject({ action })
   })
 })
 

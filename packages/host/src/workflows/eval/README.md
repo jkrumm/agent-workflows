@@ -18,7 +18,7 @@ A module's suite reads its cases from `$AGW_EVAL_DIR/<workflow>/cases.jsonl` unl
 | Workflow | Cases | Scorer measures |
 |-|-|-|
 | `digest` | committed | see their READMEs |
-| `factory-steward` | 14 stalls of the journal (placeholders), 6 wake, 2 requeue, 4 raise_decision, 2 none | `recall.<action>` and `precision.<action>` (present only where they mean something, so the run's means are the per-action figures), `correct`; arm param `stewardWording` (`docs/evals/2026-11-16-steward-wording.md`) |
+| `factory-steward` | 16 stalls (placeholders), 6 wake, 2 requeue, 4 backoff, 1 drop, 1 errand, 2 none | `recall.<action>` and `precision.<action>` (present only where they mean something, so the run's means are the per-action figures), `correct` |
 | `factory-queue` | 10 snapshots: 6 with a pair the factory later ordered, 4 quiet | `edgeRecall`, `quiet`; the order has no independent truth and is not scored |
 | `factory-hygiene` | 3 cases over a committed fixture checkout (`factory-hygiene/eval/fixture`) with planted stale and filler documents and clean controls | `recall`, `anchored`, `precision`, `cleanKept` |
 | `factory-ask` | 48, committed in `packages/eval/factory-ask/` (real factory Decisions, scrubbed) | owner kept, no option nothing can apply, no fall back to the default when the facts decide; guards against escalating everything (`factory-ask/README.md` §Eval) |
