@@ -137,6 +137,7 @@ after an upstream 2xx.
     {
       "id": "iu",
       "eligible": true,
+      "unproven": false,
       "meterUsd": 12.3,
       "creditLeftUsd": 185.7,
       "daysLeft": 18.5,
@@ -154,7 +155,11 @@ after an upstream 2xx.
 
 `status` is `degraded` (HTTP 503, with `reasons`) when the ledger cannot be written (`ledger`) or when pools are enabled and none
 is eligible for a normal call (`no-eligible-pool`: every request would go to IU or be refused). One pool at its margin
-while another is eligible stays `ok`, and so does a registry with no enabled pool. The deploy treats `no-eligible-pool`
+while another is eligible stays `ok`, and so does a registry with no enabled pool. A pool a balance or spend-limit
+refusal took out is `pools[].unproven` and counts for `ok` again only once it serves a request: its mark expiring (1 h for
+balance) lets it be picked, but a refused pool must not flap `/health` to 200 until the next retry fails. So with every
+pool refused and no request since, `/health` stays degraded. The mark and `unproven` are in memory: after a restart the
+pools count until the first refusal. The deploy treats `no-eligible-pool`
 alone as up: credit is no property of a build. `ledger.flushError` carries the last flush failure,
 `pools[].reconcileError` the last reconcile failure kind. The runway fields are `docs/gateway.md` §Credit pacing.
 

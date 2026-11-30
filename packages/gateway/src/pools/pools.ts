@@ -81,6 +81,8 @@ export interface PoolStatus extends Pacing {
   /** Why the pool is out of the pick, the first that applies; null while it is eligible. */
   outReason: 'disabled' | 'meter-error' | 'balance-refused' | 'spend-limit' | 'credit-spent' | null
   eligible: boolean
+  /** A refusal took the pool out and it has served no request since: it may be picked again, but is not known to work. */
+  unproven: boolean
   /** `charge` calls ignored for a negative or non-finite amount, since start. */
   unpricedCharges: number
   /** The last ledger read failed (message); the pool is ineligible until a read succeeds. */
@@ -91,7 +93,8 @@ export interface Pools {
   pick(input: PickInput): Pick
   /**
    * Records where a request was served; the only writer of bindings. `pool` is a pool id, or null for the IU
-   * passthrough (`iu-api`), which clears the session's binding. An unknown pool id is ignored and counted.
+   * passthrough (`iu-api`), which clears the session's binding. An unknown pool id is ignored and counted. It also
+   * clears the pool's `unproven`, unless a refusal's mark still holds (a request sent before that refusal).
    */
   served(caller: string, session: string | null, pool: string | null): void
   /**
@@ -182,6 +185,7 @@ interface PoolState {
   meter: Meter
   drainedUntilMs: number | null
   spendLimitedUntilMs: number | null
+  unproven: boolean
   unpricedCharges: number
   meterError: string | null
   lastReadAttemptMs: number
@@ -252,6 +256,7 @@ export function createPools(opts: PoolsOptions): Pools {
       meter: emptyMeter(start.getTime(), 'usd' in read ? read.usd : 0, created.getTime()),
       drainedUntilMs: null,
       spendLimitedUntilMs: null,
+      unproven: false,
       unpricedCharges: 0,
       meterError: 'error' in read ? read.error : null,
       lastReadAttemptMs: created.getTime(),
@@ -393,9 +398,15 @@ export function createPools(opts: PoolsOptions): Pools {
     },
 
     served(caller, session, pool) {
-      if (pool !== null && lookup(pool) === undefined) return
+      const state = pool === null ? null : lookup(pool)
+      if (state === undefined) return
+      const at = now()
+      if (state !== null) {
+        sync(state, at)
+        if (state.drainedUntilMs === null && state.spendLimitedUntilMs === null) state.unproven = false
+      }
       if (session === null) return
-      const atMs = now().getTime()
+      const atMs = at.getTime()
       const key = bindingKey(caller, session)
       sweep(atMs)
       // The IU passthrough never pins a session: its next request takes credit as soon as a pool is eligible.
@@ -430,6 +441,7 @@ export function createPools(opts: PoolsOptions): Pools {
       if (!isCurrentCycle(state, cycle, cycleStart)) return
       const untilMs = at.getTime() + DRAIN_MS
       state.drainedUntilMs = cycle.end === null ? untilMs : Math.min(untilMs, cycle.end.getTime())
+      state.unproven = true
     },
 
     spendLimited(pool) {
@@ -438,6 +450,7 @@ export function createPools(opts: PoolsOptions): Pools {
       const at = now()
       sync(state, at)
       state.spendLimitedUntilMs = nextMonthStart(at).getTime()
+      state.unproven = true
     },
 
     reconcile(pool, usd, cycleStart) {
@@ -474,6 +487,7 @@ export function createPools(opts: PoolsOptions): Pools {
             state.spendLimitedUntilMs === null ? null : new Date(state.spendLimitedUntilMs).toISOString(),
           outReason: outReason(state),
           eligible: isEligible(state),
+          unproven: state.unproven,
           ...pacing(state, cycle, at),
           unpricedCharges: state.unpricedCharges,
           ...(state.meterError === null ? {} : { meterError: state.meterError }),

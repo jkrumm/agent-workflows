@@ -319,6 +319,26 @@ describe('stale results across a rollover', () => {
   })
 })
 
+describe('a refused pool is unproven until it serves', () => {
+  test.each([
+    ['a balance refusal', (pools: Pools) => pools.drained('a', '1970-01-01T00:00:00.000Z'), '2026-11-10T13:00:00Z'],
+    ['a spend limit', (pools: Pools) => pools.spendLimited('a'), '2026-12-01T00:00:00Z'],
+  ])('%s: the mark’s expiry alone proves nothing; a success under the mark neither', (_name, refuse, expiry) => {
+    const { pools, clock } = setup([pool('a')])
+    expect(pools.status()[0]?.unproven).toBe(false)
+    refuse(pools)
+    // A request sent before the refusal answers while the mark holds.
+    pools.served('agw', null, 'a')
+    expect(pools.status()[0]).toMatchObject({ eligible: false, unproven: true })
+    clock.set(expiry)
+    expect(pools.status()[0]).toMatchObject({ eligible: true, unproven: true })
+    expect(picked(pools)).toBe('a:soonest-expiry')
+    // A caller without a session proves it too.
+    pools.served('agw', null, 'a')
+    expect(pools.status()[0]).toMatchObject({ eligible: true, unproven: false })
+  })
+})
+
 describe('never throws on the request path', () => {
   test('a negative or non-finite charge is ignored and counted', () => {
     const { pools, clock } = setup([pool('a')])

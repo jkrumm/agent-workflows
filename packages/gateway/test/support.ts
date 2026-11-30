@@ -107,13 +107,15 @@ export function harness(input: {
   hangGuardMs?: number
   ledgerPath?: string
   drainMs?: number
+  /** The pools' clock: moves a refusal's mark to its expiry. */
+  now?: () => Date
 }): Harness {
   const dir = tempDir()
   const logger = silentLogger()
   const ledger = new Ledger(input.ledgerPath ?? join(dir.path, 'ledger.sqlite'))
   const registry = input.registry ?? []
   const keys = new Map(registry.map((p) => [p.id, input.poolKey?.(p.id) ?? POOL_KEY]))
-  const pools = createPools({ registry, keys, meter: ledger })
+  const pools = createPools({ registry, keys, meter: ledger, ...(input.now ? { now: input.now } : {}) })
   const telemetry = input.telemetry ?? createTelemetry({ env: {}, logger })
   const outbox =
     input.usage === undefined

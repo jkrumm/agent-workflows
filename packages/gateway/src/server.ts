@@ -66,9 +66,10 @@ export function startGateway(options: GatewayServerOptions): GatewayServer {
     }
     const poolStatus = pools.status()
     const enabled = poolStatus.filter((pool) => pool.enabled)
-    // Every enabled pool unable to serve a normal call: only IU is left. One pool at its margin while another is
-    // eligible stays ok; a registry with no enabled pool never had credit to lose.
-    const noEligiblePool = enabled.length > 0 && !enabled.some((pool) => pool.eligible)
+    // No enabled pool known to serve a normal call: only IU is left. One pool at its margin while another is
+    // eligible stays ok; a registry with no enabled pool never had credit to lose. A refused pool whose mark expired
+    // is picked again but counts only once it has served: else `/health` recovers each hour and fails on the retry.
+    const noEligiblePool = enabled.length > 0 && !enabled.some((pool) => pool.eligible && !pool.unproven)
     const reasons = [
       ...(writeError === null && !('error' in stats) ? [] : ['ledger']),
       ...(noEligiblePool ? ['no-eligible-pool'] : []),
