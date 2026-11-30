@@ -19,7 +19,7 @@ const wake = { ...fixture.steward.output, errand: null }
 const errand = fixture.steward.errandOutput
 const answerOf = (action: string) => (action === 'errand' ? errand : { ...wake, action })
 /** A stall whose detail gives the fixture errand's command and check, as the guard requires. */
-const grounded = { detail: `run: ${errand.errand.command} ; still needed while: ${errand.errand.check}` }
+const grounded = { detail: `run \`${errand.errand.command}\`, still needed while \`${errand.errand.check}\` exits 0` }
 
 /** The factory's own fixture, read when software-factory is checked out; skipped where it is not (CI). */
 const FACTORY_FIXTURE = join(homedir(), 'SourceRoot', 'software-factory', 'packages/contract/fixtures/loops.json')
@@ -174,10 +174,13 @@ describe('the guard', () => {
     for (const [part, over] of [
       ['command', { detail: check }],
       ['check', { detail: command }],
+      // cut out of a longer span or line: the model would have chosen where it ends
+      ['command', { detail: `\`${command} --and-more\`\n${check}` }],
+      ['check', { detail: `${command}\nstill needed while ${check}` }],
     ] as const) {
       const output = await guarded(errand, over)
       expect(output).toMatchObject({ action: 'none', errand: null })
-      expect(output.reason).toContain(`the errand's ${part} is not in`)
+      expect(output.reason).toContain(`the errand's ${part} is no whole line`)
     }
   })
 
