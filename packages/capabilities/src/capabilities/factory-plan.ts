@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
+import { isAbsolute } from 'node:path'
 import { z } from 'zod'
-import { checkoutPath } from './factory-ask.ts'
 import { identifier } from './identifier.ts'
 import { clipLine, clipReason, collapseLine, rawReason, REASON_ASK } from './one-line.ts'
 import {
@@ -49,6 +49,14 @@ const MIN_NEED_WORDS = 3
 
 /** An Issue id or a plan row's key: an identifier, so a target can carry no instruction. */
 const nodeId = identifier(80)
+
+/** The checkout the agent works in. It is named outside the fence, so it is held to plain path characters: no prose can ride on it. */
+const checkoutPath = z
+  .string()
+  .min(1)
+  .max(500)
+  .regex(/^[A-Za-z0-9._@+/-]+$/, 'a plain path')
+  .refine(isAbsolute, 'checkout must be an absolute path')
 
 export const factoryPlanInput = z.object({
   project: identifier(64).describe('The project (the repo name) the plan changes are for'),

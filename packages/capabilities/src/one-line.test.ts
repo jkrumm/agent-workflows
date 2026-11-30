@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { messageResponse, type FakeGateway, startFakeGateway } from '@agent-workflows/testing/gateway'
 import { clipLine, clipReason, collapseLine, REASON_MAX_CHARS, strictLine } from './capabilities/one-line.ts'
-import { clipAsk } from './capabilities/factory-ask.ts'
 import { createCapabilities } from './capabilities/index.ts'
 import { createRegistry } from './registry.ts'
 import { gatewayTransports } from './transports/index.ts'
@@ -163,14 +162,5 @@ describe('a 300-character two-line reason is accepted and clipped, with one mode
       noop,
     )
     expectClipped((out as { reason: string }).reason)
-  })
-})
-
-describe("the Judge's answer, clipped in the workflow", () => {
-  const long = `${'the deciding fact '.repeat(8)}\nsecond line ${'z '.repeat(80)}`
-  test('factory-ask, reason and source (clipped in the workflow by clipAsk)', () => {
-    const out = clipAsk({ verdict: 'answer', answer: 'make check', reason: long, source: `file: ${long}` })
-    expect(out.reason).toMatch(/^[^\r\n]{1,240}$/)
-    expect(out.source).toMatch(/^[^\r\n]{1,240}$/)
   })
 })

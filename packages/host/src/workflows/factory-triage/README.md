@@ -18,7 +18,7 @@ echo '{"mode":"settle","repo":"app","issue":{"id":"issue_20","title":"…","text
 
 - **The call is a capability.** `factory.triage` builds the prompt, so nothing reachable over HTTP is a free prompt on the
   route; it is `internal`.
-- **Data is fenced** like `factory-ask`'s; the mode, the repo and the Issue ids are the factory's, outside the fence.
+- **Data is fenced** under a per-call nonce; the mode, the repo and the Issue ids are the factory's, outside the fence.
 - **Only Issues it was shown.** `guardTriage`, applied by the workflow after the step so a replay gets it too: an Issue that
   was not among the candidates, the Issue itself, an edge twice, an `amend` answer with edges, a `settled` id that was not shown, `amend` and `settled` both set, or a `settle` answer with an
   `amend` or a `settled`, or more than `MAX_AFTER` (3) edges becomes the empty answer (`amend: null, settled: null, after: []`): file anew,
