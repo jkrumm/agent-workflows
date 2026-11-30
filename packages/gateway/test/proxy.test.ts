@@ -1586,6 +1586,24 @@ describe('credit pacing: purpose=eval', () => {
     expect(spans[0]?.status.code).toBe(SpanStatusCode.UNSET)
   })
 
+  test('the 402 handoff is a designed answer: the span keeps its reason and is not an Error', async () => {
+    const exporter = new InMemorySpanExporter()
+    const telemetry = createTelemetry({ env: {}, logger: silentLogger(), exporter, scheduledDelayMillis: 1 })
+    const gw = start({ registry: [], telemetry })
+    const response = await gw.call(MESSAGES, as('prod', { 'x-agw-fallback': 'none' }))
+    expect(response.status).toBe(402)
+    await response.text()
+    for (let i = 0; i < 100 && exporter.getFinishedSpans().length === 0; i++) await Bun.sleep(5)
+    const spans = exporter.getFinishedSpans()
+    expect(spans).toHaveLength(1)
+    expect(spans[0]?.attributes).toMatchObject({
+      'agw.gateway.status': 402,
+      'agw.gateway.pool': 'refused',
+      'agw.gateway.pick_reason': 'no-pool',
+    })
+    expect(spans[0]?.status.code).toBe(SpanStatusCode.UNSET)
+  })
+
   test('the refusal is not a provider-balance failure and not a retried status', async () => {
     const gw = start({ registry: [underReserve('iu')] })
     const response = await gw.call(MESSAGES, as('eval', { 'x-agw-fallback': 'iu' }))

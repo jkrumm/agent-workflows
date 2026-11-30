@@ -79,7 +79,7 @@ pool's refs are not read. The process never reads `iu.env` or `athena-iu.env`.
 3. A bound session stays on its pool while that pool is eligible (for `eval`: and above its reserve, else it is picked anew).
 4. A new session takes the eligible pool that expires soonest (for `eval`: among the pools above their reserve).
 5. With no pool eligible the request goes to IU, unless the caller sent `x-agw-fallback: none`: then a 402 with the
-   balance marker, and the agw route falls back onto GPT on IU.
+   balance marker, and the agw route falls back onto GPT on IU. A refusal's span (this 402, the eval 403) is not an Error.
 6. A pool's balance refusal marks it drained and picks again without it, pool by pool, until the pick is no pool: IU,
    or the 402. A monthly spend-limit refusal (the documented 400, or the 429 with `error_code`
    `enforced_spend_limit_reached`) does the same, with the pool out until 00:00 UTC on the first of the next month;
