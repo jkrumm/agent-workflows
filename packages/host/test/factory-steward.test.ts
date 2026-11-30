@@ -18,6 +18,8 @@ const stall = fixture.steward.input
 const wake = { ...fixture.steward.output, errand: null }
 const errand = fixture.steward.errandOutput
 const answerOf = (action: string) => (action === 'errand' ? errand : { ...wake, action })
+/** A stall whose detail gives the fixture errand's command and check, as the guard requires. */
+const grounded = { detail: `run: ${errand.errand.command} ; still needed while: ${errand.errand.check}` }
 
 /** The factory's own fixture, read when software-factory is checked out; skipped where it is not (CI). */
 const FACTORY_FIXTURE = join(homedir(), 'SourceRoot', 'software-factory', 'packages/contract/fixtures/loops.json')
@@ -93,7 +95,7 @@ describe('factory-steward workflow', () => {
 
   test('an errand passes through with its command and check', async () => {
     answers(errand)
-    const { body } = await run()
+    const { body } = await run(grounded)
     expect(body.output).toEqual(errand)
     answers(wake)
   })
@@ -165,6 +167,19 @@ describe('the guard', () => {
       expect(output).toMatchObject({ action: 'none', errand: null })
       expect(output.reason).toContain(`ended by requeue, not ${action}`)
     })
+
+  test('an errand’s command and check are taken from the detail or a note, never written by the model', async () => {
+    const { command, check } = errand.errand
+    expect(await guarded(errand, { notes: [command, check] })).toMatchObject({ action: 'errand' })
+    for (const [part, over] of [
+      ['command', { detail: check }],
+      ['check', { detail: command }],
+    ] as const) {
+      const output = await guarded(errand, over)
+      expect(output).toMatchObject({ action: 'none', errand: null })
+      expect(output.reason).toContain(`the errand's ${part} is not in`)
+    }
+  })
 
   test('backoff and drop end a blocked stall', async () => {
     for (const action of ['backoff', 'drop']) expect(await guarded(answerOf(action))).toMatchObject({ action })

@@ -96,17 +96,27 @@ const unavailable = (why: string): FactoryStewardOutput => ({
  * The code-side guard, applied by the workflow after the step so a replayed result is held to it too. `requeue` ends a
  * `lead_gone` stall and nothing else; every other action ends every other stall: each of them puts the Issue back to its
  * lead or ends it, and a lead that is gone needs a new attempt (the factory's `checkAnswer` holds the same rule).
- * Anything else is `none`: fails closed, never rewrites an answer.
+ * An errand's `command` and `check` stand word for word in the stall's detail or in one note: the factory runs the
+ * check in a shell, so a string the model composed never gets there. That is no proof the text is safe (the stall is
+ * untrusted), only that the seat added none of its own. Anything else is `none`: fails closed, never rewrites an answer.
  */
 export function guardSteward(
   answer: FactoryStewardOutput,
-  stall: Pick<FactoryStewardInput, 'cause'>,
+  stall: Pick<FactoryStewardInput, 'cause' | 'detail' | 'notes'>,
 ): FactoryStewardOutput {
   if (answer.action === 'none') return answer
   if (answer.action === 'requeue' && stall.cause !== 'lead_gone')
     return unavailable('guard: requeue ends only a lead_gone stall')
   if (answer.action !== 'requeue' && stall.cause === 'lead_gone')
     return unavailable(`guard: a lead_gone stall is ended by requeue, not ${answer.action}`)
+  if (answer.errand) {
+    const said = [stall.detail, ...stall.notes]
+    for (const part of ['command', 'check'] as const) {
+      const value = answer.errand[part]
+      if (!said.some((text) => text.includes(value)))
+        return unavailable(`guard: the errand's ${part} is not in the stall's detail or notes`)
+    }
+  }
   return answer
 }
 
@@ -146,9 +156,9 @@ ${untrustedPreamble({
   need (secret: something only the owner holds, such as a work-account secret, a password or a biometric; hands: a device,
   a portal or a physical step; place: a command that must run on the owner's MacBook); command (the exact command the
   person runs); check (a shell command that exits 0 while the errand is still needed, and non-zero once it is done);
-  detail (more steps, or null). "checked" says what in the facts shows that no agent, token or CLI can do it. Take the
-  command and the check from the facts, never invent them: when the facts do not give both, wake the lead with a note to
-  raise the errand itself. Never for lead_gone.
+  detail (more steps, or null). "checked" says what in the facts shows that no agent, token or CLI can do it. Copy the
+  command and the check character for character from the stall's detail or notes, never write your own: when they do not
+  give both, wake the lead with a note to raise the errand itself. Never for lead_gone.
 - none: you cannot tell, or no action here is allowed. After a few asks with no usable answer the factory waits the stall
   out on its own.
 
