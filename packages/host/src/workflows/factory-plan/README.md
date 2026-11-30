@@ -1,0 +1,47 @@
+# factory-plan
+
+software-factory's plan steward. When work in one project stops moving (an Issue blocked, stalled or waiting, a head with work
+behind it, a held row, a closed Issue others wait for), one agent with a shell in the project's checkout and the factory's read
+verbs reads the chain, the plan and the history itself and answers typed plan changes, each with the proof it read, or nothing.
+It never asks the owner. The factory never calls a model (SF2), so the judgment lives here; what the factory applies is its own
+business (row `ren-plan-steward-replan` applies `edge_remove` only).
+
+```
+echo '{"project":"example-app","checkout":"/path/to/example-app","event":{"kind":"issue_blocked","subject":"issue_12","version":"7","detail":"The lead blocked: src/steward.ts does not exist."},"members":["issue_9","issue_12","issue_13"],"facts":"what: src/steward.ts holds the steward.","notes":[]}' \
+  | agw factory-plan --idempotency-key factory-plan:example-app:issue_blocked:issue_12:7
+```
+
+| | |
+|-|-|
+| Input (stdin JSON) | `{project, checkout, event{kind, subject, version, detail}, members[], facts, notes[{at, text}]}`. `kind` is `issue_waiting`, `issue_blocked`, `issue_stalled`, `head_waits`, `row_held` or `issue_closed`; `subject` the Issue id or the row key; `version` changes whenever the subject's facts, notes or state change; `members` the ids of the project's open Issues and unfiled plan rows; `checkout` an absolute plain path. `detail`, `facts` and `notes` are untrusted data, fenced. Nothing else: the agent fetches the chain, the plan and the history itself. The CLI reads it as the workflow's one `plan` property, so the HTTP body is `{"plan": {…}}` |
+| Output | `{ops, reason, removed}` (`factoryPlanOutput`, `packages/capabilities/src/capabilities/factory-plan.ts`). Empty `ops` is "nothing". Each op: `{id, kind, target, proof{path, line, quote}}` and `after` (`edge_remove`, `edge_add`), `text` (`amend`, for the key steward), `parts` (`split`) or `into` (`join`). `removed` names each op the guard took out and why |
+| Replay | the caller sends `factoryPlanKey(input)`, `factory-plan:<project>:<kind>:<subject>:<version>`, as `Idempotency-Key` (`--idempotency-key`): the same key returns the journaled answer; the same key with other input is a 409 |
+| Shape | one agent step (`plan`, agent `agents/factory-plan`, route `factory.plan`) and one retry (`plan-retry`) on an answer of the wrong shape; a `paths` step that looks up every path the answer rests on; then `guardPlan` |
+| Pending | exit 10 like every workflow (`agw run wait <runId>`) |
+
+## Decisions
+
+- **Heavily enabled.** A shell and read, glob and grep, the checkout granted (`allowDirectories`), and the factory's read verbs:
+  the OpenCode server passes `FACTORY_READ_TOKEN` to its tool shells (`packages/opencode-host` `serverEnv`), never the owner
+  token, so `factory read chain`, `factory project plan` and `factory issue show` answer and every write is refused. The
+  owner, 27 November 2026, on this agent: "fully enabled to work and query and find whatever they need". No turn or time limit;
+  the idle watchdog is the one stop. The prompt tells it never to change the checkout; with a shell that is an instruction, not
+  a wall, the same trust as the `check` agent.
+- **Ops, never questions.** `edge_remove`, `edge_add` (only for a need of the other's output, never a shared file), `amend` (one
+  text for the key steward), `split` (of the subject, proven by the changes its facts number), `join` (a duplicate of an open
+  Issue). No order, no drop, no amendment of a filer's key, no op that asks the owner: this version's scope.
+- **The id is the content.** `op_` and 16 hex of the sha256 of the kind, the target and the operative field (`after`, `into`,
+  `text` or `parts`), so the same op has the same id across calls whatever its proof says.
+- **Guards in code** (`guardPlan`, after the step, so a replay gets them too). An op is removed when: it has no proof; its
+  target, or a join's `into`, is not among `members`; its proof path leaves the checkout (by name, absolute, or through a
+  link), is no file there, its line is past the end, or its quote is not in the file; an `edge_add`'s quote has fewer than
+  three words besides paths (a file is no need); an `amend` names a path the checkout does not hold (strict: every slashed
+  token and file name counts); a `split` is of another node than the subject, or its quote is not in the subject's facts,
+  detail or notes. A duplicate id keeps its first; at most 12 ops remain. The `paths` step is journaled, so a replay judges the
+  answer against what the checkout held when the agent answered.
+- **No eval suite** in the first version: tests on a fixture checkout (`packages/host/test/factory-plan.test.ts`).
+
+## Route
+
+`factory.plan` (`packages/routes/src/table/factory.ts`): the `HARD` tier's agent seat (`HARD.agent`, OpenCode), the
+Judge's seat: it weighs Issues like the Judge, and a wrong edge costs a lead hours.

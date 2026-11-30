@@ -34,6 +34,10 @@ const routes = {
   // step with read, glob and grep over the repo's checkout (agents/factory-spec-look), the Judge's own seat. Once per gate Spec.
   // Eval: `factory-spec-look`.
   'factory.speclook': { wire: 'opencode', ...HARD.agent },
+  // Software-factory's plan steward (agents/factory-plan): an agent step with a shell and read tools in the project's checkout
+  // and the factory's read verbs, called when work in one project stops moving; it answers typed plan changes with proofs.
+  // The Judge's seat: it reads and weighs Issues like the Judge, and a wrong edge costs a lead hours. No eval suite yet.
+  'factory.plan': { wire: 'opencode', ...HARD.agent },
   // Software-factory's hygiene loop: an agent step with read-only tools (read, glob, grep) over a checkout; it reads several
   // files and judges text, so the default agent tier. Eval: `factory-hygiene`, 3 cases (docs/evals/2026-11-16-factory-decision-suites.md); the guard bounds what it can say.
   'factory.hygiene': { wire: 'opencode', ...EASY.agent },

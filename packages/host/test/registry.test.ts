@@ -54,6 +54,7 @@ describe('workflow discovery', () => {
       'factory-errand-needed',
       'factory-errand',
       'factory-hygiene',
+      'factory-plan',
       'factory-queue',
       'factory-screen',
       'factory-spec-look',
