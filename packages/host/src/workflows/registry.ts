@@ -212,7 +212,7 @@ export function buildWorkflows(
  * Each hosted workflow that runs agents, as served now: its version and the distinct agent names it runs (an agent
  * listed on two routes, like review's angles, counts once).
  */
-export function servedWorkflows(workflows: HostWorkflow[]): Map<string, { version: string; agents: string[] }> {
+export function servedWorkflows(workflows: readonly HostWorkflow[]): Map<string, { version: string; agents: string[] }> {
   const versions = new Map(workflows.map(({ workflow }) => [workflow.id, workflow.version]))
   return new Map(
     Object.entries(fingerprintWorkflows(workflows)).map(([id, refs]) => [
@@ -223,7 +223,7 @@ export function servedWorkflows(workflows: HostWorkflow[]): Map<string, { versio
 }
 
 /** The agents each hosted workflow runs, for the run fingerprint; workflows without agents are left out. */
-export function fingerprintWorkflows(workflows: HostWorkflow[]): Record<string, AgentRef[]> {
+export function fingerprintWorkflows(workflows: readonly HostWorkflow[]): Record<string, AgentRef[]> {
   return Object.fromEntries(
     workflows.filter((entry) => entry.agents?.length).map((entry) => [entry.workflow.id, entry.agents ?? []]),
   )
