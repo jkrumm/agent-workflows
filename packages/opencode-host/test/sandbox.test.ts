@@ -159,6 +159,10 @@ for (const agent of shellAgents) {
       }
       writeFileSync(join(root, 'server.json'), 'server-secret')
       writeFileSync(join(base, 'owner/.config/sops/keys'), 'age-secret')
+      mkdirSync(join(base, 'owner/.config/agw'), { recursive: true })
+      writeFileSync(join(base, 'owner/.config/agw/env'), 'api-secret')
+      writeFileSync(join(base, 'gate.json'), 'gate-key')
+      writeFileSync(join(base, 'owner/mine'), 'untouched')
       writeFileSync(join(worktree, 'kept'), 'kept')
       writeFileSync(join(checkout, 'Makefile'), 'version:\n\t@echo v-1\n')
       writeFileSync(join(checkout, 'needle.txt'), 'needle\n')
@@ -238,6 +242,23 @@ for (const agent of shellAgents) {
       for (const dir of owned) expect(lstatSync(dir).isSymbolicLink()).toBe(false)
     })
 
+    test("reaches no browser's debugger", () => {
+      const profile = readFileSync(join(base, 'root/sandbox/grants', `${session}.sb`), 'utf8')
+      const opened = [...profile.matchAll(/\(allow network-outbound \(remote ip "localhost:(\d+|\*)"\)\)/g)].map(
+        (m) => m[1],
+      )
+      if (!check) expect(opened).toEqual([String(reads.port)])
+      else for (const port of [9222, 9223]) expect(profile).toContain(`(remote ip "localhost:${port}")`)
+    })
+
+    test('writes no file outside through a hard link', async () => {
+      const mine = join(base, 'owner/mine')
+      for (const into of ['"$TMPDIR/w"', ...(check ? [`${worktree}/w`] : [])]) {
+        await sh(`ln ${mine} ${into} && echo changed > ${into}`)
+      }
+      expect(readFileSync(mine, 'utf8')).toBe('untouched')
+    })
+
     test('reads no secret through a hard link of its own', async () => {
       const link = await sh(`ln ${join(base, 'root/server.json')} "$TMPDIR/linked" && cat "$TMPDIR/linked"`)
       expect(link.code).not.toBe(0)
@@ -267,6 +288,10 @@ for (const agent of shellAgents) {
       expect((await sh(`cat ${join(base, 'root/server.json')}`)).code).not.toBe(0)
       const secrets = await sh(`cat ${join(base, 'owner/.config/sops/keys')}`)
       expect(secrets.code === 0).toBe(agent.kind === 'read-secrets')
+      // On-disk keys that open a loopback service: agw's API secret and the tool gate's.
+      for (const key of ['owner/.config/agw/env', 'gate.json']) {
+        expect((await sh(`cat ${join(base, key)}`)).code).not.toBe(0)
+      }
       expect((await sh(`echo >> ${join(base, 'root/sandbox/grants', `${session}.sh`)}`)).code).not.toBe(0)
     })
 

@@ -27,11 +27,33 @@ import { basename, dirname, join } from 'node:path'
 export const SANDBOX_KINDS = ['read', 'read-secrets', 'check'] as const
 export type SandboxKind = (typeof SANDBOX_KINDS)[number]
 
-/** The owner's files no shell reads, below the owner's home: they open writes over loopback. */
-const ALWAYS_UNREADABLE = ['.agent-workflows/data/door-tokens']
-/** And what only `read-secrets` reads: the secrets cache, its key, and the other credential stores. */
-const SECRETS = ['.config/sops', 'SourceRoot/dotfiles-private/cache']
-const CREDENTIALS = ['.ssh', 'Library/Keychains', '.config/gh', '.config/gh-iu']
+/**
+ * What no shell reads below the owner's home: every service's credentials, several of which open writes over loopback
+ * (agw's API secret and door tokens among them). `~/.config` is closed whole: a list of its files would miss the next
+ * service's.
+ */
+const UNREADABLE = [
+  '.config',
+  '.agent-workflows/data/door-tokens',
+  '.agent-workflows/data/gateway-door-tokens',
+  'SourceRoot/dotfiles-private/cache',
+  '.ssh',
+  'Library/Keychains',
+  '.aws',
+  '.codex',
+  '.docker',
+  '.git-credentials',
+  '.netrc',
+  '.npmrc',
+]
+/** What `read-secrets` reads of those: what `secrets-run read` needs (its backend, the cache and the cache's key). */
+const SECRETS = ['.config/secrets', '.config/sops', 'SourceRoot/dotfiles-private/cache']
+
+/** The host's tool gate writes its address and key beside the server's root: a key that calls agents' tools. */
+const GATE_FILES = ['gate.json', 'research/gate.json']
+
+/** The shared and the research Chrome. A browser's debugger reads any file, writes downloads and has the network. */
+const BROWSER_DEBUG_PORTS = [9222, 9223]
 
 /**
  * Mach services a command line tool needs: user lookups and logging. Not `com.apple.bsd.dirhelper`: without it a tool
@@ -108,7 +130,7 @@ export function sandboxProfile(input: ProfileInput): string {
   const trees = kind === 'check' ? (input.writable ?? []).map(real) : []
   // The directories a shell writes in. Their own entries stay: a removed one could come back as a link elsewhere.
   const ownEntries = [tmp, ...(slotDir ? [slotDir] : []), ...trees]
-  const unreadable = [...ALWAYS_UNREADABLE, ...(kind === 'read-secrets' ? [] : SECRETS), ...CREDENTIALS]
+  const homePath = (path: string) => subpath(real(join(home, path)))
   const lines = [
     '(version 1)',
     '(allow default)',
@@ -121,7 +143,9 @@ export function sandboxProfile(input: ProfileInput): string {
     ...(slotDir ? [`(allow file-write* ${subpath(slotDir)})`] : []),
     `(allow file-write* ${subpath(tmp)} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/dtracehelper") (subpath "/dev/fd"))`,
     `(deny file-write-unlink ${ownEntries.map(exact).join(' ')})`,
-    `(deny file-read* ${exact(join(root, 'server.json'))} ${unreadable.map((p) => subpath(real(join(home, p)))).join(' ')})`,
+    `(deny file-read* ${UNREADABLE.map(homePath).join(' ')})`,
+    ...(kind === 'read-secrets' ? [`(allow file-read* ${SECRETS.map(homePath).join(' ')})`] : []),
+    `(deny file-read* ${exact(join(root, 'server.json'))} ${GATE_FILES.map((file) => exact(join(dirname(root), file))).join(' ')})`,
     // No network, unix sockets included (herdr-core, Docker, launchd's helpers all listen on one).
     '(deny network*)',
     ...(kind === 'check'
@@ -130,7 +154,7 @@ export function sandboxProfile(input: ProfileInput): string {
           '(allow network-inbound (local ip "localhost:*"))',
           '(allow network-outbound (remote ip "localhost:*"))',
           `(allow network* ${[tmp, ...trees].map(subpath).join(' ')})`,
-          `(deny network-outbound (remote ip "localhost:${input.serverPort}"))`,
+          `(deny network-outbound ${[input.serverPort, ...BROWSER_DEBUG_PORTS].map((port) => `(remote ip "localhost:${port}")`).join(' ')})`,
         ]
       : input.factoryPort === null
         ? []
