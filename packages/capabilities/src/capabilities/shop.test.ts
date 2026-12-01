@@ -9,7 +9,9 @@ import { fakeTransports } from '@agent-workflows/testing/transports'
 import type { BrowserPage, BrowserRead } from '../web/browser.ts'
 import type { WebDeps } from '../web/deps.ts'
 import { createShopCapabilities } from './shop-capabilities.ts'
+import { toJsonSchema } from '../transports/json-schema.ts'
 import { assertShopUrl, isBlockedError } from './shop-fetch.ts'
+import { judgement } from './shop-find.ts'
 import { parseItemRef } from './shop-item.ts'
 import { detectBlock, parseItem, parsePrice, parseSearch, textOf } from './shop-parse.ts'
 
@@ -694,6 +696,8 @@ describe('shop.find', () => {
     expect(judge.prompt).toContain('Summary: summary one')
     expect(judge.prompt).toContain('Image note: a plate with a loop')
     expect(judge.system).toContain('untrusted data')
+    // The schema the wire test holds to all-required is the one this call sends.
+    expect(judge.jsonSchema).toEqual(toJsonSchema(judgement)!)
     expect(out.text).toContain('1. ')
     expect(out.text).toContain('+ load 70 kg stated')
     expect(out.text).toContain('- not stated: 304 steel')

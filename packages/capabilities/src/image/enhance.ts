@@ -228,9 +228,9 @@ function modeInstruction(applied: ModeApplied, iteration: boolean): string {
       return 'Aggressiveness: GAP-FILL ONLY. The brief is already fairly complete — only fill missing slots that materially affect the output. Do not rewrite or embellish what is already stated.'
     case 'off':
       if (iteration) {
-        return 'Aggressiveness: PASSTHROUGH. Do NOT rewrite the current prompt\'s prose at all — the "prompt" field is ignored in this mode and the raw current prompt is used verbatim. Your job here is only to: (1) evaluate policy risk into "warnings", (2) propose settings, (3) optionally propose a single trailing "constraint_block" (e.g. a restated preserve list or a safety clarification) — leave it empty if none is needed. Still fill "prompt" with your best-effort echo of the input for logging purposes.'
+        return 'Aggressiveness: PASSTHROUGH. Do NOT rewrite the current prompt\'s prose at all — the "prompt" field is ignored in this mode and the raw current prompt is used verbatim. Your job here is only to: (1) evaluate policy risk into "warnings", (2) propose settings, (3) optionally propose a single trailing "constraint_block" (e.g. a restated preserve list or a safety clarification) — answer null if none is needed. Still fill "prompt" with your best-effort echo of the input for logging purposes.'
       }
-      return 'Aggressiveness: PASSTHROUGH. Do NOT rewrite the brief\'s prose at all — the "prompt" field is ignored in this mode and the raw brief is used verbatim. Your job here is only to: (1) evaluate policy risk into "warnings", (2) propose settings, (3) optionally propose a single trailing "constraint_block" (e.g. a safety clarification) — leave it empty if none is needed. Still fill "prompt" with your best-effort echo of the input for logging purposes.'
+      return 'Aggressiveness: PASSTHROUGH. Do NOT rewrite the brief\'s prose at all — the "prompt" field is ignored in this mode and the raw brief is used verbatim. Your job here is only to: (1) evaluate policy risk into "warnings", (2) propose settings, (3) optionally propose a single trailing "constraint_block" (e.g. a safety clarification) — answer null if none is needed. Still fill "prompt" with your best-effort echo of the input for logging purposes.'
   }
 }
 
