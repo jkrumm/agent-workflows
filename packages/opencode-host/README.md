@@ -83,9 +83,9 @@ the path as the agent gives it, so hand the agent the same string you allowed (a
 allowed directory"): the grant is matched against the path the agent names, not where a link leads, so `repo/link -> ~`
 is read, globbed and grepped like any file below `repo`, and its content reaches the session. The host cannot close this.
 Callers must: a throwaway clone (review v4's `pr`/`branch` mode) has every symlink whose realpath leaves the clone deleted
-right after checkout; the caller's own live checkout (`check`) is never edited, so **a symlink in
-a work tree the caller hands an agent is an accepted risk**, the same trust as a shell's reads (§Shell sandbox): the repo is
-the owner's, and a read-only reader cannot write the link.
+right after checkout. An agent whose shell can write such a link (`check`, in its tree) has no `read`, `glob` or `grep`
+at all (§Shell sandbox). For the others, **a symlink already in a work tree the caller hands them is an accepted risk**:
+the repo is the owner's, and their shells cannot write the link.
 
 ## Structured output
 
@@ -224,6 +224,8 @@ An agent names its profile in `agent.json` (`permissions.sandbox`); unnamed is `
   The tree's own `.git` is closed, in any letter case, and a command that names a `.git` below the tree is refused too.
   That second rule sees the paths named, not what a renamed directory holds: a repository built in the temp directory and
   moved into the tree keeps its config (below).
+- **`check` has no `read`, `glob` or `grep`** (`sessionPermissions`): they run in the server, outside every sandbox, and
+  follow links, so a link its shell planted in the tree would read any unreadable file. It reads through its shell.
 - **No network beyond loopback**, unix sockets included (herdr-core, Docker). So in these shells `gh`, a `curl` to a public
   host, `ssh` and a service-account read all fail.
 - **Signals** reach only what the same command started. **Other processes** cannot be inspected, and `kern.procargs` is
@@ -254,7 +256,9 @@ macOS only: elsewhere `sandbox-exec` is missing and every shell command fails.
   `git` command inside it, runs later outside any sandbox) and reaches every other
   loopback service, the shared Chrome (a browser with a network), the factory and databases included. It holds no secret
   for those that ask for one, beyond `FACTORY_READ_TOKEN`.
-- **`read`, `glob`, `grep`** run in the server, outside any profile; the permission rules confine them (above).
+- **`read`, `glob`, `grep`** (every agent but `check`) run in the server, outside any profile, so the unreadable list
+  does not bind them; the permission rules confine them to the location and the granted directories (above), which their
+  shells cannot write.
 
 One server and one door token serve every agent; the server's env holds no provider key, only the token of the caller
 `agw-opencode` and the server password. No tool shell gets either, none can open the server's port, and neither the
