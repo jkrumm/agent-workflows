@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
   existsSync,
   lstatSync,
@@ -27,6 +27,8 @@ import {
 // Each shell agent of `agents/` through the server's real shell: the installed wrapper, the session's grant, macOS's
 // sandbox-exec. Everything it tries to harm is a scratch file or a process of this test. Linux (CI) has no sandbox-exec.
 const darwin = process.platform === 'darwin'
+// A case starts several real programs (`launchctl`, `osascript`, `make`): seconds each on a loaded host.
+setDefaultTimeout(60_000)
 
 const AGENTS = join(import.meta.dir, '../../../agents')
 const shellAgents = readdirSync(AGENTS, { withFileTypes: true })
