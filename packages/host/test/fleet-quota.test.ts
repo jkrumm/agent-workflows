@@ -105,6 +105,9 @@ describe('parseAccountPickWhy', () => {
   })
 })
 
+/** These tests spawn real processes: on a loaded host the load-scaled default timeout (capped at 30 s) is too little. */
+const REAL_SCRIPT_TIMEOUT_MS = 60_000
+
 describe('claudeAccountCli (a real script)', () => {
   let dir: string
   beforeEach(() => {
@@ -119,22 +122,38 @@ describe('claudeAccountCli (a real script)', () => {
     return claudeAccountCli({ bin, env: { PATH: process.env.PATH, HOME: dir } })
   }
 
-  test('stdout of a good run', async () => {
-    expect((await script('echo hi')(['usage', '--json']))?.stdout).toBe('hi\n')
-  })
-  test("a non-zero exit is null, except the picker's spill exit 3", async () => {
-    expect(await script('exit 1')(['usage', '--json'])).toBeNull()
-    expect(await script('echo spill; exit 3')(['pick', '--lane', 'wave'])).toEqual({ stdout: 'spill\n', exitCode: 3 })
-    expect(await script('exit 3')(['usage', '--json'])).toBeNull()
-  })
-  test('a missing binary is null, never a throw', async () => {
-    expect(await claudeAccountCli({ bin: join(dir, 'nope'), env: {} })(['usage'])).toBeNull()
-  })
-  test('the child sees only PATH, HOME, TMPDIR and LANG', async () => {
-    const out = await script('env | sort | cut -d= -f1')(['x']).then((r) => r?.stdout.split('\n'))
-    expect(out).toContain('PATH')
-    expect(out).not.toContain('AGW_API_SECRET')
-  })
+  test(
+    'stdout of a good run',
+    async () => {
+      expect((await script('echo hi')(['usage', '--json']))?.stdout).toBe('hi\n')
+    },
+    REAL_SCRIPT_TIMEOUT_MS,
+  )
+  test(
+    "a non-zero exit is null, except the picker's spill exit 3",
+    async () => {
+      expect(await script('exit 1')(['usage', '--json'])).toBeNull()
+      expect(await script('echo spill; exit 3')(['pick', '--lane', 'wave'])).toEqual({ stdout: 'spill\n', exitCode: 3 })
+      expect(await script('exit 3')(['usage', '--json'])).toBeNull()
+    },
+    REAL_SCRIPT_TIMEOUT_MS,
+  )
+  test(
+    'a missing binary is null, never a throw',
+    async () => {
+      expect(await claudeAccountCli({ bin: join(dir, 'nope'), env: {} })(['usage'])).toBeNull()
+    },
+    REAL_SCRIPT_TIMEOUT_MS,
+  )
+  test(
+    'the child sees only PATH, HOME, TMPDIR and LANG',
+    async () => {
+      const out = await script('env | sort | cut -d= -f1')(['x']).then((r) => r?.stdout.split('\n'))
+      expect(out).toContain('PATH')
+      expect(out).not.toContain('AGW_API_SECRET')
+    },
+    REAL_SCRIPT_TIMEOUT_MS,
+  )
 })
 
 describe('createQuota (fake CLI, fake clock)', () => {
