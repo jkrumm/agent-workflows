@@ -87,11 +87,26 @@ The cases that moved, as the answers of three runs:
 
 ## The shipped prompt
 
-TO_BE_MEASURED
+`quiet`, `awaited` and `repeat` together, run as the arm `quiet,awaited,repeat`, whose prompt is the shipped one byte for byte
+(compared at the commit that put them into the rules). **It is measured on 3 of the 16 cases, one run.** The 24 runs above
+spent the eval credit above the production reserve; at 08:00Z, four and a half hours later, the pools had $0.13 of it, and
+run `01a2309e-f064-7080-8696-862af10efb28` (fingerprint `32d5ed97`, release `1f114c1a`, $0.14) stopped at the reserve.
+That release also puts the agent's shell in a sandbox, which the 24 runs did not have.
+
+| Case (one target of each adopted wording) | Answer | Label |
+|-|-|-|
+| `wake-unreported-host-restart` (`quiet`) | wake | wake |
+| `decision-blocked-upstream-gap` (`awaited`) | backoff | backoff |
+| `decision-regressed-ci-gate` (`repeat`) | backoff | backoff |
+
+The other 13 failed with `eval reserve` and are no result. For them the nearest evidence is the `all` arm, which holds
+these three wordings plus the three rejected ones. A full run of the shipped prompt is the unarmed
+`agw eval run factory-steward --yes`.
 
 ## What it decides and what it cannot
 
 - **Decides:** the quiet-lead wording, 9 of 9 against 0 of 9, and the same in the `all` arm.
+- **Cannot decide:** the shipped prompt's correct rate. No full run of it exists.
 - **Decides, weakly:** `awaited` and `repeat`. Each moved its own case 3 of 3, on three runs of one case each; other arms
   moved those cases too (the upstream gap was `backoff` in 3 of 3 `quiet` runs), so single cases swing between runs.
 - **Cannot decide:** `drop-feature-removed`. It was `drop` in all three `base` runs and `none` in the single run before
