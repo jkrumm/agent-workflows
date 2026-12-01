@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite'
-import type { MeterSource } from './pools/index.ts'
+import type { MeterSource, ProofStore } from './pools/index.ts'
 
 /** Rows the outbox has written stay this long, then go; the meter never reads further back than a cycle (31 days). */
 const RETENTION_MS = 62 * 24 * 60 * 60 * 1000
@@ -103,6 +103,7 @@ const SCHEMA = `
     usd real not null,
     at_ms integer not null
   );
+  create table if not exists unproven_pools (pool text primary key);
   create table if not exists probe (id integer primary key check (id = 1), at_ms integer not null);
 `
 
@@ -128,7 +129,7 @@ export type Attribution = Pick<RecordRow, 'repo' | 'project_raw' | 'workspace'>
  * the meter survives a restart without Postgres). `written_at_ms` is the instant the meter works with: `pools.charge`
  * takes the same instant as `rowAt`.
  */
-export class Ledger implements MeterSource, FloorStore {
+export class Ledger implements MeterSource, FloorStore, ProofStore {
   private readonly db: Database
   private readonly now: () => number
   private lastWriteError: string | null = null
@@ -206,6 +207,22 @@ export class Ledger implements MeterSource, FloorStore {
       )
       .get({ pool, key: cycleKey })
     return row === null ? null : { usd: row.usd, at: new Date(row.at_ms) }
+  }
+
+  saveUnproven(pool: string, unproven: boolean): void {
+    this.writing(() => {
+      const sql = unproven
+        ? 'insert into unproven_pools (pool) values ($pool) on conflict (pool) do nothing'
+        : 'delete from unproven_pools where pool = $pool'
+      this.db.query(sql).run({ pool })
+    })
+  }
+
+  unprovenPools(): string[] {
+    return this.db
+      .query<{ pool: string }, []>('select pool from unproven_pools')
+      .all()
+      .map(({ pool }) => pool)
   }
 
   /** The oldest rows the outbox still owes, up to `limit` per table. */

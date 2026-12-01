@@ -2253,6 +2253,33 @@ describe('health and shutdown', () => {
     expect(await health()).toBe(200)
   })
 
+  test('a restart keeps a refused pool unproven, and the refusal is logged with what the provider said', async () => {
+    const dir = tempDir()
+    const ledgerPath = join(dir.path, 'ledger.sqlite')
+    anthropic.reply(() => Response.json(BALANCE_REFUSAL, { status: 400 }))
+    const first = start({ registry: [pool('a')], ledgerPath })
+    await (await first.call(MESSAGES, jsonBody(request()))).text()
+    expect(first.logger.lines.find((line) => line.message === 'pool refused')?.fields).toMatchObject({
+      pool: 'a',
+      refusal: 'balance',
+      status: 400,
+      said: JSON.stringify(BALANCE_REFUSAL),
+    })
+    await first.close()
+
+    anthropic.reply(anthropicReply)
+    const second = start({ registry: [pool('a')], ledgerPath })
+    expect(second.pools.status()[0]).toMatchObject({ eligible: true, unproven: true })
+    expect((await fetch(`${second.url}/health`)).status).toBe(503)
+    await (await second.call(MESSAGES, jsonBody(request()))).text()
+    expect((await fetch(`${second.url}/health`)).status).toBe(200)
+    await second.close()
+
+    const third = start({ registry: [pool('a')], ledgerPath })
+    expect(third.pools.status()[0]?.unproven).toBe(false)
+    dir.remove()
+  })
+
   test('shutdown lets a stream finish, then its row is in the ledger', async () => {
     let release = () => {}
     const gate = new Promise<void>((resolve) => {

@@ -46,6 +46,7 @@ const IU_CATALOG = /\/models(?:\/[A-Za-z0-9._:-]+)?$/
 const CALLER_PRICED_PREFIXES = ['/openai/v1/images/', '/openai/v1/audio/', '/gemini/v1beta/', '/replicate/v1/'] as const
 /** Statuses a credit org's balance or spend-limit refusal can carry; only these are read before they are answered. */
 const REFUSAL_STATUSES: ReadonlySet<number> = new Set([400, 402, 429, 503])
+const REFUSAL_LOG_CHARS = 300
 /**
  * IU's LiteLLM answers every Anthropic 4xx as `503 text/plain`: `[Anthropic API StatusCode: <Name>] <the error JSON>`.
  * Only the two a thread request can meet are unwrapped (`docs/gateway.md` §Message threads).
@@ -648,11 +649,14 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
     return errorResponse(status, type, message, { ...headers, 'x-agw-request-id': x.requestId, 'x-agw-pool': REFUSED })
   }
 
-  /** Reads a possible refusal: the body is held so it can still be answered byte for byte. */
+  /**
+   * Reads a possible refusal: the body is held so it can still be answered byte for byte. `said` is the start of a
+   * refusal's body, for the log: it alone tells why a provider refused a pool the meter counts as funded.
+   */
   const refusalOf = async (
     x: Exchange,
     upstream: Response,
-  ): Promise<{ refusal: 'balance' | 'spend-limit' | null; bytes: Uint8Array | null }> => {
+  ): Promise<{ refusal: 'balance' | 'spend-limit' | null; bytes: Uint8Array | null; said?: string }> => {
     if (!REFUSAL_STATUSES.has(upstream.status) || upstream.body === null) return { refusal: null, bytes: null }
     x.guard.arm()
     const bytes = new Uint8Array(await upstream.arrayBuffer())
@@ -664,8 +668,9 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       return { refusal: null, bytes }
     }
     const failure = { status: upstream.status, text }
-    if (isBalanceFailure(failure)) return { refusal: 'balance', bytes }
-    return { refusal: isSpendLimitFailure(failure) ? 'spend-limit' : null, bytes }
+    const said = text.slice(0, REFUSAL_LOG_CHARS)
+    if (isBalanceFailure(failure)) return { refusal: 'balance', bytes, said }
+    return { refusal: isSpendLimitFailure(failure) ? 'spend-limit' : null, bytes, said }
   }
 
   /**
@@ -770,6 +775,13 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
           const refusal = await refusalOf(x, upstream)
           held = refusal.bytes
           if (refusal.refusal !== null) {
+            logger.warn('pool refused', {
+              requestId: x.requestId,
+              pool: pick.pool,
+              refusal: refusal.refusal,
+              status: upstream.status,
+              said: refusal.said,
+            })
             if (refusal.refusal === 'balance') pools.drained(pick.pool, pick.cycleStart)
             else pools.spendLimited(pick.pool)
             exclude.push(pick.pool)
