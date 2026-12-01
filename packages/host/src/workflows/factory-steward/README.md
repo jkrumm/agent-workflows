@@ -34,7 +34,7 @@ echo '{"issue":"issue_eval_12","repo":"agent-workflows","title":"Ship the releas
 - **Five actions and a refusal to guess.** `wake` puts the Issue back to its lead (a choice the lead stopped on is settled in
   the note); `requeue` starts a new attempt; `backoff` is a cause outside the lead's reach that may pass (the note says what to
   check on waking); `drop` is work that cannot be done or is no longer wanted (the note names the cause and what is left);
-  `errand` is a step only a person's hands end; `none` means the steward cannot tell. A repeated wake names `backoff`; the
+  `errand` is a step only a person's hands end (a MacBook command the lead can run over ssh is a `wake` that says so); `none` means the steward cannot tell. A repeated wake names `backoff`; the
   factory drops the Issue itself once its waits are spent, and a failing check, a regression, a pause or repeated wakes
   alone is no `drop`.
 - **Code guard.** `guardSteward`, applied by the workflow after the step so a replay gets it too: `requeue` ends only a
@@ -59,17 +59,17 @@ week on 2026-11-21, then one call each; the model lives only in the tier.
 
 ## Eval
 
-`agw eval run factory-steward [--arm <file>] [--yes]` replays `eval/cases.jsonl` (16 cases, committed): real stalls of the
+`agw eval run factory-steward [--arm <file>] [--yes]` replays `eval/cases.jsonl` (17 cases, committed): real stalls of the
 factory's journal rewritten to placeholder repos, ids and titles (`example-app`, `issue_eval_N`: the factory refuses an id that is not `issue_<n>` or `<n>`, so a case never reaches a live Issue), plus the shapes the journal never
 held (a `lead_gone` stall to requeue, a note that clears a block, a drop, an errand). The reference is the action that the
 Issue's later record shows was enough, never the steward's own answer; each case's `basis` says which record
 (`issue-outcome`: what the factory's journal shows happened next to that Issue; `owner-answer`: what the owner answered;
-`rule`: the guard decides it; `written`). By label: 6 `wake`, 2 `requeue`, 5 `backoff`, 1 `drop`, 1 `errand`, 1 `none`. Where the record
+`rule`: the guard decides it; `written`). By label: 7 `wake`, 2 `requeue`, 5 `backoff`, 1 `drop`, 1 `errand`, 1 `none`. Where the record
 does not show an action that was enough, the `basis` says so and names the rule that labels the case.
 
 The scorer (`scorer.ts`, deterministic, 0 or 1 per case) writes a score only where it means something, so the run's means read
 as the per-action figures: `recall.<action>` exists on the cases labelled `<action>`, `precision.<action>` on the cases the
 steward answered `<action>`, plus `correct` over all. `valid` and a run without a reference (drift) score `valid` only. The
 last wording measurement is `docs/evals/2026-12-01-steward-agent-wording.md`: each adopted wording over three runs alone,
-the shipped combination on 3 of the 16 cases (the 2026-11-16 report is of an earlier prompt on a tool-free call). The cases name no directories, so an eval run measures the agent without a checkout:
+the shipped combination on 3 of the 16 cases it then had (the 2026-11-16 report is of an earlier prompt on a tool-free call). The cases name no directories, so an eval run measures the agent without a checkout:
 its shell and the factory's reads still work, and the factory refuses the placeholder ids.

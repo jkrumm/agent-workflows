@@ -221,6 +221,13 @@ describe('every action', () => {
       )
   })
 
+  test('a MacBook command is the lead’s over ssh, an errand only for what that session lacks', () => {
+    expect(prompt).toContain("`ssh iumac '<command>'`")
+    expect(prompt).toContain('answer wake with a note to run it that way')
+    expect(prompt).toContain('lacks (Full Disk Access, an ssh\n  identity, Touch ID')
+    expect(prompt).not.toContain('a command that must run on')
+  })
+
   test('a repeated wake names backoff, then drop', () => {
     expect(prompt).toMatch(/is not a fix: choose backoff\. The factory drops the Issue itself/)
     expect(prompt).toMatch(/repeated wakes alone is no drop/)

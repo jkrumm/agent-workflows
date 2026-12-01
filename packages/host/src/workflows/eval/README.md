@@ -18,7 +18,7 @@ A module's suite reads its cases from `$AGW_EVAL_DIR/<workflow>/cases.jsonl` unl
 | Workflow | Cases | Scorer measures |
 |-|-|-|
 | `digest` | committed | see their READMEs |
-| `factory-steward` | 16 stalls (placeholders), 6 wake, 2 requeue, 5 backoff, 1 drop, 1 errand, 1 none | `recall.<action>` and `precision.<action>` (present only where they mean something, so the run's means are the per-action figures), `correct` |
+| `factory-steward` | 17 stalls (placeholders), 7 wake, 2 requeue, 5 backoff, 1 drop, 1 errand, 1 none | `recall.<action>` and `precision.<action>` (present only where they mean something, so the run's means are the per-action figures), `correct` |
 | `factory-queue` | 10 snapshots: 6 with a pair the factory later ordered, 4 quiet | `edgeRecall`, `quiet`; the order has no independent truth and is not scored |
 | `factory-hygiene` | 3 cases over a committed fixture checkout (`factory-hygiene/eval/fixture`) with planted stale and filler documents and clean controls | `recall`, `anchored`, `precision`, `cleanKept` |
 | `narrative` | 6, a `fixture` of commits, `polish: false` | `changed`, shape, must-mention terms, no removed mechanism as current, no hash or canary, length band, dated entries |
