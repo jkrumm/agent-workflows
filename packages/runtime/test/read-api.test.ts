@@ -82,6 +82,8 @@ describe('getRun and ping', () => {
 
       const done = await rt.start(ok, {}, { purpose: 'test' })
       await rt.wait(done.runId)
+      // wait() returns at the terminal status; the post hooks land after it
+      await until(async () => (await rt.getRun(done.runId))?.postHooksDone, 'post hooks')
       expect(await rt.getRun(done.runId)).toEqual({
         runId: done.runId,
         workflowId: 'get.ok',
