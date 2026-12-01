@@ -3,7 +3,7 @@ import { defineWorkflowModule } from '../registry.ts'
 import { plainSuite } from '../suite.ts'
 import { createFactorySteward } from './index.ts'
 
-/** The eval set is committed beside the module: every case is a real stall rewritten to public placeholders (example-app, issue_N). */
+/** The eval set is committed beside the module: every case is a real stall rewritten to public placeholders (example-app, issue_eval_N). */
 export const CASES_PATH = join(import.meta.dir, 'eval', 'cases.jsonl')
 
 export default defineWorkflowModule({

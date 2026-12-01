@@ -60,7 +60,7 @@ week on 2026-11-21, then one call each; the model lives only in the tier.
 ## Eval
 
 `agw eval run factory-steward [--arm <file>] [--yes]` replays `eval/cases.jsonl` (16 cases, committed): real stalls of the
-factory's journal rewritten to placeholder repos, ids and titles (`example-app`, `issue_N`), plus the shapes the journal never
+factory's journal rewritten to placeholder repos, ids and titles (`example-app`, `issue_eval_N`: the factory refuses an id that is not `issue_<n>` or `<n>`, so a case never reaches a live Issue), plus the shapes the journal never
 held (a `lead_gone` stall to requeue, a note that clears a block, a drop, an errand). The reference is the action that the
 Issue's later record shows was enough, never the steward's own answer; each case's `basis` says which record
 (`issue-outcome`: what the factory's journal shows happened next to that Issue; `owner-answer`: what the owner answered;
@@ -72,4 +72,4 @@ as the per-action figures: `recall.<action>` exists on the cases labelled `<acti
 steward answered `<action>`, plus `correct` over all. `valid` and a run without a reference (drift) score `valid` only. The
 last wording measurement is `docs/evals/2026-12-01-steward-agent-wording.md`: each adopted wording over three runs alone,
 the shipped combination on 3 of the 16 cases (the 2026-11-16 report is of an earlier prompt on a tool-free call). The cases name no directories, so an eval run measures the agent without a checkout:
-its shell and the factory's reads still work, and the factory does not know most placeholder ids.
+its shell and the factory's reads still work, and the factory refuses the placeholder ids.
