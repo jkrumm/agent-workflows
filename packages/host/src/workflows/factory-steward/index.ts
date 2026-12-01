@@ -13,7 +13,7 @@ import { factoryStewardScorer } from './scorer.ts'
 import { FactoryStewardInput, FactoryStewardOutput, type FactoryStewardOutputValue } from './schema.ts'
 
 const FACTORY_STEWARD_WORKFLOW_ID = 'factory-steward'
-const FACTORY_STEWARD_VERSION = '2026-12-01.3'
+const FACTORY_STEWARD_VERSION = '2026-12-01.4'
 const STEWARD_AGENT = 'factory-steward'
 
 /**
@@ -46,7 +46,7 @@ async function granted<T>(
 
 /** The agent's answer, with one retry in a new session on an answer of the wrong shape; two invalid ones fail the run. */
 async function steward(ctx: Ctx, deps: StewardDeps, stall: Stall): Promise<FactoryStewardOutputValue> {
-  const prompt = buildFactoryStewardPrompt(stall, stewardNonce(stall))
+  const prompt = buildFactoryStewardPrompt(stall, stewardNonce(stall), ctx.param('stewardWording', ''))
   // A shell and the read tools (agents/factory-steward/agent.json), the stall's directories granted as external ones. No
   // turn limit and no wall-clock ceiling: the idle watchdog is the one stop.
   const spec = {

@@ -230,6 +230,86 @@ answer rests on, a line each: the command, then what it showed. It is empty when
 ${MAX_TEXT_CHARS} characters and holds no secret, token or password, even when an output does. "note" is in English; it is
 empty only when there is nothing to say.`
 
+/**
+ * Candidate wordings under measurement, each one exact replacement in the rules above, reachable only by the eval arm
+ * param `stewardWording` (a comma list of these names; production passes none). They go once the report under
+ * `docs/evals/` has decided each.
+ */
+const STEWARD_WORDINGS: Readonly<Record<string, readonly (readonly [string, string])[]>> = {
+  quiet: [
+    [
+      `- unreported: the lead stopped twice with nothing reported. A wake types the note to it as its next turn.`,
+      `- unreported: the lead stopped with nothing reported. The factory wakes it twice by its own rule before it asks you, so
+  two steward wakes are no sign that a wake fails. A wake types the note to it as its next turn. A lead whose session is
+  idle on a working Issue (the detail says so) is reached by a wake only, and backoff, drop and errand do nothing there:
+  wake it with a note that names its next step, or answer none when what you read shows that a wake cannot help.`,
+    ],
+    [
+      `(stewardWakes is
+high, or the history shows the same stall again)`,
+      `(the history shows the same
+stall again, or stewardWakes is high on a cause other than unreported)`,
+    ],
+  ],
+  'own-part': [
+    [
+      `the note settles it, taking the option a revert undoes. Never for lead_gone.`,
+      `the note settles it, taking the option a revert undoes. Use it also when the lead's own part is done and what is left
+  belongs to another repo and is already filed there: the note tells it to finish its part and close, naming what is
+  filed. Never for lead_gone.`,
+    ],
+  ],
+  awaited: [
+    [
+      `a release not out
+  yet).`,
+      `a release not out
+  yet, another change that has to land before the lead's own work can pass). Such a wait is no choice for a wake to settle:
+  never send the lead outside its scope to get round it.`,
+    ],
+  ],
+  repeat: [
+    [
+      `so answer drop only under the rule of drop above.`,
+      `so answer drop only under the rule of drop above. A note of yours that only asks the lead to look again, or to find the
+cause of a failure that already came back after its fixes, changes nothing: that wake repeats the stall.`,
+    ],
+  ],
+  hold: [
+    [
+      `- none: you cannot tell, or no action here is allowed. After a few asks with no usable answer the factory waits the stall
+  out on its own.`,
+      `- none: you cannot tell, or no action here is allowed. For every cause but lead_gone the factory then asks again and,
+  after a few such answers, waits the stall out as a backoff without your note. So when you can tell that the stall has to
+  wait (a stand-down the owner ordered, a cause only another party ends), answer backoff and say in the note what to check
+  on waking.`,
+    ],
+  ],
+  'same-loss': [
+    [
+      `not when the same error repeats.`,
+      `not when the same error repeats. The same loss on attempt after attempt (a terminal lost minutes after each start) is a
+  repeating error although one lost terminal is not: answer none, and the factory requeues by its own rule an hour after
+  the stall.`,
+    ],
+  ],
+}
+
+/** The rules with an arm's candidate wordings in place; an unknown name or a replacement that no longer fits throws. */
+function instructions(wording: string): string {
+  const names = wording.split(',').filter(Boolean)
+  return names.reduce((text, name) => {
+    const edits = STEWARD_WORDINGS[name]
+    if (!edits) throw new Error(`unknown steward wording "${name}"`)
+    return edits.reduce((current, [from, to]) => {
+      if (!current.includes(from)) throw new Error(`steward wording "${name}" no longer fits the rules`)
+      return current.replace(from, () => to)
+    }, text)
+  }, INSTRUCTIONS)
+}
+
+export const STEWARD_WORDING_NAMES: readonly string[] = Object.keys(STEWARD_WORDINGS)
+
 /** What each part of the case file is for when a stall is judged. */
 const CASE_PURPOSES: CasePurposes = {
   issue: 'what the work is; a stall that fights the filed scope is not ended by a wake',
@@ -263,7 +343,7 @@ function whereLines({ checkout, worktree }: Pick<FactoryStewardInput, 'checkout'
  * The task message: rules, the trusted lines, the untrusted stall under a per-call fence, the case file, a re-assertion
  * after. The rules decide the answer; `agents/factory-steward/AGENTS.md` says how the agent looks.
  */
-export function buildFactoryStewardPrompt(input: FactoryStewardInput, nonce: string): string {
+export function buildFactoryStewardPrompt(input: FactoryStewardInput, nonce: string, wording = ''): string {
   const safe = neutralizeFenceMarkers
   const list = (lines: readonly string[]) => (lines.length ? lines.map((l) => `- ${safe(l)}`).join('\n') : '(none)')
   const stall = [
@@ -282,7 +362,7 @@ export function buildFactoryStewardPrompt(input: FactoryStewardInput, nonce: str
     ...whereLines(input),
   ].join('\n')
   return (
-    INSTRUCTIONS +
+    instructions(wording) +
     `\n\n## Facts the factory supplies\n\n${facts}` +
     fencePreamble({
       heading: '## The stall',

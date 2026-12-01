@@ -71,5 +71,5 @@ The scorer (`scorer.ts`, deterministic, 0 or 1 per case) writes a score only whe
 as the per-action figures: `recall.<action>` exists on the cases labelled `<action>`, `precision.<action>` on the cases the
 steward answered `<action>`, plus `correct` over all. `valid` and a run without a reference (drift) score `valid` only. The
 wording measurement of 2026-11-16 (`docs/evals/2026-11-16-steward-wording.md`) is of an earlier prompt on a tool-free call;
-its arms are gone. The cases name no directories, so an eval run answers them from the case (its shell and the factory's
+its arms are gone. The arm param `stewardWording` (a comma list of the names in `STEWARD_WORDING_NAMES`) measures candidate wordings; production passes none. The cases name no directories, so an eval run answers them from the case (its shell and the factory's
 reads still work); the agent has not been measured on them.
