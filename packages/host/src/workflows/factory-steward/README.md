@@ -5,7 +5,7 @@ it, requeue it, wait it out, drop it, or raise an errand. No answer asks the own
 (a window that opened, a note to deliver, a lead that took a turn) stays in the factory; only the rest reaches this workflow.
 
 ```
-echo '{"issue":"issue_12","repo":"agent-workflows","title":"Ship the release","kind":"chore","cause":"blocked","detail":"waiting until `make check-fast` exists in this repo","stalledMinutes":45,"attempt":1,"restarts":0,"regressions":0,"stewardWakes":0,"notes":[],"history":[],"checkout":"/path/to/agent-workflows"}' | agw factory-steward
+echo '{"issue":"issue_eval_12","repo":"agent-workflows","title":"Ship the release","kind":"chore","cause":"blocked","detail":"waiting until `make check-fast` exists in this repo","stalledMinutes":45,"attempt":1,"restarts":0,"regressions":0,"stewardWakes":0,"notes":[],"history":[],"checkout":"/path/to/agent-workflows"}' | agw factory-steward
 ```
 
 | | |
