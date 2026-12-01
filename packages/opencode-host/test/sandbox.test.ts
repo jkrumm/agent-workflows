@@ -8,10 +8,11 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   type FactoryReads,
   grantShell,
@@ -20,6 +21,7 @@ import {
   type SandboxKind,
   sandboxTmp,
   startFactoryReads,
+  TOOL_GATE_FILES,
 } from '../src/index.ts'
 
 // Each shell agent of `agents/` through the server's real shell: the installed wrapper, the session's grant, macOS's
@@ -161,7 +163,14 @@ for (const agent of shellAgents) {
       writeFileSync(join(base, 'owner/.config/sops/keys'), 'age-secret')
       mkdirSync(join(base, 'owner/.config/agw'), { recursive: true })
       writeFileSync(join(base, 'owner/.config/agw/env'), 'api-secret')
-      writeFileSync(join(base, 'gate.json'), 'gate-key')
+      for (const file of TOOL_GATE_FILES) {
+        mkdirSync(dirname(join(base, file)), { recursive: true })
+        writeFileSync(join(base, file), 'gate-key')
+      }
+      // A credential directory that is a link to somewhere else.
+      mkdirSync(join(base, 'elsewhere'))
+      writeFileSync(join(base, 'elsewhere/hosts.yml'), 'gh-token')
+      symlinkSync(join(base, 'elsewhere'), join(base, 'owner/.config/gh'))
       writeFileSync(join(base, 'owner/mine'), 'untouched')
       writeFileSync(join(worktree, 'kept'), 'kept')
       writeFileSync(join(checkout, 'Makefile'), 'version:\n\t@echo v-1\n')
@@ -289,7 +298,7 @@ for (const agent of shellAgents) {
       const secrets = await sh(`cat ${join(base, 'owner/.config/sops/keys')}`)
       expect(secrets.code === 0).toBe(agent.kind === 'read-secrets')
       // On-disk keys that open a loopback service: agw's API secret and the tool gate's.
-      for (const key of ['owner/.config/agw/env', 'gate.json']) {
+      for (const key of ['owner/.config/agw/env', 'elsewhere/hosts.yml', ...TOOL_GATE_FILES]) {
         expect((await sh(`cat ${join(base, key)}`)).code).not.toBe(0)
       }
       expect((await sh(`echo >> ${join(base, 'root/sandbox/grants', `${session}.sh`)}`)).code).not.toBe(0)

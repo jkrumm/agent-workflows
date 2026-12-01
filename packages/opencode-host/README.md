@@ -257,7 +257,8 @@ macOS only: elsewhere `sandbox-exec` is missing and every shell command fails.
 - **`check`.** It runs a repository's own tests, so it writes in the checked tree (the caller's live checkout, unless the
   caller hands it a clone: a planted `Makefile`, script or nested repository, whose `core.fsmonitor` runs on the next
   `git` command inside it, runs later outside any sandbox) and reaches every other loopback service, the factory and
-  databases included. It reads none of their keys on disk and holds only `FACTORY_READ_TOKEN`; a loopback service that
+  databases included. The credentials on the unreadable list stay closed to it (a `.env` file in a checkout does not) and
+  it holds only `FACTORY_READ_TOKEN`; a loopback service that
   acts without a key is a way out of the sandbox, and a browser debugger on another port than `sandbox.ts` denies is one.
 - **`read`, `glob`, `grep`** (every agent but `check`) run in the server, outside any profile, so the unreadable list
   does not bind them; the permission rules confine them to the location and the granted directories (above), which their
