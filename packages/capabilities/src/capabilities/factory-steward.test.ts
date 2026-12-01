@@ -52,5 +52,6 @@ describe('the candidate wordings of the eval arm', () => {
 
   test('an unknown name is refused', () => {
     expect(() => buildFactoryStewardPrompt(input, 'nonce', 'quiet,nope')).toThrow('unknown steward wording "nope"')
+    expect(() => buildFactoryStewardPrompt(input, 'nonce', 'constructor')).toThrow('unknown steward wording')
   })
 })
