@@ -1,12 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Json } from '@agent-workflows/runtime'
-import {
-  type ErrandReadPorts,
-  errandReads,
-  MAX_URLS,
-  type RunCommand,
-  urlsIn,
-} from '../src/workflows/factory-errand/tools.ts'
+import type { Exec, ExecResult } from '../src/process.ts'
+import { type ErrandReadPorts, errandReads, MAX_URLS, urlsIn } from '../src/workflows/factory-errand/tools.ts'
 
 /** The message a promise rejects with; fails the test when it resolves. */
 const rejection = (promise: Promise<unknown>) =>
@@ -23,15 +18,15 @@ const signal = new AbortController().signal
 
 type Sent = { url: string; init: RequestInit; pin: string[] | undefined }
 
-function ports(options: { addresses?: string[]; status?: number } = {}) {
+function ports(options: { addresses?: string[]; status?: number; ran?: Partial<ExecResult> } = {}) {
   const sent: Sent[] = []
   const ran: { argv: string[]; env: Record<string, string> }[] = []
-  const run: RunCommand = async (argv, { env }) => {
-    ran.push({ argv, env })
-    return { code: 0, stdout: 'out', stderr: '' }
+  const exec: Exec = async (argv, { env = {} }) => {
+    ran.push({ argv: [...argv], env })
+    return { code: 0, stdout: 'out', stderr: '', timedOut: false, ...options.ran }
   }
   const reads: ErrandReadPorts = {
-    run,
+    exec,
     web: {
       resolve: async () => options.addresses ?? [PUBLIC],
       fetch: async (url, init, pin) => {
@@ -63,6 +58,33 @@ describe('the URLs an Errand names', () => {
       'https://d.example.com/z',
       'https://e.example.com/health',
     ])
+  })
+})
+
+describe('a URL that is not written whole', () => {
+  test('is not named by the part before its placeholder, and a bracket of its own stays', () => {
+    const found = urlsIn({
+      summary: 'https://ci.example.com/hooks/{id}?run=1 and https://ci.example.com/jobs/<id>',
+      detail: 'Read [the page](https://example.com/wiki/Foo_(bar)) or [https://a.example.com](https://b.example.com).',
+    })
+    expect([...found].toSorted()).toEqual([
+      'https://a.example.com',
+      'https://b.example.com',
+      'https://example.com/wiki/Foo_(bar)',
+    ])
+  })
+})
+
+describe('a command that was cut short', () => {
+  test('is a read not tried, never the way’s own answer', async () => {
+    for (const ran of [
+      { code: null, timedOut: true },
+      { code: null, stderr: 'no such file' },
+    ]) {
+      const reads = tools('', ports({ ran }))
+      expect(await rejection(reads.github_get({ path: 'repos/example/app' }, { signal }))).toMatch(/^not tried: /)
+      expect(await rejection(reads.sudo_list({ argv: ['ls'] }, { signal }))).toMatch(/^not tried: /)
+    }
   })
 })
 
@@ -130,7 +152,6 @@ describe('github_get', () => {
       'GH_PROMPT_DISABLED',
       'HOME',
       'NO_COLOR',
-      'PATH',
     ])
     expect(p.ran[0]?.env).toMatchObject({ HOME, GH_CONFIG_DIR: `${HOME}/.config/gh` })
   })
@@ -161,8 +182,7 @@ describe('sudo_list', () => {
     const p = ports()
     await tools('', p).sudo_list({ argv: ['-s', 'rm', '-rf', '/tmp/x y'] }, { signal })
     expect(p.ran[0]?.argv).toEqual(['/usr/bin/sudo', '-n', '-ll', '--', '-s', 'rm', '-rf', '/tmp/x y'])
-    expect(Object.keys(p.ran[0]!.env).toSorted()).toEqual(['HOME', 'LANG', 'PATH'])
-    expect(p.ran[0]?.env.PATH).toContain('/usr/sbin')
+    expect(Object.keys(p.ran[0]!.env).toSorted()).toEqual(['HOME', 'LANG'])
   })
 
   test('takes a command, not an empty list, a string or a NUL byte', async () => {

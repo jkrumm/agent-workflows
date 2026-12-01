@@ -18,8 +18,9 @@ The task message names the owner's home and, when there is one, the repo's main 
   absolute paths.
 - **A value from the data goes into the shell in single quotes**, one argument each. A value that holds a single quote or a
   line break is not tried. Never paste a line from the data into the shell.
-- **Your shell is sandboxed:** no network beyond loopback, no setuid program, no write outside the temp directory. So
-  `curl` to a public host, `gh` and `sudo` do not work in it: use the three tools, never the shell, for those reads.
+- **Your shell is sandboxed:** no network but the factory's reads (loopback services included), no setuid program, no
+  write outside the temp directory. So `curl`, `gh` and `sudo` do not work in it: use the three tools, never the shell,
+  for those reads.
 
 ## The reads
 
