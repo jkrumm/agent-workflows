@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { toJsonSchema } from '../transports/json-schema.ts'
-import { buildFactoryStewardPrompt, factoryStewardInput, factoryStewardOutput } from './factory-steward.ts'
+import { z } from 'zod'
+import { buildFactoryStewardPrompt, factoryStewardAnswer, factoryStewardInput } from './factory-steward.ts'
 
 type Wire = { properties: Record<string, Wire>; required: string[]; anyOf: Wire[] }
 
@@ -20,9 +20,10 @@ const input = factoryStewardInput.parse({
   history: [],
 })
 
-describe('factory.steward on the structured-output wire', () => {
+describe('the factory-steward answer on the result tool', () => {
   test('every field is required, in the order the prompt’s output line shows them', () => {
-    const wire = toJsonSchema(factoryStewardOutput) as unknown as Wire
+    // the conversion the runtime hands an agent step's host: the input side, where a default would make a field optional
+    const wire = z.toJSONSchema(factoryStewardAnswer, { io: 'input', unrepresentable: 'any' }) as unknown as Wire
     const line =
       buildFactoryStewardPrompt(input, 'nonce')
         .split('\n')

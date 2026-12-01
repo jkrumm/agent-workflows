@@ -75,6 +75,11 @@ export type RunawayCapOptions = {
   ceilings?: Record<string, Partial<Metrics>>
   defaultCeiling?: Partial<Metrics>
   floor?: Partial<Metrics>
+  /**
+   * Floors per workflow id, merged over `floor`: for a workflow whose history says nothing about what it does now (one
+   * that became an agent after hundreds of single calls).
+   */
+  floors?: Record<string, Partial<Metrics>>
   logger?: Logger
   onDecision?: DecisionSink
 }
@@ -210,7 +215,7 @@ export function runawayCap(options: RunawayCapOptions): RunawayCap {
       if (sample < minSample) return { kind: 'static', sample, reason: 'below_sample_minimum' }
       for (const m of metrics) {
         p95[m] = read(m)
-        values[m] = Math.max(factor * read(m), floor[m])
+        values[m] = Math.max(factor * read(m), options.floors?.[workflowId]?.[m] ?? floor[m])
       }
       return { kind: 'learned', sample, factor }
     }

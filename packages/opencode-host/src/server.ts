@@ -115,7 +115,7 @@ export function installPlugin(root: string): string {
  * gateway's address and door token, `OTEL_SDK_DISABLED`, and the factory's read-only token and address when the host holds
  * them. Nothing else from the host's env (provider keys, `AGW_API_SECRET`, `CLAUDE_*`, database URLs, the ClickStack
  * ingest key in `OTEL_EXPORTER_OTLP_HEADERS`, the factory's owner token `FACTORY_TOKEN`) reaches the server or a tool
- * shell. The door token opens the gateway only; `FACTORY_READ_TOKEN` lets a shell agent (the plan steward) run the
+ * shell. The door token opens the gateway only; `FACTORY_READ_TOKEN` lets a shell agent (the plan and stall stewards) run the
  * factory's read verbs, and the factory refuses it every write. `HOME` is the server's own
  * (`<root>/home`), so no `~/.claude` or `~/.agents` file reaches an agent and a tool shell starts there; the binary is
  * spawned by absolute path, so no shim needs the user's home.

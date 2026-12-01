@@ -5,22 +5,31 @@ it, requeue it, wait it out, drop it, or raise an errand. No answer asks the own
 (a window that opened, a note to deliver, a lead that took a turn) stays in the factory; only the rest reaches this workflow.
 
 ```
-echo '{"issue":"issue_12","repo":"app","title":"…","kind":"bug","cause":"blocked","detail":"…","stalledMinutes":45,"attempt":1,"restarts":0,"regressions":0,"stewardWakes":0,"notes":[],"history":[]}' | agw factory-steward
+echo '{"issue":"issue_12","repo":"agent-workflows","title":"Ship the release","kind":"chore","cause":"blocked","detail":"waiting until `make check-fast` exists in this repo","stalledMinutes":45,"attempt":1,"restarts":0,"regressions":0,"stewardWakes":0,"notes":[],"history":[],"checkout":"/path/to/agent-workflows"}' | agw factory-steward
 ```
 
 | | |
 |-|-|
-| Input (stdin JSON) | `{issue, repo, title, kind, cause, detail, stalledMinutes, attempt, restarts, regressions, stewardWakes, notes[], history[]}`; the CLI reads it as the workflow's one `stall` property, so the HTTP body is `{"stall": {…}}`. `cause` is `wall`, `unreported`, `blocked`, `lead_gone` or `regressed`. `title`, `detail`, `notes` and `history` are untrusted data. An optional `case` carries the case file (`docs/factory-input.md` §The case file); a request without one is answered as before |
-| Output | the run envelope's `output`: `{action: wake\|requeue\|backoff\|drop\|errand\|none, note, reason, checked, errand}`, the shape of software-factory's `StewardAnswer`. `errand` is `{summary, detail (null when none), need: secret\|hands\|place, command, check}` (`check` exits 0 while it is still needed) for `errand` and `null` otherwise |
-| Shape | one journaled step (`steward`), one tool-free call to the internal `factory.steward` capability |
-| Pending | exit 10 like every workflow (`agw run wait <runId>`) |
+| Input (stdin JSON) | `{issue, repo, title, kind, cause, detail, stalledMinutes, attempt, restarts, regressions, stewardWakes, notes[], history[]}`; the CLI reads it as the workflow's one `stall` property, so the HTTP body is `{"stall": {…}}`. `cause` is `wall`, `unreported`, `blocked`, `lead_gone` or `regressed`. `title`, `detail`, `notes` and `history` are untrusted data. Optional `checkout` (the repo's main checkout) and `worktree` (the stalled lead's) are absolute paths in plain path characters that the agent may read; a stall without them is answered from what it holds. An optional `case` carries the case file (`docs/factory-input.md` §The case file); a request without one is answered as before |
+| Output | the run envelope's `output`: `{action: wake\|requeue\|backoff\|drop\|errand\|none, note, reason, checked, errand}`, the shape of software-factory's `StewardAnswer`. `checked` is the commands the agent ran that the answer rests on, a line each (the command, then what it showed); empty when it ran none. `errand` is `{summary, detail (null when none), need: secret\|hands\|place, command, check}` (`check` exits 0 while it is still needed) for `errand` and `null` otherwise |
+| Shape | one agent step (`look`, agent `agents/factory-steward`, route `factory.steward`) and one retry (`look-retry`) on an answer of the wrong shape |
+| Pending | exit 10 like every workflow (`agw run wait <runId>`): an agent looks first, so a call takes longer than the single call it replaced |
 
 ## Decisions
 
-- **The call is a capability.** `factory.steward` (`packages/capabilities/src/capabilities/factory-steward.ts`) builds the
-  prompt, so nothing reachable over HTTP is a free prompt on the route; it is `internal`.
+- **It looks before it answers.** A shell, `read`, `glob` and `grep` over the two directories (granted as external ones),
+  the factory's read verbs (the server's `FACTORY_READ_TOKEN`) and `hdx_tools`/`hdx_query` through the host's tool gate:
+  `agw` has no secret in that shell, and gets none. What to look at first is `agents/factory-steward/AGENTS.md`; the rules
+  that decide the action are the task message (`packages/capabilities/src/capabilities/factory-steward.ts`), so nothing
+  reachable over HTTP is a free prompt. No GitHub credentials reach the shell: what is pushed is read from local refs.
+- **It acts through its answer only.** The agent reads; software-factory applies the answer and records it under the actor
+  `steward`. The prompt and the agent's instructions say so and nothing refuses a write: the shell is the boundary of every
+  shell agent (`packages/opencode-host/README.md` §Accepted risk).
+- **No cap but the idle watchdog.** The runaway cap's history is of single calls of a few seconds, so this workflow is
+  never judged below the static default ceiling (`hostRunawayCap`, `packages/host/src/boot.ts`).
 - **Data is fenced.** Title, detail, notes and history sit under one per-call random fence with the markers made inert, rules
-  before and a re-assertion after. The cause, the counts, the Issue id and the repo are the factory's, outside the fence.
+  before and a re-assertion after. The cause, the counts, the Issue id, the repo and the two directories are the factory's,
+  outside the fence. What the agent reads with its tools is data too.
 - **Five actions and a refusal to guess.** `wake` puts the Issue back to its lead (a choice the lead stopped on is settled in
   the note); `requeue` starts a new attempt; `backoff` is a cause outside the lead's reach that may pass (the note says what to
   check on waking); `drop` is work that cannot be done or is no longer wanted (the note names the cause and what is left);
@@ -34,16 +43,18 @@ echo '{"issue":"issue_12","repo":"app","title":"…","kind":"bug","cause":"block
   `detail` or of a note becomes `none` too, so the seat neither writes shell text nor cuts it short. The boundary is the
   factory's: it runs neither string of a steward's errand and stores both as words in the Errand's detail, which a person
   reads before running anything (the stall is untrusted data). It also holds the errand to the shape rules of a lead's.
-- **No optional field on the wire.** The structured-output grammar writes the fields in schema order, optional ones at their
-  place or not at all. A field the prompt shows later than the schema holds it ends up inside the last string: `detail`
-  inside `errand.check`, which the guard then refused, so no errand got through (5 of 6 calls, 0 of 6 with every field
-  required in the prompt's order; 2026-12-01). A test holds the schema to the prompt's order.
-- **A failure fails the run.** A call that fails gives no answer; `none` is the model's own answer or a guard's, and the factory
+- **No optional field in the answer.** The agent answers through `submit_result`, whose schema is the input side of
+  `factoryStewardAnswer`: no default, so no field is optional to it (the workflow's output keeps the defaults for what
+  software-factory may leave out). A test holds that schema to the prompt's order: on the structured-output wire of the
+  single call this replaced, a field the prompt showed later than the schema held it ended up inside the last string
+  (`detail` inside `errand.check`, 5 of 6 errand calls on 2026-12-01).
+- **A failure fails the run.** An agent that fails gives no answer; `none` is the model's own answer or a guard's, and the factory
   waits the stall out (a backoff) after a few of them.
 
 ## Route
 
-`factory.steward` (`packages/routes/src/table/factory.ts`): the `HARD` tier (Sonnet medium) since 2026-11-21, when the judges began reading the case file; it was `EASY` (Haiku high). 81 calls a week at that date's volume; the model lives only in the tier.
+`factory.steward` (`packages/routes/src/table/factory.ts`): the `HARD` tier's agent seat (`HARD.agent`, OpenCode). 81 calls a
+week on 2026-11-21, then one call each; the model lives only in the tier.
 
 ## Eval
 
@@ -59,5 +70,6 @@ rule, not by a new reading of the record.
 The scorer (`scorer.ts`, deterministic, 0 or 1 per case) writes a score only where it means something, so the run's means read
 as the per-action figures: `recall.<action>` exists on the cases labelled `<action>`, `precision.<action>` on the cases the
 steward answered `<action>`, plus `correct` over all. `valid` and a run without a reference (drift) score `valid` only. The
-wording measurement of 2026-11-16 (`docs/evals/2026-11-16-steward-wording.md`) is of the prompt before this one; its arms are
-gone.
+wording measurement of 2026-11-16 (`docs/evals/2026-11-16-steward-wording.md`) is of an earlier prompt on a tool-free call;
+its arms are gone. The cases name no directories, so an eval run answers them from the case (its shell and the factory's
+reads still work); the agent has not been measured on them.

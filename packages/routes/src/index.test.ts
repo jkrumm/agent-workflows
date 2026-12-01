@@ -482,7 +482,6 @@ describe('fallback', () => {
     expect(resolveRoute('triage', {}).fallback).toMatchObject(terraLow)
     for (const id of [
       'narrative',
-      'factory.steward',
       'factory.queue',
       'factory.triage',
       'factory.screen',
@@ -497,7 +496,7 @@ describe('fallback', () => {
       expect(resolveRoute(id, {}).fallback).toMatchObject(terraMedium)
     }
     expect(resolveRoute('prose.write', {}).effort).toBe('medium')
-    for (const id of ['retro.analyze', 'factory.plan'] as const) {
+    for (const id of ['retro.analyze', 'factory.plan', 'factory.steward'] as const) {
       expect(resolveRoute(id, {})).toMatchObject({ wire: 'opencode', model: 'claude-sonnet-5-5', effort: 'medium' })
       expect(resolveRoute(id, {}).fallback).toMatchObject({ ...terraMedium, wire: 'opencode', rate: terraRate })
     }

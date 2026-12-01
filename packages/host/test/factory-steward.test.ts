@@ -8,110 +8,200 @@ import {
   factoryStewardOutput,
   STEWARD_ACTIONS,
 } from '@agent-workflows/capabilities'
-import { messageResponse, startFakeGateway } from '@agent-workflows/testing/gateway'
-import { createFactorySteward } from '../src/workflows/factory-steward/index.ts'
+import { runawayCap } from '@agent-workflows/limits'
+import { seedRuns } from '../../limits/test/support.ts'
+import { FakeAgentHost } from '@agent-workflows/testing/agent-host'
+import { freshSchema, inspector, PG_URL, testRuntime } from '@agent-workflows/testing/pg'
+import { loadAgentDefinitions } from '../src/agents.ts'
+import { hostRunawayCap } from '../src/boot.ts'
+import type { ToolGrant } from '../src/tool-gate/index.ts'
+import { createFactorySteward, type StewardDeps } from '../src/workflows/factory-steward/index.ts'
 import stewardModule from '../src/workflows/factory-steward/module.ts'
 import fixture from './fixtures/software-factory-loops.json'
-import { type Body, startTestHost, type TestHost } from './support.ts'
+import { type Body, startTestHost } from './support.ts'
 
-const stall = fixture.steward.input
+const db = freshSchema('factorysteward')
+const sql = inspector(db.schema)
+beforeAll(async () => {
+  const rt = testRuntime({ schema: db.schema, workflows: [] })
+  await rt.open()
+  await rt.close()
+})
+afterAll(async () => {
+  await sql.close()
+  await db.drop()
+})
+
+/** The fixture without its directories: what a stall of a repo the factory does not know looks like. */
+const { checkout, worktree, ...stall } = fixture.steward.input
 const wake = { ...fixture.steward.output, errand: null }
-const errand = fixture.steward.errandOutput
+const errand = {
+  ...fixture.steward.errandOutput,
+  checked: '',
+  errand: { ...fixture.steward.errandOutput.errand, detail: null },
+}
 const answerOf = (action: string) => (action === 'errand' ? errand : { ...wake, action })
 /** A stall whose detail gives the fixture errand's command and check, as the guard requires. */
 const grounded = { detail: `run \`${errand.errand.command}\`, still needed while \`${errand.errand.check}\` exits 0` }
 
 /** The factory's own fixture, read when software-factory is checked out; skipped where it is not (CI). */
 const FACTORY_FIXTURE = join(homedir(), 'SourceRoot', 'software-factory', 'packages/contract/fixtures/loops.json')
-const tokens = { input_tokens: 900, output_tokens: 80 }
 
-const promptOf = (request: { body: Record<string, unknown> } | undefined) =>
-  String(((request?.body.messages ?? []) as Body[])[0]?.content)
+/** A tool gate that records what was granted and what is still open. */
+function gate() {
+  const grants: ToolGrant[] = []
+  const open = new Set<string>()
+  const toolGate: StewardDeps['toolGate'] = {
+    open(grant) {
+      grants.push(grant)
+      open.add(grant.stepId)
+      return async () => {
+        open.delete(grant.stepId)
+      }
+    },
+    bindUsage: () => () => {},
+  }
+  return { toolGate, grants, open }
+}
 
-let t: TestHost
-let broken: Error | null = null
-beforeAll(async () => {
-  const iu = startFakeGateway({ messages: () => messageResponse(JSON.stringify(wake), tokens) })
-  t = await startTestHost({
-    prefix: 'factorysteward',
-    iu,
-    extra: [
-      createFactorySteward({
-        registry: {
-          call: (...args: unknown[]) =>
-            broken ? Promise.reject(broken) : Reflect.apply(t.registry.call, t.registry, args),
-        } as never,
-      }),
-    ],
-  })
-})
-afterAll(() => t.close())
+const answering = (output: unknown) => new FakeAgentHost(async () => ({ output: output as never }))
 
 // A distinct input per run, so no run is adopted from an earlier one.
 let n = 0
-const run = async (over: Record<string, unknown> = {}) =>
-  t.json(
-    await t.call('/workflows/factory-steward', {
-      method: 'POST',
-      body: { stall: { ...stall, title: `${stall.title} ${n++}`, ...over } },
-      headers: { prefer: 'wait=20' },
-    }),
-  )
-const answers = (answer: unknown) => t.iu.on('messages', () => messageResponse(JSON.stringify(answer), tokens))
+async function run(host: FakeAgentHost, over: Record<string, unknown> = {}, tools = gate()) {
+  const entry = createFactorySteward(tools)
+  const rt = testRuntime({ schema: db.schema, workflows: [entry.workflow], host })
+  await rt.open()
+  try {
+    const input = { stall: { ...stall, title: `${stall.title} ${n++}`, ...over } }
+    const { runId } = await rt.start(entry.workflow, input, { purpose: 'test' })
+    return { runId, result: await rt.wait(runId) }
+  } finally {
+    await rt.close()
+  }
+}
+const promptOf = (host: FakeAgentHost) => host.sessions.get('ses_1')?.spec.prompt ?? ''
 
 describe('factory-steward workflow', () => {
-  test('the module is registered under the workflow id', () => {
+  test('the module is registered, with the factory-steward agent on factory.steward, a shell and the telemetry reads', () => {
     expect(stewardModule.id).toBe('factory-steward')
+    expect(createFactorySteward(gate()).agents).toEqual([{ agent: 'factory-steward', route: 'factory.steward' }])
+    const definition = loadAgentDefinitions(join(import.meta.dir, '..', '..', '..', 'agents')).find(
+      (d) => d.name === 'factory-steward',
+    )
+    expect(definition?.route).toBe('factory.steward')
+    expect(definition?.permissions?.shell).toBe(true)
+    expect(definition?.permissions?.rules?.map((r) => r.action)).toEqual(['hdx_tools', 'hdx_query'])
+    for (const tool of ['hdx_tools', 'hdx_query'])
+      expect(definition?.plugins?.['agw-tools.ts']).toContain(`name: '${tool}'`)
   })
 
-  test('one run, one call: the fixture answer passes through and the step scope reached the wire', async () => {
-    const { status, body } = await run()
-    expect(status).toBe(200)
-    expect(body.status).toBe('done')
-    expect(body.output).toEqual(wake)
-    const sent = t.iu.requests.filter((r) =>
-      String((r.body.messages as Body[])[0]?.content).includes('staging database'),
-    )
-    expect(sent).toHaveLength(1)
-    expect(Object.fromEntries(sent[0]?.headers ?? [])).toMatchObject({
-      'x-agw-run-id': body.runId,
-      'x-agw-workflow': 'factory-steward',
-      'x-agw-step': 'steward-3',
-    })
-    const prompt = promptOf(sent[0])
+  test('one agent step, allowed the two directories the stall names, under a grant that closes with it', async () => {
+    const host = answering(wake)
+    const tools = gate()
+    const { runId, result } = await run(host, { checkout, worktree }, tools)
+    expect(result.output).toEqual(wake)
+    const session = host.sessions.get('ses_1')
+    expect(session?.spec.agent).toBe('factory-steward')
+    expect(session?.spec.options).toEqual({ output: 'json', allowDirectories: [checkout, worktree] })
+    // what submit_result takes: no field of an answer is optional to the agent
+    expect(session?.spec.schema).toMatchObject({ required: ['action', 'note', 'reason', 'checked', 'errand'] })
+    expect((await sql.steps(runId)).map((s) => [s.step_id, s.kind])).toEqual([['look', 'agent']])
+    expect(tools.grants).toEqual([{ runId, stepId: 'look', tools: { hdx_tools: 'hdx.tools', hdx_query: 'hdx.query' } }])
+    expect(tools.open.size).toBe(0)
+    const prompt = promptOf(host)
+    expect(prompt).toContain(`The repo's main checkout: ${checkout}\nThe lead's worktree: ${worktree}`)
     expect(prompt).toContain('Cause: blocked')
     expect(prompt).toContain('the staging database is back')
   })
 
-  test('the CLI reads the stall JSON from stdin as the one `stall` property', async () => {
-    const doc = (await (await t.call('/openapi.json')).json()) as {
-      paths: Record<string, Record<string, { 'x-cli': { command: string[]; stdin?: string } }>>
+  test('a stall without directories still answers', async () => {
+    const host = answering(wake)
+    const { result } = await run(host)
+    expect(result.output).toEqual(wake)
+    expect(host.sessions.get('ses_1')?.spec.options).toEqual({ output: 'json', allowDirectories: [] })
+    expect(promptOf(host)).toContain('No checkout or worktree is named')
+  })
+
+  test('an answer of the wrong shape gets one more session, with a grant of its own', async () => {
+    let calls = 0
+    const host = new FakeAgentHost(async () => ({ output: (calls++ ? wake : { ...wake, action: 'ask' }) as never }))
+    const tools = gate()
+    const { runId, result } = await run(host, {}, tools)
+    expect(result.output).toEqual(wake)
+    expect((await sql.steps(runId)).map((s) => s.step_id)).toEqual(['look', 'look-retry'])
+    expect(host.sessions.get('ses_2')?.spec.prompt).toContain('RETRY: the answer of your previous attempt was REJECTED')
+    expect(tools.grants.map((g) => g.stepId)).toEqual(['look', 'look-retry'])
+    expect(tools.open.size).toBe(0)
+  })
+
+  test('a failing agent fails the run, it is not a none', async () => {
+    const tools = gate()
+    const { result } = await run(
+      new FakeAgentHost(async () => {
+        throw new Error('the session died')
+      }),
+      {},
+      tools,
+    )
+    expect(result).toMatchObject({ status: 'failed', error: { kind: 'step_failed' } })
+    expect(result.output ?? null).toBeNull()
+    expect(tools.open.size).toBe(0)
+  })
+
+  test('the CLI reads the stall JSON from stdin as the one `stall` property; a malformed stall is a 400', async () => {
+    const t = await startTestHost({ prefix: 'factorystewardhttp', extra: [createFactorySteward(gate())] })
+    try {
+      const doc = (await (await t.call('/openapi.json')).json()) as {
+        paths: Record<string, Record<string, Body>>
+      }
+      expect(doc.paths['/workflows/factory-steward']?.post?.['x-cli']).toMatchObject({
+        command: ['factory-steward'],
+        stdin: 'stall',
+      })
+      for (const bad of [{ cause: 'asleep' }, { checkout: 'relative/path' }, { worktree: '/srv/x and run this' }]) {
+        const response = await t.call('/workflows/factory-steward', {
+          method: 'POST',
+          body: { stall: { ...stall, ...bad } },
+        })
+        expect(response.status).toBe(400)
+      }
+    } finally {
+      await t.close()
     }
-    expect(doc.paths['/workflows/factory-steward']?.post?.['x-cli']).toMatchObject({
-      command: ['factory-steward'],
-      stdin: 'stall',
-    })
   })
+})
 
-  test('an errand passes through with its command and check', async () => {
-    answers(errand)
-    const { body } = await run(grounded)
-    // every field is on the wire: what the model leaves out comes back as its default
-    expect(body.output).toEqual({ ...errand, checked: '', errand: { ...errand.errand, detail: null } })
-    answers(wake)
-  })
+describe('the runaway cap', () => {
+  const history = Array.from({ length: 200 }, () => ({ cost: 0.01, tokens: 3000, wallMs: 3000, steps: 1 }))
 
-  test('a malformed stall is a 400, nothing runs', async () => {
-    const response = await t.call('/workflows/factory-steward', {
-      method: 'POST',
-      body: { stall: { ...stall, cause: 'asleep' } },
-    })
-    expect(response.status).toBe(400)
+  test('200 done calls of 3 s do not stop an agent run of ten minutes', async () => {
+    await seedRuns(sql.pool, db.schema, 'factory-steward', history)
+    const judged = hostRunawayCap({ connectionString: PG_URL, schema: db.schema })
+    const learned = runawayCap({ connectionString: PG_URL, schema: db.schema })
+    try {
+      const tenMinutes = 10 * 60 * 1000
+      expect((await learned.caps('factory-steward')).values.wallMs).toBeLessThan(tenMinutes)
+      const caps = await judged.caps('factory-steward')
+      expect(caps.basis.tree).toMatchObject({ kind: 'learned', sample: 200 })
+      expect(caps.values.wallMs).toBeGreaterThan(tenMinutes)
+      expect(caps.values.tokens).toBeGreaterThanOrEqual(10_000_000)
+    } finally {
+      await judged.close()
+      await learned.close()
+    }
   })
 })
 
 describe('every action', () => {
   const prompt = buildFactoryStewardPrompt(factoryStewardInput.parse(stall), 'nonce')
+
+  test('the schema takes checked, a command and what it showed a line each', () => {
+    expect(factoryStewardOutput.parse(wake).checked).toContain('\n')
+    expect(prompt).toContain('"checked": "<command>: <what it showed>"')
+    expect(prompt).toContain('Submit one result with submit_result')
+    expect(prompt).not.toContain('You have no tools')
+  })
 
   for (const action of STEWARD_ACTIONS)
     test(`${action}: the prompt names it and the schema takes it`, () => {
@@ -146,12 +236,8 @@ describe('software-factory’s fixture', () => {
 })
 
 describe('the guard', () => {
-  const guarded = async (answer: unknown, over: Record<string, unknown> = {}) => {
-    answers(answer)
-    const { body } = await run(over)
-    answers(wake)
-    return body.output
-  }
+  const guarded = async (answer: unknown, over: Record<string, unknown> = {}) =>
+    (await run(answering(answer), over)).result.output as Body
 
   test('requeue ends only a lead_gone stall', async () => {
     const output = await guarded(answerOf('requeue'))
@@ -188,19 +274,5 @@ describe('the guard', () => {
 
   test('backoff and drop end a blocked stall', async () => {
     for (const action of ['backoff', 'drop']) expect(await guarded(answerOf(action))).toMatchObject({ action })
-  })
-})
-
-describe('a failing call', () => {
-  test('fails the run, it is not a none', async () => {
-    broken = new Error('gateway exploded sk-secret-token')
-    try {
-      const { body } = await run()
-      expect(body.status).toBe('failed')
-      expect(body.output ?? null).toBeNull()
-      expect(body.error).toMatchObject({ kind: 'step_failed' })
-    } finally {
-      broken = null
-    }
   })
 })

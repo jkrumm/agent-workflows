@@ -1,5 +1,5 @@
 import { createCapabilities, createRegistry } from '@agent-workflows/capabilities'
-import { runawayCap, walletGate } from '@agent-workflows/limits'
+import { DEFAULT_CEILING, type RunawayCapOptions, runawayCap, walletGate } from '@agent-workflows/limits'
 import {
   type FingerprintSource,
   type FrictionSource,
@@ -59,6 +59,17 @@ const FLUSH_INTERVAL_MS = 30_000
 const STATIC_CEILINGS = {
   'eval.mine': { cost: 30 },
 }
+/**
+ * Floors of the learned caps per workflow. `factory-steward` became an agent after single calls of a few seconds (106 s at
+ * most on 2026-11-27), and ten times their p95 would stop it for working: it is never judged below the static default. Its
+ * stop is the idle watchdog.
+ */
+const RUNAWAY_FLOORS = {
+  'factory-steward': DEFAULT_CEILING,
+}
+/** The host's runaway rule, with the ceilings and floors above. */
+export const hostRunawayCap = (options: Pick<RunawayCapOptions, 'connectionString' | 'schema'>) =>
+  runawayCap({ ...options, ceilings: STATIC_CEILINGS, floors: RUNAWAY_FLOORS })
 const SHUTDOWN_GRACE_MS = 5000
 
 /** A process's logger: its console, every line tagged `[agw-<name>]`. */
@@ -376,11 +387,7 @@ export async function bootProcess(
     const agentHost = options.agentHost ?? owned
     const lazy = owned
     if (lazy) closers.push(() => lazy.close())
-    const cap = runawayCap({
-      connectionString: config.pgUrl,
-      schema: config.schema,
-      ceilings: STATIC_CEILINGS,
-    })
+    const cap = hostRunawayCap({ connectionString: config.pgUrl, schema: config.schema })
     closers.push(() => cap.close())
     // Optional expensive work is its own workflow, refused at admission by the wallet gate (concept §4).
     const wallet = walletGate({

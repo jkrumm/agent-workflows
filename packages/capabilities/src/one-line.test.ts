@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { messageResponse, type FakeGateway, startFakeGateway } from '@agent-workflows/testing/gateway'
 import { clipLine, clipReason, collapseLine, REASON_MAX_CHARS, strictLine } from './capabilities/one-line.ts'
+import { factoryStewardOutput, guardSteward } from './capabilities/factory-steward.ts'
 import { createCapabilities } from './capabilities/index.ts'
 import { createRegistry } from './registry.ts'
 import { gatewayTransports } from './transports/index.ts'
@@ -138,29 +139,12 @@ describe('a 300-character two-line reason is accepted and clipped, with one mode
     expect(out.edges[0]?.reason).toMatch(/^[^\r\n]{1,240}$/)
   })
 
-  test('factory.steward', async () => {
-    iu.on('messages', () =>
-      messageResponse(JSON.stringify({ action: 'wake', note: 'carry on', reason: long, decision: null }), tokens),
-    )
-    const out = await registry().call(
-      'factory.steward',
-      {
-        issue: 'issue_12',
-        repo: 'example-app',
-        title: 'Fix the checkout total',
-        kind: 'bug',
-        cause: 'blocked',
-        detail: 'waiting',
-        stalledMinutes: 45,
-        attempt: 1,
-        restarts: 0,
-        regressions: 0,
-        stewardWakes: 0,
-        notes: [],
-        history: [],
-      },
-      noop,
-    )
-    expectClipped((out as { reason: string }).reason)
+  test('factory-steward: the workflow’s guard clips the agent’s reason', () => {
+    for (const action of ['wake', 'none'] as const) {
+      const answer = factoryStewardOutput.parse({ action, note: '', reason: long })
+      const { reason } = guardSteward(answer, { cause: 'blocked', detail: '', notes: [] })
+      expect(reason).toMatch(/^[^\r\n\u2028\u2029]{1,240}$/)
+      expect(reason.endsWith('…')).toBe(true)
+    }
   })
 })
