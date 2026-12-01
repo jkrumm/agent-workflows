@@ -139,7 +139,8 @@ Submit one result with submit_result; text is not read:
 {"verdict": "pass" | "turn_away", "reason": "…"}
 
 "reason" is one short line (${REASON_ASK}), and the rest is cut. A command in it stands whole, in backticks, near the start,
-as the lead types it (without the HOME= your shell needs). What you did not try follows as "Not tried: …". It holds no
+as the lead types it (without the variables only your shell needs). It is a command you ran and saw work; one that failed
+in your shell is never the one you name, and one you did not run stands only after "Not tried: ". What you did not try follows as "Not tried: …". It holds no
 secret, token or password, even when an output does.`
 
 // Keyed on `host` (an enum the factory validates, so it may sit outside the fence): the rule appears only for a MacBook Errand.

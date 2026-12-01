@@ -63,6 +63,8 @@ describe('factory-errand workflow', () => {
     expect(definition?.route).toBe('factory.errand')
     expect(definition?.permissions?.shell).toBe(true)
     expect(definition?.permissions?.rules ?? []).toEqual([])
+    // the server sets XDG_CONFIG_HOME, which gh reads before HOME: with HOME alone it is logged out
+    expect(definition?.agentsMd).toContain("GH_CONFIG_DIR=<owner's home>/.config/gh")
   })
 
   test('one agent step, allowed the checkout the request names', async () => {
@@ -156,6 +158,7 @@ describe('the task message', () => {
     expect(prompt).toContain('try that way as far as a read goes')
     expect(prompt).toContain("Never run the Errand's own command")
     expect(prompt).toContain('When unsure, pass.')
+    expect(prompt).toContain('It is a command you ran and saw work')
   })
 
   test('a root step is asked of sudo, and only !authenticate allows it; the password is never op’s to read', () => {

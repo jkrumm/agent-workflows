@@ -26,7 +26,8 @@ echo '{"errand":{"id":"e_8","summary":"Check that the agent-workflows repo on Gi
 - **It declares a shell and nothing more.** A sandbox that narrows shell agents (read-only, loopback network) applies to
   it as it is: a read the shell refuses counts as not tried, and an unsure screen passes.
 - **The owner's home is a fact of the task.** The shell's `HOME` is the OpenCode server's own, where `secrets-run` has no
-  backend and `gh` no login, so the message names the host's home and the agent sets it in front of those commands only.
+  backend and `gh` no login, so the message names the host's home and the agent sets it in front of those commands only. `gh`
+  also takes `GH_CONFIG_DIR`: the server sets `XDG_CONFIG_HOME`, which `gh` reads before `HOME`.
 - **A root step is asked of sudo.** The owner may run every command with his password, so `sudo -n -l <command>` exits 0
   for any command and proves nothing. The agent runs `sudo -n -ll -- <command>`, which runs nothing, and only a matched
   entry with `!authenticate` turns the Errand away, with `sudo -n` and the command. The password stays MacBook-only.
