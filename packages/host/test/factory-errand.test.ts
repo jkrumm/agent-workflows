@@ -31,10 +31,26 @@ const CHECKOUT = '/srv/src/example-app'
 
 const answering = (answer: unknown) => new FakeAgentHost(async () => ({ output: answer as never }))
 
+/** A tool gate that records what each step was granted and whether the grant was closed. */
+function gate() {
+  const grants: { stepId: string; tools: string[]; local: string[]; closed: boolean }[] = []
+  const fake: Parameters<typeof createFactoryErrand>[0]['toolGate'] = {
+    open({ stepId, tools, local }) {
+      const grant = { stepId, tools: Object.keys(tools), local: Object.keys(local ?? {}), closed: false }
+      grants.push(grant)
+      return async () => {
+        grant.closed = true
+      }
+    },
+    bindUsage: () => () => {},
+  }
+  return { gate: fake, grants }
+}
+
 // A distinct input per run, so no run is adopted from an earlier one.
 let n = 0
-async function run(host: FakeAgentHost, request: Record<string, unknown> = input) {
-  const entry = createFactoryErrand({ ownerHome: OWNER_HOME })
+async function run(host: FakeAgentHost, request: Record<string, unknown> = input, toolGate = gate().gate) {
+  const entry = createFactoryErrand({ toolGate, ownerHome: OWNER_HOME })
   const rt = testRuntime({ schema: db.schema, workflows: [entry.workflow], host })
   await rt.open()
   try {
@@ -54,17 +70,22 @@ const build = (errand: Record<string, unknown> = {}) =>
   )
 
 describe('factory-errand workflow', () => {
-  test('the module is registered, with the factory-errand agent on factory.errand and a shell', () => {
+  test('the module is registered, with the factory-errand agent on factory.errand, a shell and the host reads', () => {
     expect(errandModule.id).toBe('factory-errand')
-    expect(createFactoryErrand().agents).toEqual([{ agent: 'factory-errand', route: 'factory.errand' }])
+    expect(createFactoryErrand({ toolGate: gate().gate }).agents).toEqual([
+      { agent: 'factory-errand', route: 'factory.errand' },
+    ])
     const definition = loadAgentDefinitions(join(import.meta.dir, '..', '..', '..', 'agents')).find(
       (d) => d.name === 'factory-errand',
     )
     expect(definition?.route).toBe('factory.errand')
     expect(definition?.permissions?.shell).toBe(true)
-    expect(definition?.permissions?.rules ?? []).toEqual([])
-    // the server sets XDG_CONFIG_HOME, which gh reads before HOME: with HOME alone it is logged out
-    expect(definition?.agentsMd).toContain("GH_CONFIG_DIR=<owner's home>/.config/gh")
+    const reads = ['url_status', 'github_get', 'sudo_list']
+    expect(definition?.permissions?.rules).toEqual(reads.map((action) => ({ action, resource: '*', effect: 'allow' })))
+    for (const tool of reads) {
+      expect(definition?.plugins?.['agw-tools.ts']).toContain(`name: '${tool}'`)
+      expect(definition?.agentsMd).toContain(`\`${tool}\``)
+    }
   })
 
   test('one agent step, allowed the checkout the request names', async () => {
@@ -79,6 +100,18 @@ describe('factory-errand workflow', () => {
     expect(promptOf(host)).toContain(
       `The owner's home on this mini: ${OWNER_HOME}\nThe repo's main checkout: ${CHECKOUT}`,
     )
+  })
+
+  test('each session is granted the three host reads and no capability, and the grant closes with its step', async () => {
+    let calls = 0
+    const { gate: toolGate, grants } = gate()
+    const host = new FakeAgentHost(async () => ({ output: (calls++ ? output : { verdict: 'maybe' }) as never }))
+    await run(host, input, toolGate)
+    const granted = { tools: [], local: ['url_status', 'github_get', 'sudo_list'], closed: true }
+    expect(grants).toEqual([
+      { stepId: 'look', ...granted },
+      { stepId: 'look-retry', ...granted },
+    ])
   })
 
   test('a request without a checkout still answers', async () => {
@@ -114,7 +147,10 @@ describe('factory-errand workflow', () => {
   })
 
   test('the CLI reads the request JSON from stdin as the one `request` property; a malformed request is a 400', async () => {
-    const t = await startTestHost({ prefix: 'factoryerrandhttp', extra: [createFactoryErrand()] })
+    const t = await startTestHost({
+      prefix: 'factoryerrandhttp',
+      extra: [createFactoryErrand({ toolGate: gate().gate })],
+    })
     try {
       const doc = (await (await t.call('/openapi.json')).json()) as {
         paths: Record<string, Record<string, Body>>
@@ -163,6 +199,7 @@ describe('the task message', () => {
 
   test('a root step is asked of sudo, and only !authenticate allows it; the password is never op’s to read', () => {
     const prompt = build()
+    expect(prompt).toContain('with sudo_list')
     expect(prompt).toContain('sudo -n -ll -- <program> <arguments>')
     expect(prompt).toContain('Only a matched entry with `!authenticate`')
     // the one command named without having run: the rule on what the reason names must not push it behind "Not tried"

@@ -175,8 +175,8 @@ appears as `POST /workflows/…` and `agw <id words>` with no other code.
 
 `src/tool-gate/` is how an agent reaches the platform without a shell. One `ToolGate` per host process, built in
 `boot` and handed to workflows as `WorkflowDeps.toolGate`; research, `brain` and `otel` open grants on it with their own tools,
-and so does `factory-steward`, a shell agent that takes only the telemetry reads from it (they cost nothing, so it binds
-their usage to nothing).
+and so do two shell agents whose reads cost nothing (their usage is bound to nothing): `factory-steward` takes the
+telemetry reads, `factory-errand` its three grant-local reads.
 
 - **Why a gate.** An agent reading untrusted input (web pages, logs, notes) must not hold a shell, and a shell reaches
   the host's full API secret on disk (the shell agents are the accepted risk of `packages/opencode-host/README.md`, and are
@@ -191,14 +191,15 @@ their usage to nothing).
   same 0600 and atomic rename; removed on close under the same ownership rule), because a run resumed across a deploy
   re-attaches to a session in its old content-hashed location, whose plugin reads that path. The old path is dropped in
   a later release, once no live location reads it.
-- **A grant** (`gate.open({ runId, stepId, tools, fixed?, onStart?, onCall?, budget? })`, returns the close) carries its own tool set: a map of
-  tool name to capability id, `fixed` arguments the gate sets on every call over the agent's own (a run's environment is
+- **A grant** (`gate.open({ runId, stepId, tools, local?, fixed?, onStart?, onCall?, budget? })`, returns the close) carries its own tool set: a map of
+  tool name to capability id, `local` read tools the workflow runs itself (functions bound to the run's input; no capability,
+  so no door runs them, and the workflow holds each to reads), `fixed` arguments the gate sets on every call over the agent's own (a run's environment is
   not the agent's to pick), an optional `onStart` hook (told of each granted call before it runs; the string it returns is the call's `label`, sent
   back with the answer for the agent's tool to show, and handed to `onCall`), and an optional `onCall` hook the workflow supplies.
   An optional `budget` is a call figure the agent was told: the answer to call number `budget`, and again to the one at 1.5x
   (rounded up), carries a `note` that the agent's plugin shows after the result (`budget reached: write the report now,
   list open points`). A nudge: every call is still served (limits teach, they do not interrupt); research sets it per depth.
-  **An agent holds read tools only, structurally:**
+  **An agent holds read tools only; for capabilities, structurally:**
   `open` throws `tool grant refused: <tool> -> …` for an `hdx.*` capability outside `AGENT_SAFE_HDX`, and (once
   `createWorkflows` has told the gate what the registry holds, `setCapabilities`) for a capability whose CLI spec is
   `mutating` or that does not exist; nothing is opened. A call is `POST /tool/<name>` with

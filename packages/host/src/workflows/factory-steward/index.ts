@@ -13,7 +13,7 @@ import { factoryStewardScorer } from './scorer.ts'
 import { FactoryStewardInput, FactoryStewardOutput, type FactoryStewardOutputValue } from './schema.ts'
 
 const FACTORY_STEWARD_WORKFLOW_ID = 'factory-steward'
-const FACTORY_STEWARD_VERSION = '2026-12-01.4'
+const FACTORY_STEWARD_VERSION = '2026-12-01.5'
 const STEWARD_AGENT = 'factory-steward'
 
 /**

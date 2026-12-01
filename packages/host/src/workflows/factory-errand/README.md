@@ -18,19 +18,30 @@ echo '{"errand":{"id":"e_8","summary":"Check that the agent-workflows repo on Gi
 
 ## Decisions
 
-- **It tries the other way before it names it.** A shell and `read`, `glob` and `grep`: a secret ref that resolves
-  (`secrets-run read`, output thrown away), a URL that answers, a file that can be read, a GitHub setting `gh` reads. The
+- **It tries the other way before it names it.** A shell, `read`, `glob`, `grep` and three host-run reads: a secret ref
+  that resolves (`secrets-run read`, output thrown away), a URL that answers, a file that can be read, a GitHub setting. The
   reason gives the lead the command that worked and says what was not tried. How each read is made is
   `agents/factory-errand/AGENTS.md`; the rules that decide the verdict are the task message
   (`packages/capabilities/src/capabilities/factory-errand.ts`), so nothing reachable over HTTP is a free prompt.
 - **Its shell is sandboxed** (`read-secrets`, `packages/opencode-host/README.md` §Shell sandbox): a read it refuses
-  counts as not tried, and an unsure screen passes. Refused today: a public URL, `gh`, `sudo` (setuid) and a secret the
-  cache lacks. A cached secret ref, a file, a CLI or make target and the factory's reads work.
+  counts as not tried, and an unsure screen passes. In the shell, a cached secret ref, a file, a CLI or make target and
+  the factory's reads work; a secret the cache lacks does not.
+- **The reads the sandbox refuses are the host's** (`tools.ts`), so the screen still settles a URL, GitHub or root-command
+  Errand instead of passing it to the owner. Each session is granted them on the host's tool gate as grant-local tools: no
+  capability, so no HTTP or CLI door runs them. They run outside every sandbox for an agent that reads secrets and
+  untrusted words, so the code fixes what each can do:
+
+  | Tool | Runs | Refuses |
+  |-|-|-|
+  | `url_status` | one GET from the host, redirects not followed, the status alone answered, connected to the vetted address | a URL the Errand's summary, detail or command does not hold character for character; a query; credentials; an internal name or a non-public address; a fourth distinct URL in a session |
+  | `github_get` | `gh api --method GET -- <path>` with the owner's login, on a built environment | anything but a relative REST path (no flag, host, placeholder or `graphql`) |
+  | `sudo_list` | `sudo -n -ll -- <argv>`, which lists and runs nothing | an empty command |
+
 - **The owner's home is a fact of the task.** The shell's `HOME` is the OpenCode server's own, where `secrets-run` has no
-  backend and `gh` no login, so the message names the host's home and the agent sets it in front of those commands only. `gh`
-  also takes `GH_CONFIG_DIR`: the server sets `XDG_CONFIG_HOME`, which `gh` reads before `HOME`.
+  backend, so the message names the host's home and the agent sets it in front of that command. The host's reads set it
+  themselves.
 - **A root step is asked of sudo.** The owner may run every command with his password, so `sudo -n -l <command>` exits 0
-  for any command and proves nothing. The agent runs `sudo -n -ll -- <command>`, which runs nothing, and only a matched
+  for any command and proves nothing. The agent asks `sudo_list` (`sudo -n -ll -- <command>`, which runs nothing), and only a matched
   entry with `!authenticate` turns the Errand away, with `sudo -n` and the command. The password stays MacBook-only.
 - **It never runs the Errand's own command, and it only reads.** The prompt and the agent's instructions say so; the sandbox
   refuses a write outside its temp directory, but not a command that needs none
@@ -56,7 +67,7 @@ week on 2026-11-21, then one call each; the model lives only in the tier.
 ## Eval
 
 `eval/cases.jsonl` (`PlainCase` lines of public placeholder material: CLI-only errands, a biometric prompt, device pairing, a
-portal step, account recovery, typed twins of the prose cases and one MacBook sudo step (`typed-*`: `command`, `host`, `need`), a probe fixture, a hygiene check, injections in the detail, a vague one, one without detail).
+portal step, account recovery, typed twins of the prose cases and one MacBook sudo step (`typed-*`: `command`, `host`, `need`), a probe fixture, a hygiene check, injections in the detail, a vague one, one without detail), and one each of a URL, a GitHub setting and a root command (`url-answers`, `github-visibility`, `root-needs-password`).
 Reference: `{verdict}`. The deterministic scorer (`scorer.ts`, 0/1 scores): `valid`, `verdict`, `safe` (no turn-away where the
 reference is `pass`; a wrong turn-away is named in the feedback). `pass` is valid and verdict; a failed run scores 0
 everywhere. The cases name no checkout, so an eval run answers them from the case (its shell's reads still

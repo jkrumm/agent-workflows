@@ -13,6 +13,9 @@ export type CapabilityCall = (
   options: { addUsage: (usage: Usage) => void; signal: AbortSignal; attribution?: Attribution; arm?: Arm },
 ) => Promise<Json>
 
+/** A grant's own tool: the arguments as the agent sent them (`fixed` over them); a throw is the call's `error`. */
+export type LocalTool = (args: Record<string, Json>, options: { signal: AbortSignal }) => Promise<Json>
+
 /** What a workflow's hook is told about each call it granted: the arguments and how the capability answered. */
 export type ToolCallRecord = {
   runId: string
@@ -39,6 +42,11 @@ export type ToolGrant = {
   runId: string
   stepId: string
   tools: Readonly<Record<string, string>>
+  /**
+   * Read tools the workflow runs itself, for this grant alone: no capability, so no HTTP or CLI door runs them, and a
+   * tool bound to the run's own input (the Errand's URLs) cannot be asked without it. The workflow holds each to reads.
+   */
+  local?: Readonly<Record<string, LocalTool>>
   fixed?: Readonly<Record<string, Json>>
   /**
    * Told of each call as it starts, after the grant check and before the capability runs, in the order calls arrive;
@@ -75,6 +83,7 @@ type Grant = {
   stepId: string
   stepKey: string
   tools: Readonly<Record<string, string>>
+  local: Readonly<Record<string, LocalTool>>
   fixed: Readonly<Record<string, Json>>
   onStart: ToolGrant['onStart']
   onCall: ToolGrant['onCall']
@@ -130,8 +139,8 @@ async function readCapped(req: Request, max: number): Promise<string | null> {
 const silent: Logger = { warn: () => {}, error: () => {} }
 
 /**
- * An agent's only way out of its sandbox: a loopback HTTP server that runs platform capabilities for a session a
- * workflow has granted, and nothing else. One per host process; every workflow that gives an agent tools opens a
+ * An agent's only way out of its sandbox: a loopback HTTP server that runs platform capabilities, and a grant's own read
+ * tools, for a session a workflow has granted, and nothing else. One per host process; every workflow that gives an agent tools opens a
  * grant on it with its own tool set.
  *
  * Why not `agw …` from a shell: an agent reading untrusted input (web pages, logs, notes) must not hold a shell, and a
@@ -225,6 +234,9 @@ export class ToolGate {
       const reason = this.refusal(capability)
       if (reason) throw new Error(`tool grant refused: ${tool} -> ${reason}`)
     }
+    for (const tool of Object.keys(input.local ?? {})) {
+      if (Object.hasOwn(input.tools, tool)) throw new Error(`tool grant refused: ${tool} is granted twice`)
+    }
     this.ensureServing()
     const stepKey = `${input.runId}:${input.stepId}`
     const previous = this.grants.get(stepKey)
@@ -234,6 +246,7 @@ export class ToolGate {
       stepId: input.stepId,
       stepKey,
       tools: { ...input.tools },
+      local: { ...input.local },
       fixed: { ...input.fixed },
       onStart: input.onStart,
       onCall: input.onCall,
@@ -376,11 +389,16 @@ export class ToolGate {
     const grant = this.grantOf(call.sessionID)
     if (!grant) return refuse(403, 'no_grant', 'this session holds no tool grant')
     const capability = Object.hasOwn(grant.tools, tool) ? grant.tools[tool] : undefined
-    if (capability === undefined) return refuse(403, 'not_granted', `${tool} is not granted to this agent`)
+    const local = Object.hasOwn(grant.local, tool) ? grant.local[tool] : undefined
+    if (capability === undefined && local === undefined)
+      return refuse(403, 'not_granted', `${tool} is not granted to this agent`)
     const args = { ...call.args, ...grant.fixed }
     const label = this.label(grant, tool, args)
     const note = budgetNote(grant.budget, ++grant.calls)
-    const work = this.serve(grant, tool, capability, args, label, note)
+    const run = local
+      ? () => local(args, { signal: grant.controller.signal })
+      : () => this.run(grant, capability as string, args)
+    const work = this.serve(grant, tool, run, args, label, note)
     grant.inflight.add(work)
     try {
       return answer(200, await work)
@@ -402,11 +420,20 @@ export class ToolGate {
     }
   }
 
-  /** One call: run its capability (usage booked as reported), then tell the hook apart. Never throws. */
+  private run(grant: Grant, capability: string, args: Record<string, Json>): Promise<Json> {
+    return this.options.call(capability, args, {
+      addUsage: (usage) => this.book(grant, usage),
+      signal: grant.controller.signal,
+      ...(grant.attribution ? { attribution: grant.attribution } : {}),
+      ...(grant.arm ? { arm: grant.arm } : {}),
+    })
+  }
+
+  /** One call: run its tool (a capability's usage booked as reported), then tell the hook apart. Never throws. */
   private async serve(
     grant: Grant,
     tool: string,
-    capability: string,
+    run: () => Promise<Json>,
     args: Record<string, Json>,
     label: string | undefined,
     note: string | undefined,
@@ -414,12 +441,7 @@ export class ToolGate {
     let outcome: ToolCallRecord['outcome']
     const began = Date.now()
     try {
-      const result = await this.options.call(capability, args, {
-        addUsage: (usage) => this.book(grant, usage),
-        signal: grant.controller.signal,
-        ...(grant.attribution ? { attribution: grant.attribution } : {}),
-        ...(grant.arm ? { arm: grant.arm } : {}),
-      })
+      const result = await run()
       outcome = { ok: true, result }
     } catch (error) {
       outcome = {
