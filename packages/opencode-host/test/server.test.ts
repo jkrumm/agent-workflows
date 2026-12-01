@@ -157,6 +157,31 @@ describe('OpenCodeServer', () => {
     expect(statSync(join(dir, 'opencode/server.json')).mode & 0o777).toBe(0o600)
   })
 
+  test('a grant opens the factory reads port only while this process holds it; a taken port is replaced', async () => {
+    const dir = scratch()
+    const squatter = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('not ours') })
+    const taken = squatter.port as number
+    mkdirSync(join(dir, 'opencode'), { recursive: true })
+    writeFileSync(join(dir, 'opencode/server.json'), JSON.stringify({ factoryPort: taken }))
+    const { s } = server(dir, { env: { ...ENV, FACTORY_READ_TOKEN: 'read-token' }, livenessIntervalMs: 3_600_000 })
+    const profile = () => {
+      s.grantShell('ses_port', { kind: 'read', writable: [] })
+      return readFileSync(join(dir, 'opencode/sandbox/grants/ses_port.sb'), 'utf8')
+    }
+    const held = () => JSON.parse(readFileSync(join(dir, 'opencode/server.json'), 'utf8')).factoryPort as number
+    try {
+      await s.start()
+      expect(profile()).not.toContain('network-outbound')
+      expect(held()).toBeUndefined()
+      await s.restart('test: the next try')
+      await (s as unknown as { tick(): Promise<void> }).tick()
+      expect(held()).not.toBe(taken)
+      expect(profile()).toContain(`(allow network-outbound (remote ip "localhost:${held()}"))`)
+    } finally {
+      await squatter.stop(true)
+    }
+  }, 60_000)
+
   test('a wedged server is SIGTERMed, then SIGKILLed, and restarted on the same port', async () => {
     const dir = scratch()
     const { s, warnings } = server(dir)

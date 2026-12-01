@@ -72,6 +72,11 @@ function literal(value: string): string {
 
 const subpath = (path: string) => `(subpath ${literal(path)})`
 const exact = (path: string) => `(literal ${literal(path)})`
+/** Every `.git` below `dir`, and what it holds. */
+function gitBelow(dir: string): string {
+  if (dir.includes('"')) throw new Error('a checked tree holds a quote')
+  return `(regex #"^${dir.replace(/[.*+?^$()[\]{}|\\]/g, '\\$&')}/(.*/)?\\.git(/|$)")`
+}
 /** One argument of a `/bin/sh` line. */
 const word = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
 
@@ -96,22 +101,26 @@ export function sandboxProfile(input: ProfileInput): string {
   const { kind } = input
   const home = real(input.ownerHome ?? homedir())
   const root = real(input.root)
-  const tmp = real(input.tmp)
+  // Never resolved: a link the shell put in the place of its own temp directory (or of the test slots) would hand the
+  // next grant the link's target. Both come from paths that are real already.
+  const tmp = input.tmp
+  const slotDir = kind === 'check' && input.slotDir ? input.slotDir : undefined
   const trees = kind === 'check' ? (input.writable ?? []).map(real) : []
+  // The directories a shell writes in. Their own entries stay: a removed one could come back as a link elsewhere.
+  const ownEntries = [tmp, ...(slotDir ? [slotDir] : []), ...trees]
   const unreadable = [...ALWAYS_UNREADABLE, ...(kind === 'read-secrets' ? [] : SECRETS), ...CREDENTIALS]
   const lines = [
     '(version 1)',
     '(allow default)',
     '(deny file-write*)',
     ...trees.map((dir) => `(allow file-write* ${subpath(dir)})`),
-    // A hook or a config planted in the tree's git directory would run later, outside any sandbox.
-    ...trees.map(
-      (dir) =>
-        `(deny file-write* ${exact(join(dir, '.git'))} ${subpath(join(dir, '.git/hooks'))} ${exact(join(dir, '.git/config'))})`,
-    ),
+    // A hook or a config planted in a git directory would run later, outside any sandbox: the tree's own, and every one
+    // below it (a nested repository, a submodule).
+    ...trees.map((dir) => `(deny file-write* ${subpath(join(dir, '.git'))} ${gitBelow(dir)})`),
     `(deny file-write* ${subpath(root)})`,
-    ...(kind === 'check' && input.slotDir ? [`(allow file-write* ${subpath(real(input.slotDir))})`] : []),
+    ...(slotDir ? [`(allow file-write* ${subpath(slotDir)})`] : []),
     `(allow file-write* ${subpath(tmp)} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/dtracehelper") (subpath "/dev/fd"))`,
+    `(deny file-write-unlink ${ownEntries.map(exact).join(' ')})`,
     `(deny file-read* ${exact(join(root, 'server.json'))} ${unreadable.map((p) => subpath(real(join(home, p)))).join(' ')})`,
     // No network, unix sockets included (herdr-core, Docker, launchd's helpers all listen on one).
     '(deny network*)',
@@ -212,8 +221,9 @@ export function grantShell(input: GrantInput): { tmp: string; profile: string } 
   if (!SESSION_ID.test(sessionId)) throw new Error(`session id "${sessionId}" cannot name a sandbox grant`)
   const dir = grantsDir(root)
   const tmp = sandboxTmp(sessionId)
-  const slotDir = kind === 'check' ? join(root, 'home/.local/state/factory/local-slots') : undefined
-  for (const path of [dir, tmp, ...(slotDir ? [slotDir] : [])]) mkdirSync(path, { recursive: true })
+  for (const path of [dir, tmp]) mkdirSync(path, { recursive: true })
+  const slotDir = kind === 'check' ? join(real(root), 'home/.local/state/factory/local-slots') : undefined
+  if (slotDir) mkdirSync(slotDir, { recursive: true })
   const profile = join(dir, `${sessionId}.sb`)
   writeAtomic(profile, sandboxProfile({ ...input, tmp, ...(slotDir ? { slotDir } : {}) }), 0o600)
   const env: Record<string, string> = {
