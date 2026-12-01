@@ -179,7 +179,7 @@ carries its runway, and an eval request may draw only on what production does no
 | `daysLeft` | fractional days to `cycleEnd`; null on an unknown cycle |
 | `runwayUsdPerDay` | `creditLeftUsd / daysLeft`; null when `daysLeft` is null or 0 |
 | `evalReserveUsd` | what production keeps (below) |
-| `evalAvailableUsd` | `max(0, creditLeftUsd − evalReserveUsd)`; 0 for a pool that is not `eligible` (unusable, drained, meter error, spent) |
+| `evalAvailableUsd` | `max(0, creditLeftUsd − evalReserveUsd)`; 0 for a pool that is not `eligible` (unusable, drained, meter error, spent) or is `unproven` (refused, no request served since) |
 | `evalEligible` | `evalAvailableUsd > 0` |
 
 **The reserve** is production's pro-rata share of the days left: `creditUsd × daysLeft / cycleLengthDays`, the cycle length
