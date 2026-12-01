@@ -30,7 +30,7 @@ The `agw` objects there are a copy; this directory is the one that gets applied.
 | failed web runs | Failed root runs per web capability | 1h | a `cap.web.*` capability has >= 20 failed root runs |
 | gateway errors | Gateway error spans | 15m | >= 5 error spans, caller `modelpick` excluded; a pool refusal (402, eval 403) is no error span |
 | error logs | Error logs / 15 min | 15m | >= 3 error-level logs of `agw`, `agw-gateway`, `agw-audio` |
-| cost | Cost, rolling 24 h | 1h | root-run `agw.cost.usd` of the last 24 h above 30 USD |
+| cost | Cost, rolling 24 h | 1h | root-run `agw.cost.usd` of the last 24 h, purpose `eval` left out, above 30 USD |
 | dead workflow | Workflows with every run failed in 6 h | 1h | a workflow with >= 3 root runs in 6 h failed every one |
 
 The gateway marks no refusal of its own pick as an Error (`docs/gateway.md` §Usage and telemetry): on 2026-11-30, with every
@@ -41,6 +41,12 @@ or `eval` (the deploy's probes fail on purpose: 136 of the 14 days' failures are
 dead-workflow tiles are raw SQL with a fixed window anchored at `{endDateMilliseconds}`, so they hold the same number
 on the dashboard and in the alert. To silence one: `agw hdx write clickstack_save_alert` with its id and a changed
 threshold, or delete the file and the live alert; `agw hdx query clickstack_get_alert '{}'` finds the id.
+
+The rolling cost tile, and so the alert, leaves out purpose `eval`: an eval is spend somebody started on purpose, and
+it fired the alert with nothing to fix (2026-11-17 three Issues, 2026-12-01 one: 13.6 of 31 USD, 11.1 of it 384
+`factory.steward` case runs in one hour). The gateway holds an eval call on its Claude wire to the credit above a pool's
+eval reserve (`docs/gateway.md` §Credit pacing); an eval call on another wire is not held, and no alert counts it. The
+"Cost per day" tile still shows eval spend.
 
 The two cost tiles leave out `agw.run eval.run`: its journal `cost` is the sum of its case runs and judge calls, and each
 case run is also a root of its own (`parent_id` set, `root_id` = its own id), so counting both bills every eval case twice
@@ -58,7 +64,7 @@ Measured 2026-11-16 on prod spans, 2026-11-02 to 2026-11-16, each window evaluat
 | failed web runs | 2026-11-14 16:00 (`cap.web.read` 61, `cap.web.fetch` 22) and 17:00 (59, 24) | 15:00 on 11-14 is 10 and 8; the highest hour on any other day is 10 (`cap.web.fetch`, 11-07 00:00): 2x margin |
 | gateway errors | six 15 min windows: 11-02 09:00 (6), 09:15 (5), 09:45 (6), 14:15 (15); 11-03 09:45 (5); 11-13 09:45 (10, caller `agw`, `/anthropic/v1/messages`, the hour `factory.digest` failed) | no window on any other day; 23 non-probe errors in 7 days, none clustered |
 | error logs | never: the stderr files of the 14 days hold 0 error-level lines (133 warn, 272 info) | shipping is live since the 2026-11-16 deploy: no history in ClickStack yet |
-| cost | 11-02 evening to 11-03 21:00 (a 160 USD day, 130 USD of it non-eval) | every window after is at most 20 |
+| cost | 11-02 04:00 to 11-03 17:00 (a 160 USD day, 130 USD of it non-eval); measured again 2026-12-01, without eval, over 2026-11-02 to 2026-12-01 | every window after is at most 25.4 (2026-11-17 06:00, a day of 58 research runs) |
 | dead workflow | 2026-11-06 14:00 and 2026-11-09 00:00 to 03:00, both `cap.web.read`, 3 of 3 runs failed in 6 h | no other workflow, no other window (at 5 runs it never fires) |
 
 Two acceptance claims the data does not support:
