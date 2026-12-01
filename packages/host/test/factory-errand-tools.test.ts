@@ -25,8 +25,12 @@ function ports(options: { addresses?: string[]; status?: number; ran?: Partial<E
     ran.push({ argv: [...argv], env })
     return { code: 0, stdout: 'out', stderr: '', timedOut: false, ...options.ran }
   }
+  const sources: Record<string, string | undefined>[] = []
   const reads: ErrandReadPorts = {
-    exec,
+    runner: (source) => {
+      sources.push(source)
+      return exec
+    },
     web: {
       resolve: async () => options.addresses ?? [PUBLIC],
       fetch: async (url, init, pin) => {
@@ -38,7 +42,7 @@ function ports(options: { addresses?: string[]; status?: number; ran?: Partial<E
       },
     },
   }
-  return { reads, sent, ran }
+  return { reads, sent, ran, sources }
 }
 
 const errand = (detail: string) => ({ summary: 'Check that the page answers', detail, command: null })
@@ -65,6 +69,7 @@ describe('a URL that is not written whole', () => {
   test('is not named by the part before its placeholder, and a bracket of its own stays', () => {
     const found = urlsIn({
       summary: 'https://ci.example.com/hooks/{id}?run=1 and https://ci.example.com/jobs/<id>',
+      command: 'curl https://ci.example.com/runs/"$RUN"/status',
       detail: 'Read [the page](https://example.com/wiki/Foo_(bar)) or [https://a.example.com](https://b.example.com).',
     })
     expect([...found].toSorted()).toEqual([
@@ -183,6 +188,9 @@ describe('sudo_list', () => {
     await tools('', p).sudo_list({ argv: ['-s', 'rm', '-rf', '/tmp/x y'] }, { signal })
     expect(p.ran[0]?.argv).toEqual(['/usr/bin/sudo', '-n', '-ll', '--', '-s', 'rm', '-rf', '/tmp/x y'])
     expect(Object.keys(p.ran[0]!.env).toSorted()).toEqual(['HOME', 'LANG'])
+    // The runner may pass on a PATH alone, with the sbin directories the LaunchAgent's leaves out.
+    expect(p.sources.map((source) => Object.keys(source))).toEqual([['PATH']])
+    expect(p.sources[0]?.PATH).toEndWith(':/bin:/usr/sbin:/sbin')
   })
 
   test('takes a command, not an empty list, a string or a NUL byte', async () => {
