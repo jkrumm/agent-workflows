@@ -360,6 +360,8 @@ export function guardPlan(answer: FactoryPlanAnswer, input: FactoryPlanInput, lo
   const ops: PlanOp[] = []
   const removed: Removed[] = []
   const seen = new Set<string>()
+  // A target has one priority and one seat: a second answer for it is dropped, not applied after the first.
+  const settled = new Set<string>()
   for (const raw of answer.ops) {
     const checked = check(raw, input, looks, members, data)
     if ('why' in checked) {
@@ -368,6 +370,14 @@ export function guardPlan(answer: FactoryPlanAnswer, input: FactoryPlanInput, lo
     }
     if (seen.has(checked.op.id)) continue
     seen.add(checked.op.id)
+    if (checked.op.kind === 'prio' || checked.op.kind === 'seat') {
+      const key = `${checked.op.kind} ${checked.op.target}`
+      if (settled.has(key)) {
+        removed.push({ kind: raw.kind, target: raw.target, why: `a second ${raw.kind} for one target` })
+        continue
+      }
+      settled.add(key)
+    }
     if (ops.length >= MAX_PLAN_OPS) {
       removed.push({ kind: raw.kind, target: raw.target, why: `over ${MAX_PLAN_OPS} ops` })
       continue
