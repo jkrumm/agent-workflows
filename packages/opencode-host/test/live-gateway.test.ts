@@ -86,33 +86,6 @@ const anthropicToolCall = (model: string, name: string, input: unknown) =>
     'tool_use',
   )
 
-const chatText = (model: string, text: string) =>
-  streamed(
-    `${sse([
-      [
-        null,
-        {
-          id: 'c',
-          object: 'chat.completion.chunk',
-          created: 1,
-          model,
-          choices: [{ index: 0, delta: { role: 'assistant', content: text }, finish_reason: null }],
-        },
-      ],
-      [
-        null,
-        {
-          id: 'c',
-          object: 'chat.completion.chunk',
-          created: 1,
-          model,
-          choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
-          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-        },
-      ],
-    ])}data: [DONE]\n\n`,
-  )
-
 function responsesText(model: string, text: string) {
   const item = {
     id: 'msg_cap',
@@ -201,7 +174,7 @@ function print(title: string, seen: readonly Seen[]) {
 
 describe.skipIf(!live)('live: the pinned build on the gateway (a loopback stand-in, no LLM)', () => {
   const seen: Seen[] = []
-  let answer: (leg: 'anthropic' | 'chat' | 'responses', r: Seen) => Response = () => new Response(null, { status: 500 })
+  let answer: (leg: 'anthropic' | 'responses', r: Seen) => Response = () => new Response(null, { status: 500 })
   const stateDir = mkdtempSync(join(tmpdir(), 'och-live-gw-'))
   const gateway = Bun.serve({
     hostname: '127.0.0.1',
@@ -216,7 +189,6 @@ describe.skipIf(!live)('live: the pinned build on the gateway (a loopback stand-
       const r: Seen = { path: `${url.pathname}${url.search}`, headers, body, requestHeaders: req.headers }
       seen.push(r)
       if (url.pathname === '/anthropic/v1/messages') return answer('anthropic', r)
-      if (url.pathname === '/openai/v1/chat/completions') return answer('chat', r)
       if (url.pathname === '/openai/v1/responses') return answer('responses', r)
       return new Response('{}', { status: 404 })
     },
@@ -226,11 +198,13 @@ describe.skipIf(!live)('live: the pinned build on the gateway (a loopback stand-
     AGW_GATEWAY_URL: `http://127.0.0.1:${gateway.port}`,
     AGW_GATEWAY_TOOL_TOKEN: TOKEN,
   }
-  // Every step runs under this arm, as a step of an armed run does: the running server serves both moves.
+  // Every step runs under this arm, as a step of an armed run does: the running server serves every move. `check` moves
+  // to the fallbacks' model: no `opencode` route's own model is on the Responses leg.
   const arm = {
     routes: {
       'brain.agent': { model: 'claude-haiku-5-5', effort: null },
       'research.agent': { model: 'claude-sonnet-5-5', effort: 'low', fallback: null },
+      check: { model: 'gpt-6.1-terra', effort: 'low', fallback: null },
     },
   }
   const server = new OpenCodeServer({
@@ -411,26 +385,24 @@ describe.skipIf(!live)('live: the pinned build on the gateway (a loopback stand-
     attributed(child as Seen, 'parent', 'run-c')
   }, 120_000)
 
-  test('the chat and Responses legs: attribution, no x-agw-fallback', async () => {
+  test('the Responses leg: attribution, no x-agw-fallback', async () => {
     seen.length = 0
-    answer = (leg, r) =>
-      leg === 'chat' ? chatText(String(r.body.model), 'PONG') : responsesText(String(r.body.model), 'PONG')
-    await step('run-o', 'chat', { route: 'research.agent' })
-    await step('run-o', 'responses', { route: 'check' })
-    print('openai legs', seen)
-    expect(seen.map((r) => r.path)).toEqual(['/openai/v1/chat/completions', '/openai/v1/responses'])
-    attributed(seen[0] as Seen, 'chat', 'run-o')
-    attributed(seen[1] as Seen, 'responses', 'run-o')
-    for (const r of seen) {
-      expect(r.headers.authorization).toBe('<dummy>')
-      expect(r.headers['x-agw-fallback']).toBeUndefined()
-    }
+    answer = (_, r) => responsesText(String(r.body.model), 'PONG')
+    const { result } = await step('run-o', 'responses', { route: 'check' })
+    print('responses leg', seen)
+    expect(result.output).toBe('PONG')
+    expect(seen.map((r) => r.path)).toEqual(['/openai/v1/responses'])
+    attributed(seen[0] as Seen, 'responses', 'run-o')
+    expect(seen[0]?.headers.authorization).toBe('<dummy>')
+    expect(seen[0]?.headers['x-agw-fallback']).toBeUndefined()
   }, 120_000)
 
   test("the gateway's 402 moves the step to the route's fallback", async () => {
     seen.length = 0
     answer = (leg, r) =>
-      leg === 'anthropic' ? Response.json(GATEWAY_402, { status: 402 }) : chatText(String(r.body.model), 'FALLBACK')
+      leg === 'anthropic'
+        ? Response.json(GATEWAY_402, { status: 402 })
+        : responsesText(String(r.body.model), 'FALLBACK')
     const { handle, result } = await step('run-b', 'balance', { route: 'brain.agent' })
     print('402', seen)
     const client = createClient(() => server.endpoint())
@@ -441,6 +413,8 @@ describe.skipIf(!live)('live: the pinned build on the gateway (a loopback stand-
     const text = typeof error === 'string' ? error : (error?.message ?? JSON.stringify(error))
     expect(isBalanceFailure({ text })).toBe(true)
     expect(result.output).toBe('FALLBACK')
-    expect(seen.map((r) => r.path.split('?')[0])).toEqual(['/anthropic/v1/messages', '/openai/v1/chat/completions'])
+    expect(seen.map((r) => r.path.split('?')[0])).toEqual(['/anthropic/v1/messages', '/openai/v1/responses'])
+    attributed(seen[1] as Seen, 'balance', 'run-b')
+    expect(seen[1]?.headers['x-agw-fallback']).toBeUndefined()
   }, 120_000)
 })
