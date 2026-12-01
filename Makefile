@@ -46,7 +46,7 @@ USAGE_TESTS := packages/middleware/test/usage-pg.test.ts packages/gateway/test/o
 SCAN_TESTS := packages/routes/src/guard.test.ts packages/testing/src/context-budget.test.ts \
 	packages/testing/test/loopback-bind.test.ts packages/testing/test/schema-drop.test.ts \
 	packages/runtime/test/step-id-literal.test.ts packages/runtime/test/call-context.test.ts \
-	packages/capabilities/src/structured-output.test.ts
+	packages/capabilities/src/structured-output.test.ts packages/routes/src/rates.test.ts
 BUN_TEST_BASE ?= --timings=.bun-test-timings.json
 # A red run costs slot-minutes and proves nothing that ships: a first pass that fails skips the heavy pass (a green run runs
 # both, so what ships is covered the same), and TEST_BAIL failures stop a pass from starting new files (bun's coordinator
