@@ -135,13 +135,36 @@ export type EnhanceOutput = z.infer<typeof enhanceOutput>
 /** What a caller passes `image.enhance` (defaults not yet applied). */
 export type EnhanceParams = z.input<typeof enhanceInput>
 
+/**
+ * A field the model may leave empty: required on the structured-output wire, where `null` says "none". An optional one
+ * can only be written at its place in the schema, and a model that passes it there puts it inside the previous string.
+ */
+const orNull = <T extends z.ZodType>(schema: T) => schema.nullable().default(null)
+
+const plannedWarning = warning.extend({
+  suggested_rewrite: orNull(z.string()),
+  moderation_suggestion: orNull(z.enum(['auto', 'low'])),
+  predicted_stage: orNull(z.enum(['input', 'output'])),
+})
+
+/** A planned warning as callers get it: a field the model answered `null` is absent. */
+function toWarning(planned: z.output<typeof plannedWarning>): z.output<typeof warning> {
+  const { suggested_rewrite, moderation_suggestion, predicted_stage, ...rest } = planned
+  return {
+    ...rest,
+    ...(suggested_rewrite !== null ? { suggested_rewrite } : {}),
+    ...(moderation_suggestion !== null ? { moderation_suggestion } : {}),
+    ...(predicted_stage !== null ? { predicted_stage } : {}),
+  }
+}
+
 /** The model's part of the plan; everything else is derived by code. Its settings are advisory. */
 const llmPlan = z.object({
   intent: intentResult,
   prompt: z.string().min(1),
   additions: z.array(addition).default([]),
   assumptions: z.array(z.string()).default([]),
-  warnings: z.array(warning).default([]),
+  warnings: z.array(plannedWarning).default([]),
   proposed_settings: z.object({
     // A proposal naming a retired model degrades to "let the router pick" instead of failing the plan on a field code overrules.
     model: z
@@ -153,11 +176,11 @@ const llmPlan = z.object({
     background: z.enum(['transparent', 'opaque', 'auto']).default('auto'),
     n: z.int().min(1).max(10).default(1),
     moderation: z.enum(MODERATIONS).default('auto'),
-    input_fidelity: z.enum(INPUT_FIDELITIES).optional(),
+    input_fidelity: orNull(z.enum(INPUT_FIDELITIES)),
     partial_images: z.int().min(0).max(MAX_PARTIAL_IMAGES).default(1),
   }),
   /** Spliced onto the brief in passthrough mode only; the model's own `prompt` is never trusted to leave the brief alone there. */
-  constraint_block: z.string().optional(),
+  constraint_block: orNull(z.string()),
 })
 type LlmPlan = z.infer<typeof llmPlan>
 
@@ -169,7 +192,7 @@ The JSON object must have exactly this shape:
   "prompt": "<the finished image-generation prompt, per the playbook's canonical ordering and terminal constraint block>",
   "additions": [{ "slot": "<gap filled, e.g. lighting>", "text": "<the added text>" }],
   "assumptions": ["<free-text notes on what you assumed or corrected>"],
-  "warnings": [{ "code": "<short_code>", "severity": "warn"|"rewrite"|"hard", "message": "<explanation>", "suggested_rewrite": "<optional compliant rewrite>", "moderation_suggestion": "low", "predicted_stage": "input"|"output" }],
+  "warnings": [{ "code": "<short_code>", "severity": "warn"|"rewrite"|"hard", "message": "<explanation>", "suggested_rewrite": "<a compliant rewrite>"|null, "moderation_suggestion": "low"|null, "predicted_stage": "input"|"output"|null }],
   "proposed_settings": {
     "model": "flare"|"sunburst"|"auto" (prefer "auto" — drafts route to flare, edits and high/xhigh/max finals to sunburst),
     "size": "<'auto', a preset (1024x1024, 1536x1024, 1024x1536), or a custom WxH>",
@@ -177,10 +200,10 @@ The JSON object must have exactly this shape:
     "background": "transparent"|"opaque"|"auto",
     "n": <integer 1-10>,
     "moderation": "auto"|"low",
-    "input_fidelity": "high"|"low" (omit — no available model supports it; it is rejected outright),
+    "input_fidelity": null (no available model supports it; a value is rejected outright),
     "partial_images": <integer 0-3, 1 for a live single-image preview, 0 when n is above 1>
   },
-  "constraint_block": "<optional trailing constraint clause, e.g. a restated preserve list or a safety clarification; empty/omitted if none>"
+  "constraint_block": "<a trailing constraint clause, e.g. a restated preserve list or a safety clarification>"|null
 }
 
 Do not include an "endpoint" field — it is derived from whether reference images are attached. Every setting you propose is advisory: it is validated against the real model-capability matrix and may be corrected.`
@@ -317,7 +340,7 @@ function resolveSettings(
     background: pinned?.background ?? proposed.background,
     n: pinned?.n ?? proposed.n,
     moderation: pinned?.moderation ?? proposed.moderation,
-    inputFidelity: pinned?.inputFidelity ?? proposed.input_fidelity,
+    inputFidelity: pinned?.inputFidelity ?? proposed.input_fidelity ?? undefined,
     partialImages: pinned?.partialImages ?? proposed.partial_images,
   }
   const seat = pickRoute(merged.model, merged.quality, edit)
@@ -411,7 +434,7 @@ export function createEnhance(deps: ResolvedImageDeps, llm: LlmDeps) {
                 outputPerM: price.outputPerM,
               })
             : null,
-        warnings: plan.warnings,
+        warnings: plan.warnings.map(toWarning),
         modeApplied: applied,
         playbookVersion: PLAYBOOK_VERSION,
         enhanceModel: route.model,

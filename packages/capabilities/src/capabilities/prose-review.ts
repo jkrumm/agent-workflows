@@ -57,13 +57,16 @@ const REVIEW = z.object({
     .max(8),
 })
 
-/** `verdict_first` is required when the draft leads with its verdict and optional otherwise (stripped in code). */
+/**
+ * What this call asks for, with no optional field (an optional one on the structured-output wire can end up inside the
+ * string written before it): `verdict_first` is required when the draft leads with its verdict, and absent otherwise.
+ */
 const reviewSchema = (verdictFirst: boolean) =>
-  verdictFirst
-    ? REVIEW.refine((review) => review.scores.verdict_first !== undefined, {
-        message: 'scores.verdict_first is required',
-      })
-    : REVIEW
+  REVIEW.extend({
+    scores: verdictFirst
+      ? REVIEW.shape.scores.required({ verdict_first: true })
+      : REVIEW.shape.scores.omit({ verdict_first: true }),
+  })
 
 /**
  * The review fields, not a prompt: the capability builds the fenced reviewer prompt itself (a fresh random fence per
@@ -168,11 +171,10 @@ export const createProseReview = (deps: LlmDeps) => {
         effort: 'medium',
         ctx,
       })
-      // Code, not the reviewer's compliance, decides that a deliberate build-up gets no verdict score.
-      const { verdict_first: _dropped, ...otherScores } = data.scores
-      const scores = verdictFirst ? data.scores : otherScores
+      // Code, not the reviewer's compliance, decides that a deliberate build-up gets no verdict score or note (the
+      // schema of such a call has no `verdict_first`, so the parse already strips a score).
       const notes = verdictFirst ? data.notes : data.notes.filter((n) => n.criterion !== 'verdict_first')
-      return { scores, notes, visualSuggestions: data.visualSuggestions, model: route.model }
+      return { scores: data.scores, notes, visualSuggestions: data.visualSuggestions, model: route.model }
     },
   })
 }
