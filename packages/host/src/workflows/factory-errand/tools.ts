@@ -1,7 +1,7 @@
 import { assertPublicUrl, resolveWebDeps, type WebDeps } from '@agent-workflows/capabilities'
 import type { Json } from '@agent-workflows/runtime'
 import { z } from 'zod'
-import { createExec, type Exec, type ExecResult } from '../../process.ts'
+import { createExec, type Env, type Exec, type ExecResult } from '../../process.ts'
 import type { LocalTool } from '../../tool-gate/index.ts'
 
 // The three reads the Errand screen's shell sandbox refuses (no network, no setuid: `packages/opencode-host/README.md`
@@ -11,13 +11,14 @@ import type { LocalTool } from '../../tool-gate/index.ts'
 //   followed, the status alone answered. The agent composes no URL, so nothing it read leaves in one.
 // - `github_get`: `gh api --method GET` of a relative REST path. The owner's token can write; no other method or flag exists.
 // - `sudo_list`: `sudo -n -ll -- <argv>`, which lists and runs nothing.
-// An answer that starts `not tried:` means nothing was sent or run.
+// An answer that starts `not tried:` is a read with no answer of its own: refused before anything was sent, or a command
+// that did not run to its end.
 
 export type ErrandReadPorts = {
   /** The resolver and the pinned fetch of `url_status`; default: production. */
   web?: Pick<WebDeps, 'fetch' | 'resolve'>
-  /** Runs `gh` and `sudo`; default: the host's helper runner, which passes on nothing of the host's environment but `PATH`. */
-  exec?: Exec
+  /** Makes the runner of `gh` and `sudo` from the environment it may pass on (only `PATH`); default: `createExec`. */
+  runner?: (source: Env) => Exec
 }
 
 /** The Errand's own words: where `url_status` takes its URLs from. */
@@ -47,14 +48,19 @@ function unclosed(url: string): string {
   }
 }
 
+/** A quote or backtick with more URL after it: shell quoting that goes on (`…/jobs/"$JOB"/status`). */
+const GOES_ON = /^["'`][A-Za-z0-9_$/{?&=#-]/
+
 /**
- * Every http(s) URL the Errand's words hold, whole or not at all: a template (`…/<id>`, `…/{id}`) names no URL, and
- * the part before its placeholder is one the Errand never wrote.
+ * Every http(s) URL the Errand's words hold, whole or not at all: a template (`…/<id>`, `…/{id}`, a quoted variable)
+ * names no URL, and the part before its placeholder is one the Errand never wrote.
  */
 export function urlsIn({ summary, detail, command }: ErrandWords): Set<string> {
   const text = [summary, detail ?? '', command ?? ''].join('\n').replaceAll('](', '] (')
-  const found = text.match(/https?:\/\/[^\s"'`]+/g) ?? []
-  return new Set(found.map(unclosed).filter((url) => !/[<>{}|^\\]/.test(url)))
+  const found = [...text.matchAll(/https?:\/\/[^\s"'`]+/g)]
+    .filter((match) => !GOES_ON.test(text.slice(match.index + match[0].length)))
+    .map((match) => unclosed(match[0]))
+  return new Set(found.filter((url) => !/[<>{}|^\\]/.test(url)))
 }
 
 /** A relative REST path with an optional query: no host, no scheme, no leading dash, no gh placeholder. */
@@ -98,7 +104,7 @@ function answered({ code, stdout, stderr, timedOut }: ExecResult) {
 export function errandReads(
   errand: ErrandWords,
   ownerHome: string,
-  { web, exec }: ErrandReadPorts = {},
+  { web, runner = createExec }: ErrandReadPorts = {},
 ): Record<'url_status' | 'github_get' | 'sudo_list', LocalTool> {
   const named = urlsIn(errand)
   const net = resolveWebDeps(web)
@@ -106,9 +112,11 @@ export function errandReads(
   // `sudo -l` finds a bare program name on PATH, and the LaunchAgent's leaves out the system's sbin directories.
   const path = `${process.env.PATH ?? '/usr/bin'}:/bin:/usr/sbin:/sbin`
 
+  const exec = runner({ PATH: path })
+
   // One read, not an agent run: a hang guard is fine here.
   const run = async (argv: string[], env: Record<string, string>, signal: AbortSignal) =>
-    answered(await (exec ?? createExec({ PATH: path }))(argv, { cwd: '/', env, timeoutMs: READ_TIMEOUT_MS, signal }))
+    answered(await exec(argv, { cwd: '/', env, timeoutMs: READ_TIMEOUT_MS, signal }))
 
   async function status(url: string, signal: AbortSignal): Promise<Json> {
     const bounded = AbortSignal.any([signal, AbortSignal.timeout(READ_TIMEOUT_MS)])
