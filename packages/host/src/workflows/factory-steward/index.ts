@@ -8,7 +8,7 @@ import {
 } from '@agent-workflows/capabilities'
 import { type Ctx, defineWorkflow, StepFailed } from '@agent-workflows/runtime'
 import type { HostWorkflow } from '../../operations.ts'
-import type { ToolGate } from '../../tool-gate/index.ts'
+import { type ToolGate, underFreeGrant } from '../../tool-gate/index.ts'
 import { factoryStewardScorer } from './scorer.ts'
 import { FactoryStewardInput, FactoryStewardOutput, type FactoryStewardOutputValue } from './schema.ts'
 
@@ -26,24 +26,6 @@ export type StewardDeps = { toolGate: Pick<ToolGate, 'open' | 'bindUsage'> }
 
 const isInvalidOutput = (error: unknown) => error instanceof StepFailed && error.stepKind === 'invalid_output'
 
-/** Runs one agent step under a grant of its telemetry tools; `stepId` is the id `agent` runs it under. */
-async function granted<T>(
-  ctx: Ctx,
-  { toolGate }: StewardDeps,
-  stepId: 'look' | 'look-retry',
-  agent: () => Promise<T>,
-): Promise<T> {
-  const close = toolGate.open({ runId: ctx.runId, stepId, tools: STEWARD_TOOLS })
-  // An hdx call costs nothing and books no tokens, so no step of its own holds the grant's usage.
-  const unbind = toolGate.bindUsage(ctx.runId, stepId, () => {})
-  try {
-    return await agent()
-  } finally {
-    unbind()
-    await close()
-  }
-}
-
 /** The agent's answer, with one retry in a new session on an answer of the wrong shape; two invalid ones fail the run. */
 async function steward(ctx: Ctx, deps: StewardDeps, stall: Stall): Promise<FactoryStewardOutputValue> {
   const prompt = buildFactoryStewardPrompt(stall, stewardNonce(stall), ctx.param('stewardWording', ''))
@@ -54,14 +36,15 @@ async function steward(ctx: Ctx, deps: StewardDeps, stall: Stall): Promise<Facto
     output: factoryStewardAnswer,
     options: { output: 'json', allowDirectories: [stall.checkout, stall.worktree].filter((dir) => dir !== undefined) },
   }
+  // An hdx call costs nothing and books no tokens: a free grant.
+  const granted = <T>(stepId: 'look' | 'look-retry', agent: () => Promise<T>) =>
+    underFreeGrant(deps.toolGate, { runId: ctx.runId, stepId, tools: STEWARD_TOOLS }, agent)
   try {
-    return await granted(ctx, deps, 'look', () => ctx.agent('look', { ...spec, prompt }))
+    return await granted('look', () => ctx.agent('look', { ...spec, prompt }))
   } catch (error) {
     if (!isInvalidOutput(error)) throw error
   }
-  return granted(ctx, deps, 'look-retry', () =>
-    ctx.agent('look-retry', { ...spec, prompt: prompt + STEWARD_SUBMIT_RETRY }),
-  )
+  return granted('look-retry', () => ctx.agent('look-retry', { ...spec, prompt: prompt + STEWARD_SUBMIT_RETRY }))
 }
 
 /**
