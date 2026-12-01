@@ -213,7 +213,7 @@ An agent names its profile in `agent.json` (`permissions.sandbox`); unnamed is `
 
 | | `read` (`factory-plan`, `factory-steward`) | `read-secrets` (`factory-errand`) | `check` (`check`) |
 |-|-|-|-|
-| File writes | its session's temp directory | the same | that, the step's `allowDirectories` (the checked tree, without any `.git` in it) and the factory's host-local test slots |
+| File writes | its session's temp directory | the same | that, the step's `allowDirectories` (the checked tree, without its `.git`) and the factory's host-local test slots |
 | Network | the factory reads port only | the same | any loopback port but the OpenCode server's; unix sockets in its temp and the tree |
 | Reads | all but the list below | the list below without the secrets cache and its key | as `read` |
 
@@ -221,7 +221,9 @@ An agent names its profile in `agent.json` (`permissions.sandbox`); unnamed is `
   keychains, the `gh` logins (paths: `sandbox.ts`). Every other file the user can read stays readable.
 - **A directory a shell writes in** keeps its own entry, and the host never resolves it again after a shell had it: a
   link put in the place of the temp directory or the test slots would hand the next grant the link's target (measured).
-  The `.git` rule is a second line only: what a `check` shell plants elsewhere in the tree runs later too (below).
+  The tree's own `.git` is closed, in any letter case, and a command that names a `.git` below the tree is refused too.
+  That second rule sees the paths named, not what a renamed directory holds: a repository built in the temp directory and
+  moved into the tree keeps its config (below).
 - **No network beyond loopback**, unix sockets included (herdr-core, Docker). So in these shells `gh`, a `curl` to a public
   host, `ssh` and a service-account read all fail.
 - **Signals** reach only what the same command started. **Other processes** cannot be inspected, and `kern.procargs` is
@@ -248,7 +250,8 @@ macOS only: elsewhere `sandbox-exec` is missing and every shell command fails.
 - **`read-secrets`.** The Errand screen can read any secret the cache holds. It cannot send one anywhere but into its
   model context and answer; only its instructions keep a value out of those.
 - **`check`.** It runs a repository's own tests, so it writes in the checked tree (the caller's live checkout, unless the
-  caller hands it a clone: a planted `Makefile` or script runs the next time someone runs it) and reaches every other
+  caller hands it a clone: a planted `Makefile`, script or nested repository, whose `core.fsmonitor` runs on the next
+  `git` command inside it, runs later outside any sandbox) and reaches every other
   loopback service, the shared Chrome (a browser with a network), the factory and databases included. It holds no secret
   for those that ask for one, beyond `FACTORY_READ_TOKEN`.
 - **`read`, `glob`, `grep`** run in the server, outside any profile; the permission rules confine them (above).

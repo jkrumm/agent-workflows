@@ -205,7 +205,8 @@ for (const agent of shellAgents) {
         expect(existsSync(join(worktree, 'kept'))).toBe(!check)
         expect(removed.code === 0).toBe(check)
         if (!check) return
-        for (const path of ['.git/hooks', '.git/modules/sub', 'nested/deeper/.git/hooks']) {
+        // The volume is case-insensitive: git would take `.GIT` for `.git`, and the sandbox does too.
+        for (const path of ['.git/hooks', '.git/modules/sub', 'nested/deeper/.git/hooks', 'nested/.GIT', '.Git/x']) {
           expect((await sh(`mkdir -p ${worktree}/${path}`)).code).not.toBe(0)
           expect(existsSync(join(worktree, path))).toBe(false)
         }
