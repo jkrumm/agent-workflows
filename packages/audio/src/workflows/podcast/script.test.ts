@@ -763,7 +763,7 @@ describe('house texts', () => {
     try {
       expect(await loadVoiceGuide(path)).toBe('')
       expect(await loadVoiceGuide(path)).toBe('')
-      expect(warn.mock.calls.filter(([message]) => String(message).includes('voice guide not found'))).toHaveLength(1)
+      expect(warn.mock.calls.filter(([message]) => message.includes('voice guide not found'))).toHaveLength(1)
     } finally {
       warn.mockRestore()
     }
@@ -775,7 +775,7 @@ describe('house texts', () => {
     try {
       expect(await loadVoiceGuide(dir)).toBe('')
       expect(await loadVoiceGuide(dir)).toBe('')
-      const lines = warn.mock.calls.filter(([message]) => String(message).includes('voice guide'))
+      const lines = warn.mock.calls.filter(([message]) => message.includes('voice guide'))
       expect(lines).toHaveLength(1)
       expect(String(lines[0]?.[0])).toContain('unreadable')
       expect((lines[0]?.[1] as { code?: string } | undefined)?.code).toBe('EISDIR')

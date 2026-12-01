@@ -16,7 +16,7 @@ import {
 } from '../podcast-produce/notify.ts'
 import type { AgentRun } from './agent.ts'
 import { type PodcastConfig, podcastConfigFromEnv } from './config.ts'
-import { decideEpisodeBrief, defaultEpisodeBrief } from './editorial.ts'
+import { decideEpisodeBrief } from './editorial.ts'
 import { iuModelPort } from './iu.ts'
 import { lintNotes, lintSegments, renderLintReport } from './lint.ts'
 import { Llm, type ModelPort } from './llm.ts'

@@ -8,7 +8,7 @@ import type { CallOptions, Capability } from './define.ts'
 import { CapabilityCallError } from './errors.ts'
 import { procedureOf, type RequestContext, toCallError } from './procedure.ts'
 
-type AnyCapability = Capability<string, z.ZodObject, z.ZodType>
+type AnyCapability = Capability
 type ById<C extends readonly AnyCapability[], Id extends string> = Extract<C[number], { id: Id }>
 
 export interface RegistryOptions {

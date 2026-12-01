@@ -1228,7 +1228,7 @@ describe('web.fetch decoding and emptiness', () => {
     const MAX = 2_000_000
     const make = (bytes: number) => {
       const head = '<p>A real page with enough words to count as text, said once.</p><!--'
-      return head + 'x'.repeat(bytes - head.length - 3) + '-->'
+      return `${head + 'x'.repeat(bytes - head.length - 3)}-->`
     }
     const n = net({
       'https://example.com/over': html(make(MAX + 5_000)),
@@ -1735,7 +1735,7 @@ function fakeBrowser(
   let peak = 0
   let polls = 0
   const self = { port: 0 }
-  const server = Bun.serve<undefined>({
+  const server = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',
     fetch(req, srv) {
@@ -2015,7 +2015,7 @@ describe('web.fetch through a real browser', () => {
     const LISTING = 'Kaffee Malabar Monsoon 24,90 Euro pro kg. '.repeat(20)
     const plain = 'https://shop.example.com/'
     const shell = html(
-      '<html><head><title>S</title></head><body><p>Keine Produkte gefunden! ' + 'x'.repeat(260) + '</p></body></html>',
+      `<html><head><title>S</title></head><body><p>Keine Produkte gefunden! ${'x'.repeat(260)}</p></body></html>`,
     )
 
     test('the read waits past a consent banner while a request is in flight, then takes the listing', async () => {
@@ -2127,7 +2127,7 @@ describe('web.fetch through a real browser', () => {
     test('a PDF URL is read the plain way under render: the browser is never opened', async () => {
       const browser = fakeBrowser([{ title: 'x', text: LISTING }])
       try {
-        const n = net({ 'https://shop.example.com/': html('<p>' + 'manual text '.repeat(30) + '</p>') })
+        const n = net({ 'https://shop.example.com/': html(`<p>${'manual text '.repeat(30)}</p>`) })
         const { call } = run({ ...n.deps, env: {}, browser: browser.read })
         const out = (await call('web.fetch', { url: 'https://shop.example.com/manual.pdf', render: true })) as {
           via: string
@@ -2569,7 +2569,7 @@ describe('web.fetch: every failure ends with one stated action', () => {
     ],
   ]
   for (const [label, handler] of pages) {
-    test(`${label}`, async () => {
+    test(label, async () => {
       const n = net({ 'https://example.com/p': handler })
       const error = await failure(run(n.deps).call('web.fetch', { url: 'https://example.com/p' }))
       expect(error.message).toMatch(ACTION)
@@ -2648,7 +2648,7 @@ describe('web.youtube', () => {
     ])
       expect(videoIdOf(url)).toBe(ID)
     for (const url of [
-      'https://example.com/watch?v=' + ID,
+      `https://example.com/watch?v=${ID}`,
       'https://www.youtube.com/@channel',
       'https://www.youtube.com/watch?v=short',
       'nope',
@@ -3812,10 +3812,10 @@ describe('web.fetch: the Stack Exchange API and archive legs', () => {
       }
       expect(out.via).toBe('wayback')
       expect(out.archivedAt).toBe(
-        new Date(NOW.getTime() - 3 * 86_400_000)
+        `${new Date(NOW.getTime() - 3 * 86_400_000)
           .toISOString()
           .replace(/\.\d+Z$/, '.000Z')
-          .slice(0, 19) + '.000Z',
+          .slice(0, 19)}.000Z`,
       )
       expect(out.text).toStartWith(
         `[Archived copy: Internet Archive snapshot taken 2026-11-13, not the live page. ${snapshotOf(3)}]`,
@@ -4371,7 +4371,7 @@ describe('web.fetch: a login wall and a script-built app shell are no read', () 
     const asks: string[] = []
     const { call } = setup(
       async (url, _signal, options) => {
-        reads.push({ ...(options?.challengeMs === undefined ? {} : { challengeMs: options.challengeMs }) })
+        reads.push(options?.challengeMs === undefined ? {} : { challengeMs: options.challengeMs })
         return options?.challengeMs === undefined
           ? LOGIN
           : { finalUrl: url, title: 'Chat', text: REAL, challenge: false }

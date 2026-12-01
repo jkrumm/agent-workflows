@@ -7,7 +7,7 @@ import type { Usage } from '../context.ts'
 import { createRegistry } from '../registry.ts'
 import { CapabilityCallError } from '../errors.ts'
 import { createImageCapabilities } from './index.ts'
-import { magicBytesValid, readPng } from './png.ts'
+import { magicBytesValid, readPng, decodeAlphaStats } from './png.ts'
 import { SIZE_PRESETS, snapSize, validateSize } from './size.ts'
 import { pickRoute } from './generate.ts'
 import {
@@ -17,7 +17,6 @@ import {
   startFakeImageServer,
   webpFixture,
 } from '@agent-workflows/testing/image-server'
-import { decodeAlphaStats } from './png.ts'
 
 // A fake IU endpoint on a real socket answering the images API and Replicate; Replicate's CDN is a map inside `fetch`.
 const fake = startFakeImageServer()

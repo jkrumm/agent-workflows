@@ -949,6 +949,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
     },
 
     abortAll() {
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the abort listeners mutate the collection while it is walked
       for (const x of [...inflight.keys()]) x.abort.abort()
     },
   }

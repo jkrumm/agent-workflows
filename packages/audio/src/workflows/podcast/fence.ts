@@ -34,7 +34,7 @@ export function fenceErrors(tool: ToolDef, token: string): ToolDef {
       try {
         return await tool.execute(args)
       } catch (err) {
-        throw new Error(fenced(err instanceof Error ? err.message : String(err), token))
+        throw new Error(fenced(err instanceof Error ? err.message : String(err), token), { cause: err })
       }
     },
   }

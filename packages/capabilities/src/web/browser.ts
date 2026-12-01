@@ -402,7 +402,7 @@ async function openTab(base: string, signal: AbortSignal): Promise<{ id: string;
     if (
       typeof body.id !== 'string' ||
       typeof body.webSocketDebuggerUrl !== 'string' ||
-      !/^ws:\/\//.test(body.webSocketDebuggerUrl)
+      !body.webSocketDebuggerUrl.startsWith('ws://')
     )
       throw new BrowserFailure('the browser opened a tab without a DevTools address')
     return { id: body.id, webSocketDebuggerUrl: body.webSocketDebuggerUrl }

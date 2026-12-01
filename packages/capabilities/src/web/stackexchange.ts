@@ -193,7 +193,7 @@ export async function readStackExchange(
       )
       .slice(0, MAX_ANSWERS)
     const parts = [
-      `${title}`,
+      title,
       `Source: Stack Exchange API, ${found.link}`,
       `Question (score ${found.score ?? 0}${found.tags?.length ? `, tags: ${found.tags.join(', ')}` : ''})`,
       await plain(found.body ?? ''),

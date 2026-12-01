@@ -5,7 +5,7 @@ import { defineWorkflow, type Json, type StepScope, WorkflowError } from '@agent
 import { type ArtifactOptions, artifactDir } from '../../artifacts.ts'
 import type { HostWorkflow } from '../../operations.ts'
 import type { HostRegistry } from '../index.ts'
-import { ImageInput, type ImageInputValue, ImageOutput, type ImageOutputValue } from './schema.ts'
+import { ImageInput, ImageOutput, type ImageOutputValue } from './schema.ts'
 import { imageScorer } from './scorer.ts'
 
 const IMAGE_VERSION = '2026-10-29.1'

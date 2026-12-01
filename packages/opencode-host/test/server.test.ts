@@ -145,11 +145,26 @@ describe('OpenCodeServer', () => {
     expect(names).toContain('AGW_GATEWAY_TOOL_TOKEN')
     for (const name of FORBIDDEN) expect(names).not.toContain(name)
     const allowed = new Set([
-      ...['PATH', 'HOME', 'TMPDIR', 'LANG', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME'],
-      ...['OPENCODE_DB', 'OPENCODE_DISABLE_FILEWATCHER', 'OPENCODE_DISABLE_CLAUDE_CODE'],
-      ...['OPENCODE_DISABLE_MODELS_FETCH', 'OPENCODE_DISABLE_AUTOUPDATE', 'OPENCODE_SERVER_PASSWORD'],
-      ...['OPENCODE_CONFIG_CONTENT', 'AGW_GATEWAY_URL', 'AGW_GATEWAY_TOOL_TOKEN', 'OTEL_SDK_DISABLED'],
-      ...['FACTORY_READ_TOKEN', 'FACTORY_URL'],
+      'PATH',
+      'HOME',
+      'TMPDIR',
+      'LANG',
+      'XDG_DATA_HOME',
+      'XDG_CONFIG_HOME',
+      'XDG_STATE_HOME',
+      'XDG_CACHE_HOME',
+      'OPENCODE_DB',
+      'OPENCODE_DISABLE_FILEWATCHER',
+      'OPENCODE_DISABLE_CLAUDE_CODE',
+      'OPENCODE_DISABLE_MODELS_FETCH',
+      'OPENCODE_DISABLE_AUTOUPDATE',
+      'OPENCODE_SERVER_PASSWORD',
+      'OPENCODE_CONFIG_CONTENT',
+      'AGW_GATEWAY_URL',
+      'AGW_GATEWAY_TOOL_TOKEN',
+      'OTEL_SDK_DISABLED',
+      'FACTORY_READ_TOKEN',
+      'FACTORY_URL',
     ])
     // Bun's own runtime adds a few to the child's view of process.env.
     expect(names.filter((n) => !allowed.has(n) && !n.startsWith('BUN_') && n !== '_')).toEqual([])

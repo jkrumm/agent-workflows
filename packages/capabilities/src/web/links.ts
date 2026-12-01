@@ -65,6 +65,7 @@ export function linkTarget(href: string, base: string | undefined, page: string)
     const id = url.pathname.match(AMAZON_ITEM)?.[1]
     if (id) url = new URL(`/dp/${id.toUpperCase()}`, url.origin)
   }
+  // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the loop deletes keys from the live iterator
   for (const name of [...url.searchParams.keys()]) if (TRACKING_PARAM.test(name)) url.searchParams.delete(name)
   const target = withoutFragment(url)
   return target === self || target.length > MAX_LINK_CHARS ? undefined : target

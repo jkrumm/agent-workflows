@@ -7,10 +7,9 @@ import { freshSchema, PG_URL, testRuntime } from '@agent-workflows/testing/pg'
 import { createHash } from 'node:crypto'
 import { createReviewService, type QuotaReading, ReviewError } from '../src/review/index.ts'
 import { reviewLedger } from '../src/review/ledger.ts'
-import { normalizeOrigin } from '../src/review/repo.ts'
+import { normalizeOrigin, patchId } from '../src/review/repo.ts'
 import { gitRunner } from '../src/review/route.ts'
 import type { PrepareOutputValue, ReviewOutputV4Value } from '../src/review/schema.ts'
-import { patchId } from '../src/review/repo.ts'
 import { commit, fakeReviewer, git, lines, makeRepo, write } from './support/review-repo.ts'
 
 const db = freshSchema('rv4')

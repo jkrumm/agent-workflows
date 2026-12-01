@@ -139,7 +139,6 @@ describe('when a price is worth a message', () => {
 
 // ---- the capability -------------------------------------------------------------------------------------------------
 
-const AMAZON = 'https://www.amazon.de/dp/B0GGJ9YH2D'
 const WATCH = {
   products: [
     { mpn: 'CMK48GX5M2B5600C40', label: 'Corsair 2x24 5600', ceilingEur: 600, shops: [] },

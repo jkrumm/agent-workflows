@@ -157,7 +157,7 @@ export class World {
             await this.probe(row.run_id, 'agent', 'start')
           }
           options.onProgress()
-          if (Number(row.ms) >= row.duration_ms) {
+          if (row.ms >= row.duration_ms) {
             await this.probe(row.run_id, 'agent', 'end')
             return {
               output: `answer from ${id}`,

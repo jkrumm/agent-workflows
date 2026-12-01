@@ -8,7 +8,6 @@ import {
   audioEvent,
   type FakeGateway,
   geminiAudio,
-  prepAnswer,
   prepMessage,
   startFakeGateway,
   streamBody,

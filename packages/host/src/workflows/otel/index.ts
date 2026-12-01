@@ -1,6 +1,5 @@
 import { parseJsonLoose } from '@agent-workflows/capabilities'
-import { type Ctx, defineWorkflow } from '@agent-workflows/runtime'
-import { WorkflowError } from '@agent-workflows/runtime'
+import { type Ctx, defineWorkflow, WorkflowError } from '@agent-workflows/runtime'
 import { z } from 'zod'
 import type { HostWorkflow } from '../../operations.ts'
 import type { HostDeps } from '../index.ts'

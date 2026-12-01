@@ -2,8 +2,15 @@ import { expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AgentDefinition, PermissionRule } from '../src/index.ts'
-import { createClient, type OpenCodeHandle, OpenCodeHost, OpenCodeServer, sessionPermissions } from '../src/index.ts'
+import {
+  type AgentDefinition,
+  type PermissionRule,
+  createClient,
+  type OpenCodeHandle,
+  OpenCodeHost,
+  OpenCodeServer,
+  sessionPermissions,
+} from '../src/index.ts'
 import { attributionOf } from './attribution.ts'
 
 // Measures, on the real `opencode` 2.0.32 on the cheapest route, what the deny-by-default session policy

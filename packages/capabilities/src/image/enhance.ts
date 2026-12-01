@@ -329,7 +329,7 @@ export function checkVerbatim(source: string, prompt: string) {
 function resolveSettings(
   proposed: LlmPlan['proposed_settings'],
   hasReferences: boolean,
-  pinned: EnhanceInput['overrides'] = undefined,
+  pinned?: EnhanceInput['overrides'],
 ) {
   const notes: string[] = []
   const edit = hasReferences

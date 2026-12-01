@@ -42,7 +42,6 @@ const errand = {
 }
 const answerOf = (action: string) => (action === 'errand' ? errand : { ...wake, action })
 /** A stall whose detail gives the fixture errand's command and check, as the guard requires. */
-const grounded = { detail: `run \`${errand.errand.command}\`, still needed while \`${errand.errand.check}\` exits 0` }
 
 /** The factory's own fixture, read when software-factory is checked out; skipped where it is not (CI). */
 const FACTORY_FIXTURE = join(homedir(), 'SourceRoot', 'software-factory', 'packages/contract/fixtures/loops.json')

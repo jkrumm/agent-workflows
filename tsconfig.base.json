@@ -1,17 +1,12 @@
 {
+  // The strictness and module flags are basalt-config's; this file keeps only what the repo adds or lowers.
+  "extends": "basalt-config/tsconfig.base.json",
   "compilerOptions": {
-    "target": "esnext",
-    "module": "esnext",
-    "moduleResolution": "bundler",
-    "allowImportingTsExtensions": true,
-    "verbatimModuleSyntax": true,
-    "noEmit": true,
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
-    "isolatedModules": true,
-    "skipLibCheck": true,
-    "types": ["bun"]
+    "types": ["bun"],
+    // Off: 2473 errors on 2026-12-01 (process.env and record reads); signalled on basalt-server.
+    "noPropertyAccessFromIndexSignature": false,
+    // Off: 383 errors on 2026-12-01 (optional properties set from possibly-undefined values); signalled on basalt-server.
+    "exactOptionalPropertyTypes": false
   }
 }

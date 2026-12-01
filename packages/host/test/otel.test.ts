@@ -11,7 +11,14 @@ import { ToolGate } from '../src/tool-gate/index.ts'
 import type { HostRegistry } from '../src/workflows/index.ts'
 import { assemble, createOtelWorkflows, OTEL_VERSION } from '../src/workflows/otel/index.ts'
 import { windowLine } from '../src/workflows/otel/prompts.ts'
-import { Draft, OtelInput, OtelOutput, type OtelResult, type Query, UNTRUSTED } from '../src/workflows/otel/schema.ts'
+import {
+  OtelInput,
+  OtelOutput,
+  type Draft,
+  type OtelResult,
+  type Query,
+  UNTRUSTED,
+} from '../src/workflows/otel/schema.ts'
 import { isGrounded, OTEL_TOOLS, recordOf, returnedRows, rowsOf, runCalls } from '../src/workflows/otel/tools.ts'
 import { freshSchema, inspector, testRuntime } from '@agent-workflows/testing/pg'
 
@@ -116,14 +123,6 @@ async function run(input: Record<string, Json>, host: FakeAgentHost) {
   } finally {
     await rt.close()
   }
-}
-
-/** A normal investigation: sources, schema, a table; the agent tries to switch the environment on every call. */
-async function investigate(s: FakeSession, env = 'local') {
-  await callTool(s, 'hdx_tools', { env })
-  await query(s, 'clickstack_list_sources', {}, { env })
-  await query(s, 'clickstack_describe_source', { source: 's1' }, { env })
-  await query(s, 'clickstack_table', { source: 's1' }, { env })
 }
 
 beforeAll(async () => {

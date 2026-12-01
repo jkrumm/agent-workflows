@@ -279,9 +279,7 @@ describe('shop.offers', () => {
     expect(result.offers[0]).toMatchObject({ shop: 'it-veith.de', totalEur: 564.85, rating: 4.7, ratingCount: 204 })
     expect(result.offers[0]!.paymentMethods).toContain('PayPal')
     expect(result.lowestTotalEur).toBe(564.85)
-    expect(result.offers.map((o) => o.totalEur)).toEqual(
-      [...result.offers.map((o) => o.totalEur)].sort((a, b) => a! - b!),
-    )
+    expect(result.offers.map((o) => o.totalEur)).toEqual(result.offers.map((o) => o.totalEur).sort((a, b) => a! - b!))
     expect(out.text).toContain('memory 2 x 24 GB (48 GB)')
     expect(out.text).toContain('it-veith.de')
     // The pause between two page reads is the shop conduct's, browser or not.

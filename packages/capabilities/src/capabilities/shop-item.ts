@@ -104,7 +104,7 @@ const ASK_SYSTEM =
 /** Readable text of one item: the facts, then the summary and the answer when there are some. */
 function renderItem(item: Item, summary: string | null, answer: string | null): string {
   return [
-    `${item.title ?? item.asin}`,
+    item.title ?? item.asin,
     item.url,
     itemFacts(item),
     ...(item.images ? [`Images:\n${item.images.map((i) => `- ${i}`).join('\n')}`] : []),

@@ -85,7 +85,7 @@ describe('neutral mode', () => {
   })
 
   test('still runs the language-agnostic rules', () => {
-    const long = Array.from({ length: 34 }, (_, i) => `word${i}`).join(' ') + '.'
+    const long = `${Array.from({ length: 34 }, (_, i) => `word${i}`).join(' ')}.`
     expect(rules(long, 'neutral')).toContain('long-sentence')
   })
 })
@@ -197,21 +197,21 @@ describe('German rules', () => {
     const words = Array.from({ length: 70 }, (_, i) =>
       i % 3 === 0 ? 'Verbesserung' : i % 3 === 1 ? 'Konfiguration' : 'und',
     )
-    const text = words.join(' ') + '.'
+    const text = `${words.join(' ')}.`
     expect(rules(text, 'de')).toContain('nominalstil')
   })
 
   test('ordinary German below the threshold is not flagged as Nominalstil', () => {
-    const text = Array.from({ length: 70 }, (_, i) => (i % 24 === 0 ? 'Lösung' : 'die')).join(' ') + '.'
+    const text = `${Array.from({ length: 70 }, (_, i) => (i % 24 === 0 ? 'Lösung' : 'die')).join(' ')}.`
     expect(rules(text, 'de')).not.toContain('nominalstil')
   })
 })
 
-const para = (n: number) => Array.from({ length: n }, () => 'word').join(' ') + '.'
+const para = (n: number) => `${Array.from({ length: n }, () => 'word').join(' ')}.`
 
 describe('structure rules', () => {
   test('a sentence longer than 30 words is flagged', () => {
-    const long = Array.from({ length: 34 }, (_, i) => `word${i}`).join(' ') + '.'
+    const long = `${Array.from({ length: 34 }, (_, i) => `word${i}`).join(' ')}.`
     expect(rules(long, 'en')).toContain('long-sentence')
   })
 

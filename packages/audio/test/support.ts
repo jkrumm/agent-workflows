@@ -3,7 +3,7 @@
 import type { FakeGateway } from '@agent-workflows/testing/gateway'
 import { type AudioConfig, audioConfig } from '../src/config.ts'
 import { ffmpegMedia, type MediaPort } from '../src/media/audio.ts'
-import type { AudioDeps, AudioLog, Clock, Fetch } from '../src/scope.ts'
+import type { AudioDeps, AudioLog, Clock } from '../src/scope.ts'
 import type { RequestEvent, UsageEvent, UsagePort } from '../src/usage.ts'
 
 /**

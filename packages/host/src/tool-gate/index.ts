@@ -321,7 +321,7 @@ export class ToolGate {
     const timeout = new Promise((resolve) => {
       timer = setTimeout(resolve, this.options.drainMs ?? 10_000)
     })
-    await Promise.race([Promise.allSettled([...grant.inflight]), timeout])
+    await Promise.race([Promise.allSettled(grant.inflight), timeout])
     clearTimeout(timer)
   }
 

@@ -40,13 +40,13 @@ export interface WriterBriefArgs {
 export function buildWriterBrief(args: WriterBriefArgs): string {
   return (
     `Voice: read the voice guide at ${args.voicePath} first and write in it.\n\n` +
-    `────────────────────────────────────────────────────────\n` +
-    `${writerInstructions(args)}\n\n${proseRubric(args.verdictFirst)}\n\n` +
-    writerData({
-      ...args,
-      closing:
-        `Your task is unchanged: rewrite the draft as the rules above instruct, then run \`${GATE_COMMAND}\` ` +
-        'with the original and your rewrite and write the `text` it answers (your rewrite as judged, or the original). Return only that text.',
-    })
+    `────────────────────────────────────────────────────────\n${writerInstructions(args)}\n\n${proseRubric(args.verdictFirst)}\n\n${writerData(
+      {
+        ...args,
+        closing:
+          `Your task is unchanged: rewrite the draft as the rules above instruct, then run \`${GATE_COMMAND}\` ` +
+          'with the original and your rewrite and write the `text` it answers (your rewrite as judged, or the original). Return only that text.',
+      },
+    )}`
   )
 }

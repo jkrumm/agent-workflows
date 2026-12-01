@@ -3,10 +3,9 @@
 
 import { describe, expect, test } from 'bun:test'
 import { type AgentEnrichment, fitHeader, type RenderTextOptions, renderText } from '../src/fleet/render.ts'
-import type { Agent, HumanQueueEntry, Snapshot as AgentsSnapshot } from '../src/fleet/schema.ts'
+import type { HumanQueueEntry, Snapshot as AgentsSnapshot } from '../src/fleet/schema.ts'
 import { stripAnsi } from '../src/fleet/text.ts'
 
-const HOUR_MS = 60 * 60 * 1000
 const NOW = Date.parse('2026-09-06T12:00:00.000Z')
 
 // ── renderText ───────────────────────────────────────────────────────────────────────────────
@@ -311,7 +310,7 @@ describe('renderText with cols', () => {
     const agentLine = text.split('\n').find((l) => l.includes('TTTT'))
     expect(agentLine).toBeDefined()
     // MIN_TITLE_CHARS(20) survives as the truncated title's length (incl. the elided "…").
-    expect(agentLine).toContain('T'.repeat(19) + '…')
+    expect(agentLine).toContain(`${'T'.repeat(19)}…`)
   })
 
   test('project line drops the agent-count suffix below cols=90', () => {

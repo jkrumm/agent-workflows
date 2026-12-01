@@ -201,6 +201,7 @@ function asHandle(handle: Json): OpenCodeHandle {
     strings.some((k) => typeof h[k] !== 'string') ||
     (h.output !== 'json' && h.output !== 'text') ||
     (h.allow !== undefined && (!Array.isArray(h.allow) || h.allow.some((d) => typeof d !== 'string'))) ||
+    // oxlint-disable-next-line typescript/no-unnecessary-boolean-literal-compare -- persisted Json is untrusted: only the literal true is a valid fallback
     (h.fallback !== undefined && h.fallback !== true) ||
     (h.turn !== undefined && typeof h.turn !== 'string') ||
     (h.result !== undefined && !validResultMarker(h.result)) ||
@@ -413,6 +414,7 @@ export class OpenCodeHost implements AgentHost {
 
   close(): void {
     clearInterval(this.timer)
+    // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: release() mutates the collection while it is walked
     for (const pin of [...this.pins.values()]) pin.release()
   }
 

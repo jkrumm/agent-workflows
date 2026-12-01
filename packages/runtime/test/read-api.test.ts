@@ -1,8 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { z } from 'zod'
-import { defineWorkflow } from '../src/index.ts'
+import { defineWorkflow, IdempotencyConflict } from '../src/index.ts'
 import type { Socket } from 'bun'
-import { IdempotencyConflict } from '../src/index.ts'
 import { freshSchema, inspector, PG_URL, testRuntime, until } from '@agent-workflows/testing/pg'
 
 const db = freshSchema('getrun')
@@ -289,7 +288,7 @@ describe('idempotency key', () => {
       const conflict = await rt.start(wf, { n: 2 }, { purpose: 'prod', idempotencyKey: 'k' }).catch((e: unknown) => e)
       expect(conflict).toBeInstanceOf(IdempotencyConflict)
       expect(conflict).toMatchObject({ workflowId: 'get.idem', idempotencyKey: 'k', runId: first.runId })
-      expect(String((conflict as Error).message)).toContain('"k"')
+      expect((conflict as Error).message).toContain('"k"')
       // the same key on another workflow is a different run, not a conflict
       const other = defineWorkflow({
         id: 'get.idem2',

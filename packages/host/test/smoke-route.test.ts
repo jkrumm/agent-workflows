@@ -83,7 +83,7 @@ describe('smoke.route over HTTP', () => {
       (r) => r.wire === 'iu-gemini' || r.wire === 'iu-replicate' || r.wire === 'iu-decision' || r.price !== undefined,
     )
     expect(media.length).toBeGreaterThan(0)
-    for (const route of [...new Map(media.map((r) => [r.wire + (r.price ? 'p' : ''), r])).values()]) {
+    for (const route of new Map(media.map((r) => [r.wire + (r.price ? 'p' : ''), r])).values()) {
       const refused = await run(route.id)
       expect(refused.status).toBe(400)
       expect(JSON.stringify(refused.body)).toContain('make verify')

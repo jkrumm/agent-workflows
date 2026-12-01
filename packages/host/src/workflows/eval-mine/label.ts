@@ -35,7 +35,7 @@ export function seatAnswer(error: unknown): string | null {
   const answered =
     (typeof code === 'string' && SEAT_ANSWER_CODES.has(code)) ||
     (code === 'UPSTREAM_ERROR' && data?.userError !== undefined)
-  return answered ? `${String(code)}: ${error.message}`.slice(0, 500) : null
+  return answered ? `${code}: ${error.message}`.slice(0, 500) : null
 }
 
 /** git's words for a commit that is not in the repository (rewritten history, a pruned object). */

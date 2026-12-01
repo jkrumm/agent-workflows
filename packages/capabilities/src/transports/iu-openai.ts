@@ -185,5 +185,5 @@ async function readStream(
     if (usage) onUsage?.({ model, ...usage } satisfies AttemptUsage)
   }
   const stop = finish === 'length' ? 'length' : finish === 'stop' ? 'complete' : 'other'
-  return { text: text.trim(), stop, ...(stop === 'other' ? { stopDetail: String(finish) } : {}), model }
+  return { text: text.trim(), stop, ...(stop === 'other' ? { stopDetail: finish } : {}), model }
 }

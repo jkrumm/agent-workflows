@@ -386,7 +386,7 @@ describe('podcast.produce', () => {
           coverHeld = true
           await never()
         }
-        if (file.path.includes(`${join('units', '0001-')}`) && !unitHeld) {
+        if (file.path.includes(join('units', '0001-')) && !unitHeld) {
           unitHeld = true
           await never()
         }
