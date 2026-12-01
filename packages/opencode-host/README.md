@@ -161,7 +161,7 @@ turn's tokens; the gateway's usage rows do.
   (`validateArm`), never served by a silent fallback to the table. Cost rows come from the one rate every route naming
   the model carries (routes that differ fail the config build; see `ready()` below for the shared row), all on the inference gateway (`docs/gateway.md`) with the door token of the caller
   `agw-opencode`. The key in the config is the reference `{env:AGW_GATEWAY_TOOL_TOKEN}`; the token opens the gateway only,
-  never the API, and it is the only credential in the server's env and its tool shells. `anthropic` (`@ai-sdk/anthropic`,
+  never the API, and it is the only credential in the server's env (the factory's read token aside); a tool shell's grant unsets it. `anthropic` (`@ai-sdk/anthropic`,
   `<AGW_GATEWAY_URL>/anthropic/v1`) serves the `claude-` models, which the gateway pays from a credit pool or IU; its
   variants set `effort` plus adaptive `thinking` (effort `none`: thinking disabled), since the Anthropic protocol ignores
   `reasoningEffort`. It sends a static `x-agw-fallback: none`, so credit that runs out becomes a 402 and the route's own
@@ -214,13 +214,16 @@ An agent names its profile in `agent.json` (`permissions.sandbox`); unnamed is `
 | | `read` (`factory-plan`, `factory-steward`) | `read-secrets` (`factory-errand`) | `check` (`check`) |
 |-|-|-|-|
 | File writes | its session's temp directory | the same | that, the step's `allowDirectories` (the checked tree, without its `.git`) and the factory's host-local test slots |
-| Network | the factory reads port only | the same | any loopback port but the OpenCode server's; unix sockets in its temp and the tree |
+| Network | the factory reads port only | the same | any loopback port but the OpenCode server's and the two Chrome debuggers'; unix sockets in its temp and the tree |
 | Reads | all but the list below | the list below without the secrets cache and its key | as `read` |
 
-- **Unreadable:** the server's `server.json`, agw's door tokens, the secrets cache and its age key, `~/.ssh`, the
-  keychains, the `gh` logins (paths: `sandbox.ts`). Every other file the user can read stays readable.
-- **A directory a shell writes in** keeps its own entry, and the host never resolves it again after a shell had it: a
-  link put in the place of the temp directory or the test slots would hand the next grant the link's target (measured).
+- **Unreadable:** the owner's whole `~/.config` (agw's API secret, the `gh` logins and every other service's
+  credentials), agw's door tokens, the secrets cache, `~/.ssh`, the keychains and the other credential stores (paths:
+  `sandbox.ts`), the server's `server.json` and the tool gate's `gate.json`. `read-secrets` reads what `secrets-run read`
+  needs. Every other file the user can read stays readable.
+- **A directory a shell writes in** keeps its own entry: a link put in the place of the temp directory or the test slots
+  would hand a later grant the link's target (measured), and the host resolves neither. A checked tree is resolved at
+  each grant; only another check session whose tree holds it could turn it into a link.
   The tree's own `.git` is closed, in any letter case, and a command that names a `.git` below the tree is refused too.
   That second rule sees the paths named, not what a renamed directory holds: a repository built in the temp directory and
   moved into the tree keeps its config (below).
@@ -253,9 +256,9 @@ macOS only: elsewhere `sandbox-exec` is missing and every shell command fails.
   model context and answer; only its instructions keep a value out of those.
 - **`check`.** It runs a repository's own tests, so it writes in the checked tree (the caller's live checkout, unless the
   caller hands it a clone: a planted `Makefile`, script or nested repository, whose `core.fsmonitor` runs on the next
-  `git` command inside it, runs later outside any sandbox) and reaches every other
-  loopback service, the shared Chrome (a browser with a network), the factory and databases included. It holds no secret
-  for those that ask for one, beyond `FACTORY_READ_TOKEN`.
+  `git` command inside it, runs later outside any sandbox) and reaches every other loopback service, the factory and
+  databases included. It reads none of their keys on disk and holds only `FACTORY_READ_TOKEN`; a loopback service that
+  acts without a key is a way out of the sandbox, and a browser debugger on another port than `sandbox.ts` denies is one.
 - **`read`, `glob`, `grep`** (every agent but `check`) run in the server, outside any profile, so the unreadable list
   does not bind them; the permission rules confine them to the location and the granted directories (above), which their
   shells cannot write.
