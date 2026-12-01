@@ -359,7 +359,8 @@ export function createPools(opts: PoolsOptions): Pools {
     const cycleDays = cycle.end === null ? null : (cycle.end.getTime() - cycle.start.getTime()) / DAY_MS
     const proRata = daysLeft === null || cycleDays === null ? creditUsd : (creditUsd * daysLeft) / cycleDays
     const evalReserveUsd = state.pool.evalReserveUsd ?? proRata
-    const evalAvailableUsd = isEligible(state) ? Math.max(0, creditLeftUsd - evalReserveUsd) : 0
+    // An unproven pool (refused for balance or spend, no request served since) has no headroom: its drain mark expiring proves nothing.
+    const evalAvailableUsd = isEligible(state) && !state.unproven ? Math.max(0, creditLeftUsd - evalReserveUsd) : 0
     return {
       creditLeftUsd,
       daysLeft,

@@ -738,6 +738,24 @@ describe('credit pacing: runway and the eval reserve', () => {
     expect(picked(pools, { evalOnly: true })).toBe('refuse:eval-reserve')
   })
 
+  test('a pool refused for balance has no eval headroom after its mark expires, until it serves', () => {
+    const { pools, clock } = setup([pool('a', { evalReserveUsd: 0 })])
+    expect(statusOf(pools, 'a').evalAvailableUsd).toBeGreaterThan(0)
+    pools.drained('a', '1970-01-01T00:00:00.000Z')
+    clock.advance(HOUR + MINUTE)
+    expect(statusOf(pools, 'a')).toMatchObject({
+      eligible: true,
+      unproven: true,
+      evalAvailableUsd: 0,
+      evalEligible: false,
+    })
+    expect(picked(pools)).toBe('a:soonest-expiry')
+    expect(picked(pools, { evalOnly: true })).toBe('refuse:eval-reserve')
+    pools.served('agw', null, 'a')
+    expect(statusOf(pools, 'a')).toMatchObject({ unproven: false, evalEligible: true })
+    expect(statusOf(pools, 'a').evalAvailableUsd).toBeGreaterThan(0)
+  })
+
   test('the registry override replaces the computed reserve, on a known cycle and an unknown one', () => {
     const { pools } = setup(
       [
