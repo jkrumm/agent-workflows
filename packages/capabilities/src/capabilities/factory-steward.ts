@@ -61,10 +61,10 @@ const line = (max: number) => z.string().trim().min(1).max(max)
 /** What only a person's hands can end: the factory raises it as an Errand and holds it to the rules of a lead's. */
 const stewardErrand = z.object({
   summary: line(MAX_SUMMARY_CHARS).describe('What the person does'),
-  detail: z.string().max(MAX_TEXT_CHARS).nullable().optional(),
   need: z.enum(STEWARD_ERRAND_NEEDS),
   command: line(MAX_COMMAND_CHARS).describe('The exact command the person runs'),
   check: line(MAX_COMMAND_CHARS).describe('A shell command that exits 0 while the Errand is still needed'),
+  detail: z.string().max(MAX_TEXT_CHARS).nullable().default(null),
 })
 
 const checkShape = (v: { action: string; errand: unknown }, ctx: z.RefinementCtx) => {
@@ -73,14 +73,19 @@ const checkShape = (v: { action: string; errand: unknown }, ctx: z.RefinementCtx
     ctx.addIssue({ code: 'custom', message: 'only errand carries an errand' })
 }
 
-/** The wire twin of software-factory's `StewardAnswer` (`packages/contract/src/loops.ts`). */
+/**
+ * The wire twin of software-factory's `StewardAnswer` (`packages/contract/src/loops.ts`). Every field is required on the
+ * structured-output wire (a default, never `optional`) and stands in the order of the prompt's output line: the grammar
+ * writes them in this order, and a field the model still has to write after the grammar passed it lands inside the last
+ * string (measured 2026-12-01: `detail` inside `errand.check` on 7 of 7 live errand answers).
+ */
 export const factoryStewardOutput = z
   .object({
     action: z.enum(STEWARD_ACTIONS),
     note: z.string().max(MAX_TEXT_CHARS).describe('What the lead should hear, or what the action says; empty for none'),
     reason: rawReason.describe(`The deciding fact: ${REASON_ASK}`),
+    checked: z.string().max(MAX_TEXT_CHARS).default('').describe('The facts the answer rests on, a line each'),
     errand: stewardErrand.nullable().default(null),
-    checked: z.string().max(MAX_TEXT_CHARS).optional().describe('The facts the answer rests on, a line each'),
   })
   .superRefine(checkShape)
 export type FactoryStewardOutput = z.output<typeof factoryStewardOutput>
@@ -89,6 +94,7 @@ const unavailable = (why: string): FactoryStewardOutput => ({
   action: 'none',
   note: '',
   reason: clipReason(why),
+  checked: '',
   errand: null,
 })
 

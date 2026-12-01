@@ -76,7 +76,7 @@ describe('factory-steward workflow', () => {
     expect(Object.fromEntries(sent[0]?.headers ?? [])).toMatchObject({
       'x-agw-run-id': body.runId,
       'x-agw-workflow': 'factory-steward',
-      'x-agw-step': 'steward-2',
+      'x-agw-step': 'steward-3',
     })
     const prompt = promptOf(sent[0])
     expect(prompt).toContain('Cause: blocked')
@@ -96,7 +96,8 @@ describe('factory-steward workflow', () => {
   test('an errand passes through with its command and check', async () => {
     answers(errand)
     const { body } = await run(grounded)
-    expect(body.output).toEqual(errand)
+    // every field is on the wire: what the model leaves out comes back as its default
+    expect(body.output).toEqual({ ...errand, checked: '', errand: { ...errand.errand, detail: null } })
     answers(wake)
   })
 
