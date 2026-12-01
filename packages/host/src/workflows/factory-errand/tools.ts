@@ -34,33 +34,37 @@ const READ_TIMEOUT_MS = 30_000
 
 const count = (text: string, char: string) => text.split(char).length - 1
 
-/** `url` without what closes the sentence or Markdown around it; a bracket the URL itself opened stays. */
-function unclosed(url: string): string {
-  let end = url
-  for (;;) {
-    const last = end.at(-1) ?? ''
-    const stray =
-      '.,;:!?*>'.includes(last) ||
-      (last === ')' && count(end, ')') > count(end, '(')) ||
-      (last === ']' && count(end, ']') > count(end, '['))
-    if (!stray) return end
-    end = end.slice(0, -1)
-  }
+const WRAPPERS = ['""', "''", '``', '<>', '**']
+const BRACKETS = ['()', '[]']
+
+/** One step of taking off what a sentence or Markdown puts around a token; the token itself when there is none. */
+function peel(token: string): string {
+  if (/[.,;:!?]$/.test(token)) return token.slice(0, -1)
+  if (WRAPPERS.some(([open, close]) => token.length > 1 && token.startsWith(open!) && token.endsWith(close!)))
+    return token.slice(1, -1)
+  if (BRACKETS.some(([open]) => token.startsWith(open!))) return token.slice(1)
+  // A closing bracket the token never opened belongs to the sentence; one the URL opened is its own.
+  if (BRACKETS.some(([open, close]) => token.endsWith(close!) && count(token, close!) > count(token, open!)))
+    return token.slice(0, -1)
+  return token
 }
 
-/** A quote or backtick with more URL after it: shell quoting that goes on (`…/jobs/"$JOB"/status`). */
-const GOES_ON = /^["'`][A-Za-z0-9_$/{?&=#-]/
+/** A whole http(s) URL: no quote, no placeholder, no shell variable or continuation. */
+const WHOLE_URL = /^https?:\/\/[^"'`<>{}|^$\\]+$/
 
 /**
- * Every http(s) URL the Errand's words hold, whole or not at all: a template (`…/<id>`, `…/{id}`, a quoted variable)
- * names no URL, and the part before its placeholder is one the Errand never wrote.
+ * The URLs the Errand's words write whole: a token between blanks that is a URL once its matched wrappers and closing
+ * punctuation are off. Anything else around or inside it (shell quoting that goes on, a template, `--url=…`) names
+ * none: finding where such a URL ends would let the screen ask for one the Errand never wrote, and not tried is safe.
  */
 export function urlsIn({ summary, detail, command }: ErrandWords): Set<string> {
   const text = [summary, detail ?? '', command ?? ''].join('\n').replaceAll('](', '] (')
-  const found = [...text.matchAll(/https?:\/\/[^\s"'`]+/g)]
-    .filter((match) => !GOES_ON.test(text.slice(match.index + match[0].length)))
-    .map((match) => unclosed(match[0]))
-  return new Set(found.filter((url) => !/[<>{}|^\\]/.test(url)))
+  const tokens = text.split(/\s+/).map((token) => {
+    let bare = token
+    for (let next = peel(bare); next !== bare; next = peel(bare)) bare = next
+    return bare
+  })
+  return new Set(tokens.filter((token) => WHOLE_URL.test(token)))
 }
 
 /** A relative REST path with an optional query: no host, no scheme, no leading dash, no gh placeholder. */

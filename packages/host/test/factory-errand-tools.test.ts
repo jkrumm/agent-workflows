@@ -66,14 +66,26 @@ describe('the URLs an Errand names', () => {
 })
 
 describe('a URL that is not written whole', () => {
-  test('is not named by the part before its placeholder, and a bracket of its own stays', () => {
+  test.each([
+    'https://ci.example.com/hooks/{id}?run=1',
+    'https://ci.example.com/jobs/<id>',
+    'https://ci.example.com/jobs/$JOB',
+    'curl https://ci.example.com/runs/"$RUN"/status',
+    `curl 'https://ci.example.com/jobs/'"$JOB"'/status'`,
+    `curl "https://ci.example.com/jobs/"$JOB`,
+    'curl https://ci.example.com/long/\\\npath',
+  ])('names nothing, not the part before its placeholder: %s', (command) => {
+    expect([...urlsIn({ summary: 'Run it', command })]).toEqual([])
+  })
+
+  test('while a bracket of its own, a Markdown link and a quoted URL ending a question are whole', () => {
     const found = urlsIn({
-      summary: 'https://ci.example.com/hooks/{id}?run=1 and https://ci.example.com/jobs/<id>',
-      command: 'curl https://ci.example.com/runs/"$RUN"/status',
+      summary: 'Can you open `https://app.example.com/health`?',
       detail: 'Read [the page](https://example.com/wiki/Foo_(bar)) or [https://a.example.com](https://b.example.com).',
     })
     expect([...found].toSorted()).toEqual([
       'https://a.example.com',
+      'https://app.example.com/health',
       'https://b.example.com',
       'https://example.com/wiki/Foo_(bar)',
     ])
