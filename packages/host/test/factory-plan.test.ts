@@ -225,6 +225,50 @@ describe('factory-plan workflow', () => {
     expect(out.ops).toEqual([expect.objectContaining({ kind: 'join', target: 'issue_13', into: 'issue_9' })])
   })
 
+  test('a prio up to the head stands; one on the subject, above the head or with no head priority is removed', async () => {
+    const lift = {
+      kind: 'prio',
+      target: 'issue_13',
+      prio: 60,
+      proof: { ...none, quote: 'issue_13 waits only for issue_12' },
+    }
+    const out = await outputOf(
+      [lift, { ...lift, target: 'issue_9', prio: 61 }, { ...lift, target: 'issue_12' }],
+      plan({ prio: 60 }),
+    )
+    expect(out.ops).toEqual([
+      { id: expect.stringMatching(/^op_/), kind: 'prio', target: 'issue_13', prio: 60, proof: lift.proof },
+    ])
+    expect(out.removed.map((r) => r.why)).toEqual(["prio above the subject's 60", 'prio on the subject itself'])
+    const unbounded = await outputOf([lift])
+    expect(unbounded.removed.map((r) => r.why)).toEqual(["prio without the subject's priority to bound it"])
+  })
+
+  test("a seat quoting the subject's facts stands; a quote not in them, or another target, removes it", async () => {
+    const light = {
+      kind: 'seat',
+      target: 'issue_12',
+      tier: 'haiku',
+      effort: 'high',
+      why: 'src/steward.ts holds the steward.',
+    }
+    const out = await outputOf([
+      light,
+      { ...light, effort: 'low', why: 'a docs edit, one line' },
+      // A note is no fact.
+      { ...light, effort: 'medium', why: 'Blocked: src/steward.ts does not exist.' },
+      { ...light, effort: 'xhigh', why: 'steward' },
+      { ...light, target: 'issue_13' },
+    ])
+    expect(out.ops).toEqual([{ id: expect.stringMatching(/^op_/), ...light }])
+    expect(out.removed.map((r) => r.why)).toEqual([
+      "seat not proven by a quote of the subject's facts",
+      "seat not proven by a quote of the subject's facts",
+      "seat not proven by a quote of the subject's facts",
+      'seat of another node than the subject',
+    ])
+  })
+
   test(`at most ${MAX_PLAN_OPS} ops remain; a duplicate keeps its first`, async () => {
     const members = Array.from({ length: 20 }, (_, i) => `issue_${100 + i}`)
     const ops = [edgeRemove, edgeRemove, ...members.map((target) => ({ ...edgeRemove, target }))]

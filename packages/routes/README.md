@@ -71,7 +71,7 @@ A text model is chosen once, in `src/table/_shared.ts`, as one of four **tiers**
 | `FAST` | Haiku 5.5, effort none | `cheap.title`, `hermes.title`, `hermes.approval`, `hermes.vision`, `digest.items`, `audio.tts.prep`, `audio.tts.summary` (the prep follows the route's wire), the image enhance planner (effort high); `.agent`: `diagram.agent` |
 | `EASY` | Haiku 5.5, effort high | `cheap.summarize` (the iris gist: below high it ignores the 30-word bound), `cheap.extract`, `overview.classify`, `check`, `brain.agent`, `otel.agent`, `research.agent`, `podcast.metadata`, `hermes.brain`, `hermes.compress`, `factory.errandneeded`, `factory.hygiene` |
 | `QUICK` | Haiku 5.5, effort low (`EASY.call` with the effort changed, so ceiling, rate and fallback are EASY's); `.call` only | `triage` (iris waits on it; `docs/evals/2026-11-20-iris-effort-arms.md`: quality held at low, 2.0 s p50 against 3.4 s; none lost answers) |
-| `HARD` | Sonnet 5.5, effort medium | `factory.plan` (an agent with a shell over the project's checkout: the plan steward), `factory.steward` (an agent with a shell over a stalled Issue's checkout and worktree), `factory.errand` (an agent with a shell that tries an Errand's other way first), the factory judges `factory.queue`, `factory.triage`, `factory.screen` (they read the case file), `prose.write`, `llm.read`, `narrative`, the retro agent, the podcast writers' room (`podcast.research`, `.editorial`, `.outline`, `.write`) |
+| `HARD` | Sonnet 5.5, effort medium | `factory.plan` (at effort high, the one override; an agent with a shell over the project's checkout: the plan steward), `factory.steward` (an agent with a shell over a stalled Issue's checkout and worktree), `factory.errand` (an agent with a shell that tries an Errand's other way first), the factory judges `factory.queue`, `factory.triage`, `factory.screen` (they read the case file), `prose.write`, `llm.read`, `narrative`, the retro agent, the podcast writers' room (`podcast.research`, `.editorial`, `.outline`, `.write`) |
 | `DECIDE` | `decision-1` (IU decision API), input-priced, no fallback | `decide` |
 
 A tier holds one entry per step kind, `.call` (a single call) and `.agent` (an OpenCode step), each `{ model, effort, rate, fallback }` (a `.call` also its `maxOutputTokens`); the route picks the kind and owns the wire:
@@ -82,7 +82,7 @@ A tier holds one entry per step kind, `.call` (a single call) and `.agent` (an O
 'research.agent': { wire: 'opencode', ...EASY.agent },
 ```
 
-Only the kinds in use exist: `DECIDE` and `QUICK` have `.call` only, `FAST`, `EASY` and `HARD` have both. The tier owns the output ceiling (FAST 16 000, EASY and HARD 32 000) along with model, effort, rate and fallback; a route adds only its `wire` and overrides nothing (guard.test.ts). Moving every route of a tier to another model, rate, effort or ceiling is one edit to the tier. The wire is the route's own (a transport is code, an arm cannot change it), so a tier that moves to another provider family also needs its routes' `wire` changed where the family speaks another dialect (the Claude tiers did: single calls moved from `iu-openai` to `anthropic`).
+Only the kinds in use exist: `DECIDE` and `QUICK` have `.call` only, `FAST`, `EASY` and `HARD` have both. The tier owns the output ceiling (FAST 16 000, EASY and HARD 32 000) along with model, effort, rate and fallback; a route adds only its `wire` and overrides nothing, except an effort `guard.test.ts` names (`EFFORT_OVERRIDES`: `factory.plan` at `high`). Moving every route of a tier to another model, rate, effort or ceiling is one edit to the tier. The wire is the route's own (a transport is code, an arm cannot change it), so a tier that moves to another provider family also needs its routes' `wire` changed where the family speaks another dialect (the Claude tiers did: single calls moved from `iu-openai` to `anthropic`).
 
 Evidence (agw's 2026-10-31 eval, `docs/evals/2026-10-31-review-claude-direct.md`): Haiku at effort high is the Haiku knee, Haiku at max is unusable for agent steps. Sonnet at medium was not measured; `HARD` was Terra medium until this change.
 
@@ -128,7 +128,7 @@ The review eval's ground truth (`docs/review-v2.md` §The eval) runs on four pin
 `guard.test.ts` holds the shape:
 
 - A text route's group file has no `model:` literal (failing with `file:line`); its model comes from a tier or a `_shared.ts` constant. The media routes (TTS, STT, image and Replicate models) are exempt by the explicit, commented list in the test. Model ids stay under `src/table/` only.
-- Every route on a Claude model deep-equals a tier's `.call` or `.agent` (model, effort, rate, fallback), overrides aside.
+- Every route on a Claude model deep-equals a tier's `.call` or `.agent` (model, effort, rate, fallback), except an effort named in `EFFORT_OVERRIDES`.
 - Every route on `anthropic`, and every `opencode` route on a Claude model, has a fallback on a GPT model; no route on `iu-openai` or `opencode` falls back onto Claude; no `claude-` single call sits on `iu-openai`.
 - The cross-lab reviewers (`podcast.review`, `prose.review`) are never on a Claude model or the `anthropic` wire, primary or fallback.
 

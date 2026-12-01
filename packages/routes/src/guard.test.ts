@@ -285,6 +285,8 @@ test('the literal scan catches a planted model literal in a text route with file
 // Every route on a Claude model spreads a tier: model, effort, rate, output ceiling and fallback are exactly those of the
 // tier's step kind (a single call on the `anthropic` wire, an agent step on `opencode`). Only `wire` is the route's own.
 const CLAUDE_TIERS = { FAST, QUICK, EASY, HARD }
+// The routes that run their tier at another effort, each an owner decision written beside its entry in the table.
+const EFFORT_OVERRIDES: Record<string, string> = { 'factory.plan': 'high' }
 type StepShape = { model: string; effort: string; rate: object; maxOutputTokens?: number; fallback: object }
 const shapeOf = (r: StepShape) => ({
   model: r.model,
@@ -303,7 +305,8 @@ test('every route on a Claude model spreads a tier', () => {
     const kind = route.wire === 'anthropic' ? 'call' : 'agent'
     const spreads = Object.values(CLAUDE_TIERS).some((tier) => {
       const step = (tier as Partial<Record<string, StepShape>>)[kind]
-      return step !== undefined && Bun.deepEquals(shapeOf(route as unknown as StepShape), shapeOf(step))
+      const expected = step && { ...step, effort: EFFORT_OVERRIDES[id] ?? step.effort }
+      return expected !== undefined && Bun.deepEquals(shapeOf(route as unknown as StepShape), shapeOf(expected))
     })
     expect({ id, spreadsATier: spreads }).toEqual({ id, spreadsATier: true })
   }

@@ -33,6 +33,15 @@ describe('factory-plan', () => {
     expect(planOpId({ kind: 'edge_add', target: 'issue_2', after: 'issue_1' })).not.toBe(a)
   })
 
+  test('the id of a prio and a seat changes with its value; the prompt names the subject priority or its absence', () => {
+    const prio = (value: number) => planOpId({ kind: 'prio', target: 'issue_2', prio: value })
+    expect(prio(0)).not.toBe(prio(1))
+    const seat = (effort: string) => planOpId({ kind: 'seat', target: 'issue_2', tier: 'haiku', effort })
+    expect(seat('low')).not.toBe(seat('high'))
+    expect(buildFactoryPlanPrompt(input({ prio: 0 }), 'n')).toContain("the subject's priority: 0")
+    expect(buildFactoryPlanPrompt(input(), 'n')).toContain("the subject's priority: not sent")
+  })
+
   test('the key is project, event kind, subject and version, under the 255 of the header at the caps', () => {
     expect(factoryPlanKey(input())).toBe('factory-plan:example-app:row_held:row-a:2026-11-30T07:00:00Z')
     const long = input({

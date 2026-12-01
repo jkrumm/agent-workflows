@@ -15,7 +15,7 @@ import {
 // The plan steward: software-factory calls it when work in one project stops moving (an Issue blocked, stalled or waiting, a
 // head with work behind it, a held row, a closed Issue others wait for). An agent with a shell in the project's checkout and
 // the factory's read verbs looks at the chain, the plan and the history itself and answers typed plan changes, each with the
-// proof it read; it never asks the owner. Code computes each op's id from its content and removes every op the guard below
+// proof it read (a seat op: a quote of the subject's facts); it never asks the owner. Code computes each op's id from its content and removes every op the guard below
 // cannot hold to its proof. The event's detail, the subject's facts and notes and everything the agent reads are untrusted
 // data; the rules, the fence and the output contract are built here, so nothing reachable over HTTP is a free prompt.
 
@@ -28,7 +28,10 @@ export const PLAN_EVENTS = [
   'row_held',
   'issue_closed',
 ] as const
-export const PLAN_OPS = ['edge_remove', 'edge_add', 'amend', 'split', 'join'] as const
+export const PLAN_OPS = ['edge_remove', 'edge_add', 'amend', 'split', 'join', 'prio', 'seat'] as const
+/** The factory's seat table (software-factory `packages/contract/src/roles.ts`): tier names, never model ids. */
+export const SEAT_TIERS = ['haiku', 'sonnet', 'opus'] as const
+export const SEAT_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 /** The most ops one answer carries after the guard. */
 export const MAX_PLAN_OPS = 12
 
@@ -49,6 +52,8 @@ const MIN_NEED_WORDS = 3
 
 /** An Issue id or a plan row's key: an identifier, so a target can carry no instruction. */
 const nodeId = identifier(80)
+/** A priority as the factory holds it: a whole number, higher first. */
+const priority = z.number().int().min(-1000).max(1000)
 
 export const factoryPlanInput = z.object({
   project: identifier(64).describe('The project (the repo name) the plan changes are for'),
@@ -71,6 +76,10 @@ export const factoryPlanInput = z.object({
     .describe(
       "The ids of the project's open Issues and unfiled plan rows: an op whose target is not one of them is removed",
     ),
+  prio: priority
+    .nullable()
+    .default(null)
+    .describe("The subject's own priority, the bound of a prio op; null (not sent) removes every prio op"),
   facts: z.string().max(MAX_FACTS_CHARS).default('').describe("The subject's facts as filed; untrusted data"),
   notes: z
     .array(z.object({ at: z.string().max(40), text: z.string().max(MAX_NOTE_CHARS) }))
@@ -110,7 +119,11 @@ const rawOp = z.object({
   text: z.string().max(MAX_AMEND_CHARS).optional().describe('amend: the text for the key steward'),
   parts: z.array(z.string().max(MAX_PART_CHARS)).max(MAX_PARTS).optional().describe('split: one title per part'),
   into: nodeId.optional().describe('join: the open Issue the target duplicates'),
-  proof,
+  prio: priority.optional().describe("prio: the target's new priority, higher first, at most the subject's"),
+  tier: z.enum(SEAT_TIERS).optional().describe("seat: the tier of the target's lead"),
+  effort: z.enum(SEAT_EFFORTS).optional().describe("seat: the effort of the target's lead"),
+  why: z.string().max(MAX_QUOTE_CHARS).optional().describe("seat: a line of the target's facts, verbatim"),
+  proof: proof.optional().describe('Every kind but seat: what the op rests on'),
 })
 type RawOp = z.output<typeof rawOp>
 
@@ -133,6 +146,15 @@ export const planOp = z.discriminatedUnion('kind', [
     parts: z.array(z.string().min(1).max(MAX_PART_CHARS)).min(2).max(MAX_PARTS),
   }),
   z.object({ kind: z.literal('join'), ...withProof, into: nodeId }),
+  z.object({ kind: z.literal('prio'), ...withProof, prio: priority }),
+  z.object({
+    kind: z.literal('seat'),
+    id: opId,
+    target: nodeId,
+    tier: z.enum(SEAT_TIERS),
+    effort: z.enum(SEAT_EFFORTS),
+    why: z.string().min(1).max(MAX_QUOTE_CHARS),
+  }),
 ])
 export type PlanOp = z.output<typeof planOp>
 
@@ -191,7 +213,8 @@ export const quoteKey = (text: string) =>
 const proves = (quote: string) => quoteKey(quote).length >= MIN_QUOTE_CHARS
 
 /** The normalised proof: a `path:line` written into `path` gets its line moved out. */
-function proofOf(p: PlanProof): PlanProof {
+function proofOf(p: PlanProof | undefined): PlanProof {
+  if (!p) return { path: '', line: null, quote: '' }
   const split = splitPathLine(p.path)
   return { path: split.path, line: p.line ?? split.line, quote: p.quote.trim() }
 }
@@ -205,6 +228,8 @@ export function planLookups(answer: FactoryPlanAnswer): Array<{ path: string; qu
     wanted.set(path, quotes)
   }
   for (const op of answer.ops.slice(0, MAX_RAW_OPS)) {
+    // A seat op has no proof: its `why` is checked against the facts, not the checkout.
+    if (op.kind === 'seat') continue
     const p = proofOf(op.proof)
     if (p.path) want(p.path, proves(p.quote) ? p.quote : undefined)
     if (op.kind === 'amend' && op.text) for (const path of pathsIn(op.text)) want(path)
@@ -214,7 +239,7 @@ export function planLookups(answer: FactoryPlanAnswer): Array<{ path: string; qu
 
 // --- The guard ---
 
-/** The op's id: a hash of what it does (kind, target and its operative field), never of its proof or wording around it. */
+/** The op's id: a hash of what it does (kind, target and its operative fields), never of its proof or wording around it. */
 export function planOpId(op: {
   kind: string
   target: string
@@ -222,8 +247,11 @@ export function planOpId(op: {
   text?: string
   parts?: string[]
   into?: string
+  prio?: number
+  tier?: string
+  effort?: string
 }) {
-  const operative = op.after ?? op.into ?? op.text ?? op.parts ?? null
+  const operative = op.after ?? op.into ?? op.text ?? op.parts ?? op.prio ?? (op.tier ? [op.tier, op.effort] : null)
   const digest = createHash('sha256')
     .update(JSON.stringify([op.kind, op.target, operative]))
     .digest('hex')
@@ -257,6 +285,7 @@ function proofFault(p: PlanProof, looks: PathLooks): string | null {
 function check(op: RawOp, input: FactoryPlanInput, looks: PathLooks, members: Set<string>, data: string): Checked {
   const p = proofOf(op.proof)
   if (!members.has(op.target)) return { why: 'target outside the project' }
+  if (op.kind === 'seat') return checkSeat(op, input)
   const fault = proofFault(p, looks)
   if (fault) return { why: fault }
   const base = { target: op.target, proof: p }
@@ -293,15 +322,37 @@ function check(op: RawOp, input: FactoryPlanInput, looks: PathLooks, members: Se
         op: { kind: 'join', ...base, into: op.into, id: planOpId({ kind: op.kind, target: op.target, into: op.into }) },
       }
     }
+    case 'prio': {
+      // The bound keeps a wrong answer cheap: freed work comes up to the head it waited for, never past it.
+      if (op.prio === undefined) return { why: 'prio without a priority' }
+      if (op.target === input.event.subject) return { why: 'prio on the subject itself' }
+      if (input.prio === null) return { why: "prio without the subject's priority to bound it" }
+      if (op.prio > input.prio) return { why: `prio above the subject's ${input.prio}` }
+      return {
+        op: { kind: 'prio', ...base, prio: op.prio, id: planOpId({ kind: op.kind, target: op.target, prio: op.prio }) },
+      }
+    }
   }
+}
+
+/** A seat rests on a line of the facts, and the only facts the guard holds are the subject's. */
+function checkSeat(op: RawOp, input: FactoryPlanInput): Checked {
+  const { target, tier, effort } = op
+  if (!tier || !effort) return { why: 'seat without a tier and an effort' }
+  if (target !== input.event.subject) return { why: 'seat of another node than the subject' }
+  const why = op.why?.trim() ?? ''
+  if (!proves(why) || !quoteKey(input.facts).includes(quoteKey(why)))
+    return { why: "seat not proven by a quote of the subject's facts" }
+  return { op: { kind: 'seat', target, tier, effort, why, id: planOpId({ kind: 'seat', target, tier, effort }) } }
 }
 
 /**
  * The answer as it leaves the steward, applied by the workflow after the agent step so a replayed answer is held to it too.
  * An op without a proof, with a proof path outside the checkout (or no file there, a line past its end, a quote not in it),
  * with a target outside the project's members, an edge_add whose only proof is a file, an amend that names a path the
- * checkout does not hold, or a split not proven by a quote of the subject's facts is removed and named in `removed`. A
- * duplicate id keeps its first; at most {@link MAX_PLAN_OPS} remain. `looks` is what the `paths` step found.
+ * checkout does not hold, or a split not proven by a quote of the subject's facts is removed and named in `removed`; so is
+ * a prio on the subject, above the subject's priority or without it, and a seat of another node than the subject or whose
+ * `why` is not in its facts. A duplicate id keeps its first; at most {@link MAX_PLAN_OPS} remain. `looks` is what the `paths` step found.
  */
 export function guardPlan(answer: FactoryPlanAnswer, input: FactoryPlanInput, looks: PathLooks): FactoryPlanOutput {
   const members = new Set(input.members)
@@ -367,13 +418,22 @@ Most events need one edge removed or nothing: what waits behind a stopped head r
 - split {target, parts}: the subject's facts number separate changes that do not need each other; one title per part. Proven
   by a quote of the facts that numbers them, never by a count of file names. Only the subject can be split.
 - join {target, into}: the target duplicates another open Issue of the project.
+- prio {target, prio}: the target waits behind the subject, or your answer frees it, and would otherwise wait behind
+  lower-priority Issues. \`prio\` is a whole number, higher first, at most the subject's priority in the Routing lines: it brings
+  freed work up to the head it waited for, never past it. Never on the subject and never to lower a target; a row's own
+  priority is its \`prio\` in \`docs/plan.yaml\` (0 when it states none). No prio op when the subject's priority was not sent.
+- seat {target, tier, effort, why}: the seat of the subject's lead is wrong for the work. \`tier\` is ${SEAT_TIERS.join(', ')};
+  \`effort\` is ${SEAT_EFFORTS.join(', ')}; \`factory role list --format plain\` names the rows (light, lead, strong). Worth it
+  when the facts show routine work (hygiene, a docs or config edit: the light row) or work that needs novel reasoning across
+  many files (above the lead row). Never to save quota alone, and none when the seat it has already fits. \`why\` is a line of
+  the subject's facts, verbatim (its size, the files it names, a judgement it asks for). Only the subject can be given a seat.
 
-Not in this version: no order or priority, no drop, no close, no edge from shared files, no change to any key but \`steward\`.
+Not in this version: no drop, no close, no edge from shared files, no change to any key but \`steward\`.
 An op's target and a join's \`into\` are among the members listed below; \`after\` may be any node of the chain.
 
 ## The proof
 
-Every op has \`proof\`: \`{"path": "<repo-relative path>", "line": <n>, "quote": "<the line, verbatim>"}\` for a file of the
+Every op but seat (its \`why\` is its proof) has \`proof\`: \`{"path": "<repo-relative path>", "line": <n>, "quote": "<the line, verbatim>"}\` for a file of the
 checkout, or \`{"path": "", "line": null, "quote": "<the line, verbatim>"}\` for a line of the event data or of a command's
 output. A path outside the checkout, a line past a file's end, a quote the file does not hold or a quote under
 ${MIN_QUOTE_CHARS} characters removes the op. A split's quote
@@ -427,6 +487,7 @@ export function buildFactoryPlanPrompt(input: FactoryPlanInput, nonce: string): 
     looking(input) +
     `\n\n## Routing\n\nproject: ${input.project}; event: ${input.event.kind}; subject: ${input.event.subject}; version: ` +
     `${input.event.version}\nmembers (the project's open Issues and unfiled rows): ${input.members.join(', ') || '(none)'}` +
+    `\nthe subject's priority: ${input.prio ?? 'not sent'}` +
     fencePreamble({
       heading: '## The event',
       label: 'EVENT',

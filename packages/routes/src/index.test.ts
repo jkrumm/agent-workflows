@@ -495,10 +495,17 @@ describe('fallback', () => {
       expect(resolveRoute(id, {}).fallback).toMatchObject(terraMedium)
     }
     expect(resolveRoute('prose.write', {}).effort).toBe('medium')
-    for (const id of ['retro.analyze', 'factory.plan', 'factory.steward', 'factory.errand'] as const) {
+    for (const id of ['retro.analyze', 'factory.steward', 'factory.errand'] as const) {
       expect(resolveRoute(id, {})).toMatchObject({ wire: 'opencode', model: 'claude-sonnet-5-5', effort: 'medium' })
       expect(resolveRoute(id, {}).fallback).toMatchObject({ ...terraMedium, wire: 'opencode', rate: terraRate })
     }
+    // the plan steward: HARD at effort high, the tier's fallback unchanged
+    expect(resolveRoute('factory.plan', {})).toMatchObject({
+      wire: 'opencode',
+      model: 'claude-sonnet-5-5',
+      effort: 'high',
+    })
+    expect(resolveRoute('factory.plan', {}).fallback).toMatchObject({ ...terraMedium, wire: 'opencode' })
     for (const id of ['check', 'brain.agent', 'research.agent', 'otel.agent', 'factory.hygiene'] as const) {
       expect(resolveRoute(id, {})).toMatchObject({ wire: 'opencode', model: 'claude-haiku-5-5', effort: 'high' })
       expect(resolveRoute(id, {}).fallback).toMatchObject({ ...terraLow, wire: 'opencode', rate: terraRate })
