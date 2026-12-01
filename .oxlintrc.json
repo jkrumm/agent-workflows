@@ -1,28 +1,18 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc"],
-  "categories": {
-    "correctness": "off"
-  },
+  "extends": ["./node_modules/basalt-config/oxlint.json"],
+  // ignorePatterns are not inherited through extends. docs/spikes carry their own package.json and config and are never linted from here.
+  "ignorePatterns": ["docs/spikes/**", "node_modules/**"],
   "rules": {
-    "typescript/no-floating-promises": "error",
+    // The repo's own rule list on top of the base: its explicit set from before the base, all at error (--deny-warnings leaves no warn).
     "typescript/no-misused-promises": "error",
-    "typescript/await-thenable": "error",
-    "typescript/no-for-in-array": "error",
-    "typescript/no-implied-eval": "error",
     "typescript/no-unnecessary-type-assertion": "error",
     "typescript/restrict-template-expressions": "error",
     "typescript/unbound-method": "error",
-    "typescript/no-explicit-any": "error",
     "typescript/no-non-null-asserted-optional-chain": "error",
     "typescript/no-extra-non-null-assertion": "error",
     "typescript/ban-ts-comment": "error",
-    "typescript/no-empty-object-type": [
-      "error",
-      {
-        "allowInterfaces": "with-single-extends"
-      }
-    ],
+    "typescript/no-empty-object-type": ["error", { "allowInterfaces": "with-single-extends" }],
     "typescript/no-wrapper-object-types": "error",
     "typescript/no-unsafe-function-type": "error",
     "typescript/no-unsafe-declaration-merging": "error",
@@ -30,7 +20,7 @@
     "typescript/no-namespace": "error",
     "typescript/prefer-namespace-keyword": "error",
     "typescript/adjacent-overload-signatures": "error",
-    "typescript/consistent-type-imports": "warn",
+    "typescript/consistent-type-imports": "error",
     "typescript/consistent-type-exports": "error",
     "typescript/no-useless-empty-export": "error",
     "typescript/prefer-literal-enum-member": "error",
@@ -39,32 +29,22 @@
     "typescript/no-this-alias": "error",
     "typescript/no-array-constructor": "error",
     "typescript/prefer-function-type": "error",
-    "no-unused-vars": "warn",
-    "prefer-const": "warn",
-    "prefer-template": "warn",
+    "prefer-const": "error",
+    "prefer-template": "error",
     "prefer-exponentiation-operator": "error",
     "prefer-numeric-literals": "error",
-    "prefer-regex-literals": "warn",
-    "eqeqeq": [
-      "error",
-      "always",
-      {
-        "null": "ignore"
-      }
-    ],
+    "prefer-regex-literals": "error",
     "no-debugger": "error",
-    "no-var": "error",
     "no-sparse-arrays": "error",
     "no-extra-boolean-cast": "error",
     "no-useless-catch": "error",
     "no-useless-rename": "error",
-    "no-useless-escape": "warn",
+    "no-useless-escape": "error",
     "no-useless-constructor": "error",
     "no-label-var": "error",
     "no-lone-blocks": "error",
     "no-sequences": "error",
     "no-proto": "error",
-    "no-eval": "error",
     "no-with": "error",
     "no-shadow-restricted-names": "error",
     "no-self-compare": "error",
@@ -75,14 +55,8 @@
     "no-global-assign": "error",
     "no-restricted-globals": [
       "error",
-      {
-        "name": "isFinite",
-        "message": "Use Number.isFinite."
-      },
-      {
-        "name": "isNaN",
-        "message": "Use Number.isNaN."
-      }
+      { "name": "isFinite", "message": "Use Number.isFinite." },
+      { "name": "isNaN", "message": "Use Number.isNaN." }
     ],
     "default-case-last": "error",
     "no-fallthrough": "error",
@@ -124,17 +98,60 @@
     "no-import-assign": "error",
     "no-inner-declarations": "error",
     "no-case-declarations": "error",
-    "unicorn/prefer-node-protocol": "warn",
+    "unicorn/prefer-node-protocol": "error",
     "unicorn/no-thenable": "error",
     "unicorn/no-static-only-class": "error",
     "unicorn/no-useless-switch-case": "error",
     "unicorn/prefer-date-now": "error",
     "unicorn/prefer-math-min-max": "error",
     "unicorn/prefer-array-flat-map": "error",
-    "unicorn/prefer-array-index-of": "warn",
+    "unicorn/prefer-array-index-of": "error",
     "unicorn/no-instanceof-array": "error",
     "oxc/no-accumulating-spread": "error",
-    "oxc/no-const-enum": "error"
-  },
-  "ignorePatterns": ["docs/spikes/**", "node_modules/**"]
+    "oxc/no-const-enum": "error",
+    // 1743 findings when the base arrived (2026-12-01); signalled on basalt-server
+    "typescript/no-unsafe-type-assertion": "off",
+    // 528 findings when the base arrived (2026-12-01); signalled on basalt-server
+    "unicorn/consistent-function-scoping": "off",
+    // 199 findings when the base arrived (2026-12-01); signalled on basalt-server
+    "unicorn/no-array-sort": "off",
+    // 81 findings when the base arrived (2026-12-01); signalled on basalt-server
+    "no-shadow": "off",
+    // 64 findings when the base arrived (2026-12-01); signalled on basalt-server
+    "typescript/no-base-to-string": "off",
+    // 39 findings when the base arrived (2026-12-01); signalled on basalt-server
+    "typescript/no-misused-spread": "off",
+    // 4 findings on 2026-12-01: on-handler assignment replaces a handler: the swap changes behaviour; signalled on basalt-server
+    "unicorn/prefer-add-event-listener": "off",
+    // 3 findings on 2026-12-01: constructors run for their validation side effect; signalled on basalt-server
+    "no-new": "off",
+    // 11 findings on 2026-12-01: the condition changes through a closure or a timer the rule cannot see; signalled on basalt-server
+    "no-unmodified-loop-condition": "off",
+    // 12 findings on 2026-12-01: in-place reverse is what the code relies on in places; signalled on basalt-server
+    "unicorn/no-array-reverse": "off",
+    // 20 findings on 2026-12-01: fire-and-forget then() chains; returning a value changes nothing a caller reads; signalled on basalt-server
+    "promise/always-return": "off",
+    // 3 findings on 2026-12-01: a callback API bridged to promises on purpose; signalled on basalt-server
+    "promise/no-promise-in-callback": "off",
+    // 8 findings on 2026-12-01: trailing underscore avoids a keyword or global clash; signalled on basalt-server
+    "no-underscore-dangle": "off",
+    // 6 findings on 2026-12-01: sized arrays with holes versus undefined entries: the fix changes behaviour; signalled on basalt-server
+    "unicorn/no-new-array": "off",
+    // 8 findings on 2026-12-01: early bare returns in guards; signalled on basalt-server
+    "typescript/consistent-return": "off",
+    // 6 findings on 2026-12-01: the generic is the public signature; signalled on basalt-server
+    "typescript/no-unnecessary-type-parameters": "off",
+    // 4 findings on 2026-12-01: OTLP export result codes passed as numbers; signalled on basalt-server
+    "typescript/no-unsafe-enum-assignment": "off",
+    // 5 findings on 2026-12-01: tests assign structural error doubles; signalled on basalt-server
+    "typescript/no-unsafe-class-instance-assignment": "off",
+    // 7 findings on 2026-12-01: tests share one fill value on purpose; signalled on basalt-server
+    "unicorn/no-array-fill-with-reference-type": "off",
+    // 2 findings on 2026-12-01: worker postMessage has no origin; signalled on basalt-server
+    "unicorn/require-post-message-target-origin": "off",
+    // 5 findings on 2026-12-01: a union with unknown or a literal documents the intended values; signalled on basalt-server
+    "typescript/no-redundant-type-constituents": "off",
+    // 6 findings on 2026-12-01: string sort is intended; a comparator would change the order of numbers; signalled on basalt-server
+    "typescript/require-array-sort-compare": "off"
+  }
 }

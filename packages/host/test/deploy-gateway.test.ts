@@ -567,7 +567,7 @@ describeZsh('deploy.sh gateway: the build directory', () => {
   test('prune keeps the newest three builds plus the live and the previous one, and nothing else', () => {
     const t = setup()
     const root = join(t.aw, 'gateway')
-    const names = Array.from({ length: 7 }, (_, i) => `${String(i)}`.repeat(16))
+    const names = Array.from({ length: 7 }, (_, i) => String(i).repeat(16))
     // names[0] is the oldest. The live build is the second oldest, the previous the oldest: both are older than the newest 3.
     names.forEach((name, i) => {
       mkdirSync(join(root, name), { recursive: true })

@@ -175,7 +175,7 @@ describe('a caller-chosen run id', () => {
       // Two starts racing for one fresh id: the insert decides, exactly one wins.
       const raced = Bun.randomUUIDv7()
       const outcomes = await Promise.all([1, 2].map(() => refused(rt.start(wf, {}, { purpose: 'test', runId: raced }))))
-      expect(outcomes.sort()).toEqual(['invalid_input: run id ' + raced + ' is already used', 'started'].sort())
+      expect(outcomes.sort()).toEqual([`invalid_input: run id ${raced} is already used`, 'started'].sort())
       expect(await refused(rt.start(wf, {}, { purpose: 'test', runId: 'not-a-uuid' }))).toContain(
         'invalid_input: start: runId must be a UUID',
       )

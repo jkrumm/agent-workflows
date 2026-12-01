@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { z } from 'zod'
+import type { z } from 'zod'
 import { createCapabilities } from './capabilities/index.ts'
 import { createRegistry } from './registry.ts'
 import { fakeTransports } from '@agent-workflows/testing/transports'

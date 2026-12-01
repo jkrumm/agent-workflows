@@ -159,7 +159,7 @@ function readXCli(raw: Partial<XCli>): XCli | string {
   const command = words(raw.command)
   const kind = raw.kind ?? 'capability'
   if (!command?.length) return 'x-cli.command has no valid command words'
-  if (!KINDS.includes(kind)) return `unknown x-cli.kind "${String(kind)}"`
+  if (!KINDS.includes(kind)) return `unknown x-cli.kind "${kind}"`
   const resumeWords = raw.resume ? words(raw.resume.command) : undefined
   return {
     command,
@@ -180,7 +180,7 @@ function buildCommand(doc: Document, path: string, method: string, op: Operation
   const fields: Field[] = []
   for (const p of Array.isArray(op.parameters) ? op.parameters : []) {
     if ((p?.in !== 'path' && p?.in !== 'query') || typeof p.name !== 'string') continue
-    const schema = deref(doc, { ...(p.schema ?? {}), ...(p.description ? { description: p.description } : {}) })
+    const schema = deref(doc, { ...p.schema, ...(p.description ? { description: p.description } : {}) })
     fields.push({
       name: p.name,
       flag: kebab(p.name),

@@ -122,7 +122,7 @@ describe('prose-polish suite', () => {
 
   test('every planted phrase is in its draft and every must-keep fact too; a draft with `gone` has lint findings', () => {
     for (const c of cases) {
-      const text = String((c.input('', {}) as { text: string }).text)
+      const text = (c.input('', {}) as { text: string }).text
       const want = ProsePolishReference.parse(c.reference)
       for (const g of want.gone) expect(text.toLowerCase()).toContain(g.toLowerCase())
       for (const k of want.keep) expect(text).toContain(k)

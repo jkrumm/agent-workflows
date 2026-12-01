@@ -242,7 +242,7 @@ function assertCutoutLimits(width: number, height: number): void {
 export async function prepareCutoutInput(bytes: Uint8Array, options: { maxEdge?: number } = {}): Promise<Buffer> {
   try {
     const { width, height, scale, swapped } = cutoutSize(await sharpSource(bytes).metadata(), options.maxEdge)
-    const passthrough = scale === 1 && swapped === false && isPng(bytes)
+    const passthrough = scale === 1 && !swapped && isPng(bytes)
     const png = passthrough
       ? Buffer.from(bytes)
       : await sharpSource(bytes).rotate().resize(width, height).png({ compressionLevel: 9 }).toBuffer()

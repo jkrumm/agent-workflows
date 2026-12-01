@@ -90,8 +90,6 @@ export interface Priced {
   priceVerified: boolean | null
 }
 
-const num = (v: number | null | undefined): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-
 /** What a route bills by: its `price`'s unit (characters, seconds of audio), else tokens (a `rate` or an audio split). */
 export function unitsOf(route: AudioRoute): Units | null {
   const price = route.price

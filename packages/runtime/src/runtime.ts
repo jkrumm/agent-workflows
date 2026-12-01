@@ -589,11 +589,11 @@ export class Runtime {
     this.lifetime.abort(new Shutdown('runtime closing'))
     clearTimeout(this.recoveryTimer)
     clearTimeout(this.watchTimer)
-    await Promise.allSettled([...this.ticks])
+    await Promise.allSettled(this.ticks)
     // Claims in flight see `closing` once their lock resolves; loop until none is left.
     while (this.claiming.size > 0 || this.drives.size > 0) {
       for (const scope of this.scopes.values()) scope.controller.abort(new Shutdown('runtime closing'))
-      await Promise.allSettled([...this.drives])
+      await Promise.allSettled(this.drives)
       await Bun.sleep(5)
     }
     await Promise.allSettled([...this.ticks, this.steerQueue])
@@ -657,7 +657,7 @@ export class Runtime {
       this.noteInfra(runId, err)
     } finally {
       if (inflight.size > 0) {
-        await Promise.race([Promise.allSettled([...inflight]), Bun.sleep(this.scopeHost.bodyGraceMs)])
+        await Promise.race([Promise.allSettled(inflight), Bun.sleep(this.scopeHost.bodyGraceMs)])
       }
       // This process is alive and lets go: the next takeover is a handoff, not a crash (best effort; if the write
       // fails the next takeover counts a drive, which only matters after `maxDrives` of them).

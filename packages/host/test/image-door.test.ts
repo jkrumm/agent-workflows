@@ -5,8 +5,7 @@ import { tmpdir } from 'node:os'
 import { CapabilityError, type EnhanceOutput } from '@agent-workflows/capabilities'
 import { b64, pngFixture } from '@agent-workflows/testing/image-server'
 import type { Runtime } from '@agent-workflows/runtime'
-import { bootProcess, type RunningHost } from '../src/boot.ts'
-import { hostProcess } from '../src/boot.ts'
+import { bootProcess, type RunningHost, hostProcess } from '../src/boot.ts'
 import { loadConfig } from '../src/config.ts'
 import {
   errorResponseSchema,

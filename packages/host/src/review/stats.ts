@@ -1,8 +1,7 @@
 // `agw review stats`: the ledger's quality numbers, aggregated in code. No model reads a finding to produce them.
-import type { z } from 'zod'
 import type { StatsFinding, StatsJob } from './ledger.ts'
 import { TIERS } from './route.ts'
-import { DISPOSITIONS, type StatsInput, type StatsMetricsValue, type StatsOutputValue } from './schema.ts'
+import { DISPOSITIONS, type StatsMetricsValue, type StatsOutputValue } from './schema.ts'
 
 type By = StatsOutputValue['by']
 

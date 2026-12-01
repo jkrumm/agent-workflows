@@ -57,7 +57,7 @@ ${body}`
   return { run, plist, renderedFor, home }
 }
 
-const startNew = 'for p in $PROCESSES; do start_process "$p" "$RELEASES/' + NEW + '" ' + NEW + '; done'
+const startNew = `for p in $PROCESSES; do start_process "$p" "$RELEASES/${NEW}" ${NEW}; done`
 
 describeZsh('deploy.sh rollback plists', () => {
   test('a previous release without the audio process: audio plist removed, host re-rendered for it', () => {

@@ -102,10 +102,9 @@ export const otelScorer: Scorer<OtelInputValue, OtelReference> = {
           const answers = asRecord(decided.answers)
           const values = facts.map((_f, i) => asRecord(answers[`${FACT_PREFIX}${i}`]).value)
           if (values.every((v) => typeof v === 'boolean')) {
-            factsStated = values.filter((v) => v === true).length / facts.length
+            factsStated = values.filter((v) => v).length / facts.length
             scores.facts = factsStated
-            if (factsStated < 1)
-              problems.push(`${facts.length - values.filter((v) => v === true).length} fact(s) missed`)
+            if (factsStated < 1) problems.push(`${facts.length - values.filter((v) => v).length} fact(s) missed`)
           }
         }
         if (factsStated === null) problems.push('facts unscored: the judge gave no usable answer')

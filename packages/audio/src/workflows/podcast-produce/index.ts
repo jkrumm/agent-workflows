@@ -390,7 +390,7 @@ export function createProduceWorkflows(deps: ProduceDeps) {
       ),
     ])
 
-    const failed = synthesized.findIndex((unit) => unit === null)
+    const failed = synthesized.indexOf(null)
     if (failed >= 0)
       throw new WorkflowError('step_failed', `synth of unit ${failed} failed; its run record holds the error`)
     const units = synthesized as StoredUnit[]

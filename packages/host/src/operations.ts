@@ -543,7 +543,7 @@ export function runOperations(deps: OperationDeps): Record<'status' | 'wait' | '
       summary: 'Show a run',
       mutating: false,
       headers: [],
-      async handler({ input, context, signal }) {
+      async handler({ input, context }) {
         // a pure read: the record as it is, never a hold
         const run = await deps.store.get(input.runId)
         if (!run) throw notFound(input.runId)

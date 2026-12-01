@@ -60,11 +60,11 @@ PR-required repos (`~/.claude/pr-required-repos.json`) go through a PR, self-rev
 
 ## Validate / Deploy / Verify
 
-Bun workspaces (`packages/*`). `docs/spikes/**` is excluded from every tool. The full table, every gate and the CI and Postgres paragraphs: `docs/validate-deploy-verify.md`. Read it before a deploy, a verify, a live-routes run or a change to a Makefile gate.
+Bun workspaces (`packages/*`). `docs/spikes/**` is excluded from every tool. Lint (`.oxlintrc.json`), format keys (`oxfmt.config.ts`, `printWidth` 120 as a named exception to the base's 100) and `tsconfig.base.json` extend `basalt-config` (exact version in `package.json`; `bunfig.toml` exempts it alone from the release-age hold); the four tool versions are pinned exactly to the base's, and rules or flags the repo lowers are commented with their count in the files. A rule or version change belongs in basalt-config, not here. The full table, every gate and the CI and Postgres paragraphs: `docs/validate-deploy-verify.md`. Read it before a deploy, a verify, a live-routes run or a change to a Makefile gate.
 
 | Command | Does |
 |-|-|
-| `make check` | Frozen install, mini-registry lint, `make static` (oxfmt, oxlint, tsc), `make test` (the merge train's gate), `make usage`. Needs Postgres: `AGW_TEST_PG_URL`, else a private cluster it starts (`scripts/test-env.sh`). |
+| `make check` | Frozen install, mini-registry lint, `make static` (the basalt-config pin compare, oxfmt, oxlint type-aware at `--deny-warnings`, tsc), `make test` (the merge train's gate), `make usage`. Needs Postgres: `AGW_TEST_PG_URL`, else a private cluster it starts (`scripts/test-env.sh`). |
 | `make check-fast` | The lead tier (`project.yaml` `checks`): install, registry lint, `make static`, `make test-fast` (`bun test --changed` against the merge base for the tests the branch's TypeScript reaches, none for docs and package READMEs only, the repo scans besides; the whole suite for any other change), `make usage`. CI runs `make check` on the pull request head and the merge waits for it. |
 | `make deploy` | Releases `origin/master` to `~/.agent-workflows/releases/<sha>` and restarts the LaunchAgents from it. A release that never turns healthy rolls back. |
 | `make verify` | Exits 0 only when the deployed sha is `origin/master`, `/health` is ok, and the smoke run, the direct LLM call and the gateway calls each land a `done` run with priced usage. |

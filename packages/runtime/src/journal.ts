@@ -261,7 +261,7 @@ export class Journal {
       [workflow, window],
     )
     const row = rows[0]
-    return row && row.n >= minSample && row.p95 !== null ? Number(row.p95) : null
+    return row && row.n >= minSample && row.p95 !== null ? row.p95 : null
   }
 
   async getRun(id: string): Promise<RunRow | null> {

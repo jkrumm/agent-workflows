@@ -1,6 +1,5 @@
-import { createCapabilities, createRegistry } from '@agent-workflows/capabilities'
+import { createCapabilities, createRegistry, gatewayTransports } from '@agent-workflows/capabilities'
 import { startFakeGateway, chatStream, messageResponse, type FakeGateway } from '@agent-workflows/testing/gateway'
-import { gatewayTransports } from '@agent-workflows/capabilities'
 import { defineWorkflow, type Logger, type Middleware, type Runtime } from '@agent-workflows/runtime'
 import { Pool } from 'pg'
 import { z } from 'zod'

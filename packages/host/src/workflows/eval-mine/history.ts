@@ -64,7 +64,9 @@ export function evalMineAutoPorts(options: {
         if (!parsed.success) throw new Error(res.ok ? parsed.error.message : `HTTP ${res.status}`)
         health = parsed.data
       } catch (error) {
-        throw new Error(`gateway /health unreadable: ${error instanceof Error ? error.message : String(error)}`)
+        throw new Error(`gateway /health unreadable: ${error instanceof Error ? error.message : String(error)}`, {
+          cause: error,
+        })
       }
       return health.pools.filter((pool) => pool.evalEligible).reduce((sum, pool) => sum + pool.evalAvailableUsd, 0)
     },
@@ -119,7 +121,7 @@ export function evalMineAutoPorts(options: {
         return [
           {
             runId: run.id,
-            labelled: Number(run.labelled),
+            labelled: run.labelled,
             creditUsd: Number(row.credit ?? 0),
             iuUsd: Number(row.iu ?? 0),
           },

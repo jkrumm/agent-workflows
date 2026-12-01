@@ -26,7 +26,7 @@ const TILE_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1a2b4c"/><circle cx="32" cy="32" r="16" fill="#e8eefc"/></svg>'
 
 const COLORS = ['#c83c28', '#2864c8', '#28c850', '#c8b428']
-let files: string[] = []
+const files: string[] = []
 
 const write = (name: string, bytes: Uint8Array) => {
   const path = join(root, name)

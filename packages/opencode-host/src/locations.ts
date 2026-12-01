@@ -345,6 +345,7 @@ export class WarmCache {
   /** Evicts idle locations past `evictAfterMs`, stale ones, and the least recently used beyond `maxWarm`. */
   async tick(): Promise<void> {
     const now = this.now()
+    // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: evict awaits, and a live Map loop would visit entries inserted meanwhile
     for (const [directory, entry] of [...this.entries]) {
       if (this.entries.get(directory) !== entry || entry.inUse > 0) continue
       if (entry.state === 'cold') {

@@ -9,7 +9,7 @@ const PATTERNS: [RegExp, string][] = [
   [new RegExp(String.raw`(?<![\w.:/-])~[\w.-]*\/${PATH_END}`, 'g'), '<path>'],
   // `/Users/x/y`, `/etc/hosts`, and the single segment `/tmp`: a slash not preceded by a word character, dot, colon or
   // slash (so `agents/x` and `https://h/x` keep their inner slashes)
-  [new RegExp(String.raw`(?<![\w.:/-])\/[\w.@+-]+(?:\/[\w.@+-]*)*`, 'g'), '<path>'],
+  [/(?<![\w.:/-])\/[\w.@+-]+(?:\/[\w.@+-]*)*/g, '<path>'],
   [/\b(?:github_pat|ghp|gho|ghu|ghs|ghr|sk|xox[abprs])[-_][A-Za-z0-9_-]{16,}/g, '<redacted>'],
   [/\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/gi, 'Bearer <redacted>'],
 ]

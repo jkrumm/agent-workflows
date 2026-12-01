@@ -400,7 +400,9 @@ export class OpenCodeServer {
         state = JSON.parse(readFileSync(path, 'utf8')) as Partial<Persisted>
         if (typeof state !== 'object' || state === null) throw new Error('not an object')
       } catch (err) {
-        throw new Error(`${path} is corrupt (${(err as Error).message}); remove it to start a fresh server`)
+        throw new Error(`${path} is corrupt (${(err as Error).message}); remove it to start a fresh server`, {
+          cause: err,
+        })
       }
     }
     const next: Persisted = {

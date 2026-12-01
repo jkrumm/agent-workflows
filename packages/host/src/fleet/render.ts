@@ -278,9 +278,7 @@ export function renderText(snapshot: Snapshot, opts?: RenderTextOptions): string
       const branchName = project.git ? project.git.branch : '?'
       const dirty = project.git?.dirty ?? false
       const coloredBranch = `${CYAN}${branchName}${RESET}${dirty ? `${RED}*${RESET}` : ''}`
-      const projectLine =
-        `${BOLD}▸ ${project.name}  ${RESET}${coloredBranch}` +
-        (agentCountSuffix ? `${BOLD}${agentCountSuffix}${RESET}` : '')
+      const projectLine = `${BOLD}▸ ${project.name}  ${RESET}${coloredBranch}${agentCountSuffix ? `${BOLD}${agentCountSuffix}${RESET}` : ''}`
       lines.push(clampVisible(projectLine, lineMax))
     } else {
       lines.push(clampLine(`▸ ${project.name}  ${branch}${agentCountSuffix}`, lineMax))

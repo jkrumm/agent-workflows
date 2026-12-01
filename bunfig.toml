@@ -1,3 +1,7 @@
+[install]
+# basalt-config is the owner's own package, published by his own pipeline with npm provenance: the only package exempt from the release-age hold.
+minimumReleaseAgeExcludes = ["basalt-config"]
+
 [test]
 # Packages live under packages/; docs/spikes carry their own package.json and are never run from here.
 root = "packages"

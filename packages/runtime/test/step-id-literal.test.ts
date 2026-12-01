@@ -36,7 +36,7 @@ test('the lint flags computed ids and accepts literals', () => {
     "await ctx.step('ok', () => 1)",
     'await ctx.agent("fine", spec)',
     'await ctx.effect(`plain`, fn)',
-    `await ctx.step(\`id-$${'{i}'}\`, fn)`,
+    `await ctx.step(\`id-\${i}\`, fn)`,
     'await ctx.workflow(name, child, inputs)',
     'await ctx.score(gateId, draft)',
     "await ctx.continue('revise', draft, feedback)",

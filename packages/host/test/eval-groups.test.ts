@@ -61,7 +61,7 @@ describe('depthSuite', () => {
       const line = (id: string, input: object) => JSON.stringify({ id, input, reference: { expect: { any: ['x'] } } })
       writeFileSync(
         path,
-        [line('q', { query: 'one fact', depth: 'quick' }), line('s', { query: 'no depth given' })].join('\n') + '\n',
+        `${[line('q', { query: 'one fact', depth: 'quick' }), line('s', { query: 'no depth given' })].join('\n')}\n`,
       )
       const [q, s] = depthSuite.read(path)
       expect(q?.group?.({})).toBe('quick')

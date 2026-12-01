@@ -141,7 +141,7 @@ export interface FallbackPin {
 }
 
 /** IU serves function tools for the GPT-6.1 family only on `/v1/responses` (chat/completions 503s; probed 2026-10-26). */
-export const usesResponsesApi = (model: string): boolean => /^gpt-6\.1/.test(model)
+export const usesResponsesApi = (model: string): boolean => model.startsWith('gpt-6.1')
 
 /** Reasoning tokens count against `max_tokens` on the Messages wire: a thinking writer needs room. */
 export const ANTHROPIC_MIN_MAX_TOKENS = 32_000

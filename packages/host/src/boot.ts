@@ -353,6 +353,7 @@ export async function bootProcess(
     const agents = loadAgentDefinitions(agentsDir)
 
     // The platform is built before the agent host (the host needs its traceparent); the counters source binds late.
+    // oxlint-disable-next-line prefer-const -- late binding: the friction source closes over it before the host is built
     let owned: LazyAgentHost | undefined
     const frictionSource: FrictionSource = {
       stepSessions: async (step) => (await owned?.stepSessions(step)) ?? { sessions: [], incomplete: false },

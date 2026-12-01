@@ -26,8 +26,7 @@ export function parseExisting(text: string): { ok: true; file: ExcalidrawFile } 
     file: {
       type: 'excalidraw',
       version: 2,
-      source:
-        typeof (raw as { source?: unknown }).source === 'string' ? String((raw as { source: string }).source) : '',
+      source: typeof (raw as { source?: unknown }).source === 'string' ? (raw as { source: string }).source : '',
       elements: live as DocElement[],
       appState: parsed.data.appState,
       files: parsed.data.files,

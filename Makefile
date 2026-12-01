@@ -5,7 +5,7 @@ help:
 	@echo "make check   install, mini-registry lint (when the dotfiles checkout is present), then make static and make test (the merge gate; TEST_WORKERS=n sets the workers; the files of .heavy-tests run after, HEAVY_WORKERS=n)"
 	@echo "make check-fast  the lead tier: install, registry lint, make static, make test-fast, make usage; CI runs make check (the full gate) on the pull request head"
 	@echo "make test-fast  the tests the branch touches (bun test --changed against the merge base with origin/master, plus the repo scans; the whole suite when a change is outside the import graph): one test slot on the mini"
-	@echo "make static  oxfmt check, oxlint type-aware, tsc: one test slot, which the factory may place on its step host"
+	@echo "make static  basalt-config pin compare, oxfmt check, oxlint type-aware (zero warnings), tsc: one test slot, which the factory may place on its step host"
 	@echo "make test    bun test --parallel against a private Postgres cluster (CI: its service): one test slot, which the factory may place on its step host"
 	@echo "make usage   the suites that need the usage-tracker checkout's migrations (USAGE_TESTS); they run where this target runs, never on the step host"
 	@echo "make test-timings  re-record .bun-test-timings.json (how long each test file takes, so the slowest start first); run it on an idle machine and commit the result"
@@ -20,7 +20,7 @@ help:
 	@echo "make version print the deployed commit sha (data/deployed-sha), one line, read-only"
 	@echo "make verify  prove the deployment: the pinned OpenCode present, the healths at the sha (the gateway at its build), agw smoke ping and audio ping with their journal rows, the door's auth, three real Haiku calls through the gateway with their usage rows"
 
-# docs/spikes/** is excluded from every tool (see .oxfmtrc.json, .oxlintrc.json, tsconfig.json, bunfig.toml).
+# docs/spikes/** is excluded from every tool (see oxfmt.config.ts, .oxlintrc.json, tsconfig.json, bunfig.toml).
 # Tests need Postgres via AGW_TEST_PG_URL (and USAGE_TEST_PG_URL, admin, for the usage suites' scratch database); unset,
 # scripts/test-env.sh starts a private throwaway cluster for the run and sets both.
 # The test timeout scales with host load, sampled as each test file starts (bunfig.toml preload, packages/testing); tests that
@@ -83,10 +83,12 @@ static:
 	@$(call slot,static) make --no-print-directory static-steps
 
 static-steps:
+	@echo "==> pins (the four tool versions equal basalt-config's)"
+	@bun node_modules/basalt-config/src/pins.ts
 	@echo "==> format (oxfmt --check)"
 	@bunx --no-install oxfmt --check .
-	@echo "==> lint (oxlint --type-aware)"
-	@bunx --no-install oxlint -c .oxlintrc.json --type-aware packages
+	@echo "==> lint (oxlint --type-aware --deny-warnings)"
+	@bunx --no-install oxlint -c .oxlintrc.json --type-aware --deny-warnings packages
 	@echo "==> typecheck (tsc --noEmit)"
 	@bunx --no-install tsc --noEmit
 

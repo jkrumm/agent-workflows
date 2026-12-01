@@ -91,7 +91,7 @@ export const errorCode = (error: unknown): string | undefined =>
 
 /** True for the error a wall raised, in the handler or out of a nested `.call`: the run that sees it stops. */
 export const isBlockedError = (error: unknown): boolean =>
-  errorCode(error) === 'UPSTREAM_ERROR' && error instanceof Error && /^shop\.fetch: blocked \(/.test(error.message)
+  errorCode(error) === 'UPSTREAM_ERROR' && error instanceof Error && error.message.startsWith('shop.fetch: blocked (')
 
 interface Entry {
   value: unknown

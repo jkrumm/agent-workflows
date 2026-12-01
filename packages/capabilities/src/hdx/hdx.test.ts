@@ -405,6 +405,7 @@ describe('configuration', () => {
   })
 
   test('the local key comes from the environment, else from the dotenv file at call time', async () => {
+    // oxlint-disable-next-line prefer-const -- read by the first call before the test sets it
     let file: string | undefined
     const { by, hdx, opts } = setup({ env: { HYPERDX_LOCAL_ACCESS_KEY: '' }, deps: { readLocalEnvFile: () => file } })
     const missing = await errorOf(by['hdx.tools'].call({ env: 'local' }, opts))
@@ -673,7 +674,7 @@ describe('bounded reads', () => {
               {
                 tools: Array.from({ length: 300 }, (_, i) => ({
                   name: `t${i}`,
-                  description: `${'d'.repeat(4_000)}`,
+                  description: 'd'.repeat(4_000),
                   inputSchema: { type: 'object', big: 'e'.repeat(4_000) },
                 })),
               },

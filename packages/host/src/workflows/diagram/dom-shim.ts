@@ -138,5 +138,6 @@ export function installDomShim(fontsDir: string): void {
     'XMLSerializer',
     'FileReader',
   ])
+    // oxlint-disable-next-line typescript/no-extraneous-class -- a constructor stub: the shimmed globals must stay classes, callable only with new
     scope[name] ??= class {}
 }
