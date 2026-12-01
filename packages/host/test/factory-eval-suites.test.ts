@@ -82,8 +82,10 @@ describe('the committed suites', () => {
 
   test('queue, triage, screen: no case names a live Issue, every id is issue_eval_N', () => {
     for (const module of [factoryQueue, factoryTriage, factoryScreen])
-      for (const c of cases(module))
-        expect(JSON.stringify([c.input('/x', {}), c.reference]), c.id).not.toMatch(/issue_\d/)
+      for (const c of cases(module)) {
+        const ids = JSON.stringify([c.input('/x', {}), c.reference]).match(/"issue[_-][^"\s]*"/g) ?? []
+        for (const id of ids) expect(id, c.id).toMatch(/^"issue_eval_\d+"$/)
+      }
   })
 
   test('a suite that names its workflow is replayed on it, one that does not on its own id', () => {
