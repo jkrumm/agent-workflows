@@ -28,7 +28,7 @@ const isInvalidOutput = (error: unknown) => error instanceof StepFailed && error
 
 /** The agent's answer, with one retry in a new session on an answer of the wrong shape; two invalid ones fail the run. */
 async function steward(ctx: Ctx, deps: StewardDeps, stall: Stall): Promise<FactoryStewardOutputValue> {
-  const prompt = buildFactoryStewardPrompt(stall, stewardNonce(stall), ctx.param('stewardWording', ''))
+  const prompt = buildFactoryStewardPrompt(stall, stewardNonce(stall))
   // A shell and the read tools (agents/factory-steward/agent.json), the stall's directories granted as external ones. No
   // turn limit and no wall-clock ceiling: the idle watchdog is the one stop.
   const spec = {
