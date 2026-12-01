@@ -71,7 +71,7 @@ describe('the committed suites', () => {
     for (const action of STEWARD_ACTIONS) expect(labels).toContain(action)
   })
 
-  test('steward: every case names a placeholder Issue id the factory refuses, never a live one', () => {
+  test('steward: every case names its Issue by the placeholder shape issue_eval_N', () => {
     for (const c of cases(factorySteward)) {
       const { stall } = c.input('/x', {}) as { stall: { issue: string } }
       expect(stall.issue, c.id).toMatch(/^issue_eval_\d+$/)
