@@ -1,10 +1,10 @@
 .DEFAULT_GOAL := help
-.PHONY: help eval-mine-iris check check-fast static static-steps test test-fast test-fast-steps test-steps usage test-timings fmt deploy verify version live-routes install-opencode research-chrome shop-watch-setup shop-watch-teardown hyperdx-apply hyperdx-export
+.PHONY: help eval-mine-iris check check-fast static static-steps test test-fast test-fast-steps test-steps scan-steps usage test-timings fmt deploy verify version live-routes install-opencode research-chrome shop-watch-setup shop-watch-teardown hyperdx-apply hyperdx-export
 
 help:
 	@echo "make check   install, mini-registry lint (when the dotfiles checkout is present), then make static and make test (the merge gate; TEST_WORKERS=n sets the workers; the files of .heavy-tests run after, HEAVY_WORKERS=n)"
 	@echo "make check-fast  the lead tier: install, registry lint, make static, make test-fast, make usage; CI runs make check (the full gate) on the pull request head"
-	@echo "make test-fast  the tests the branch touches (bun test --changed against the merge base with origin/master; the whole suite when a change is outside the import graph): one test slot on the mini"
+	@echo "make test-fast  the tests the branch touches (bun test --changed against the merge base with origin/master, plus the repo scans; the whole suite when a change is outside the import graph): one test slot on the mini"
 	@echo "make static  oxfmt check, oxlint type-aware, tsc: one test slot, which the factory may place on its step host"
 	@echo "make test    bun test --parallel against a private Postgres cluster (CI: its service): one test slot, which the factory may place on its step host"
 	@echo "make usage   the suites that need the usage-tracker checkout's migrations (USAGE_TESTS); they run where this target runs, never on the step host"
@@ -40,6 +40,13 @@ HEAVY_TESTS := $(shell sed -e 's/\#.*//' .heavy-tests)
 # The suites that apply the usage-tracker checkout's migrations (a sibling repository only the mini has; they skip visibly without it,
 # as on CI). `make usage` runs them on the mini, so the step host's `make test` leaves them out.
 USAGE_TESTS := packages/middleware/test/usage-pg.test.ts packages/gateway/test/outbox-pg.test.ts
+# The tests that read the repo's files rather than import them, so `bun test --changed` never selects them for what they check
+# (a model id in a README under src, a hand-built call context, an AGENTS.md over its budget). Seconds together; no Postgres.
+# A new test that scans the tree belongs here.
+SCAN_TESTS := packages/routes/src/guard.test.ts packages/testing/src/context-budget.test.ts \
+	packages/testing/test/loopback-bind.test.ts packages/testing/test/schema-drop.test.ts \
+	packages/runtime/test/step-id-literal.test.ts packages/runtime/test/call-context.test.ts \
+	packages/capabilities/src/structured-output.test.ts
 BUN_TEST_BASE ?= --timings=.bun-test-timings.json
 # A red run costs slot-minutes and proves nothing that ships: a first pass that fails skips the heavy pass (a green run runs
 # both, so what ships is covered the same), and TEST_BAIL failures stop a pass from starting new files (bun's coordinator
@@ -100,17 +107,23 @@ check-fast:
 	@echo "==> check-fast passed (the full gate is CI's: make check)"
 
 # The step stays on the mini (not named in project.yaml `steps`): the selection reads this checkout's git history, which the step host
-# does not carry. packages/testing/src/fast-tier.ts picks `none`, `changed <merge base>` or `full <reason>`.
+# does not carry. packages/testing/src/fast-tier.ts picks `none`, `changed <merge base>` or `full <reason>`; the first two run
+# SCAN_TESTS besides (the full suite holds them).
 test-fast:
 	@$(call slot,test-fast) sh scripts/test-env.sh make --no-print-directory test-fast-steps TEST_WORKERS=$(TEST_WORKERS) HEAVY_WORKERS=$(HEAVY_WORKERS)
 
 test-fast-steps:
 	@sel="$$(bun packages/testing/src/fast-tier.ts)" || exit 1; echo "==> test-fast: $$sel"; \
 		case "$$sel" in \
-			none) ;; \
+			none) $(MAKE) --no-print-directory scan-steps ;; \
 			full*) $(MAKE) --no-print-directory test-steps ;; \
-			*) $(MAKE) --no-print-directory test-steps CHANGED="--changed=$$(echo "$$sel" | cut -d" " -f2)" ;; \
+			*) $(MAKE) --no-print-directory scan-steps && $(MAKE) --no-print-directory test-steps CHANGED="--changed=$$(echo "$$sel" | cut -d" " -f2)" ;; \
 		esac
+
+scan-steps:
+	@echo "==> test (the repo scans, SCAN_TESTS)"
+	@for f in $(SCAN_TESTS); do [ -f "$$f" ] || { echo "SCAN_TESTS names $$f, which is not a file"; exit 1; }; done
+	@bun test --parallel=1 $(SCAN_TESTS)
 
 # Home, and no slot: two light files on one worker (a slot would queue it behind a guessed 3.5 GiB first), and the suites need the usage-tracker checkout.
 usage:

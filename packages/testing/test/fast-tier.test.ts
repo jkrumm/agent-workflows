@@ -9,9 +9,15 @@ test('TypeScript under a package runs the tests its import graph reaches', () =>
   expect(pick(['packages/host/test/friction.test.ts', 'docs/concept.md'])).toEqual({ mode: 'changed', base })
 })
 
-test('docs and top-level markdown alone run no test', () => {
+test("docs, top-level markdown and a package's README alone select no test", () => {
   expect(pick(['docs/waves/PLAN.md', 'README.md', 'AGENTS.md'])).toEqual({ mode: 'none' })
+  expect(pick(['packages/gateway/README.md', 'packages/host/src/review/README.md'])).toEqual({ mode: 'none' })
+  expect(pick(['packages/limits/README.md', 'packages/limits/src/spend.ts'])).toEqual({ mode: 'changed', base })
   expect(pick([])).toEqual({ mode: 'none' })
+})
+
+test('a test file of the testing package selects itself; its support stays outside', () => {
+  expect(pick(['packages/testing/test/loopback-bind.test.ts'])).toEqual({ mode: 'changed', base })
 })
 
 test('what the import graph cannot see runs the whole suite', () => {
@@ -20,6 +26,8 @@ test('what the import graph cannot see runs the whole suite', () => {
     'deploy/com.jkrumm.agent-workflows-host.plist.template',
     'agents/check/AGENTS.md',
     'packages/capabilities/playbook/core.md',
+    'packages/audio/src/workflows/podcast/show-bible.md',
+    'packages/host/src/workflows/factory-hygiene/eval/fixture/README.md',
     'packages/host/package.json',
     'packages/testing/src/pg.ts',
     'bun.lock',
