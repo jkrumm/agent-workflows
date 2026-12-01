@@ -39,7 +39,7 @@ Names only; values come from 1Password through `secrets-run`, never from the rep
 | `AGW_DRIFT_RATE`, `AGW_DRIFT_INTERVAL_S` | no | drift: the share of finished production runs scored after the fact (default `0.1`, `0` turns it off) and the tick (default 300 s); a bad value refuses to start |
 | `AGW_EVAL_DIR`, `AGW_EVAL_HOME` | no | `agw eval run`: where `<workflow>/cases.jsonl` live (default `~/.local/share/agent-workflows/eval`) and the root a case's `repo` is relative to (default `$HOME`) |
 | `AGW_VOICE_PATH` | no | the voice guide `prose` checks and names in its brief; default the brain vault's `voice.md`. Unreadable or empty: `prose` fails before any model call, naming this variable |
-| `FACTORY_READ_TOKEN` | no | the factory's read-only token: the OpenCode server passes it to its tool shells, so the plan steward (`src/workflows/factory-plan/README.md`) runs `factory read` verbs (`.env.tpl` resolves it; unset, those verbs exit 3). Never the owner token |
+| `FACTORY_READ_TOKEN` | no | the factory's read-only token: the OpenCode server passes it to its tool shells, so the plan and stall stewards (`src/workflows/factory-plan/README.md`, `src/workflows/factory-steward/README.md`) run `factory read` verbs (`.env.tpl` resolves it; unset, those verbs exit 3). Never the owner token |
 | `FACTORY_TOKEN`, `AGW_FACTORY_BIN`, `AGW_AGENT_STALE_HOURS`, `AGW_CLAUDE_ACCOUNT_BIN` | no | the agents overview (§Host reads, `src/workflows/overview/README.md` §Environment): the token the `factory read` calls need (`.env.tpl` resolves it; without it `agw agents` answers no projects and a warning), the factory CLI (default `~/.local/bin/factory`, else `factory` on `PATH`), the stale threshold and the `claude-account` CLI of the Max quota |
 | `AGW_BRAIN_DIR` | no | the vault the `brain.*` capabilities read (default `~/SourceRoot/brain`); a path that is no directory is `NOT_CONFIGURED` |
 
@@ -174,10 +174,13 @@ appears as `POST /workflows/…` and `agw <id words>` with no other code.
 ## Tool gate
 
 `src/tool-gate/` is how an agent reaches the platform without a shell. One `ToolGate` per host process, built in
-`boot` and handed to workflows as `WorkflowDeps.toolGate`; research and `otel` open grants on it with their own tools (`brain` will).
+`boot` and handed to workflows as `WorkflowDeps.toolGate`; research, `brain` and `otel` open grants on it with their own tools,
+and so does `factory-steward`, a shell agent that takes only the telemetry reads from it (they cost nothing, so it binds
+their usage to nothing).
 
 - **Why a gate.** An agent reading untrusted input (web pages, logs, notes) must not hold a shell, and a shell reaches
-  the host's full API secret on disk. The gate is a loopback `Bun.serve` (no idle timeout: a capability call may
+  the host's full API secret on disk (the shell agents are the accepted risk of `packages/opencode-host/README.md`, and are
+  never handed that secret). The gate is a loopback `Bun.serve` (no idle timeout: a capability call may
   outlast Bun's 10 s cut; the grant's abort ends it) whose only verbs are the tools of a grant, only for the sessions
   of a step that is running now. Its key is per process, in `<stateDir>/gate.json` (0600), outside every location (the
   sessions deny `external_directory`); it is not the API secret and opens nothing but these tools. `close` removes a

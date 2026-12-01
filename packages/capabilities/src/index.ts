@@ -63,11 +63,14 @@ export {
 // The `factory-steward`, `factory-queue`, `factory-triage`, `factory-screen`, `factory-errand`, `factory-errand-needed` workflows share their seats' vocabulary, input limits and guards.
 export {
   buildFactoryStewardPrompt,
+  factoryStewardAnswer,
   factoryStewardInput,
   factoryStewardOutput,
   guardSteward,
   STALL_CAUSES,
   STEWARD_ACTIONS,
+  STEWARD_SUBMIT_RETRY,
+  stewardNonce,
   type FactoryStewardInput,
   type FactoryStewardOutput,
 } from './capabilities/factory-steward.ts'
