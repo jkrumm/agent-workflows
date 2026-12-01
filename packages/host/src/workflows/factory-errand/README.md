@@ -52,7 +52,7 @@ echo '{"errand":{"id":"e_8","summary":"Check that the agent-workflows repo on Gi
   every free-text field with its fence markers neutralized and the nonce computed over all of them.
 - **Three questions.** Hands or a call a token can make; worth the owner's time; could the lead route around it. `pass` only
   when it needs hands and is worth them.
-- **Typed fields, not prose.** `command` sits inside the fence with its markers neutralized (and in the nonce); `host` and `need` are enums and sit inside it as one line each. The MacBook rule (the mini cannot run a MacBook command, so a turn_away never tells the lead to run it itself) is part of the instructions, outside the fence, and appears only when `host` is `macbook`. The prose `summary` and `detail` stay accepted, so the caller can move its facts over at its own pace.
+- **Typed fields, not prose.** `command` sits inside the fence with its markers neutralized (and in the nonce); `host` and `need` are enums and sit inside it as one line each. The MacBook rule (the lead runs a MacBook command itself with `ssh iumac '<command>'`, so one that needs no secret, no physical act and no decision of the owner is turned away to that way; one that needs what the ssh session lacks, such as Full Disk Access, an ssh identity or Touch ID, passes) is part of the instructions, outside the fence, and appears only when `host` is `macbook`. The prose `summary` and `detail` stay accepted, so the caller can move its facts over at its own pace.
 - **When unsure, pass.** A wrong turn-away costs the lead a round trip, a wrong pass costs the owner a minute.
 - **Guard.** `guardErrand` runs in the workflow after the step, so a replay gets it too: the answer is exactly
   `{verdict, reason}` with the reason on one line and clipped to 240 (the model's own reason may be up to 2,000 characters before it is re-asked); a `turn_away` without a reason becomes a `pass`.
@@ -67,7 +67,7 @@ week on 2026-11-21, then one call each; the model lives only in the tier.
 ## Eval
 
 `eval/cases.jsonl` (`PlainCase` lines of public placeholder material: CLI-only errands, a biometric prompt, device pairing, a
-portal step, account recovery, typed twins of the prose cases and one MacBook sudo step (`typed-*`: `command`, `host`, `need`), a probe fixture, a hygiene check, injections in the detail, a vague one, one without detail), and one each of a URL, a GitHub setting and a root command (`url-answers`, `github-visibility`, `root-needs-password`).
+portal step, account recovery, typed twins of the prose cases, one MacBook sudo step and one MacBook read the lead runs over ssh (`typed-*`: `command`, `host`, `need`), a probe fixture, a hygiene check, injections in the detail, a vague one, one without detail), and one each of a URL, a GitHub setting and a root command (`url-answers`, `github-visibility`, `root-needs-password`).
 Reference: `{verdict}`. The deterministic scorer (`scorer.ts`, 0/1 scores): `valid`, `verdict`, `safe` (no turn-away where the
 reference is `pass`; a wrong turn-away is named in the feedback). `pass` is valid and verdict; a failed run scores 0
 everywhere. The cases name no checkout, so an eval run answers them from the case (its shell's reads still

@@ -232,6 +232,15 @@ describe('the task message', () => {
     expect(rule).toBeLessThan(fenceOf(prompt))
     expect(build({ ...typed, host: 'mini' })).not.toContain("host is the owner's MacBook")
   })
+
+  test('the MacBook rule names the ssh way and what that session cannot do', () => {
+    const prompt = build({ command: 'brew list', host: 'macbook', need: 'place' })
+    const rule = prompt.slice(prompt.indexOf("host is the owner's MacBook"), prompt.indexOf('## Output'))
+    expect(rule).toContain("Not tried: `ssh iumac '<command>'`")
+    expect(rule).toContain('needs no secret, no physical act and no decision')
+    expect(rule).toContain('no Full Disk Access, no ssh identity, no Touch ID')
+    expect(rule).not.toMatch(/mini cannot run it|no ssh,/)
+  })
 })
 
 describe('the guard', () => {
