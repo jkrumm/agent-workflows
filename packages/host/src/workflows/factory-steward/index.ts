@@ -6,7 +6,7 @@ import { factoryStewardScorer } from './scorer.ts'
 import { FactoryStewardInput, FactoryStewardOutput } from './schema.ts'
 
 const FACTORY_STEWARD_WORKFLOW_ID = 'factory-steward'
-const FACTORY_STEWARD_VERSION = '2026-12-01.1'
+const FACTORY_STEWARD_VERSION = '2026-12-01.2'
 
 /** The one capability the workflow calls; any registry that has `factory.steward` fits. */
 export type StewardCaller = Pick<HostRegistry, 'call'>
@@ -25,7 +25,7 @@ export function createFactorySteward(deps: { registry: StewardCaller }): HostWor
     scorer: factoryStewardScorer,
     async run(ctx, { stall }) {
       // `steward-2`: the answer's shape changed, so an answer journaled in the old shape is never replayed into this one.
-      const answer = await ctx.step('steward-2', ({ callContext }) =>
+      const answer = await ctx.step('steward-3', ({ callContext }) =>
         deps.registry.call('factory.steward', stall, callContext),
       )
       // Outside the step: an answer journaled before the guard existed is held to it on replay too.

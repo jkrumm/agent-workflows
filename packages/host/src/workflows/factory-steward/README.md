@@ -11,7 +11,7 @@ echo '{"issue":"issue_12","repo":"app","title":"…","kind":"bug","cause":"block
 | | |
 |-|-|
 | Input (stdin JSON) | `{issue, repo, title, kind, cause, detail, stalledMinutes, attempt, restarts, regressions, stewardWakes, notes[], history[]}`; the CLI reads it as the workflow's one `stall` property, so the HTTP body is `{"stall": {…}}`. `cause` is `wall`, `unreported`, `blocked`, `lead_gone` or `regressed`. `title`, `detail`, `notes` and `history` are untrusted data. An optional `case` carries the case file (`docs/factory-input.md` §The case file); a request without one is answered as before |
-| Output | the run envelope's `output`: `{action: wake\|requeue\|backoff\|drop\|errand\|none, note, reason, checked?, errand}`, the shape of software-factory's `StewardAnswer`. `errand` is `{summary, detail?, need: secret\|hands\|place, command, check}` (`check` exits 0 while it is still needed) for `errand` and `null` otherwise |
+| Output | the run envelope's `output`: `{action: wake\|requeue\|backoff\|drop\|errand\|none, note, reason, checked, errand}`, the shape of software-factory's `StewardAnswer`. `errand` is `{summary, detail?, need: secret\|hands\|place, command, check}` (`check` exits 0 while it is still needed) for `errand` and `null` otherwise |
 | Shape | one journaled step (`steward`), one tool-free call to the internal `factory.steward` capability |
 | Pending | exit 10 like every workflow (`agw run wait <runId>`) |
 
@@ -34,6 +34,10 @@ echo '{"issue":"issue_12","repo":"app","title":"…","kind":"bug","cause":"block
   `detail` or of a note becomes `none` too, so the seat neither writes shell text nor cuts it short. The boundary is the
   factory's: it runs neither string of a steward's errand and stores both as words in the Errand's detail, which a person
   reads before running anything (the stall is untrusted data). It also holds the errand to the shape rules of a lead's.
+- **No optional field on the wire.** The structured-output grammar writes the fields in schema order, optional ones at their
+  place or not at all. A field the prompt shows later than the schema holds it ends up inside the last string: `detail`
+  inside `errand.check`, which the guard then refused, so no errand got through (5 of 6 calls, 0 of 6 with every field
+  required in the prompt's order; 2026-12-01). A test holds the schema to the prompt's order.
 - **A failure fails the run.** A call that fails gives no answer; `none` is the model's own answer or a guard's, and the factory
   waits the stall out (a backoff) after a few of them.
 
