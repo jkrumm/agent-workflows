@@ -1,7 +1,6 @@
 import type { LlmDeps } from '../llm/model-call.ts'
 import { createDecide } from './decide.ts'
 import { createDigest } from './digest.ts'
-import { createFactoryErrand } from './factory-errand.ts'
 import { createFactoryErrandNeeded } from './factory-errand-needed.ts'
 import { createFactoryQueue } from './factory-queue.ts'
 import { createFactoryScreen } from './factory-screen.ts'
@@ -30,7 +29,6 @@ export function createLlmCapabilities(deps: LlmDeps) {
     createFactoryQueue(deps),
     createFactoryTriage(deps),
     createFactoryScreen(deps),
-    createFactoryErrand(deps),
     createFactoryErrandNeeded(deps),
     createDigest(deps),
   ] as const

@@ -82,8 +82,11 @@ export {
   type FactoryQueueOutput,
 } from './capabilities/factory-queue.ts'
 export {
+  buildFactoryErrandPrompt,
+  ERRAND_SUBMIT_RETRY,
   ERRAND_VERDICTS,
-  factoryErrandCall,
+  errandNonce,
+  factoryErrandAnswer,
   factoryErrandInput,
   factoryErrandOutput,
   guardErrand,
