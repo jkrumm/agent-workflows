@@ -70,6 +70,7 @@ describe('lazyOpenCodeHost', () => {
       return {
         endpoint: () => ({ baseUrl: 'http://127.0.0.1:1', password: 'x' }),
         ready: async () => {},
+        grantShell: () => {},
         start: () => starts(++calls.started),
         close: async () => {
           calls.closed++

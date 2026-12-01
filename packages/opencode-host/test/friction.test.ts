@@ -275,6 +275,7 @@ function setup() {
   const server = {
     endpoint: () => ({ baseUrl: `http://127.0.0.1:${fake.port}`, password: 'pw' }),
     ready: async () => {},
+    grantShell: () => {},
   }
   const makeHost = () =>
     new OpenCodeHost({

@@ -23,8 +23,9 @@ echo '{"issue":"issue_12","repo":"agent-workflows","title":"Ship the release","k
   that decide the action are the task message (`packages/capabilities/src/capabilities/factory-steward.ts`), so nothing
   reachable over HTTP is a free prompt. No GitHub credentials reach the shell: what is pushed is read from local refs.
 - **It acts through its answer only.** The agent reads; software-factory applies the answer and records it under the actor
-  `steward`. The prompt and the agent's instructions say so and nothing refuses a write: the shell is the boundary of every
-  shell agent (`packages/opencode-host/README.md` §Accepted risk).
+  `steward`. The prompt and the agent's instructions say so, and its shell holds it: the `read` sandbox refuses every write
+  outside its temp directory, every network but the factory's reads and every signal to another process
+  (`packages/opencode-host/README.md` §Shell sandbox).
 - **No cap but the idle watchdog.** The runaway cap's history is of single calls of a few seconds, so this workflow is
   never judged below the static default ceiling (`hostRunawayCap`, `packages/host/src/boot.ts`).
 - **Data is fenced.** Title, detail, notes and history sit under one per-call random fence with the markers made inert, rules

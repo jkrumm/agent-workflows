@@ -84,8 +84,8 @@ allowed directory"): the grant is matched against the path the agent names, not 
 is read, globbed and grepped like any file below `repo`, and its content reaches the session. The host cannot close this.
 Callers must: a throwaway clone (review v4's `pr`/`branch` mode) has every symlink whose realpath leaves the clone deleted
 right after checkout; the caller's own live checkout (`check`) is never edited, so **a symlink in
-a work tree the caller hands an agent is an accepted risk**, the same trust as the rest of this section (one server, one
-key, a shell-capable agent reads what the user can): the repo is the owner's, and a read-only reader cannot write the link.
+a work tree the caller hands an agent is an accepted risk**, the same trust as a shell's reads (§Shell sandbox): the repo is
+the owner's, and a read-only reader cannot write the link.
 
 ## Structured output
 
@@ -198,26 +198,60 @@ the hosts file reached the session (`test/live.test.ts`, "cannot read, search or
 So `external_directory: deny` (server config) confines `read`, `glob`, `grep` and `write`/`edit` to the location;
 no extra path rules are needed.
 
-### Accepted risk: one server, one door token, shell reach
+### Shell sandbox
 
-**The shell agents' boundary is their shell.** `check`, `factory-plan`, `factory-steward` and `factory-errand` run with `permissions.shell: true`; the `edit` and `write` tools are
-refused, but a shell can still write any file the user can (`echo > file`, `git checkout`, …). Nothing in the policy
-confines it; the boundary is the agent's prompt and the tree it is pointed at. Their shells also hold `FACTORY_READ_TOKEN`
-(when the host has it): any shell agent can read the factory's state, and the factory refuses that token every write.
-`factory-errand` is also told the owner's home, to try an Errand's other way: its instructions put it in front of
-`secrets-run read` (output thrown away; a personal ref the cache lacks is fetched and kept) and `gh` reads. That `gh`
-login can write; only the instructions keep it to reads.
+Every shell tool command of a shell agent runs under a macOS sandbox profile (`src/sandbox.ts`, `sandbox-exec`). The
+server's config sets `shell` to one wrapper (`<stateDir>/opencode/sandbox/shell-<hash>/agw-shell`). It reads
+`OPENCODE_SESSION_ID`, which the shell tool sets itself, and runs that session's grant; a command with no session or no
+grant exits 126, a call of the server's own shell API too. The host writes the grant before every turn (`prompt`) and
+again in `wait` (a resume after a deploy). So nothing depends on a plugin loading, and a gap refuses instead of running
+unconfined. Two things would run unconfined: a build that ignores the configured `shell`, and a wrapper that is no file
+(OpenCode then takes `/bin/zsh`; the host rewrites it on every spawn and grant). `test/live-gateway.test.ts` ("the shell
+tool runs under the sandbox of its session") proves the first on the pinned build: run it after every version bump.
+
+An agent names its profile in `agent.json` (`permissions.sandbox`); unnamed is `read`.
+
+| | `read` (`factory-plan`, `factory-steward`) | `read-secrets` (`factory-errand`) | `check` (`check`) |
+|-|-|-|-|
+| File writes | its session's temp directory | the same | that, the step's `allowDirectories` (the checked tree, without `.git` itself, `.git/hooks` and `.git/config`) and the factory's host-local test slots |
+| Network | the factory reads port only | the same | any loopback port but the OpenCode server's; unix sockets in its temp and the tree |
+| Reads | all but the list below | the list below without the secrets cache and its key | as `read` |
+
+- **Unreadable:** the server's `server.json`, agw's door tokens, the secrets cache and its age key, `~/.ssh`, the
+  keychains, the `gh` logins (paths: `sandbox.ts`). Every other file the user can read stays readable.
+- **No network beyond loopback**, unix sockets included (herdr-core, Docker). So in these shells `gh`, a `curl` to a public
+  host, `ssh` and a service-account read all fail.
+- **Signals** reach only what the same command started. **Other processes** cannot be inspected, and `kern.procargs` is
+  denied: without that, `sysctl` read the host's environment, every secret in it, from inside a sandbox (measured).
+- **No one else runs it:** AppleEvents, LaunchServices, launchd jobs, preference writes and every Mach service but user
+  lookup and logging are denied. setuid programs (`sudo`, `ps`) do not start in a sandbox.
+- **The environment** loses the server's password and config and the gateway's address and door token. `TMPDIR`,
+  `TMPPREFIX` (zsh here-documents) and `XDG_CACHE_HOME` are the session's temp; `check` gets a `HOME` there too. Without
+  the per-user temp directory `mktemp` follows `TMPDIR`, `/usr/bin` developer shims warn and are slow (the real `make` is
+  first on `PATH`), and a here-document of `/bin/bash` 3.2 fails unless the working directory is writable.
+- **The factory reads port** (`src/factory-reads.ts`, in the host process, its port kept in `server.json`) passes a `GET`
+  or `HEAD` that carries `FACTORY_READ_TOKEN` to the factory, and nothing else. A profile cannot tell a read from a write,
+  and the factory CLI resolves the owner token itself where it can read secrets. A `read` or `read-secrets` shell's
+  `FACTORY_URL` names this port. While no host process runs, those shells reach no factory.
+
+macOS only: elsewhere `sandbox-exec` is missing and every shell command fails.
+
+### Accepted risk: one server, one door token, what the profiles still allow
+
+- **Reading.** A shell reads the user's other files (`.env` files, source, logs). What it reads can leave only in the
+  session's model calls and its answer; `check` can also hand it to a loopback service.
+- **`read-secrets`.** The Errand screen can read any secret the cache holds. It cannot send one anywhere but into its
+  model context and answer; only its instructions keep a value out of those.
+- **`check`.** It runs a repository's own tests, so it writes in the checked tree (the caller's live checkout, unless the
+  caller hands it a clone: a planted `Makefile` or script runs the next time someone runs it) and reaches every other
+  loopback service, the shared Chrome (a browser with a network), the factory and databases included. It holds no secret
+  for those that ask for one, beyond `FACTORY_READ_TOKEN`.
+- **`read`, `glob`, `grep`** run in the server, outside any profile; the permission rules confine them (above).
 
 One server and one door token serve every agent; the server's env holds no provider key, only the token of the caller
-`agw-opencode` and the server password. A shell-capable agent can read anything the user can (the password file, the
-token in the server's env through `ps`, the user's files by absolute path) and so can call the gateway as
-`agw-opencode`: spend on the owner's pools and IU, on rows that lane `agw_workflow`, with any `x-agw-*` value it likes.
-The gateway's other paths (`/gemini`, `/replicate`, `/decisions`) are open to the token too. It cannot read an IU or
-Claude key and it cannot open the API; rotating the token is one line in `data/door-tokens`
-and a restart (`AGENTS.md`, "The doors' callers"). The user's own files stay in reach, so `.env` files and a secrets cache
-a shell can read are outside this boundary. Mitigations: the shell tool is denied unless an agent opts in, the server's
-`HOME` is its own (no `~/.claude`, `~/.agents` or dotfiles at `~`), the env is an allow-list, the server listens on
-loopback with a password. Decided by the lead on that evidence, not an isolation boundary.
+`agw-opencode` and the server password. No tool shell gets either, none can open the server's port, and neither the
+password file nor another process's environment is readable from one. The server's `HOME` is its own (no `~/.claude`,
+`~/.agents` or dotfiles at `~`), its env is an allow-list, and it listens on loopback with a password.
 
 The allow-list forwards no `OTEL_EXPORTER_OTLP_*` and sets `OTEL_SDK_DISABLED=true`, so the ClickStack ingest key
 (`OTEL_EXPORTER_OTLP_HEADERS` of the host) is not in the server's env or its tool shells. The server's own spans
@@ -636,6 +670,7 @@ the host and as a spawned `opencode` stand-in (`@agent-workflows/testing/opencod
 
 | File | Covers |
 |-|-|
+| `sandbox.test.ts` | macOS only (skipped on CI's Linux): each shell agent of `agents/` through the installed wrapper and its grant (what fails and what works, §Shell sandbox); the factory reads port's verbs and token (everywhere) |
 | `host.test.ts` | a turn's output and usage; structured output: the schema in the location's result plugin, `AGENTS.md` and permissions, the handle's marker, the value returned, a follow-up turn and a continue with another output refused, a fenced-JSON text answer and a rejected call failing `invalid_output`, a wrapped root and a keyless call, refusals at open (no schema, the conversion's reason, unresolvable refs), a handle without the marker, the fallback session's rule; prompt idempotency (twice, and across a restart); open idempotency per key, the retry generation, a retry re-attaching a still-running session; a failed turn; an outcome-less idle; cost 0 priced by rate, unpriced without one; permissions; a pending prompt is running, a missing one fails after the grace; incremental reads; a wait surviving a kill and restart with one resume and no second prompt; a finished session read, not resumed; the provider-balance fallback (one reopen, re-attach without a second prompt, no fallback after a turn that ran, none for other failures or with `fallback: null`, abort reaching it); steer dedupe by signal; abort twice; tool events per wait; shell output as progress; warm, evict, hash directories and pruning |
 | `server.test.ts` | the env allow-list (no provider key, no API secret), `gatewayFromEnv`, `installPlugin`, the server's own HOME and the file-watcher flag; a wedged server SIGTERMed, SIGKILLed and restarted on the same port; a crash restarted; adoption by the next process; drift restart; a foreign pid neither adopted nor signalled; corrupt `server.json`; a version mismatch refused; shim resolution; a wait in flight across a liveness kill; the config |
 | `locations.test.ts` | compile, hash directories, the hash, ancestor leaks, path escapes, pruning, the temp sweep; the warm cache under concurrency: single-flight, failed warm, failed evict, shrink re-check, use during evict, reset, changed content |

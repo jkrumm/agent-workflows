@@ -18,7 +18,9 @@ import { delimiter, isAbsolute, join } from 'node:path'
 import type { Logger } from '@agent-workflows/runtime'
 import { createClient, type Endpoint } from './client.ts'
 import { ATTRIBUTION_PLUGIN, buildServerConfig, gatewayFromEnv } from './config.ts'
+import { type FactoryReads, startFactoryReads } from './factory-reads.ts'
 import { DEFAULT_STATE_DIR } from './locations.ts'
+import { grantShell, installShell, pruneGrants, type SandboxKind } from './sandbox.ts'
 
 type Env = Record<string, string | undefined>
 
@@ -63,7 +65,12 @@ export type ServerOptions = {
  * `fingerprint` is the hash of the env and command the running server was started with (drift detection); `pid`
  * is the child this supervisor spawned, the only pid it ever signals or adopts.
  */
-type Persisted = { port: number; password: string; fingerprint?: string; pid?: number }
+type Persisted = { port: number; password: string; fingerprint?: string; pid?: number; factoryPort?: number }
+
+/** Where the factory CLI looks when `FACTORY_URL` is unset. */
+const DEFAULT_FACTORY_URL = 'http://127.0.0.1:7793'
+/** A grant no turn renewed for this long belongs to a finished session. */
+const GRANT_RETENTION_MS = 7 * 24 * 3_600_000
 
 /** A child process or an adopted server, addressed by pid. */
 type Proc = { pid: number; alive: () => boolean; waitExit: (ms: number) => Promise<boolean> }
@@ -190,6 +197,7 @@ export class OpenCodeServer {
   /** Aborted by `close()`: cuts a restart's backoff short. */
   private readonly shutdown = new AbortController()
   private config: Record<string, unknown> | null
+  private factoryReads: FactoryReads | null = null
   private restarts = 0
   private readonly restartListeners = new Set<() => void>()
 
@@ -248,6 +256,8 @@ export class OpenCodeServer {
   async start(): Promise<void> {
     for (const dir of ['data', 'config', 'state', 'cache', 'home']) mkdirSync(join(this.root, dir), { recursive: true })
     this.persisted = await this.loadOrCreateState()
+    await this.serveFactoryReads()
+    pruneGrants(this.root, GRANT_RETENTION_MS)
     if (!(await this.adopt())) await this.spawnAndBoot()
     this.healthy.open()
     this.timer = setInterval(() => void this.tick(), this.opts.livenessIntervalMs)
@@ -261,8 +271,50 @@ export class OpenCodeServer {
     this.healthy.fail(new Error('opencode server supervisor is closed'))
     if (this.timer) clearInterval(this.timer)
     this.timer = null
+    this.factoryReads?.stop()
+    this.factoryReads = null
     await this.restarting?.catch(() => {})
     if (options.stop && this.proc) await this.terminate(this.proc)
+  }
+
+  /**
+   * The sandbox of a shell agent's session (README §Shell sandbox): its commands run under the profile of `kind`, and
+   * `check` writes in `writable`. Called before every turn; a session without a grant runs no command.
+   */
+  grantShell(sessionId: string, grant: { kind: SandboxKind; writable: readonly string[] }): void {
+    if (!this.persisted) throw new Error('opencode server not started')
+    installShell(this.root)
+    grantShell({
+      ...grant,
+      sessionId,
+      root: this.root,
+      serverPort: this.persisted.port,
+      factoryPort: this.persisted.factoryPort ?? null,
+    })
+  }
+
+  /**
+   * The read-only way to the factory, on a port kept in `server.json` (a grant names it, and outlives this process).
+   * Only with the read token. A port that is taken leaves the shells without the factory; the next tick tries again.
+   */
+  private async serveFactoryReads(): Promise<void> {
+    const token = this.env.FACTORY_READ_TOKEN?.trim()
+    if (!token || this.factoryReads || this.closed || !this.persisted) return
+    if (this.persisted.factoryPort === undefined) {
+      this.persisted.factoryPort = await freePort()
+      this.writeState(this.persisted)
+    }
+    try {
+      this.factoryReads ??= startFactoryReads({
+        upstream: this.env.FACTORY_URL?.trim() || DEFAULT_FACTORY_URL,
+        token,
+        port: this.persisted.factoryPort,
+      })
+    } catch (err) {
+      this.logger.warn('opencode factory reads port is not free; agent shells reach no factory until it is', {
+        error: (err as Error).message,
+      })
+    }
   }
 
   /** Forces a restart now (tests, operator). */
@@ -307,6 +359,7 @@ export class OpenCodeServer {
 
   private async tick(): Promise<void> {
     if (this.closed || this.restarting) return
+    await this.serveFactoryReads()
     if (await this.probe()) {
       this.failures = 0
       return
@@ -351,6 +404,7 @@ export class OpenCodeServer {
       password: state.password ?? randomBytes(24).toString('base64url'),
       ...(state.fingerprint ? { fingerprint: state.fingerprint } : {}),
       ...(typeof state.pid === 'number' ? { pid: state.pid } : {}),
+      ...(typeof state.factoryPort === 'number' ? { factoryPort: state.factoryPort } : {}),
     }
     if (next.port !== state.port || next.password !== state.password) this.writeState(next)
     return next
@@ -368,7 +422,8 @@ export class OpenCodeServer {
   private launch(): { command: string[]; env: Record<string, string>; fingerprint: string } {
     const persisted = this.persisted as Persisted
     this.command ??= [resolveOpencodeBinary(this.env)]
-    this.config ??= buildServerConfig({ plugin: installPlugin(this.root) })
+    const shell = installShell(this.root)
+    this.config ??= buildServerConfig({ plugin: installPlugin(this.root), shell })
     const env = serverEnv({ root: this.root, password: persisted.password, config: this.config, env: this.env })
     const sorted = Object.entries(env).sort(([a], [b]) => (a < b ? -1 : 1))
     const fingerprint = createHash('sha256')

@@ -333,6 +333,7 @@ describe('OpenCodeServer', () => {
           polls++
           return s.ready(signal)
         },
+        grantShell: (sessionId, grant) => s.grantShell(sessionId, grant),
       },
       agents: [{ name: 'tester', agentsMd: '# t\n', route: 'check' }],
       stateDir: dir,
