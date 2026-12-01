@@ -307,8 +307,8 @@ LLM, no key, about 10 s):
 
 | Question | Result |
 |-|-|
-| All three legs | the base and the key arrive as configured (`x-api-key` on `/anthropic/v1/messages?beta=true`, `authorization: Bearer` on `/openai/v1/*`); the seven `x-agw-*` headers on each. The provider id `anthropic` is what adds `?beta=true`; the gateway routes on the path and passes the query on |
-| `x-agw-fallback: none` | on the Anthropic leg, not on the other two |
+| The Anthropic and Responses legs | the base and the key arrive as configured (`x-api-key` on `/anthropic/v1/messages?beta=true`, `authorization: Bearer` on `/openai/v1/responses`); the seven `x-agw-*` headers on each. No table route reaches the chat leg (`iu-chat`), so it is not probed. The provider id `anthropic` is what adds `?beta=true`; the gateway routes on the path and passes the query on |
+| `x-agw-fallback: none` | on the Anthropic leg, not on the Responses leg |
 | A child session | a real `subagent` call: the child's request carries the root's run and step, and `x-opencode-parent-session-id` |
 | A follow-up turn | `x-agw-step` is the continuing step |
 | `traceparent` | **does not land.** OpenCode's HTTP client writes its own (with `b3`) at send time, after `model.request` and after `http.request` too (probed). The `traceparent` the host sends with its API calls does not reach it either. So the gateway's span sits in OpenCode's trace, not under the step; the join is `x-agw-run-id` and `x-agw-step`. So the host neither stores nor sets it |
