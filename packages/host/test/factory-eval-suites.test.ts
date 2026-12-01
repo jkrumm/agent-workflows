@@ -5,6 +5,8 @@ import type { Json, ScoreJudge, Verdict } from '@agent-workflows/runtime'
 import { digestScorer } from '../src/workflows/digest/scorer.ts'
 import { suiteWorkflow } from '../src/workflows/eval/suites.ts'
 import factoryQueue from '../src/workflows/factory-queue/module.ts'
+import factoryScreen from '../src/workflows/factory-screen/module.ts'
+import factoryTriage from '../src/workflows/factory-triage/module.ts'
 import { FactoryQueueReference, factoryQueueScorer } from '../src/workflows/factory-queue/scorer.ts'
 import { FactoryQueueInput } from '../src/workflows/factory-queue/schema.ts'
 import factorySteward from '../src/workflows/factory-steward/module.ts'
@@ -76,6 +78,12 @@ describe('the committed suites', () => {
       const { stall } = c.input('/x', {}) as { stall: { issue: string } }
       expect(stall.issue, c.id).toMatch(/^issue_eval_\d+$/)
     }
+  })
+
+  test('queue, triage, screen: no case names a live Issue, every id is issue_eval_N', () => {
+    for (const module of [factoryQueue, factoryTriage, factoryScreen])
+      for (const c of cases(module))
+        expect(JSON.stringify([c.input('/x', {}), c.reference]), c.id).not.toMatch(/issue_\d/)
   })
 
   test('a suite that names its workflow is replayed on it, one that does not on its own id', () => {
