@@ -38,6 +38,8 @@ export {
   MAX_PLAN_OPS,
   PLAN_EVENTS,
   PLAN_OPS,
+  SEAT_EFFORTS,
+  SEAT_TIERS,
   PLAN_SUBMIT_RETRY,
   pathsIn,
   planLookups,

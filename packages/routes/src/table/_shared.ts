@@ -4,7 +4,7 @@ import { CLAUDE_RATES } from './claude.ts'
 // model is chosen once, here, in one of two places: the TIERS below (FAST, EASY, HARD, DECIDE, and QUICK, which is EASY's call at effort low), or a named cross-lab constant. A route spreads
 // one (`{ wire: 'anthropic', ...FAST.call }`) and nothing else names a model, so moving every route of a tier to another
 // model, rate, effort or output ceiling is one edit here. The tier owns the ceiling: a route adds only its `wire` and
-// overrides nothing after the spread (guard.test.ts). A new rate goes next to the constant that uses it.
+// overrides nothing after the spread, except an effort guard.test.ts names (`EFFORT_OVERRIDES`). A new rate goes next to the constant that uses it.
 // GPT-6.1 Terra, Standard tier, USD/M: in 1.00, cached in 0.05, out 5.00, cache write 1.25 (30-min). Above 272K input
 // tokens the whole request bills 2x input/cache and 1.5x output (`longPrompt`). Source: developers.openai.com via /research, and a probe of the IU OpenAI endpoint (listed in
 // /models, chat completions with reasoning_effort=medium answered 200), both 2026-10-28. Context 1.05M, output 128K.

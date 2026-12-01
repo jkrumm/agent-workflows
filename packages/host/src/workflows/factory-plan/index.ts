@@ -13,7 +13,7 @@ import { lookPaths } from './paths.ts'
 import { FactoryPlanInput, FactoryPlanOutput } from './schema.ts'
 
 const FACTORY_PLAN_WORKFLOW_ID = 'factory-plan'
-const FACTORY_PLAN_VERSION = '2026-11-30.1'
+const FACTORY_PLAN_VERSION = '2026-12-01.1'
 const PLAN_AGENT = 'factory-plan'
 
 const isInvalidOutput = (error: unknown) => error instanceof StepFailed && error.stepKind === 'invalid_output'
@@ -39,7 +39,7 @@ async function steward(ctx: Ctx, prompt: string, checkout: string): Promise<Fact
  * `factory-plan`: software-factory's plan steward. When work in one project stops moving (an Issue blocked, stalled or
  * waiting, a head with work behind it, a held row, a closed Issue others wait for), one agent with a shell in the project's
  * checkout and the factory's read verbs reads the chain, the plan and the history itself and answers typed plan changes
- * (edge_remove, edge_add, amend, split, join), each with its proof, or nothing. It never asks the owner. A `paths` step
+ * (edge_remove, edge_add, amend, split, join, prio, seat), each with its proof, or nothing. It never asks the owner. A `paths` step
  * looks up every path the answer rests on; `guardPlan` then removes each op it cannot hold to its proof and gives each
  * kept op an id computed from its content. A failed agent fails the run.
  */
@@ -61,7 +61,7 @@ export function createFactoryPlan(): HostWorkflow {
   return {
     workflow,
     summary:
-      "The plan steward: typed plan changes (edge_remove, edge_add, amend, split, join) with proofs, or nothing, for one project's stopped work, from an agent with a shell in its checkout; the request JSON comes on stdin",
+      "The plan steward: typed plan changes (edge_remove, edge_add, amend, split, join, prio, seat) with proofs, or nothing, for one project's stopped work, from an agent with a shell in its checkout; the request JSON comes on stdin",
     cli: { stdin: 'plan', defaultFormat: 'json', serverOnly: true },
     agents: [{ agent: PLAN_AGENT, route: 'factory.plan' }],
   }

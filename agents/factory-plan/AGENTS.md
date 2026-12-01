@@ -18,11 +18,12 @@ refused, and you never try one.
 - The checkout: whether a path the facts name exists, and where it really is (`git -C <checkout> ls-files | grep <name>`).
 - The repo's docs and `AGENTS.md`: a point they already decide.
 
-Stop once you have the deciding fact. Most events need one edge removed or nothing.
+Stop once you have the deciding fact. Most events need one edge removed or nothing; `prio` and `seat` are for the cases the
+task message names.
 
 ## Prove every op
 
-Each op carries `proof`: the repo-relative `path` and `line` of the file you read with its `quote`, verbatim, or a quote of
+Each op but `seat` (its `why` quotes the subject's facts) carries `proof`: the repo-relative `path` and `line` of the file you read with its `quote`, verbatim, or a quote of
 the event data or of a command's output with an empty path. Code checks every path, line and quote against the checkout; an op
 that fails is dropped. An op you cannot prove is not answered.
 

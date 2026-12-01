@@ -31,8 +31,9 @@ const routes = {
   'factory.errandneeded': { wire: 'anthropic', ...EASY.call },
   // Software-factory's plan steward (agents/factory-plan): an agent step with a shell and read tools in the project's checkout
   // and the factory's read verbs, called when work in one project stops moving; it answers typed plan changes with proofs.
-  // It weighs Issues, and a wrong edge costs a lead hours. No eval suite yet.
-  'factory.plan': { wire: 'opencode', ...HARD.agent },
+  // It weighs Issues, and a wrong answer costs a lead hours; it is called a few times a day, so it runs HARD at effort high
+  // (owner, 1 December 2026; guard.test.ts names the override). No eval suite yet.
+  'factory.plan': { wire: 'opencode', ...HARD.agent, effort: 'high' },
   // Software-factory's hygiene loop: an agent step with read-only tools (read, glob, grep) over a checkout; it reads several
   // files and judges text, so the default agent tier. Eval: `factory-hygiene`, 3 cases (docs/evals/2026-11-16-factory-decision-suites.md); the guard bounds what it can say.
   'factory.hygiene': { wire: 'opencode', ...EASY.agent },
