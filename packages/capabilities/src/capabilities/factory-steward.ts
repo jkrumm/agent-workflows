@@ -157,7 +157,9 @@ ${untrustedPreamble({
   yet). The factory waits, longer each time, then wakes the lead; once its waits are spent on an unchanged cause it drops
   the Issue. The note says what to check on waking. Never for lead_gone.
 - drop: the work cannot be done or is no longer wanted. The factory closes the Issue and keeps what is left as a signal.
-  The note names the cause and what is left. Never for lead_gone.
+  Only when the facts show it: what the Issue changes is gone, or its ask is already met or was withdrawn. A failing check,
+  a regression, a pause or stand-down, or repeated wakes alone is no drop: that work is still wanted. The note names the
+  cause and what is left. Never for lead_gone.
 - errand: only a person's hands end it. Fill "errand": summary (what the person does, one line, at most 200 characters);
   need (secret: something only the owner holds, such as a work-account secret, a password or a biometric; hands: a device,
   a portal or a physical step; place: a command that must run on the owner's MacBook); command (the exact command the
@@ -170,8 +172,8 @@ ${untrustedPreamble({
   out on its own.
 
 Choose the action the facts support; when they support none, answer none. A wake that repeats a stall (stewardWakes is
-high, or the history shows the same stall again) is not a fix: choose backoff when the cause may pass, and drop when it
-will not.
+high, or the history shows the same stall again) is not a fix: choose backoff. The factory drops the Issue itself once its
+waits are spent on an unchanged cause, so answer drop only under the rule of drop above.
 
 ## Output
 

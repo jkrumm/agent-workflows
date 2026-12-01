@@ -24,8 +24,9 @@ echo '{"issue":"issue_12","repo":"app","title":"…","kind":"bug","cause":"block
 - **Five actions and a refusal to guess.** `wake` puts the Issue back to its lead (a choice the lead stopped on is settled in
   the note); `requeue` starts a new attempt; `backoff` is a cause outside the lead's reach that may pass (the note says what to
   check on waking); `drop` is work that cannot be done or is no longer wanted (the note names the cause and what is left);
-  `errand` is a step only a person's hands end; `none` means the steward cannot tell. A repeated wake names `backoff`, then
-  `drop`.
+  `errand` is a step only a person's hands end; `none` means the steward cannot tell. A repeated wake names `backoff`; the
+  factory drops the Issue itself once its waits are spent, and a failing check, a regression, a pause or repeated wakes
+  alone is no `drop`.
 - **Code guard.** `guardSteward`, applied by the workflow after the step so a replay gets it too: `requeue` ends only a
   `lead_gone` stall and nothing else ends one, so a `requeue` of another stall and any other action on `lead_gone` become
   `none` (software-factory's `checkAnswer` holds the same rule). The schema refuses an `errand` without its errand and an errand

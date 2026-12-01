@@ -130,7 +130,8 @@ describe('every action', () => {
   })
 
   test('a repeated wake names backoff, then drop', () => {
-    expect(prompt).toMatch(/is not a fix: choose backoff when the cause may pass, and drop when it\s+will not/)
+    expect(prompt).toMatch(/is not a fix: choose backoff\. The factory drops the Issue itself/)
+    expect(prompt).toMatch(/repeated wakes alone is no drop/)
   })
 })
 
