@@ -59,7 +59,7 @@
         "displayType": "number",
         "connection": "Local ClickHouse",
         "source": "Traces",
-        "sqlTemplate": "SELECT round(sum(toFloat64OrZero(SpanAttributes['agw.cost.usd'])), 2) AS cost_usd FROM $__sourceTable WHERE Timestamp > fromUnixTimestamp64Milli({endDateMilliseconds:Int64}) - INTERVAL 24 HOUR AND Timestamp <= fromUnixTimestamp64Milli({endDateMilliseconds:Int64}) AND ServiceName IN ('agw', 'agw-audio') AND SpanName LIKE 'agw.run %' AND SpanName != 'agw.run eval.run' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id']",
+        "sqlTemplate": "SELECT round(sum(toFloat64OrZero(SpanAttributes['agw.cost.usd'])), 2) AS cost_usd FROM $__sourceTable WHERE Timestamp > fromUnixTimestamp64Milli({endDateMilliseconds:Int64}) - INTERVAL 24 HOUR AND Timestamp <= fromUnixTimestamp64Milli({endDateMilliseconds:Int64}) AND ServiceName IN ('agw', 'agw-audio') AND SpanName LIKE 'agw.run %' AND SpanName != 'agw.run eval.run' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.purpose'] != 'eval'",
         "numberFormat": { "output": "currency", "currencySymbol": "$", "mantissa": 2 },
         "color": "chart-green",
         "colorRules": [{ "operator": "gte", "value": 30, "color": "chart-error", "label": "over budget" }]
