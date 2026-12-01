@@ -107,6 +107,38 @@ describe('grants', () => {
     await closeB()
   })
 
+  test('a local tool runs the grant’s own function with the fixed arguments, and only for its own session', async () => {
+    const ran: Record<string, Json>[] = []
+    const close = gate.open({
+      runId: 'a',
+      stepId: 's',
+      tools: {},
+      fixed: { env: 'prod' },
+      local: {
+        look: async (args) => {
+          ran.push(args)
+          return { seen: true }
+        },
+        broken: async () => {
+          throw new Error('not tried: refused')
+        },
+      },
+    })
+    expect((await post('look', 'a:s', { env: 'local', q: 1 })).body).toEqual({ ok: true, result: { seen: true } })
+    expect((await post('broken', 'a:s')).body).toEqual({ ok: false, error: 'not tried: refused' })
+    expect((await post('look', 'b:s')).body.code).toBe('no_grant')
+    expect(ran).toEqual([{ env: 'prod', q: 1 }])
+    expect(capabilityCalls).toEqual([])
+    await close()
+    expect((await post('look', 'a:s')).body.code).toBe('no_grant')
+  })
+
+  test('one name granted as a capability and as a local tool is refused', () => {
+    expect(() =>
+      gate.open({ runId: 'a', stepId: 's', tools: { look: 'cap.look' }, local: { look: async () => null } }),
+    ).toThrow('granted twice')
+  })
+
   test('a tool the grant does not hold never reaches a capability, and the hook is not told', async () => {
     const records: ToolCallRecord[] = []
     const close = gate.open({

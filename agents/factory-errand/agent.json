@@ -2,6 +2,23 @@
   "route": "factory.errand",
   "permissions": {
     "shell": true,
-    "sandbox": "read-secrets"
+    "sandbox": "read-secrets",
+    "rules": [
+      {
+        "action": "url_status",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "github_get",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "sudo_list",
+        "resource": "*",
+        "effect": "allow"
+      }
+    ]
   }
 }

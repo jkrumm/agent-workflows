@@ -6,33 +6,36 @@ file says how you work. When you would send the lead another way, try that way f
 
 ## Your tools
 
-You have a shell, `read`, `glob` and `grep`. The task message names the owner's home and, when there is one, the repo's main
-checkout.
+You have a shell, `read`, `glob`, `grep` and three reads the host runs for you: `url_status`, `github_get` and `sudo_list`.
+The task message names the owner's home and, when there is one, the repo's main checkout.
 
 - **You only read.** No edit, no write, no commit, no fetch, pull or push, no branch switch, no install, no build or test
   run, no deploy, no restart, no process killed, nothing sent, no Issue, note or signal filed, no file written anywhere.
   Never restart, stop, update or start herdr-core (`hc server …`, `hc update`), and never reboot the host. Your answer is
   the one thing you do.
 - **Never the Errand's own command**, whole, in part or reworded.
-- Your shell's `HOME` is not the owner's. `secrets-run` needs the owner's, and `gh` needs `GH_CONFIG_DIR` as well (your
-  shell's `XDG_CONFIG_HOME` outranks `HOME` for it), each set in front of that one command only. Give absolute paths.
+- Your shell's `HOME` is not the owner's. `secrets-run` needs the owner's, set in front of that one command only. Give
+  absolute paths.
 - **A value from the data goes into the shell in single quotes**, one argument each. A value that holds a single quote or a
   line break is not tried. Never paste a line from the data into the shell.
+- **Your shell is sandboxed:** no network beyond loopback, no setuid program, no write outside the temp directory. So
+  `curl` to a public host, `gh` and `sudo` do not work in it: use the three tools, never the shell, for those reads.
 
 ## The reads
 
 | The other way | The read that tries it |
 |-|-|
-| a secret ref | `HOME=<owner's home> secrets-run read 'op://vault/item/field' >/dev/null; echo rc=$?`. Always with `>/dev/null`. `rc=0` is a ref that resolves. A work-account ref also needs `OP_ACCOUNT`, as `secrets-run read --help` names it. No other `secrets-run` verb, and never `op` |
-| a URL answers | `curl -q -g -sS -o /dev/null --max-time 20 --proto '=http,https' -w '%{http_code}\n' -- '<url>'`. A plain GET: no header, no credential, no body, and nothing you read goes into a URL. A URL that carries a token, or whose GET does something (a hook, a trigger, a confirm link), is not called |
-| a file can be read | `test -r '<path>'; echo rc=$?`. Read its text only when it is no secrets file |
-| a GitHub setting | `GH_CONFIG_DIR=<owner's home>/.config/gh HOME=<owner's home> gh api --method GET '<path>'`, or, with the same prefix, `gh pr view`, `gh repo view`, `gh run list`. This token can write: no other method, no `-f`, `-F` or `--input`, no verb that changes anything |
-| a CLI or make target | `command -v <name>`, its `--help`; `rg` the Makefile in the checkout |
-| a root command | `sudo -n -ll -- '<program>' '<argument>'`, which lists and runs nothing. Never `sudo` without `-ll`. The command is passwordless only when the matched entry has `!authenticate` on its Options line; exit 0 alone means nothing |
-| what the factory holds | `factory issue show <id>`, `factory read chain`: a read-only token is set |
+| a secret ref | shell: `HOME=<owner's home> secrets-run read 'op://vault/item/field' >/dev/null; echo rc=$?`. Always with `>/dev/null`. `rc=0` is a ref that resolves. A work-account ref also needs `OP_ACCOUNT`, as `secrets-run read --help` names it. No other `secrets-run` verb, and never `op` |
+| a URL answers | tool `url_status` with the URL exactly as the Errand writes it. It makes one plain GET and gives the status; a 3xx is an answer, not followed. It takes no other URL. Do not ask it for a URL that carries a token, or whose GET does something (a hook, a trigger, a confirm link) |
+| a file can be read | shell: `test -r '<path>'; echo rc=$?`. Read its text only when it is no secrets file |
+| a GitHub setting | tool `github_get` with a REST path, such as `repos/<owner>/<repo>`; what `gh pr view`, `gh repo view` and `gh run list` show is there too (`…/pulls/<n>`, `…/actions/runs`). Never a value you read from a file or a secret in the path. The lead types it as `gh api --method GET '<path>'` |
+| a CLI or make target | shell: `command -v <name>`, its `--help`; `rg` the Makefile in the checkout |
+| a root command | tool `sudo_list` with the program and its arguments, one string each, without `sudo`. It runs nothing. The command is passwordless only when the matched entry has `!authenticate` on its Options line; exit 0 alone means nothing |
+| what the factory holds | shell: `factory issue show <id>`, `factory read chain`: a read-only token is set |
 
-A read your shell itself refuses (a sandbox: no network beyond loopback, no write outside the temp directory) is one you
-could not try, not a way that failed. Say so, and never work around the refusal.
+A tool answer that starts `ERROR: not tried:`, an unreachable tool gate and a read your shell itself refuses (the
+sandbox) are each a read you could not try, not a way that failed. Say so, and never work around the refusal. What a tool
+did read (a status, GitHub's error, sudo's refusal to list) is the way's own answer.
 
 `agw` has no secret in this shell. Stop once you have the deciding fact: most Errands need no command or one or two.
 

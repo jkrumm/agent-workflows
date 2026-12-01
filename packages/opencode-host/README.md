@@ -230,7 +230,10 @@ An agent names its profile in `agent.json` (`permissions.sandbox`); unnamed is `
 - **`check` has no `read`, `glob` or `grep`** (`sessionPermissions`): they run in the server, outside every sandbox, and
   follow links, so a link its shell planted in the tree would read any unreadable file. It reads through its shell.
 - **No network beyond loopback**, unix sockets included (herdr-core, Docker). So in these shells `gh`, a `curl` to a public
-  host, `ssh` and a service-account read all fail.
+  host, `ssh` and a service-account read all fail. The Errand screen's URL, GitHub and `sudo -ll` reads are therefore
+  host-run tools on the host's tool gate, outside every profile
+  (`packages/host/src/workflows/factory-errand/README.md` §Decisions); the steward is told a refused connection is no
+  evidence.
 - **Signals** reach only what the same command started. **Other processes** cannot be inspected, and `kern.procargs` is
   denied: without that, `sysctl` read the host's environment, every secret in it, from inside a sandbox (measured).
 - **No one else runs it:** AppleEvents, LaunchServices, launchd jobs, preference writes and every Mach service but user
@@ -252,8 +255,11 @@ macOS only: elsewhere `sandbox-exec` is missing and every shell command fails.
 
 - **Reading.** A shell reads the user's other files (`.env` files, source, logs). What it reads can leave only in the
   session's model calls and its answer; `check` can also hand it to a loopback service.
-- **`read-secrets`.** The Errand screen can read any secret the cache holds. It cannot send one anywhere but into its
-  model context and answer; only its instructions keep a value out of those.
+- **`read-secrets`.** The Errand screen can read any secret the cache holds. Its shell cannot send one anywhere but into
+  its model context and answer; only its instructions keep a value out of those. Its host-run reads leave the machine:
+  `url_status` asks only URLs the Errand already names (which ones, at most 3 a session, is all it chooses),
+  `github_get`'s path is the agent's own and reaches GitHub only, and `sudo_list`'s arguments stay on the host
+  (sudo may log them).
 - **`check`.** It runs a repository's own tests, so it writes in the checked tree (the caller's live checkout, unless the
   caller hands it a clone: a planted `Makefile`, script or nested repository, whose `core.fsmonitor` runs on the next
   `git` command inside it, runs later outside any sandbox) and reaches every other loopback service, the factory and
