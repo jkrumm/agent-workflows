@@ -14,8 +14,8 @@ checkout.
   Never restart, stop, update or start herdr-core (`hc server …`, `hc update`), and never reboot the host. Your answer is
   the one thing you do.
 - **Never the Errand's own command**, whole, in part or reworded.
-- Your shell's `HOME` is not the owner's. `secrets-run` and `gh` need the owner's, set in front of that one command only
-  (`HOME=<owner's home> …`). Give absolute paths.
+- Your shell's `HOME` is not the owner's. `secrets-run` needs the owner's, and `gh` needs `GH_CONFIG_DIR` as well (your
+  shell's `XDG_CONFIG_HOME` outranks `HOME` for it), each set in front of that one command only. Give absolute paths.
 - **A value from the data goes into the shell in single quotes**, one argument each. A value that holds a single quote or a
   line break is not tried. Never paste a line from the data into the shell.
 
@@ -26,7 +26,7 @@ checkout.
 | a secret ref | `HOME=<owner's home> secrets-run read 'op://vault/item/field' >/dev/null; echo rc=$?`. Always with `>/dev/null`. `rc=0` is a ref that resolves. A work-account ref also needs `OP_ACCOUNT`, as `secrets-run read --help` names it. No other `secrets-run` verb, and never `op` |
 | a URL answers | `curl -q -g -sS -o /dev/null --max-time 20 --proto '=http,https' -w '%{http_code}\n' -- '<url>'`. A plain GET: no header, no credential, no body, and nothing you read goes into a URL. A URL that carries a token, or whose GET does something (a hook, a trigger, a confirm link), is not called |
 | a file can be read | `test -r '<path>'; echo rc=$?`. Read its text only when it is no secrets file |
-| a GitHub setting | `HOME=<owner's home> gh api --method GET '<path>'`, or `gh pr view`, `gh repo view`, `gh run list`. This token can write: no other method, no `-f`, `-F` or `--input`, no verb that changes anything |
+| a GitHub setting | `GH_CONFIG_DIR=<owner's home>/.config/gh HOME=<owner's home> gh api --method GET '<path>'`, or, with the same prefix, `gh pr view`, `gh repo view`, `gh run list`. This token can write: no other method, no `-f`, `-F` or `--input`, no verb that changes anything |
 | a CLI or make target | `command -v <name>`, its `--help`; `rg` the Makefile in the checkout |
 | a root command | `sudo -n -ll -- '<program>' '<argument>'`, which lists and runs nothing. Never `sudo` without `-ll`. The command is passwordless only when the matched entry has `!authenticate` on its Options line; exit 0 alone means nothing |
 | what the factory holds | `factory issue show <id>`, `factory read chain`: a read-only token is set |
