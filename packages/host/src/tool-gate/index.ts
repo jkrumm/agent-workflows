@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { AGENT_SAFE_HDX, CapabilityCallError } from '@agent-workflows/capabilities'
-import { isStepSession } from '@agent-workflows/opencode-host'
+import { isStepSession, TOOL_GATE_FILES } from '@agent-workflows/opencode-host'
 import type { Arm, Attribution, Json, Logger, Usage } from '@agent-workflows/runtime'
 import { z } from 'zod'
 
@@ -108,13 +108,6 @@ export type GateOptions = {
 /** Byte cap of a tool call's body: arguments are a query, a URL or a question. Checked before anything is buffered. */
 export const MAX_BODY_BYTES = 64 * 1024
 
-/**
- * Where the previous release's plugins look for the gate (relative to `stateDir`). A run resumed across a deploy
- * re-attaches to a session in its old content-hashed location, whose plugin still reads this path, so for this release
- * the gate writes it too, with the same url and key. Dropped in a later release, once no live location reads it.
- */
-const LEGACY_FILES = [join('research', 'gate.json')]
-
 const ToolCall = z.object({ sessionID: z.string().min(1), args: z.record(z.string(), z.json()).default({}) })
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -163,9 +156,9 @@ export class ToolGate {
     this.logger = options.logger ?? silent
   }
 
-  /** Every path the gate's address and key are written to: `<stateDir>/gate.json`, then the legacy ones. */
+  /** Every path the gate's address and key are written to (`TOOL_GATE_FILES`: no shell sandbox lets one be read). */
   private get files() {
-    return ['gate.json', ...LEGACY_FILES].map((name) => join(this.options.stateDir, name))
+    return TOOL_GATE_FILES.map((name) => join(this.options.stateDir, name))
   }
 
   /**

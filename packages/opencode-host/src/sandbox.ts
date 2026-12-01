@@ -34,6 +34,12 @@ export type SandboxKind = (typeof SANDBOX_KINDS)[number]
  */
 const UNREADABLE = [
   '.config',
+  // Named too, so each is denied where it resolves: a link to a directory outside `~/.config` stays closed.
+  '.config/agw',
+  '.config/gh',
+  '.config/gh-iu',
+  '.config/secrets',
+  '.config/sops',
   '.agent-workflows/data/door-tokens',
   '.agent-workflows/data/gateway-door-tokens',
   'SourceRoot/dotfiles-private/cache',
@@ -49,8 +55,13 @@ const UNREADABLE = [
 /** What `read-secrets` reads of those: what `secrets-run read` needs (its backend, the cache and the cache's key). */
 const SECRETS = ['.config/secrets', '.config/sops', 'SourceRoot/dotfiles-private/cache']
 
-/** The host's tool gate writes its address and key beside the server's root: a key that calls agents' tools. */
-const GATE_FILES = ['gate.json', 'research/gate.json']
+/**
+ * Where the host's tool gate writes its address and key, a key that calls agents' tools: below the state directory, the
+ * parent of the server's root. The first is the one it is read at. The second is where the previous release's plugins
+ * look: a run resumed across a deploy re-attaches to a session in its old content-hashed location, so for this release
+ * the gate writes both, with the same url and key. Dropped in a later release, once no live location reads it.
+ */
+export const TOOL_GATE_FILES = ['gate.json', 'research/gate.json']
 
 /** The shared and the research Chrome. A browser's debugger reads any file, writes downloads and has the network. */
 const BROWSER_DEBUG_PORTS = [9222, 9223]
@@ -145,7 +156,7 @@ export function sandboxProfile(input: ProfileInput): string {
     `(deny file-write-unlink ${ownEntries.map(exact).join(' ')})`,
     `(deny file-read* ${UNREADABLE.map(homePath).join(' ')})`,
     ...(kind === 'read-secrets' ? [`(allow file-read* ${SECRETS.map(homePath).join(' ')})`] : []),
-    `(deny file-read* ${exact(join(root, 'server.json'))} ${GATE_FILES.map((file) => exact(join(dirname(root), file))).join(' ')})`,
+    `(deny file-read* ${exact(join(root, 'server.json'))} ${TOOL_GATE_FILES.map((file) => exact(join(dirname(root), file))).join(' ')})`,
     // No network, unix sockets included (herdr-core, Docker, launchd's helpers all listen on one).
     '(deny network*)',
     ...(kind === 'check'
