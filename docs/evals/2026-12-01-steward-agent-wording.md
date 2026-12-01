@@ -38,8 +38,8 @@ Read in software-factory (`apps/server/src/app/loops/steward.ts`, `domains/plann
 
 ## Result
 
-Correct cases of each run. "Labels as they were" scores against the labels the runs ran on; "labels now" rescores the same
-answers after the one relabel (the scorer is deterministic: action equals label).
+The run columns are correct cases against the labels as they are now. "Labels as they were" scores against the labels the
+runs ran on; "labels now" rescores the same answers after the one relabel (the scorer is deterministic: action equals label).
 
 | Arm | Fingerprint | Run 1 | Run 2 | Run 3 | Mean, labels as they were | Mean, labels now | USD per run |
 |-|-|-|-|-|-|-|-|
@@ -94,8 +94,8 @@ TO_BE_MEASURED
 - **Decides:** the quiet-lead wording, 9 of 9 against 0 of 9, and the same in the `all` arm.
 - **Decides, weakly:** `awaited` and `repeat`. Each moved its own case 3 of 3, on three runs of one case each; other arms
   moved those cases too (the upstream gap was `backoff` in 3 of 3 `quiet` runs), so single cases swing between runs.
-- **Cannot decide:** `drop-feature-removed`. It was `drop` in all three `base` runs and `none` in 1 of the run before them and
-  in several runs of other arms, whose wordings do not touch drops. The agent tries to verify the removal, the case names no
+- **Cannot decide:** `drop-feature-removed`. It was `drop` in all three `base` runs and `none` in the single run before
+  them and in several runs of other arms, whose wordings do not touch drops. The agent tries to verify the removal, the case names no
   checkout and the factory does not know the placeholder Issue, so it sometimes refuses the drop. The eval measures the
   agent without the directories production gives it, and its shell reads the live factory: `issue_1` is a real, unrelated
   Issue there. The set is also 16 stalls chosen to cover every action, so its correct rate is no estimate of production's.
