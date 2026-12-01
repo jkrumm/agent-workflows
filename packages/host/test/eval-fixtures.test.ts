@@ -206,7 +206,7 @@ describe('retrospective fixture', () => {
           throw new Error('a fixture run stores nothing')
         },
       } as never,
-      agentsOf: (id) => (id === 'check' ? ['check'] : undefined),
+      servedOf: (id) => (id === 'check' ? { version: 'v1', agents: ['check'] } : undefined),
     }).workflow
     const rt = testRuntime({ schema: db.schema, workflows: [workflow], host })
     await rt.open()
@@ -310,7 +310,7 @@ describe('a fixture is refused unless the run is an eval', () => {
           throw new Error('unreachable')
         },
       } as never,
-      agentsOf: (id) => (id === 'check' ? ['check'] : undefined),
+      servedOf: (id) => (id === 'check' ? { version: 'v1', agents: ['check'] } : undefined),
     }).workflow
     const rt = testRuntime({ schema: db.schema, workflows: [workflow], host })
     await rt.open()

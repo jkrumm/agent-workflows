@@ -63,7 +63,7 @@ export function retroPrompt(args: {
 }): string {
   const { workflow, windowDays, agents, runs } = args
   return [
-    `Workflow: ${workflow}. Window: the last ${windowDays} days. ${runs.length} finished runs sampled (failed runs first).`,
+    `Workflow: ${workflow}. Window: the last ${windowDays} days. ${runs.length} finished runs of the current workflow version sampled (failed runs first).`,
     `Agents this workflow runs (the only valid values for a learning's "agent", and valid proposal targets): ${agents.join(', ')}.`,
     'A step lists its tools by name (and how often one failed or repeated an earlier call with the same arguments) only where the host recorded them; any other step shows just a count.',
     'Cite only run ids that appear below. Do not write absolute paths, URLs, host names or repository names anywhere in your answer.',

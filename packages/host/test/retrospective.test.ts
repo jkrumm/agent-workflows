@@ -35,8 +35,13 @@ const NOW = new Date('2026-10-28T12:00:00Z')
 const daysAgo = (days: number) => new Date(NOW.getTime() - days * 86_400_000)
 let seq = 0
 
+/** The version the retrospective is told every workflow is served at; a seeded run started on it unless it says otherwise. */
+const SERVED = 'v1'
+const servedAs = (names: string[]) => ({ version: SERVED, agents: names })
+
 type Seed = {
   workflow: string
+  version?: string
   status?: string
   purpose?: string
   daysAgo?: number
@@ -53,7 +58,7 @@ async function seed(s: Seed): Promise<string> {
   await sql.pool.query(
     `insert into "${db.schema}".runs (id, workflow, parent_id, root_id, status, purpose, input, input_hash, lock_key,
        version_started, finished_at, error, error_kind, wall_ms, cost, tool_calls, fingerprint, friction)
-     values ($1,$2,$3,$4,$5,$6,$7,'h',$8,'v1',$9,$10,$11,1500,0.01,3,'fp0123456789abcdef',$12)`,
+     values ($1,$2,$3,$4,$5,$6,$7,'h',$8,$9,$10,$11,$12,1500,0.01,3,'fp0123456789abcdef',$13)`,
     [
       id,
       s.workflow,
@@ -63,6 +68,7 @@ async function seed(s: Seed): Promise<string> {
       s.purpose ?? 'prod',
       JSON.stringify(s.input ?? { cwd: '/Users/jane/work/acme-corp/app' }),
       seq,
+      s.version ?? SERVED,
       finished,
       s.error ?? null,
       s.error ? 'step_failed' : null,
@@ -108,24 +114,24 @@ describe('sampling', () => {
   })
 
   test('finished top-level runs of the workflow inside the window; eval, running, cancelled and children excluded', async () => {
-    const runs = await journal.sample({ workflow: wf, since: since(7), limit: 50 })
+    const runs = await journal.sample({ workflow: wf, version: SERVED, since: since(7), limit: 50 })
     expect(runs.map((r) => r.runId).sort()).toEqual([ids.recent, ids.older, ids.failed].sort() as string[])
-    expect(await journal.countFinished({ workflow: wf, since: since(7) })).toBe(3)
-    expect((await journal.sample({ workflow: wf, since: since(10), limit: 50 })).map((r) => r.runId)).toContain(
-      ids.outside as string,
-    )
-    expect(await journal.countFinished({ workflow: 'sample.none', since: since(7) })).toBe(0)
+    expect(await journal.countFinished({ workflow: wf, version: SERVED, since: since(7) })).toBe(3)
+    expect(
+      (await journal.sample({ workflow: wf, version: SERVED, since: since(10), limit: 50 })).map((r) => r.runId),
+    ).toContain(ids.outside as string)
+    expect(await journal.countFinished({ workflow: 'sample.none', version: SERVED, since: since(7) })).toBe(0)
   })
 
   test('failed runs come first and the limit cuts the rest; the same query reads the same runs', async () => {
-    const two = await journal.sample({ workflow: wf, since: since(7), limit: 2 })
+    const two = await journal.sample({ workflow: wf, version: SERVED, since: since(7), limit: 2 })
     expect(two[0]?.runId).toBe(ids.failed)
     expect(two).toHaveLength(2)
-    expect(await journal.sample({ workflow: wf, since: since(7), limit: 2 })).toEqual(two)
+    expect(await journal.sample({ workflow: wf, version: SERVED, since: since(7), limit: 2 })).toEqual(two)
   })
 
   test('the record carries outcome, cost and steps; a null friction is tolerated; the run input is never read', async () => {
-    const [failed] = await journal.sample({ workflow: wf, since: since(7), limit: 1 })
+    const [failed] = await journal.sample({ workflow: wf, version: SERVED, since: since(7), limit: 1 })
     expect(failed).toMatchObject({
       runId: ids.failed,
       status: 'failed',
@@ -149,7 +155,7 @@ describe('sampling', () => {
     await call('fetch', 'a', false)
     await call('fetch', 'b', true)
     await call('search', 'c', true)
-    const [run] = await journal.sample({ workflow: 'sample.tools', since: since(7), limit: 1 })
+    const [run] = await journal.sample({ workflow: 'sample.tools', version: SERVED, since: since(7), limit: 1 })
     const step = (name: string) => run?.steps.find((s) => s.stepId === name)
     expect(step('research')?.tools).toEqual([
       { tool: 'fetch', calls: 3, failed: 1, repeats: 1 },
@@ -161,7 +167,7 @@ describe('sampling', () => {
 
   test('step outputs are cut to a preview', async () => {
     const big = await seed({ workflow: 'sample.big', steps: [{ id: 'a', output: { text: 'x'.repeat(5000) } }] })
-    const [run] = await journal.sample({ workflow: 'sample.big', since: since(7), limit: 1 })
+    const [run] = await journal.sample({ workflow: 'sample.big', version: SERVED, since: since(7), limit: 1 })
     expect(run?.runId).toBe(big)
     expect(run?.steps[0]?.output?.length).toBeLessThanOrEqual(1200)
   })
@@ -213,7 +219,7 @@ describe('the workflow', () => {
       signals: options.signals,
       tracked: async () => TRACKED,
       now: () => NOW,
-      agentsOf: (id) => (id === wf ? agents : undefined),
+      servedOf: (id) => (id === wf ? servedAs(agents) : undefined),
     })
     const rt = testRuntime({ schema: db.schema, workflows: [entry.workflow], host })
     return { host, entry, rt }
@@ -348,6 +354,76 @@ describe('the workflow', () => {
     }
   })
 
+  test('failed runs of a replaced version ground nothing beside done runs of the served one', async () => {
+    const rewritten = 'wf.rewritten'
+    const replaced = [
+      await seed({
+        workflow: rewritten,
+        version: 'v0',
+        status: 'failed',
+        error: 'old boom',
+        steps: [{ id: 'errand' }],
+      }),
+      await seed({
+        workflow: rewritten,
+        version: 'v0',
+        status: 'failed',
+        error: 'old boom',
+        steps: [{ id: 'errand' }],
+      }),
+    ]
+    const current = await seed({ workflow: rewritten, steps: [{ id: 'look' }] })
+    const proposal = (title: string, evidence: string[]) => ({
+      kind: 'agents-md',
+      target: 'agents/agent-one/AGENTS.md',
+      title,
+      change: 'x',
+      evidence,
+      confidence: 'medium',
+    })
+    const host = new FakeAgentHost(
+      answer({
+        proposals: [
+          proposal('Rest only on the replaced code', replaced),
+          proposal('Rest on both versions of the code', [...replaced, current]),
+        ],
+        learnings: [{ agent: 'agent-one', fact: 'Only the replaced errand step failed this way', evidence: replaced }],
+      }),
+    )
+    const entry = createRetrospective({
+      journal,
+      learnings,
+      now: () => NOW,
+      servedOf: (id) => (id === rewritten ? servedAs(agents) : undefined),
+    })
+    const rt = testRuntime({ schema: db.schema, workflows: [entry.workflow], host })
+    await rt.open()
+    try {
+      // A limit below the replaced runs: failed first would have filled it with them.
+      const { runId } = await rt.start(entry.workflow, { workflow: rewritten, sample: 2 }, { purpose: 'build' })
+      const out = (await rt.wait(runId)).output as {
+        sampled: number
+        proposals: { title: string; evidence: string[] }[]
+        learnings: unknown[]
+        dropped: string[]
+      }
+      expect(out.sampled).toBe(1)
+      expect(out.proposals).toEqual([expect.objectContaining({ evidence: [current] })])
+      expect(out.proposals[0]?.title).toBe('Rest on both versions of the code')
+      expect(out.learnings).toEqual([])
+      expect(out.dropped).toEqual([
+        'proposal "Rest only on the replaced code": no evidence from the sample',
+        'learning for agent-one: no evidence from the sample',
+      ])
+      const prompt = [...host.sessions.values()][0]?.spec.prompt ?? ''
+      expect(prompt).toContain(current)
+      for (const id of replaced) expect(prompt).not.toContain(id)
+      expect(prompt).not.toContain('old boom')
+    } finally {
+      await rt.close()
+    }
+  })
+
   test('no runs in the window: no agent session is opened', async () => {
     const quiet = 'wf.quiet'
     const host = new FakeAgentHost()
@@ -355,7 +431,7 @@ describe('the workflow', () => {
       journal,
       learnings,
       now: () => NOW,
-      agentsOf: (id) => (id === quiet ? agents : undefined),
+      servedOf: (id) => (id === quiet ? servedAs(agents) : undefined),
     })
     const rt = testRuntime({ schema: db.schema, workflows: [entry.workflow], host })
     await rt.open()
@@ -570,7 +646,7 @@ describe('the workflow', () => {
         learnings,
         signals,
         now: () => NOW,
-        agentsOf: (id) => (id === wf ? agents : undefined),
+        servedOf: (id) => (id === wf ? servedAs(agents) : undefined),
       })
       const rt = testRuntime({ schema: db.schema, workflows: [entry.workflow], host })
       await rt.open()
@@ -594,7 +670,7 @@ describe('the workflow', () => {
           journal,
           learnings,
           now: () => at,
-          agentsOf: (id) => (id === wf ? agents : undefined),
+          servedOf: (id) => (id === wf ? servedAs(agents) : undefined),
         })
         return { entry, rt: testRuntime({ schema: db.schema, workflows: [entry.workflow], host }) }
       }
@@ -637,7 +713,7 @@ describe('the workflow', () => {
       journal,
       learnings,
       now: () => NOW,
-      agentsOf: (id) => (id === wf ? agents : undefined),
+      servedOf: (id) => (id === wf ? servedAs(agents) : undefined),
     })
     const rt = testRuntime({
       schema: db.schema,
@@ -678,12 +754,13 @@ describe('weekly schedule', () => {
   test('one retrospective per workflow with runs, once per ISO week however often it ticks', async () => {
     await seed({ workflow: sched, daysAgo: 2 })
     await seed({ workflow: 'sched.old', daysAgo: 12 })
+    await seed({ workflow: quiet, version: 'v0', daysAgo: 1 }) // replaced code only: the week's key stays free
     const host = new FakeAgentHost(async () => ({ output: { proposals: [], learnings: [] } }))
     const entry = createRetrospective({
       journal,
       learnings,
       now: () => NOW,
-      agentsOf: (id) => ([sched, quiet, 'sched.old'].includes(id) ? ['agent-one'] : undefined),
+      servedOf: (id) => ([sched, quiet, 'sched.old'].includes(id) ? servedAs(['agent-one']) : undefined),
     })
     const rt = testRuntime({ schema: db.schema, workflows: [entry.workflow], host })
     await rt.open()
@@ -694,7 +771,7 @@ describe('weekly schedule', () => {
         runtime: rt,
         retrospective: entry,
         journal,
-        workflows: [sched, quiet, 'sched.old'],
+        workflows: [sched, quiet, 'sched.old'].map((id) => ({ id, version: SERVED })),
         fileSignals,
         logger,
         now: () => now,
@@ -773,7 +850,7 @@ describe('weekly schedule', () => {
         journal,
         learnings,
         now: () => NOW,
-        agentsOf: (id) => (id === workflow ? ['agent-one'] : undefined),
+        servedOf: (id) => (id === workflow ? servedAs(['agent-one']) : undefined),
       })
       const rt = testRuntime({ schema: db.schema, workflows: [entry.workflow], host })
       const tick = () =>
@@ -781,7 +858,7 @@ describe('weekly schedule', () => {
           runtime: rt,
           retrospective: entry,
           journal,
-          workflows: [workflow],
+          workflows: [{ id: workflow, version: SERVED }],
           fileSignals: false,
           logger: { warn: () => {}, error: () => {} },
           now: () => NOW,

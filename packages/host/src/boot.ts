@@ -667,7 +667,7 @@ export function hostProcess(config: HostConfig, door?: ImageDoorOptions): Proces
             journal,
             workflows: workflows
               .filter((entry) => entry.agents?.length && entry !== retrospective)
-              .map((entry) => entry.workflow.id),
+              .map(({ workflow }) => ({ id: workflow.id, version: workflow.version })),
             fileSignals: config.retroSignals,
             logger,
           })

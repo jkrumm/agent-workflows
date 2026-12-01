@@ -18,8 +18,11 @@ const DAY_MS = 86_400_000
 export interface RetrospectiveDeps {
   journal: JournalReader
   learnings: LearningsStore
-  /** The agent names a hosted workflow runs, or undefined for a workflow that runs none (or does not exist). */
-  agentsOf(workflow: string): readonly string[] | undefined
+  /**
+   * A hosted workflow as it is served now: the agents it runs and its version, which bounds the sample. Undefined for a
+   * workflow that runs no agent (or does not exist).
+   */
+  servedOf(workflow: string): { version: string; agents: readonly string[] } | undefined
   /** The factory's signal port. A run with `fileSignals` fails fast without one. */
   signals?: SignalPort
   /** The paths tracked in this repository (what the deploy ships); a signal may name only these. Read when signals are filed. */
@@ -52,17 +55,18 @@ export function createRetrospective(deps: RetrospectiveDeps): HostWorkflow {
   const now = deps.now ?? (() => new Date())
   const workflow = defineWorkflow({
     id: RETRO_WORKFLOW_ID,
-    version: '2026-11-16.1',
+    version: '2026-12-01.1',
     scorer: retroScorer,
     input: RETRO_INPUT,
     output: RETRO_OUTPUT,
     // The weekly schedule starts one run per workflow; the agent step is the only spend.
     concurrency: 2,
     async run(ctx, input): Promise<RetroOutput> {
-      const agents = deps.agentsOf(input.workflow)
-      if (!agents || agents.length === 0) {
+      const served = deps.servedOf(input.workflow)
+      if (!served || served.agents.length === 0) {
         throw new WorkflowError('invalid_input', `${input.workflow} is not a workflow that runs agents`)
       }
+      const { agents, version } = served
       const filing = input.fileSignals && !input.fixture
       if (filing && !(deps.signals && deps.tracked)) {
         throw new WorkflowError('invalid_input', 'fileSignals is on but this host has no signal port configured')
@@ -80,13 +84,13 @@ export function createRetrospective(deps: RetrospectiveDeps): HostWorkflow {
 
       // The journal's records are plain data, but `SampledRun` is an interface (`friction` is unknown): the round trip makes
       // that a fact for the step's Json result, and the type is put back on the way out.
-      const sampled = await ctx.step('sample', async ({ callContext }): Promise<Json> => {
+      const sampled = await ctx.step('sample-current', async ({ callContext }): Promise<Json> => {
         if (input.fixture) {
           requireEvalPurpose(callContext, RETRO_WORKFLOW_ID)
           return input.fixture.runs
         }
         const since = new Date(now().getTime() - input.window * DAY_MS)
-        const read = await deps.journal.sample({ workflow: input.workflow, since, limit: input.sample })
+        const read = await deps.journal.sample({ workflow: input.workflow, version, since, limit: input.sample })
         return JSON.parse(JSON.stringify(read)) as Json
       })
       const runs = sampled as unknown as SampledRun[]
