@@ -123,7 +123,7 @@ describe('factory-plan workflow', () => {
     expect(block).toContain('Blocked: src/steward.ts does not exist.')
     expect(prompt).toContain(`factory project plan example-app`)
     expect(prompt).toContain("members (the project's open Issues and unfiled rows): issue_9, issue_12, issue_13, row-a")
-    expect((await sql.steps(runId)).map((s) => s.step_id)).toEqual(['plan', 'paths'])
+    expect((await sql.steps(runId)).map((s) => s.step_id)).toEqual(['ops', 'paths'])
   })
 
   test('a wrong path in the facts: an amend with the right path and its proof stands; one that repeats the wrong path is removed', async () => {
@@ -233,13 +233,17 @@ describe('factory-plan workflow', () => {
       proof: { ...none, quote: 'issue_13 waits only for issue_12' },
     }
     const out = await outputOf(
-      [lift, { ...lift, target: 'issue_9', prio: 61 }, { ...lift, target: 'issue_12' }],
+      [lift, { ...lift, target: 'issue_9', prio: 61 }, { ...lift, target: 'issue_12' }, { ...lift, prio: 40 }],
       plan({ prio: 60 }),
     )
     expect(out.ops).toEqual([
       { id: expect.stringMatching(/^op_/), kind: 'prio', target: 'issue_13', prio: 60, proof: lift.proof },
     ])
-    expect(out.removed.map((r) => r.why)).toEqual(["prio above the subject's 60", 'prio on the subject itself'])
+    expect(out.removed.map((r) => r.why)).toEqual([
+      "prio above the subject's 60",
+      'prio on the subject itself',
+      'a second prio for one target',
+    ])
     const unbounded = await outputOf([lift])
     expect(unbounded.removed.map((r) => r.why)).toEqual(["prio without the subject's priority to bound it"])
   })

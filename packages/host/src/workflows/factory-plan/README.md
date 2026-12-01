@@ -16,7 +16,7 @@ echo '{"project":"example-app","checkout":"/path/to/example-app","event":{"kind"
 | Input (stdin JSON) | `{project, checkout, event{kind, subject, version, detail}, members[], prio, facts, notes[{at, text}]}`. `prio` is the subject's own priority (optional: without it every `prio` op is removed). `kind` is `issue_waiting`, `issue_blocked`, `issue_stalled`, `head_waits`, `row_held` or `issue_closed`; `subject` the Issue id or the row key; `version` changes whenever the subject's facts, notes or state change; `members` the ids of the project's open Issues and unfiled plan rows; `checkout` an absolute plain path. `detail`, `facts` and `notes` are untrusted data, fenced. Nothing else: the agent fetches the chain, the plan and the history itself. The CLI reads it as the workflow's one `plan` property, so the HTTP body is `{"plan": {…}}` |
 | Output | `{ops, reason, removed}` (`factoryPlanOutput`, `packages/capabilities/src/capabilities/factory-plan.ts`). Empty `ops` is "nothing". Each op: `{id, kind, target, proof{path, line, quote}}` and `after` (`edge_remove`, `edge_add`), `text` (`amend`, for the key steward), `parts` (`split`), `into` (`join`) or `prio` (`prio`). A `seat` op is `{id, kind, target, tier, effort, why}`, with no `proof`. `removed` names each op the guard took out and why |
 | Replay | the caller sends `factoryPlanKey(input)`, `factory-plan:<project>:<kind>:<subject>:<version>`, as `Idempotency-Key` (`--idempotency-key`): the same key returns the journaled answer; the same key with other input is a 409 |
-| Shape | one agent step (`plan`, agent `agents/factory-plan`, route `factory.plan`) and one retry (`plan-retry`) on an answer of the wrong shape; a `paths` step that looks up every path the answer rests on; then `guardPlan` |
+| Shape | one agent step (`ops`, agent `agents/factory-plan`, route `factory.plan`) and one retry (`ops-retry`) on an answer of the wrong shape; a `paths` step that looks up every path the answer rests on; then `guardPlan` |
 | Pending | exit 10 like every workflow (`agw run wait <runId>`) |
 
 ## Decisions
@@ -43,7 +43,7 @@ echo '{"project":"example-app","checkout":"/path/to/example-app","event":{"kind"
   three words besides paths (a file is no need); an `amend` names a path the checkout does not hold (strict: every slashed
   token and file name counts); a `split` is of another node than the subject, or its quote is not in the subject's facts,
   detail or notes; a `prio` is on the subject, above the subject's `prio` or sent without one; a `seat` is of another node
-  than the subject, or its `why` is not in the subject's facts. A duplicate id keeps its first; at most 12 ops remain. The `paths` step is journaled, so a replay judges the
+  than the subject, or its `why` is not in the subject's facts. A duplicate id keeps its first, as does a second `prio` or `seat` for one target; at most 12 ops remain. The `paths` step is journaled, so a replay judges the
   answer against what the checkout held when the agent answered.
 - **No eval suite** in the first version: tests on a fixture checkout (`packages/host/test/factory-plan.test.ts`).
 

@@ -28,11 +28,11 @@ async function steward(ctx: Ctx, prompt: string, checkout: string): Promise<Fact
     options: { output: 'json', allowDirectories: [checkout] },
   }
   try {
-    return await ctx.agent('plan', { ...spec, prompt })
+    return await ctx.agent('ops', { ...spec, prompt })
   } catch (error) {
     if (!isInvalidOutput(error)) throw error
   }
-  return ctx.agent('plan-retry', { ...spec, prompt: prompt + PLAN_SUBMIT_RETRY })
+  return ctx.agent('ops-retry', { ...spec, prompt: prompt + PLAN_SUBMIT_RETRY })
 }
 
 /**
