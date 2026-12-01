@@ -11,7 +11,7 @@ echo '{"issue":"issue_12","repo":"app","title":"…","kind":"bug","cause":"block
 | | |
 |-|-|
 | Input (stdin JSON) | `{issue, repo, title, kind, cause, detail, stalledMinutes, attempt, restarts, regressions, stewardWakes, notes[], history[]}`; the CLI reads it as the workflow's one `stall` property, so the HTTP body is `{"stall": {…}}`. `cause` is `wall`, `unreported`, `blocked`, `lead_gone` or `regressed`. `title`, `detail`, `notes` and `history` are untrusted data. An optional `case` carries the case file (`docs/factory-input.md` §The case file); a request without one is answered as before |
-| Output | the run envelope's `output`: `{action: wake\|requeue\|backoff\|drop\|errand\|none, note, reason, checked, errand}`, the shape of software-factory's `StewardAnswer`. `errand` is `{summary, detail?, need: secret\|hands\|place, command, check}` (`check` exits 0 while it is still needed) for `errand` and `null` otherwise |
+| Output | the run envelope's `output`: `{action: wake\|requeue\|backoff\|drop\|errand\|none, note, reason, checked, errand}`, the shape of software-factory's `StewardAnswer`. `errand` is `{summary, detail (null when none), need: secret\|hands\|place, command, check}` (`check` exits 0 while it is still needed) for `errand` and `null` otherwise |
 | Shape | one journaled step (`steward`), one tool-free call to the internal `factory.steward` capability |
 | Pending | exit 10 like every workflow (`agw run wait <runId>`) |
 
