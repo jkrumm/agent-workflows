@@ -139,9 +139,10 @@ Submit one result with submit_result; text is not read:
 {"verdict": "pass" | "turn_away", "reason": "…"}
 
 "reason" is one short line (${REASON_ASK}), and the rest is cut. A command in it stands whole, in backticks, near the start,
-as the lead types it (without the variables only your shell needs). It is a command you ran and saw work; one that failed
-in your shell is never the one you name, and one you did not run stands only after "Not tried: ". What you did not try follows as "Not tried: …". It holds no
-secret, token or password, even when an output does.`
+as the lead types it (without the variables only your shell needs). It is a command you ran and saw work, with one
+exception: \`sudo -n <command>\` after its -ll listing showed \`!authenticate\`, though only the listing ran. One that failed
+in your shell is never named; any other you did not run stands only after "Not tried: ". What you did not try follows as
+"Not tried: …". It holds no secret, token or password, even when an output does.`
 
 // Keyed on `host` (an enum the factory validates, so it may sit outside the fence): the rule appears only for a MacBook Errand.
 const MACBOOK_RULE = `\n\n## This Errand's host is the owner's MacBook
