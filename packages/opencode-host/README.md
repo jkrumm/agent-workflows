@@ -213,12 +213,15 @@ An agent names its profile in `agent.json` (`permissions.sandbox`); unnamed is `
 
 | | `read` (`factory-plan`, `factory-steward`) | `read-secrets` (`factory-errand`) | `check` (`check`) |
 |-|-|-|-|
-| File writes | its session's temp directory | the same | that, the step's `allowDirectories` (the checked tree, without `.git` itself, `.git/hooks` and `.git/config`) and the factory's host-local test slots |
+| File writes | its session's temp directory | the same | that, the step's `allowDirectories` (the checked tree, without any `.git` in it) and the factory's host-local test slots |
 | Network | the factory reads port only | the same | any loopback port but the OpenCode server's; unix sockets in its temp and the tree |
 | Reads | all but the list below | the list below without the secrets cache and its key | as `read` |
 
 - **Unreadable:** the server's `server.json`, agw's door tokens, the secrets cache and its age key, `~/.ssh`, the
   keychains, the `gh` logins (paths: `sandbox.ts`). Every other file the user can read stays readable.
+- **A directory a shell writes in** keeps its own entry, and the host never resolves it again after a shell had it: a
+  link put in the place of the temp directory or the test slots would hand the next grant the link's target (measured).
+  The `.git` rule is a second line only: what a `check` shell plants elsewhere in the tree runs later too (below).
 - **No network beyond loopback**, unix sockets included (herdr-core, Docker). So in these shells `gh`, a `curl` to a public
   host, `ssh` and a service-account read all fail.
 - **Signals** reach only what the same command started. **Other processes** cannot be inspected, and `kern.procargs` is
@@ -232,7 +235,9 @@ An agent names its profile in `agent.json` (`permissions.sandbox`); unnamed is `
 - **The factory reads port** (`src/factory-reads.ts`, in the host process, its port kept in `server.json`) passes a `GET`
   or `HEAD` that carries `FACTORY_READ_TOKEN` to the factory, and nothing else. A profile cannot tell a read from a write,
   and the factory CLI resolves the owner token itself where it can read secrets. A `read` or `read-secrets` shell's
-  `FACTORY_URL` names this port. While no host process runs, those shells reach no factory.
+  `FACTORY_URL` names this port. A grant opens it only while this host holds it; a port something else took is replaced.
+  While no host process runs, nothing holds it: a grant written before still names it, so whatever listens there then is
+  reachable until the next turn's grant.
 
 macOS only: elsewhere `sandbox-exec` is missing and every shell command fails.
 

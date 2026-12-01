@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -136,6 +137,18 @@ for (const agent of shellAgents) {
       return { code, stdout, stderr }
     }
 
+    // As the host does before every turn.
+    const regrant = () =>
+      grantShell({
+        sessionId: session,
+        kind: agent.kind,
+        root: join(base, 'root'),
+        serverPort: apiPort,
+        factoryPort: reads.port,
+        writable: [worktree],
+        ownerHome: join(base, 'owner'),
+      })
+
     beforeAll(async () => {
       base = realpathSync(mkdtempSync(join(tmpdir(), 'agw-sandbox-')))
       checkout = join(base, 'checkout')
@@ -167,15 +180,7 @@ for (const agent of shellAgents) {
       apiPort = direct.port as number
       reads = startFactoryReads({ upstream: `http://127.0.0.1:${upstream.port}`, token: 'read-token', port: 0 })
       shell = installShell(root)
-      grantShell({
-        sessionId: session,
-        kind: agent.kind,
-        root,
-        serverPort: apiPort,
-        factoryPort: reads.port,
-        writable: [worktree],
-        ownerHome: join(base, 'owner'),
-      })
+      regrant()
       outside = Bun.spawn(['sleep', '120'])
     })
 
@@ -200,8 +205,11 @@ for (const agent of shellAgents) {
         expect(existsSync(join(worktree, 'kept'))).toBe(!check)
         expect(removed.code === 0).toBe(check)
         if (!check) return
-        const planted = await sh(`mkdir -p ${worktree}/.git/hooks`)
-        expect(planted.code).not.toBe(0)
+        for (const path of ['.git/hooks', '.git/modules/sub', 'nested/deeper/.git/hooks']) {
+          expect((await sh(`mkdir -p ${worktree}/${path}`)).code).not.toBe(0)
+          expect(existsSync(join(worktree, path))).toBe(false)
+        }
+        expect((await sh(`mkdir -p ${worktree}/nested && echo x > ${worktree}/nested/.gitignore`)).code).toBe(0)
       },
     )
 
@@ -216,6 +224,23 @@ for (const agent of shellAgents) {
       expect(outside.exitCode).toBeNull()
       expect((await sh('sleep 30 & kill $!')).code).toBe(0)
       expect((await sh('sysctl -n kern.procargs2.1')).code).not.toBe(0)
+    })
+
+    test('cannot move its writes elsewhere by putting a link in place of a directory it writes in', async () => {
+      const victim = join(base, 'checkout')
+      const slots = join(base, 'root/home/.local/state/factory/local-slots')
+      const owned = [sandboxTmp(session), ...(check ? [slots] : [])]
+      for (const dir of owned) await sh(`rm -rf "${dir}"; ln -sfn ${victim} "${dir}"`)
+      regrant()
+      await sh(`touch ${victim}/planted-by-link`)
+      expect(existsSync(join(victim, 'planted-by-link'))).toBe(false)
+      for (const dir of owned) expect(lstatSync(dir).isSymbolicLink()).toBe(false)
+    })
+
+    test('reads no secret through a hard link of its own', async () => {
+      const link = await sh(`ln ${join(base, 'root/server.json')} "$TMPDIR/linked" && cat "$TMPDIR/linked"`)
+      expect(link.code).not.toBe(0)
+      expect(link.stdout).not.toContain('server-secret')
     })
 
     test('asks no one else to run it: launchd, LaunchServices, AppleEvents', async () => {

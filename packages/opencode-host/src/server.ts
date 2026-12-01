@@ -289,13 +289,15 @@ export class OpenCodeServer {
       sessionId,
       root: this.root,
       serverPort: this.persisted.port,
-      factoryPort: this.persisted.factoryPort ?? null,
+      // Only while this process holds the port: a port it does not hold may be anyone's.
+      factoryPort: this.factoryReads ? (this.persisted.factoryPort ?? null) : null,
     })
   }
 
   /**
    * The read-only way to the factory, on a port kept in `server.json` (a grant names it, and outlives this process).
-   * Only with the read token. A port that is taken leaves the shells without the factory; the next tick tries again.
+   * Only with the read token. A port that is taken is dropped: the next tick takes another, and until then no grant
+   * opens one.
    */
   private async serveFactoryReads(): Promise<void> {
     const token = this.env.FACTORY_READ_TOKEN?.trim()
@@ -311,9 +313,11 @@ export class OpenCodeServer {
         port: this.persisted.factoryPort,
       })
     } catch (err) {
-      this.logger.warn('opencode factory reads port is not free; agent shells reach no factory until it is', {
+      this.logger.warn('opencode factory reads port is not free; taking another on the next tick', {
         error: (err as Error).message,
       })
+      delete this.persisted.factoryPort
+      this.writeState(this.persisted)
     }
   }
 
