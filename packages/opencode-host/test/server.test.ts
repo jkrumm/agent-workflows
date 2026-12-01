@@ -32,7 +32,6 @@ import {
   modelRef,
   opencodeRoutes,
   PROVIDER_ANTHROPIC,
-  PROVIDER_CHAT,
   PROVIDER_RESPONSES,
 } from '../src/config.ts'
 import { attributionOf } from './attribution.ts'
@@ -653,7 +652,6 @@ describe('buildServerConfig: the gateway', () => {
   test('only the Anthropic leg sends x-agw-fallback: none, as a static header', () => {
     const { providers } = buildServerConfig() as { providers: Record<string, { headers?: unknown }> }
     expect(providers[PROVIDER_ANTHROPIC]?.headers).toEqual({ 'x-agw-fallback': 'none' })
-    expect(providers[PROVIDER_CHAT]?.headers).toBeUndefined()
     expect(providers[PROVIDER_RESPONSES]?.headers).toBeUndefined()
   })
 
@@ -704,10 +702,14 @@ describe('buildServerConfig: the HARD agent route', () => {
 describe('buildServerConfig: the provider follows the model family, whatever other routes share the id', () => {
   // The Claude seats run on the native Anthropic provider; this patch pins a Claude model onto `brain.agent` with no effort and no fallback.
   const claudePatch = { 'brain.agent': { model: 'claude-haiku-5-5', effort: null, fallback: null } }
-  const providerOf = (model: string) =>
-    model.startsWith('gpt-') ? PROVIDER_RESPONSES : model.startsWith('claude-') ? PROVIDER_ANTHROPIC : PROVIDER_CHAT
+  const providerOf = (model: string) => (model.startsWith('gpt-') ? PROVIDER_RESPONSES : PROVIDER_ANTHROPIC)
 
-  test('every opencode-wire route and fallback sits on the provider of its family: Claude native, gpt Responses, the rest chat', () => {
+  test('the server config defines only the providers the table reaches: Claude native and gpt Responses', () => {
+    const config = buildServerConfig() as { providers: Record<string, unknown> }
+    expect(Object.keys(config.providers).sort()).toEqual([PROVIDER_ANTHROPIC, PROVIDER_RESPONSES].sort())
+  })
+
+  test('every opencode-wire route and fallback sits on the provider of its family: Claude native, gpt Responses', () => {
     const config = buildServerConfig() as {
       providers: Record<string, { models: Record<string, unknown> }>
     }

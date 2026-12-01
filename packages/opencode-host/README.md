@@ -165,8 +165,8 @@ turn's tokens; the gateway's usage rows do.
   `<AGW_GATEWAY_URL>/anthropic/v1`) serves the `claude-` models, which the gateway pays from a credit pool or IU; its
   variants set `effort` plus adaptive `thinking` (effort `none`: thinking disabled), since the Anthropic protocol ignores
   `reasoningEffort`. It sends a static `x-agw-fallback: none`, so credit that runs out becomes a 402 and the route's own
-  fallback, never Claude on IU. `iu-chat` (`@ai-sdk/openai-compatible`) and `iu-responses` (`@ai-sdk/openai`) keep their
-  ids on `<AGW_GATEWAY_URL>/openai/v1`. OpenAI's own models (`gpt-`) go on `iu-responses`: they call tools only over the
+  fallback, never Claude on IU. `iu-responses` (`@ai-sdk/openai`) keeps its
+  id on `<AGW_GATEWAY_URL>/openai/v1`. OpenAI's own models (`gpt-`) go on `iu-responses`: they call tools only over the
   Responses API. Model ids come only from `@agent-workflows/routes`.
 - **Housekeeping model.** OpenCode's background calls (the hidden `title` agent, other sessions' titles on the shared
   server) would go to its default model. The config sets `agents.title.model` (2.x's name for what V1 called
