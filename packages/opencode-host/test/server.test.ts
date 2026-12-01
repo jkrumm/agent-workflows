@@ -182,6 +182,16 @@ describe('OpenCodeServer', () => {
     }
   }, 60_000)
 
+  test('without the read token no grant opens a factory port, whatever server.json remembers', async () => {
+    const dir = scratch()
+    mkdirSync(join(dir, 'opencode'), { recursive: true })
+    writeFileSync(join(dir, 'opencode/server.json'), JSON.stringify({ factoryPort: 45_999 }))
+    const { s } = server(dir)
+    await s.start()
+    s.grantShell('ses_port', { kind: 'read', writable: [] })
+    expect(readFileSync(join(dir, 'opencode/sandbox/grants/ses_port.sb'), 'utf8')).not.toContain('network-outbound')
+  }, 60_000)
+
   test('a wedged server is SIGTERMed, then SIGKILLed, and restarted on the same port', async () => {
     const dir = scratch()
     const { s, warnings } = server(dir)

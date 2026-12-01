@@ -114,8 +114,8 @@ export function sandboxProfile(input: ProfileInput): string {
     '(allow default)',
     '(deny file-write*)',
     ...trees.map((dir) => `(allow file-write* ${subpath(dir)})`),
-    // A hook or a config planted in a git directory would run later, outside any sandbox: the tree's own, and every one
-    // below it (a nested repository, a submodule).
+    // A hook or a config planted in a git directory would run later, outside any sandbox. The tree's own is closed. One
+    // below it is refused where a command names it, not in a directory renamed into the tree (README, accepted risk).
     ...trees.map((dir) => `(deny file-write* ${subpath(join(dir, '.git'))} ${gitBelow(dir)})`),
     `(deny file-write* ${subpath(root)})`,
     ...(slotDir ? [`(allow file-write* ${subpath(slotDir)})`] : []),
