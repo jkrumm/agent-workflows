@@ -263,7 +263,8 @@ export function createPools(opts: PoolsOptions): Pools {
     try {
       opts.proofs?.saveUnproven(state.pool.id, unproven)
     } catch {
-      // The request path never throws; the ledger records its failed write, which degrades /health.
+      // The request path never throws; /health degrades only while ledger writes keep failing. A lost delete leaves the
+      // pool unproven after a restart until it serves: the safe side.
     }
   }
 
