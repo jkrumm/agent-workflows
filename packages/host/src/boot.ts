@@ -43,7 +43,13 @@ import { scorerJudge } from './judge.ts'
 import { type CapabilityCall, ToolGate } from './tool-gate/index.ts'
 import { pgToolLedger } from './workflows/research/ledger.ts'
 import { wireEval } from './workflows/eval/index.ts'
-import { createWorkflows, fingerprintWorkflows, type HostRegistry, hostModules } from './workflows/index.ts'
+import {
+  createWorkflows,
+  fingerprintWorkflows,
+  type HostRegistry,
+  hostModules,
+  servedWorkflows,
+} from './workflows/index.ts'
 import { loadForeignTree } from './workflows/registry.ts'
 
 /**
@@ -665,9 +671,9 @@ export function hostProcess(config: HostConfig, door?: ImageDoorOptions): Proces
             runtime,
             retrospective,
             journal,
-            workflows: workflows
-              .filter((entry) => entry.agents?.length && entry !== retrospective)
-              .map(({ workflow }) => ({ id: workflow.id, version: workflow.version })),
+            workflows: [...servedWorkflows(workflows)]
+              .filter(([id]) => id !== RETRO_WORKFLOW_ID)
+              .map(([id, { version }]) => ({ id, version })),
             fileSignals: config.retroSignals,
             logger,
           })

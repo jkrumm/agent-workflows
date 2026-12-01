@@ -213,12 +213,12 @@ export function buildWorkflows(
  * listed on two routes, like review's angles, counts once).
  */
 export function servedWorkflows(workflows: HostWorkflow[]): Map<string, { version: string; agents: string[] }> {
+  const versions = new Map(workflows.map(({ workflow }) => [workflow.id, workflow.version]))
   return new Map(
-    workflows.flatMap(({ workflow, agents = [] }) =>
-      agents.length
-        ? [[workflow.id, { version: workflow.version, agents: [...new Set(agents.map((r) => r.agent))] }] as const]
-        : [],
-    ),
+    Object.entries(fingerprintWorkflows(workflows)).map(([id, refs]) => [
+      id,
+      { version: versions.get(id) as string, agents: [...new Set(refs.map((r) => r.agent))] },
+    ]),
   )
 }
 
