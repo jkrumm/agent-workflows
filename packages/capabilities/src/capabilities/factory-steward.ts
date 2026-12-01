@@ -299,7 +299,7 @@ cause of a failure that already came back after its fixes, changes nothing: that
 function instructions(wording: string): string {
   const names = wording.split(',').filter(Boolean)
   return names.reduce((text, name) => {
-    const edits = STEWARD_WORDINGS[name]
+    const edits = Object.hasOwn(STEWARD_WORDINGS, name) ? STEWARD_WORDINGS[name] : undefined
     if (!edits) throw new Error(`unknown steward wording "${name}"`)
     return edits.reduce((current, [from, to]) => {
       if (!current.includes(from)) throw new Error(`steward wording "${name}" no longer fits the rules`)
