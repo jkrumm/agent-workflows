@@ -4,7 +4,7 @@ The Judge of software-factory screens a held signal and answers one of three thi
 `dismiss` (spam, a probe, a duplicate of an open Issue) or `leave` (unclear: the owner decides).
 
 ```
-echo '{"signal":{"id":"sig_7","source":"feedback:example-app","kind":"feedback","origin":"feedback","repo":"example-app","title":"…","text":"…","link":null,"receivedAt":"2026-11-08T09:12:00.000Z"},"openIssues":[{"id":"issue_31","title":"…","kind":"bug","state":"working"}],"projects":["example-app","example-api"]}' | agw factory-screen
+echo '{"signal":{"id":"sig_7","source":"feedback:example-app","kind":"feedback","origin":"feedback","repo":"example-app","title":"…","text":"…","link":null,"receivedAt":"2026-11-08T09:12:00.000Z"},"openIssues":[{"id":"issue_eval_31","title":"…","kind":"bug","state":"working"}],"projects":["example-app","example-api"]}' | agw factory-screen
 ```
 
 | | |
