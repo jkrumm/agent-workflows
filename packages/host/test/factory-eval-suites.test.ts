@@ -71,6 +71,13 @@ describe('the committed suites', () => {
     for (const action of STEWARD_ACTIONS) expect(labels).toContain(action)
   })
 
+  test('steward: every case names a placeholder Issue id the factory refuses, never a live one', () => {
+    for (const c of cases(factorySteward)) {
+      const { stall } = c.input('/x', {}) as { stall: { issue: string } }
+      expect(stall.issue, c.id).toMatch(/^issue_eval_\d+$/)
+    }
+  })
+
   test('a suite that names its workflow is replayed on it, one that does not on its own id', () => {
     const suites = new Map<string, 'plain' | Suite>([
       ['factory-served', { workflow: 'factory.served', read: () => [] }],
