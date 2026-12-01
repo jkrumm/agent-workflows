@@ -5,7 +5,7 @@ import { fakeTransports } from '@agent-workflows/testing/transports'
 import { loadConfig } from '../src/config.ts'
 import { factorySignals, SIGNAL_REPO, SIGNAL_SOURCE } from '../src/workflows/retrospective/signals.ts'
 import { ToolGate } from '../src/tool-gate/index.ts'
-import { agentNames, createWorkflows, fingerprintWorkflows } from '../src/workflows/index.ts'
+import { createWorkflows, fingerprintWorkflows, servedWorkflows } from '../src/workflows/index.ts'
 
 const base = { AGW_API_SECRET: 'x'.repeat(40), AGW_MACHINE: 'm', AGW_PG_URL: 'postgres://u@h/d' }
 
@@ -50,8 +50,10 @@ describe('registration', () => {
   })
 
   test('the retrospective is told each agent once per workflow', async () => {
-    for (const agents of agentNames(await createWorkflows({ registry, toolGate })).values()) {
-      expect(new Set(agents).size).toBe(agents.length)
+    const entries = await createWorkflows({ registry, toolGate })
+    for (const [id, served] of servedWorkflows(entries)) {
+      expect(new Set(served.agents).size).toBe(served.agents.length)
+      expect(served.version).toBe(entries.find((entry) => entry.workflow.id === id)?.workflow.version as string)
     }
   })
 })

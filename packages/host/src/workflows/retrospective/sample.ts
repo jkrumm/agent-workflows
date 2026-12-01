@@ -43,16 +43,18 @@ export interface SampledRun {
 
 export interface SampleQuery {
   workflow: string
+  /** The version the host serves now: a run another version started ran replaced code and is never read. */
+  version: string
   since: Date
   limit: number
 }
 
 /** What the retrospective reads of the journal; production is Postgres, tests may pass a fake. */
 export interface JournalReader {
-  /** Finished (done or failed) top-level runs of the workflow since `since`, eval runs excluded. */
+  /** Finished (done or failed) top-level runs of the workflow's `version` since `since`, eval runs excluded. */
   sample(query: SampleQuery): Promise<SampledRun[]>
   /** How many such runs there are, for the weekly "had runs" check. */
-  countFinished(query: Pick<SampleQuery, 'workflow' | 'since'>): Promise<number>
+  countFinished(query: Omit<SampleQuery, 'limit'>): Promise<number>
   /** The retrospective runs of one week and workflow: the base key and its `:retry-<n>` keys. */
   weekRuns(key: string): Promise<{ key: string; status: string }[]>
 }
@@ -86,7 +88,11 @@ type StepRow = {
 
 type ToolRow = { run_id: string; step_id: string; tool: string; calls: number; failed: number; repeats: number }
 
-const FINISHED = `parent_id is null and status in ('done', 'failed') and purpose <> 'eval' and finished_at >= $2 and workflow = $1`
+/**
+ * `version_started` is the boundary of replaced code, not the fingerprint: that one also moves on a learned fact, an
+ * OpenCode build or the host policy, with the code that failed still in place.
+ */
+const FINISHED = `parent_id is null and status in ('done', 'failed') and purpose <> 'eval' and finished_at >= $2 and workflow = $1 and version_started = $3`
 
 /**
  * Failed runs first (they teach the most), then the rest in a stable spread by id hash, so the sample is not just the
@@ -98,12 +104,12 @@ export function pgJournalReader(pool: Pick<Pool, 'query'>, schema: string): Jour
   const steps = `"${schema}".steps`
   const toolCalls = `"${schema}".research_tool_calls`
   return {
-    async sample({ workflow, since, limit }) {
+    async sample({ workflow, version, since, limit }) {
       const { rows } = await pool.query<RunRow>(
         `select id, status, fingerprint, wall_ms, cost::text as cost, tool_calls, friction, error_kind, error
            from ${runs} where ${FINISHED}
-          order by (status = 'failed') desc, md5(id) limit $3`,
-        [workflow, since, limit],
+          order by (status = 'failed') desc, md5(id) limit $4`,
+        [workflow, since, version, limit],
       )
       if (rows.length === 0) return []
       const ids = rows.map((r) => r.id)
@@ -166,10 +172,11 @@ export function pgJournalReader(pool: Pick<Pool, 'query'>, schema: string): Jour
       )
       return rows
     },
-    async countFinished({ workflow, since }) {
+    async countFinished({ workflow, since, version }) {
       const { rows } = await pool.query<{ n: number }>(`select count(*)::int as n from ${runs} where ${FINISHED}`, [
         workflow,
         since,
+        version,
       ])
       return rows[0]?.n ?? 0
     },

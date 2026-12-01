@@ -51,7 +51,13 @@ export const RETRO_INPUT = z
       ),
     workflow: z.string().min(1).describe('The workflow to look back on (one that runs agents), e.g. review'),
     window: z.number().int().min(1).max(90).default(DEFAULT_WINDOW_DAYS).describe('Days back from now'),
-    sample: z.number().int().min(1).max(100).default(DEFAULT_SAMPLE).describe('Finished runs read, failed ones first'),
+    sample: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .default(DEFAULT_SAMPLE)
+      .describe('Finished runs of the current workflow version read, failed ones first'),
     fileSignals: z
       .boolean()
       .default(false)

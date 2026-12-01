@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { agentNames, defineWorkflowModule } from '../registry.ts'
+import { defineWorkflowModule, servedWorkflows } from '../registry.ts'
 import { plainSuite } from '../suite.ts'
 import { createRetrospective } from './index.ts'
 
@@ -17,8 +17,8 @@ export default defineWorkflowModule({
   create: (deps, { peers }) => {
     if (!deps.retro) return []
     const { journal, learnings, signals, tracked } = deps.retro
-    const agents = agentNames([...peers])
-    return [createRetrospective({ journal, learnings, signals, tracked, agentsOf: (id) => agents.get(id) })]
+    const served = servedWorkflows([...peers])
+    return [createRetrospective({ journal, learnings, signals, tracked, servedOf: (id) => served.get(id) })]
   },
   suite: { read: () => plainSuite.read(CASES_PATH) },
 })

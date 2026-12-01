@@ -13,12 +13,12 @@ import type { JournalReader } from './retrospective/sample.ts'
 import type { TrackedPaths } from './retrospective/tracked.ts'
 
 export {
-  agentNames,
   buildWorkflows,
   type DiscoveredModule,
   defineWorkflowModule,
   discoverWorkflowModules,
   fingerprintWorkflows,
+  servedWorkflows,
   suitesOf,
   type WorkflowContext,
   type WorkflowModule,

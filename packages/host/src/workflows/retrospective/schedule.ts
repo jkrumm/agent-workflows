@@ -36,8 +36,8 @@ export interface RetroScheduleOptions {
   runtime: Pick<Runtime, 'start'>
   retrospective: HostWorkflow
   journal: JournalReader
-  /** The workflows that run agents (the retrospective itself excluded). */
-  workflows: readonly string[]
+  /** The workflows that run agents (the retrospective itself excluded), with the version each is served at. */
+  workflows: readonly { id: string; version: string }[]
   fileSignals: boolean
   logger: Pick<Logger, 'warn' | 'error'>
   now?: () => Date
@@ -46,7 +46,7 @@ export interface RetroScheduleOptions {
 }
 
 /**
- * One tick: for each workflow that had finished runs in the last {@link DEFAULT_WINDOW_DAYS} days, start its
+ * One tick: for each workflow whose served version had finished runs in the last {@link DEFAULT_WINDOW_DAYS} days, start its
  * retrospective under `retro:<workflow>:<ISO week>`. The journal's `(workflow, idempotency_key)` constraint makes it
  * exactly once per workflow and week however often the tick or the host restarts; the first tick of a new week is the
  * one that starts it, so a host that was down on Monday catches up. Returns the runs started by this tick.
@@ -57,10 +57,11 @@ export async function tickRetrospectives(
   const now = options.now?.() ?? new Date()
   const since = new Date(now.getTime() - DEFAULT_WINDOW_DAYS * DAY_MS)
   const started: { workflow: string; runId: string; key: string }[] = []
-  for (const workflow of options.workflows) {
+  for (const { id: workflow, version } of options.workflows) {
     if (options.stopped?.()) break
     try {
-      if ((await options.journal.countFinished({ workflow, since })) === 0) continue
+      // Only runs of the served version count: a week's key is not spent before there is one to read.
+      if ((await options.journal.countFinished({ workflow, version, since })) === 0) continue
       const key = nextKey(retroKey(workflow, now), await options.journal.weekRuns(retroKey(workflow, now)))
       if (!key) continue
       const input = { workflow, window: DEFAULT_WINDOW_DAYS, sample: DEFAULT_SAMPLE, fileSignals: options.fileSignals }

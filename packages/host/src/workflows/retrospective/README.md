@@ -5,7 +5,7 @@ Input: `workflow`, `window` (days, default 7), `sample` (runs, default 20), `fil
 
 | Step | Does |
 |-|-|
-| `sample` | Finished (`done`/`failed`) top-level runs of the workflow inside the window, `purpose <> 'eval'`, failed runs first, then a stable spread by id hash. Reads outcome, wall time, cost, tool calls, `friction` (null until `w5/friction` fills it; tolerated), and per step: kind, status, model, error, a 1 200-character output preview and the **tools by name** (count, failures, calls repeating an earlier call's exact arguments) where the host recorded them: only `research_tool_calls` exists, so a research step lists its tools and every other step shows just its tool-call count (the agent's instructions say so: a shape is never inferred from a count) **Never the run input** (it holds working directories and diffs) |
+| `sample-current` | Finished (`done`/`failed`) top-level runs **of the workflow's served version** inside the window (below, Replaced code), `purpose <> 'eval'`, failed runs first, then a stable spread by id hash. Reads outcome, wall time, cost, tool calls, `friction` (null until `w5/friction` fills it; tolerated), and per step: kind, status, model, error, a 1 200-character output preview and the **tools by name** (count, failures, calls repeating an earlier call's exact arguments) where the host recorded them: only `research_tool_calls` exists, so a research step lists its tools and every other step shows just its tool-call count (the agent's instructions say so: a shape is never inferred from a count) **Never the run input** (it holds working directories and diffs) |
 | `analyze` | One agent step (`agents/retrospective/`, route `retro.analyze`, a copy of `check`'s model and wire, no tools, edit denied) over the sample rendered as text (at most 120k characters; step previews shrink 600 → 300 → 120 → none before runs are cut; absolute paths become `<path>`). A JSON step: the answer comes back through the host's `submit_result` tool; one retry (`SUBMIT_RESULT_RETRY`) on invalid output, then the run fails |
 | `record-learnings` | Candidate facts are stored as **`proposed`**; a fact already on file (same words, or worded alike) is a sighting of it, not a second row. The learnings rule below can activate it |
 | `tidy-learnings` | The learnings rule applied to everything on file (folds duplicates, activates, retires the stale); the ids it touched are in the output |
@@ -16,6 +16,14 @@ confidence), `learnings[]` (agent, fact, evidence, learning id, `outcome` `new |
 `signals[]` (title, `filed | duplicate | refused | capped | failed`, reason) and `dropped[]`. Before anything is stored or filed the answer is checked in code: evidence must be run ids that were in the
 sample, a learning must name an agent the workflow runs, a target must be an agent, an `agw` command or a path in this repo;
 the rest is dropped with its reason, never repaired. Proposals are never applied.
+
+**Replaced code.** Only runs whose `version_started` is the version the host serves now are read, counted and so citable:
+a proposal or learning that cites only other runs is dropped (`no evidence from the sample`). Without this the failed-first
+order fills the sample with the failures of code a rewrite replaced and blames them on the new agent. The run fingerprint is
+not the boundary: it also moves on a learned fact, an OpenCode build or the host policy. So **the workflow `version` is the
+declaration**: a change that replaces behaviour, in the workflow or in its agent's definition, bumps it, and an edit
+without a bump keeps the older runs in the sample. The weekly schedule counts the same way, so after a bump a workflow's
+retrospective starts only once the new version has a finished run.
 
 **Signals and the public repo** (`signal.ts`, `signals.ts`, `tracked.ts`). A proposal leaves as a **factory signal**
 (`factory signal file --from agent:agent-workflows --repo agent-workflows --title … --text …`): triage dedupes it and makes the
@@ -34,7 +42,7 @@ Windows drive paths, single-segment paths like `/tmp`, token-shaped strings), as
 boundary. Off with `AGW_RETRO_SIGNALS=0` (the CLI never files unless `--file-signals`).
 
 **Weekly schedule** (`schedule.ts`, `boot.ts`). An hourly tick (and one at start) asks the journal which agent workflows had
-finished non-eval runs in the last 7 days and starts one `retrospective` per workflow with the idempotency key
+finished non-eval runs of their served version in the last 7 days and starts one `retrospective` per workflow with the idempotency key
 `retro:<workflow>:<ISO week>` (purpose `retro`). A week whose runs have **all failed** is retried under
 `<key>:retry-<n>` (at most 3 per week, a lifecycle bound on re-starts and not a cap on the agent; a running, done or
 cancelled run of the week stands, so a retry never doubles one). The `(workflow, idempotency_key)` constraint makes it once per workflow and
