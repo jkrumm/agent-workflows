@@ -33,7 +33,7 @@ echo '{"errand":{"id":"e_8","summary":"Check that the agent-workflows repo on Gi
 
   | Tool | Runs | Refuses |
   |-|-|-|
-  | `url_status` | one GET from the host, redirects not followed, the status alone answered, connected to the vetted address | a URL the Errand's summary, detail or command does not hold character for character; a query; credentials; an internal name or a non-public address; a fourth distinct URL in a session |
+  | `url_status` | one GET from the host, redirects not followed, the status alone answered, connected to the vetted address | a URL the Errand's summary, detail or command does not write whole, as a token of its own (a template or shell quoting that goes on names none); a query; credentials; an internal name or a non-public address; a fourth distinct URL in a session |
   | `github_get` | `gh api --method GET -- <path>` with the owner's login, on a built environment | anything but a relative REST path (no flag, host, placeholder or `graphql`) |
   | `sudo_list` | `sudo -n -ll -- <argv>`, which lists and runs nothing | an empty command |
 
