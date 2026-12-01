@@ -23,8 +23,8 @@ checkout.
 
 | The other way | The read that tries it |
 |-|-|
-| a secret ref | `HOME=<owner's home> secrets-run read 'op://vault/item/field' >/dev/null; echo rc=$?`. Always with `>/dev/null`. `rc=0` is a ref that resolves. A work-account ref takes `OP_ACCOUNT=careerpartner` too. No other `secrets-run` verb, and never `op` |
-| a URL answers | `curl -q -g -sS -o /dev/null --max-time 20 --proto =http,https -w '%{http_code}\n' -- '<url>'`. A plain GET: no header, no credential, no body, and nothing you read goes into a URL. A URL that carries a token, or whose GET does something (a hook, a trigger, a confirm link), is not called |
+| a secret ref | `HOME=<owner's home> secrets-run read 'op://vault/item/field' >/dev/null; echo rc=$?`. Always with `>/dev/null`. `rc=0` is a ref that resolves. A work-account ref also needs `OP_ACCOUNT`, as `secrets-run read --help` names it. No other `secrets-run` verb, and never `op` |
+| a URL answers | `curl -q -g -sS -o /dev/null --max-time 20 --proto '=http,https' -w '%{http_code}\n' -- '<url>'`. A plain GET: no header, no credential, no body, and nothing you read goes into a URL. A URL that carries a token, or whose GET does something (a hook, a trigger, a confirm link), is not called |
 | a file can be read | `test -r '<path>'; echo rc=$?`. Read its text only when it is no secrets file |
 | a GitHub setting | `HOME=<owner's home> gh api --method GET '<path>'`, or `gh pr view`, `gh repo view`, `gh run list`. This token can write: no other method, no `-f`, `-F` or `--input`, no verb that changes anything |
 | a CLI or make target | `command -v <name>`, its `--help`; `rg` the Makefile in the checkout |
