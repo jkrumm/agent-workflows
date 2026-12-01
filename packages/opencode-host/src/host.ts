@@ -276,8 +276,21 @@ export function sessionPermissions(
       resource: `${dir}/*`,
       effect: 'allow',
     })),
+    ...(writesWhereFileToolsRead(def) ? FILE_TOOLS.map((action): PermissionRule => deny(action)) : []),
   ]
 }
+
+const FILE_TOOLS = ['read', 'glob', 'grep'] as const
+
+const deny = (action: string): PermissionRule => ({ action, resource: '*', effect: 'deny' })
+
+/**
+ * `read`, `glob` and `grep` run in the server, outside every sandbox, and follow links. An agent whose shell writes in
+ * a directory they may read (`check`, its tree) could link any file there and read it through them, past its sandbox's
+ * unreadable list: it reads through its shell only. Last, so no rule of the agent's reopens them.
+ */
+const writesWhereFileToolsRead = (def: AgentDefinition) =>
+  def.permissions?.shell === true && def.permissions.sandbox === 'check'
 
 const GLOB_CHARS = /[*?[\]{}]/
 

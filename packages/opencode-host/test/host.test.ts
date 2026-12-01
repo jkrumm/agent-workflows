@@ -943,6 +943,21 @@ describe('a handle persisted before repoShell was removed', () => {
 describe('shell sandbox', () => {
   const SHELL_AGENT: AgentDefinition = { ...AGENT, permissions: { shell: true } }
 
+  test('an agent whose shell writes where the file tools read has none of them, whatever its rules say', () => {
+    const reopen: PermissionRule = { action: 'read', resource: '*', effect: 'allow' }
+    const last = (sandbox: 'read' | 'check', action: string) =>
+      sessionPermissions(
+        { ...AGENT, permissions: { shell: true, sandbox, rules: [reopen] } },
+        { allowDirectories: ['/tmp/repo'] },
+      )
+        .filter((r) => r.action === action)
+        .at(-1)?.effect
+    for (const action of ['read', 'glob', 'grep']) {
+      expect(last('check', action)).toBe('deny')
+      expect(last('read', action)).toBe('allow')
+    }
+  })
+
   test('a shell agent is granted its sandbox before the turn, again on wait; the strict one when none is named', async () => {
     const t = setup({ agents: [SHELL_AGENT] })
     const handle = await t.host.open(spec('x', { allowDirectories: ['/tmp/repo'] }))
