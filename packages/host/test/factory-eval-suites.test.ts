@@ -4,6 +4,7 @@ import { STEWARD_ACTIONS } from '@agent-workflows/capabilities'
 import type { Json, ScoreJudge, Verdict } from '@agent-workflows/runtime'
 import { digestScorer } from '../src/workflows/digest/scorer.ts'
 import { suiteWorkflow } from '../src/workflows/eval/suites.ts'
+import factoryErrand from '../src/workflows/factory-errand/module.ts'
 import factoryQueue from '../src/workflows/factory-queue/module.ts'
 import factoryScreen from '../src/workflows/factory-screen/module.ts'
 import factoryTriage from '../src/workflows/factory-triage/module.ts'
@@ -86,6 +87,13 @@ describe('the committed suites', () => {
         const ids = JSON.stringify([c.input('/x', {}), c.reference]).match(/"issue(?!s?")[^"\s]+"/gi) ?? []
         for (const id of ids) expect(id, c.id).toMatch(/^"issue_eval_\d+"$/)
       }
+  })
+
+  test('errand: every case names its Issue by the placeholder shape issue_eval_N', () => {
+    for (const c of cases(factoryErrand)) {
+      const { request } = c.input('/x', {}) as { request: { issue: { id: string } } }
+      expect(request.issue.id, c.id).toMatch(/^issue_eval_\d+$/)
+    }
   })
 
   test('a suite that names its workflow is replayed on it, one that does not on its own id', () => {

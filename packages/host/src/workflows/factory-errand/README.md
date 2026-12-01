@@ -5,7 +5,7 @@ owner is paged. It answers `pass` (a person's hands, worth the owner's time) or 
 can route around it, or it is not worth a minute).
 
 ```
-echo '{"errand":{"id":"e_8","summary":"Check that the agent-workflows repo on GitHub is public","detail":"Open the repository settings of jkrumm/agent-workflows and read its visibility.","need":"hands"},"issue":{"id":"issue_31","repo":"agent-workflows","title":"Publish the release notes","kind":"chore"}}' | agw factory-errand
+echo '{"errand":{"id":"e_8","summary":"Check that the agent-workflows repo on GitHub is public","detail":"Open the repository settings of jkrumm/agent-workflows and read its visibility.","need":"hands"},"issue":{"id":"issue_eval_31","repo":"agent-workflows","title":"Publish the release notes","kind":"chore"}}' | agw factory-errand
 ```
 
 | | |
