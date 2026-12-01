@@ -1,11 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { z } from 'zod'
-import {
-  buildFactoryStewardPrompt,
-  factoryStewardAnswer,
-  factoryStewardInput,
-  STEWARD_WORDING_NAMES,
-} from './factory-steward.ts'
+import { buildFactoryStewardPrompt, factoryStewardAnswer, factoryStewardInput } from './factory-steward.ts'
 
 type Wire = { properties: Record<string, Wire>; required: string[]; anyOf: Wire[] }
 
@@ -40,18 +35,5 @@ describe('the factory-steward answer on the result tool', () => {
       expect(at).not.toContain(-1)
       expect(at).toEqual([...at].sort((a, b) => a - b))
     }
-  })
-})
-
-describe('the candidate wordings of the eval arm', () => {
-  test('each one changes the rules, alone and with all the others', () => {
-    const base = buildFactoryStewardPrompt(input, 'nonce')
-    for (const name of STEWARD_WORDING_NAMES) expect(buildFactoryStewardPrompt(input, 'nonce', name)).not.toBe(base)
-    expect(() => buildFactoryStewardPrompt(input, 'nonce', STEWARD_WORDING_NAMES.join(','))).not.toThrow()
-  })
-
-  test('an unknown name is refused', () => {
-    expect(() => buildFactoryStewardPrompt(input, 'nonce', 'quiet,nope')).toThrow('unknown steward wording "nope"')
-    expect(() => buildFactoryStewardPrompt(input, 'nonce', 'constructor')).toThrow('unknown steward wording')
   })
 })

@@ -64,13 +64,12 @@ factory's journal rewritten to placeholder repos, ids and titles (`example-app`,
 held (a `lead_gone` stall to requeue, a note that clears a block, a drop, an errand). The reference is the action that the
 Issue's later record shows was enough, never the steward's own answer; each case's `basis` says which record
 (`issue-outcome`: what the factory's journal shows happened next to that Issue; `owner-answer`: what the owner answered;
-`rule`: the guard decides it; `written`). By label: 6 `wake`, 2 `requeue`, 4 `backoff`, 1 `drop`, 1 `errand`, 2 `none`. The four
-`backoff` cases (ids `decision-*`) were labelled as questions for the owner until 2026-11-30 and are relabelled by that plan's
-rule, not by a new reading of the record.
+`rule`: the guard decides it; `written`). By label: 6 `wake`, 2 `requeue`, 5 `backoff`, 1 `drop`, 1 `errand`, 1 `none`. Where the record
+does not show an action that was enough, the `basis` says so and names the rule that labels the case.
 
 The scorer (`scorer.ts`, deterministic, 0 or 1 per case) writes a score only where it means something, so the run's means read
 as the per-action figures: `recall.<action>` exists on the cases labelled `<action>`, `precision.<action>` on the cases the
 steward answered `<action>`, plus `correct` over all. `valid` and a run without a reference (drift) score `valid` only. The
-wording measurement of 2026-11-16 (`docs/evals/2026-11-16-steward-wording.md`) is of an earlier prompt on a tool-free call;
-its arms are gone. The arm param `stewardWording` (a comma list of the names in `STEWARD_WORDING_NAMES`) measures candidate wordings; production passes none. The cases name no directories, so an eval run answers them from the case (its shell and the factory's
-reads still work); the agent has not been measured on them.
+current rules were measured on 2026-12-01 (`docs/evals/2026-12-01-steward-agent-wording.md`; the 2026-11-16 report is of an
+earlier prompt on a tool-free call). The cases name no directories, so an eval run measures the agent without a checkout:
+its shell and the factory's reads still work, and the factory does not know most placeholder ids.

@@ -71,7 +71,6 @@ export {
   STEWARD_ACTIONS,
   STEWARD_SUBMIT_RETRY,
   stewardNonce,
-  STEWARD_WORDING_NAMES,
   type FactoryStewardInput,
   type FactoryStewardOutput,
 } from './capabilities/factory-steward.ts'
