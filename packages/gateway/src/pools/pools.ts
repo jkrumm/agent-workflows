@@ -257,7 +257,8 @@ export function createPools(opts: PoolsOptions): Pools {
   }
 
   const setUnproven = (state: PoolState, unproven: boolean): void => {
-    if (state.unproven === unproven) return
+    // A refusal saves again even when memory has it: the insert is idempotent and an earlier one may have failed.
+    if (!unproven && !state.unproven) return
     state.unproven = unproven
     try {
       opts.proofs?.saveUnproven(state.pool.id, unproven)
