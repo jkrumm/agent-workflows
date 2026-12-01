@@ -1,6 +1,7 @@
 {
   "route": "factory.errand",
   "permissions": {
-    "shell": true
+    "shell": true,
+    "sandbox": "read-secrets"
   }
 }

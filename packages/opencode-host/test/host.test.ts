@@ -53,9 +53,11 @@ function setup(
   const statePath = join(dir, 'fake.json')
   let fake: FakeServer = startFake({ password: 'pw', statePath, defaultTurnMs: options.turnMs })
   const port = fake.port
+  const grants: ({ sessionId: string } & Parameters<ServerPort['grantShell']>[1])[] = []
   const server: ServerPort = {
     endpoint: () => ({ baseUrl: `http://127.0.0.1:${port}`, password: 'pw' }),
     ready: options.ready ?? (async () => {}),
+    grantShell: (sessionId, grant) => grants.push({ sessionId, ...grant }),
   }
   const warnings: string[] = []
   const makeHost = (agents = options.agents ?? [AGENT], locations: Record<string, number> = {}, pinTtlMs?: number) =>
@@ -76,6 +78,7 @@ function setup(
     host,
     makeHost,
     warnings,
+    grants,
     get fake() {
       return fake
     },
@@ -934,6 +937,31 @@ describe('a handle persisted before repoShell was removed', () => {
     expect(fallback?.permissions).toEqual(sessionPermissions(AGENT, { allowDirectories: ['/tmp/repo'] }))
     expect(fallback?.permissions).toEqual(primary?.permissions)
     expect(JSON.stringify(fallback?.permissions)).not.toContain('git -C')
+  })
+})
+
+describe('shell sandbox', () => {
+  const SHELL_AGENT: AgentDefinition = { ...AGENT, permissions: { shell: true } }
+
+  test('a shell agent is granted its sandbox before the turn, again on wait; the strict one when none is named', async () => {
+    const t = setup({ agents: [SHELL_AGENT] })
+    const handle = await t.host.open(spec('x', { allowDirectories: ['/tmp/repo'] }))
+    await t.host.prompt(handle, 'x')
+    const grant = { sessionId: sid(handle), kind: 'read', writable: ['/tmp/repo'] } as const
+    expect(t.grants).toEqual([grant])
+    await t.host.wait(handle, waitOptions())
+    expect(t.grants).toEqual([grant, grant])
+  })
+
+  test("an agent's own sandbox is the one granted; an agent without a shell gets none", async () => {
+    const t = setup({
+      agents: [AGENT, { ...SHELL_AGENT, name: 'checker', permissions: { shell: true, sandbox: 'check' } }],
+    })
+    await t.host.prompt(await t.host.open(spec('x')), 'x')
+    expect(t.grants).toEqual([])
+    const checker = await t.host.open({ ...spec('x', undefined, 'run-1:c'), agent: 'checker' })
+    await t.host.prompt(checker, 'x')
+    expect(t.grants).toEqual([{ sessionId: sid(checker), kind: 'check', writable: [] }])
   })
 })
 

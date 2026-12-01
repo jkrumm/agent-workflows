@@ -25,8 +25,8 @@ echo '{"project":"example-app","checkout":"/path/to/example-app","event":{"kind"
   the OpenCode server passes `FACTORY_READ_TOKEN` to its tool shells (`packages/opencode-host` `serverEnv`), never the owner
   token, so `factory read chain`, `factory project plan` and `factory issue show` answer and every write is refused. The
   owner, 27 November 2026, on this agent: "fully enabled to work and query and find whatever they need". No turn or time limit;
-  the idle watchdog is the one stop. The prompt tells it never to change the checkout; with a shell that is an instruction, not
-  a wall, the same trust as the `check` agent.
+  the idle watchdog is the one stop. The prompt tells it never to change the checkout, and its `read` sandbox refuses that
+  (`packages/opencode-host/README.md` §Shell sandbox).
 - **Ops, never questions.** `edge_remove`, `edge_add` (only for a need of the other's output, never a shared file), `amend` (one
   text for the key steward), `split` (of the subject, proven by the changes its facts number), `join` (a duplicate of an open
   Issue). No order, no drop, no amendment of a filer's key, no op that asks the owner: this version's scope.

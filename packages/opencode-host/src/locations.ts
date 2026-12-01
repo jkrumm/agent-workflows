@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
 import type { RouteId } from '@agent-workflows/routes'
 import type { Json, Logger } from '@agent-workflows/runtime'
 import type { PermissionRule } from './client.ts'
+import type { SandboxKind } from './sandbox.ts'
 
 /** An agent as the host serves it: compiled into its own location directory, outside every repo. */
 export type AgentDefinition = {
@@ -26,8 +27,9 @@ export type AgentDefinition = {
    * Tool permissions of the agent's sessions. Everything is denied except the read-only tools; the shell is allowed
    * with `shell: true`, any other tool (`edit`, `webfetch`, `websearch`, `subagent`) with an `allow` rule. `rules` come
    * after the host's own (the last matching rule wins). Never use `ask`: an unattended session would block on it.
+   * `sandbox` names what a shell's commands may reach (`SANDBOX_KINDS`), `read` when unnamed.
    */
-  permissions?: { shell?: boolean; rules?: PermissionRule[] }
+  permissions?: { shell?: boolean; sandbox?: SandboxKind; rules?: PermissionRule[] }
 }
 
 export type CompiledLocation = { name: string; directory: string; hash: string; changed: boolean }

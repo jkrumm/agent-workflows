@@ -263,7 +263,7 @@ function housekeepingModel(): string {
  * its location's `opencode.json` (`AgentDefinition.config`).
  */
 export function buildServerConfig(
-  options: { plugin?: string; routes?: readonly ResolvedRoute[] } = {},
+  options: { plugin?: string; shell?: string; routes?: readonly ResolvedRoute[] } = {},
 ): Record<string, unknown> {
   const models: Record<string, Record<string, unknown>> = {
     [PROVIDER_ANTHROPIC]: {},
@@ -299,6 +299,8 @@ export function buildServerConfig(
     // The room a summary has (`COMPACTION_BUFFER`); automatic compaction stays on (its default), and `keep` too.
     compaction: { buffer: COMPACTION_BUFFER },
     plugins: [options.plugin ?? ATTRIBUTION_PLUGIN],
+    // The sandbox wrapper every shell tool command runs through (`installShell`).
+    ...(options.shell ? { shell: options.shell } : {}),
     // Titles and other background calls go to the label tier, not to OpenCode's default (HOUSEKEEPING_ROUTE).
     agents: { title: { model: housekeepingModel() } },
     permissions: [

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BALANCE_MARKER, isBalanceFailure } from '@agent-workflows/routes'
@@ -255,6 +255,7 @@ describe.skipIf(!live)('live: the pinned build on the gateway (a loopback stand-
         agentsMd: '# Rules\n\nAnswer in one word.\n',
         permissions: { rules: [{ action: 'subagent', resource: '*', effect: 'allow' }] },
       },
+      { name: 'sheller', route: 'brain.agent', agentsMd: '# Rules\n', permissions: { shell: true } },
     ],
   })
 
@@ -337,6 +338,40 @@ describe.skipIf(!live)('live: the pinned build on the gateway (a loopback stand-
     }
     console.log('usage (1000 tokens written, 5m):', JSON.stringify(plain.result.usage))
     console.log('usage, thinking route:', JSON.stringify(thinking.result.usage))
+  }, 120_000)
+
+  // What the sandbox rests on (README §Shell sandbox): the pinned build runs its shell tool through the configured
+  // `shell`, with the session's id in the env. macOS only, as the sandbox is.
+  test('the shell tool runs under the sandbox of its session', async () => {
+    seen.length = 0
+    const canary = join(stateDir, 'canary')
+    let calls = 0
+    answer = (_, r) => {
+      calls += 1
+      return calls === 1
+        ? anthropicToolCall(String(r.body.model), 'shell', {
+            command: `touch '${canary}'; echo "touch=$? session=$OPENCODE_SESSION_ID password=\${OPENCODE_SERVER_PASSWORD:-none}"; echo own > "$TMPDIR/own" && cat "$TMPDIR/own"`,
+          })
+        : anthropicText(String(r.body.model), 'DONE')
+    }
+    const handle = await host.open({
+      runId: 'run-s',
+      stepId: 'shell',
+      key: 'run-s:shell',
+      agent: 'sheller',
+      prompt: 'ping',
+      options: { route: 'brain.agent' },
+      attribution: attribution('run-s', 'shell'),
+      arm,
+    })
+    await host.prompt(handle, 'ping')
+    await host.wait(handle, { signal: AbortSignal.timeout(60_000), onProgress: () => {}, onTool: async () => {} })
+    const result = JSON.stringify((seen.at(-1) as Seen).body.messages)
+    console.log('shell tool result as the model got it:', result)
+    expect(result).toContain('Operation not permitted')
+    expect(result).toContain(`touch=1 session=${(handle as { sessionId: string }).sessionId} password=none`)
+    expect(result).toContain('own')
+    expect(existsSync(canary)).toBe(false)
   }, 120_000)
 
   test('a follow-up turn carries the continuing step', async () => {

@@ -45,7 +45,7 @@ function start() {
   const dir = mkdtempSync(join(tmpdir(), 'attr-opencode-'))
   const fake = startFake({ password: 'pw', statePath: join(dir, 'fake.json') })
   const endpoint = () => ({ baseUrl: fake.url, password: 'pw' })
-  const server = { endpoint, ready: async () => {} }
+  const server = { endpoint, ready: async () => {}, grantShell: () => {} }
   const host = new OpenCodeHost({
     server,
     agents: [AGENT],

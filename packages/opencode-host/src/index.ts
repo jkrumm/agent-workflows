@@ -33,6 +33,8 @@ export {
   type WarmCacheOptions,
 } from './locations.ts'
 export { NUDGE_AT, type SessionCounters, sessionCounters } from './session.ts'
+export { type FactoryReads, startFactoryReads } from './factory-reads.ts'
+export { grantShell, installShell, SANDBOX_KINDS, type SandboxKind, sandboxProfile, sandboxTmp } from './sandbox.ts'
 export {
   installPlugin,
   isServeOnPort,

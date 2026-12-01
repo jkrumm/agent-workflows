@@ -22,6 +22,7 @@ import {
   type PermissionRule,
 } from './client.ts'
 import { fallbackModelRef, modelRef, rateFor } from './config.ts'
+import type { SandboxKind } from './sandbox.ts'
 import {
   type AgentDefinition,
   basePolicy,
@@ -61,6 +62,7 @@ export type ServerPort = {
   endpoint(): Endpoint
   ready(signal?: AbortSignal): Promise<void>
   onRestart?(listener: () => void): void
+  grantShell(sessionId: string, grant: { kind: SandboxKind; writable: readonly string[] }): void
 }
 
 export type OpenCodeHostOptions = {
@@ -486,6 +488,7 @@ export class OpenCodeHost implements AgentHost {
   async prompt(handle: Json, prompt: string): Promise<void> {
     const h = asHandle(handle)
     const headers = this.headers(h.runId, h.stepId)
+    this.grantSandbox(h)
     if (h.turn !== undefined) return this.promptTurn(h, h.turn, prompt, headers)
     if (await this.prompted(h.sessionId, headers)) return
     const id = inputId(h.sessionId, 'prompt')
@@ -534,6 +537,13 @@ export class OpenCodeHost implements AgentHost {
       turn: `${spec.key}#${spec.attempt}`,
     }
     return next
+  }
+
+  /** A shell agent's commands run under its sandbox (README §Shell sandbox), granted before its session's turn. */
+  private grantSandbox(h: OpenCodeHandle): void {
+    const permissions = this.agents.get(h.agent)?.permissions
+    if (!permissions?.shell) return
+    this.options.server.grantShell(h.sessionId, { kind: permissions.sandbox ?? 'read', writable: h.allow ?? [] })
   }
 
   /**
@@ -607,6 +617,8 @@ export class OpenCodeHost implements AgentHost {
   async wait(handle: Json, options: AgentWaitOptions): Promise<AgentResult> {
     const h = asHandle(handle)
     assertResultMarker(h)
+    // Again before the turn is watched: a resume after a deploy runs commands the new release grants.
+    this.grantSandbox(h)
     if (h.turn !== undefined) return this.waitTurn(h, h.turn, options)
     const { signal } = options
     const promptId = inputId(h.sessionId, 'prompt')

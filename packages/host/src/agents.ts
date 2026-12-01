@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import type { AgentDefinition } from '@agent-workflows/opencode-host'
+import { type AgentDefinition, SANDBOX_KINDS } from '@agent-workflows/opencode-host'
 import { routeIds } from '@agent-workflows/routes'
 import { z } from 'zod'
 
@@ -15,6 +15,7 @@ const AgentJson = z
     permissions: z
       .object({
         shell: z.boolean().optional(),
+        sandbox: z.enum(SANDBOX_KINDS).optional(),
         rules: z
           .array(z.object({ action: z.string(), resource: z.string(), effect: z.enum(['allow', 'deny']) }).strict())
           .optional(),

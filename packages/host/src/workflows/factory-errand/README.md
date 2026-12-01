@@ -23,16 +23,17 @@ echo '{"errand":{"id":"e_8","summary":"Check that the agent-workflows repo on Gi
   reason gives the lead the command that worked and says what was not tried. How each read is made is
   `agents/factory-errand/AGENTS.md`; the rules that decide the verdict are the task message
   (`packages/capabilities/src/capabilities/factory-errand.ts`), so nothing reachable over HTTP is a free prompt.
-- **It declares a shell and nothing more.** A sandbox that narrows shell agents (read-only, loopback network) applies to
-  it as it is: a read the shell refuses counts as not tried, and an unsure screen passes.
+- **Its shell is sandboxed** (`read-secrets`, `packages/opencode-host/README.md` §Shell sandbox): a read it refuses
+  counts as not tried, and an unsure screen passes. Refused today: a public URL, `gh`, `sudo` (setuid) and a secret the
+  cache lacks. A cached secret ref, a file, a CLI or make target and the factory's reads work.
 - **The owner's home is a fact of the task.** The shell's `HOME` is the OpenCode server's own, where `secrets-run` has no
   backend and `gh` no login, so the message names the host's home and the agent sets it in front of those commands only. `gh`
   also takes `GH_CONFIG_DIR`: the server sets `XDG_CONFIG_HOME`, which `gh` reads before `HOME`.
 - **A root step is asked of sudo.** The owner may run every command with his password, so `sudo -n -l <command>` exits 0
   for any command and proves nothing. The agent runs `sudo -n -ll -- <command>`, which runs nothing, and only a matched
   entry with `!authenticate` turns the Errand away, with `sudo -n` and the command. The password stays MacBook-only.
-- **It never runs the Errand's own command, and it only reads.** The prompt and the agent's instructions say so and nothing
-  refuses a write or a command: the shell is the boundary of every shell agent
+- **It never runs the Errand's own command, and it only reads.** The prompt and the agent's instructions say so; the sandbox
+  refuses a write outside its temp directory, but not a command that needs none
   (`packages/opencode-host/README.md` §Accepted risk).
 - **No cap but the idle watchdog.** The runaway cap's history is of single calls of a few seconds, so this workflow is
   never judged below the static default ceiling (`hostRunawayCap`, `packages/host/src/boot.ts`).
