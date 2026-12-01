@@ -5,6 +5,8 @@ import type { Json, ScoreJudge, Verdict } from '@agent-workflows/runtime'
 import { digestScorer } from '../src/workflows/digest/scorer.ts'
 import { suiteWorkflow } from '../src/workflows/eval/suites.ts'
 import factoryErrand from '../src/workflows/factory-errand/module.ts'
+import { FactoryErrandReference } from '../src/workflows/factory-errand/scorer.ts'
+import { FactoryErrandInput } from '../src/workflows/factory-errand/schema.ts'
 import factoryQueue from '../src/workflows/factory-queue/module.ts'
 import factoryScreen from '../src/workflows/factory-screen/module.ts'
 import factoryTriage from '../src/workflows/factory-triage/module.ts'
@@ -31,6 +33,14 @@ const run = (
 
 describe('the committed suites', () => {
   const sets = [
+    {
+      name: 'errand',
+      module: factoryErrand,
+      min: 20,
+      max: 30,
+      input: FactoryErrandInput,
+      reference: FactoryErrandReference,
+    },
     {
       name: 'steward',
       module: factorySteward,
@@ -62,7 +72,7 @@ describe('the committed suites', () => {
   }
 
   test('no case names a private host, user, path or secret (the repo is public)', () => {
-    const files = ['factory-steward', 'factory-queue'].map((id) =>
+    const files = ['factory-errand', 'factory-steward', 'factory-queue'].map((id) =>
       readFileSync(`${import.meta.dir}/../src/workflows/${id}/eval/cases.jsonl`, 'utf8'),
     )
     for (const text of files)
