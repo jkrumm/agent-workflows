@@ -142,7 +142,7 @@ Submit one result with submit_result; text is not read:
 
 "reason" is one short line (${REASON_ASK}), and the rest is cut. A command in it stands whole, in backticks, near the start,
 as the lead types it (without the variables only your shell needs). It is a command you ran and saw work, or the command
-form of a tool's read that worked (\`gh api --method GET '<path>'\` for github_get, \`curl -sS <url>\` for url_status), with one
+form of a tool's read that worked (\`gh api --method GET '<path>'\` for github_get, \`curl -sS '<url>'\` for url_status), with one
 exception: \`sudo -n <command>\` after its -ll listing showed \`!authenticate\`, though only the listing ran. One that failed
 is never named; any other you did not run stands only after "Not tried: ". What you did not try follows as
 "Not tried: …". It holds no secret, token or password, even when an output does.`

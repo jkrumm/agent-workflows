@@ -117,6 +117,25 @@ export type GateOptions = {
 /** Byte cap of a tool call's body: arguments are a query, a URL or a question. Checked before anything is buffered. */
 export const MAX_BODY_BYTES = 64 * 1024
 
+/**
+ * Runs one agent step under a grant of reads that book no usage (so no step of its own holds the grant's) and closes it
+ * when the step ends, however it ends. `grant.stepId` is the id `agent` runs the step under.
+ */
+export async function underFreeGrant<T>(
+  toolGate: Pick<ToolGate, 'open' | 'bindUsage'>,
+  grant: ToolGrant,
+  agent: () => Promise<T>,
+): Promise<T> {
+  const close = toolGate.open(grant)
+  const unbind = toolGate.bindUsage(grant.runId, grant.stepId, () => {})
+  try {
+    return await agent()
+  } finally {
+    unbind()
+    await close()
+  }
+}
+
 const ToolCall = z.object({ sessionID: z.string().min(1), args: z.record(z.string(), z.json()).default({}) })
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))

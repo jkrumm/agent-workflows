@@ -9,7 +9,7 @@ import {
 } from '@agent-workflows/capabilities'
 import { type Ctx, defineWorkflow, StepFailed } from '@agent-workflows/runtime'
 import type { HostWorkflow } from '../../operations.ts'
-import type { ToolGate } from '../../tool-gate/index.ts'
+import { type ToolGate, underFreeGrant } from '../../tool-gate/index.ts'
 import { factoryErrandScorer } from './scorer.ts'
 import { FactoryErrandInput, FactoryErrandOutput, type FactoryErrandOutputValue } from './schema.ts'
 import { type ErrandReadPorts, errandReads } from './tools.ts'
@@ -28,35 +28,11 @@ export type ErrandDeps = {
 
 const isInvalidOutput = (error: unknown) => error instanceof StepFailed && error.stepKind === 'invalid_output'
 
-/** Runs one agent step under a grant of the three reads its sandbox refuses; `stepId` is the id `agent` runs it under. */
-async function granted<T>(
-  ctx: Ctx,
-  request: Request,
-  { toolGate, reads, ownerHome }: Required<Pick<ErrandDeps, 'toolGate' | 'ownerHome'>> & ErrandDeps,
-  stepId: 'look' | 'look-retry',
-  agent: () => Promise<T>,
-): Promise<T> {
-  const close = toolGate.open({
-    runId: ctx.runId,
-    stepId,
-    tools: {},
-    local: errandReads(request.errand, ownerHome, reads),
-  })
-  // The reads cost nothing and book no usage, so no step of its own holds the grant's.
-  const unbind = toolGate.bindUsage(ctx.runId, stepId, () => {})
-  try {
-    return await agent()
-  } finally {
-    unbind()
-    await close()
-  }
-}
-
 /** The agent's answer, with one retry in a new session on an answer of the wrong shape; two invalid ones fail the run. */
 async function screen(
   ctx: Ctx,
   request: Request,
-  deps: Required<Pick<ErrandDeps, 'toolGate' | 'ownerHome'>> & ErrandDeps,
+  deps: ErrandDeps & { ownerHome: string },
 ): Promise<FactoryErrandOutputValue> {
   const { ownerHome } = deps
   const prompt = buildFactoryErrandPrompt(request, errandNonce(request), ownerHome)
@@ -67,23 +43,26 @@ async function screen(
     output: factoryErrandAnswer,
     options: { output: 'json', allowDirectories: request.checkout === undefined ? [] : [request.checkout] },
   }
+  // Each session is granted the three reads its sandbox refuses; they cost nothing: a free grant.
+  const granted = <T>(stepId: 'look' | 'look-retry', agent: () => Promise<T>) => {
+    const local = errandReads(request.errand, ownerHome, deps.reads)
+    return underFreeGrant(deps.toolGate, { runId: ctx.runId, stepId, tools: {}, local }, agent)
+  }
   try {
-    return await granted(ctx, request, deps, 'look', () => ctx.agent('look', { ...spec, prompt }))
+    return await granted('look', () => ctx.agent('look', { ...spec, prompt }))
   } catch (error) {
     if (!isInvalidOutput(error)) throw error
   }
-  return granted(ctx, request, deps, 'look-retry', () =>
-    ctx.agent('look-retry', { ...spec, prompt: prompt + ERRAND_SUBMIT_RETRY }),
-  )
+  return granted('look-retry', () => ctx.agent('look-retry', { ...spec, prompt: prompt + ERRAND_SUBMIT_RETRY }))
 }
 
 /**
  * `factory-errand`: software-factory screens an Errand (a lead's "I need the owner's hands") before the owner is paged:
  * pass or turn_away. One agent with a shell tries the other way, as far as a read goes, before it names it, and asks the
  * mini's sudo list about a root step; it reads only, and never runs the Errand's command. The reads its shell sandbox
- * refuses (a named URL, the GitHub API, sudo's list) are the host's, granted for its steps (`tools.ts`). The answer is schema-checked and
- * then held to `guardErrand`. It does not fail closed: a failed agent fails the run, because the factory records a failed
- * call with a backoff and retries.
+ * refuses (a named URL, the GitHub API, sudo's list) are the host's, granted for its steps (`tools.ts`). The answer is
+ * schema-checked and then held to `guardErrand`. It does not fail closed: a failed agent fails the run, because the
+ * factory records a failed call with a backoff and retries.
  */
 export function createFactoryErrand({ ownerHome = homedir(), ...rest }: ErrandDeps): HostWorkflow {
   const deps = { ...rest, ownerHome }
