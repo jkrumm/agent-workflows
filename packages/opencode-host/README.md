@@ -520,7 +520,7 @@ no `reserved` or `preserve_recent_tokens` in 2.0.32's schema; those strings in t
 `compaction.auto` stays on and `keep` (15000 recent tokens kept verbatim beside the summary) at its default.
 
 **`compaction.buffer` is server-wide**: the setting has no per-model form, so it applies to every row of every provider
-(Claude, the chat and Responses legs), not only the bounded ones. That is fine because the buffer only moves *when* a
+(Claude and the Responses legs), not only the bounded ones. That is fine because the buffer only moves *when* a
 session compacts, never whether, and 40000 is never short for a summary: a window of 400k or more keeps at least 40k by
 the default rule (10%), so the buffer there lets a session run up to 10% of its window further, and a smaller window
 compacts earlier than with the 16k floor (by 24k tokens under a 160k window), which costs one summary sooner. A row
@@ -636,7 +636,6 @@ A turn that ends `failed` with a provider-balance error (`isBalanceFailure` from
 - **One host process per machine.** `compileLocation` is atomic per hash directory, but two processes compiling the
   same agent at the same moment may both build it (the second rename fails or replaces an identical tree). The
   deploy shape is one host process, so this is not handled.
-- DeepSeek reasoning pass-back on the chat route is unverified (no route uses it).
 
 ## Token effect / cache effect
 
