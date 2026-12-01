@@ -9,7 +9,7 @@ const routes = {
   // Software-factory's steward: what ends a stalled Issue's stall when the factory's own rules do not say (wake, requeue,
   // backoff, drop, an errand or none; never a question for the owner): an agent step (agents/factory-steward) with a shell
   // over the repo's checkout and the lead's worktree, the factory's read verbs and the telemetry reads. 81 calls a week as
-  // one tool-free call. Eval: `factory-steward`, 16 cases (they name no directories).
+  // one tool-free call. Eval: `factory-steward`, 17 cases (they name no directories).
   'factory.steward': { wire: 'opencode', ...HARD.agent },
   // Software-factory's queue loop: `after` edges and a tie-break order for a repo's queued Issues; the owner's `prio` stands.
   // 529 calls a week (EASY: $0.0007 a call). Eval: `factory-queue`, 10 cases (docs/evals/2026-11-16-factory-decision-suites.md).

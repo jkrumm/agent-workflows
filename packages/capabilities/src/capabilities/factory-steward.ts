@@ -210,12 +210,17 @@ too: read what it would do first, and run it only if it only reads.
   cause and what is left. Never for lead_gone.
 - errand: only a person's hands end it. Fill "errand": summary (what the person does, one line, at most 200 characters);
   need (secret: something only the owner holds, such as a work-account secret, a password or a biometric; hands: a device,
-  a portal or a physical step; place: a command that must run on the owner's MacBook); command (the exact command the
-  person runs); check (a shell command that exits 0 while the errand is still needed, and non-zero once it is done);
+  a portal or a physical step; place: a command on the owner's MacBook that the lead cannot run over ssh); command (the
+  exact command the person runs); check (a shell command that exits 0 while the errand is still needed, and non-zero once it is done);
   detail (more steps, or null). "note", "reason" and "checked" show what says that no agent, token or CLI can do it. The command
   and the check are each a whole line or a whole backtick span of the stall's detail or notes, copied unchanged without
   the backticks; never write or shorten one. When the stall does not give both that way, wake the lead with a note to
   raise the errand itself. Never for lead_gone.
+  A command on the owner's MacBook is no errand by itself: the lead runs it from the mini with \`ssh iumac '<command>'\`.
+  When it needs no secret, no physical act and no decision of the owner, answer wake with a note to run it that way; your
+  shell cannot try it. It is an errand when it needs the owner or what that ssh session lacks (Full Disk Access, an ssh
+  identity, Touch ID, an unlocked keychain, \`op\`, a sudo password, a click at the screen), or when the stall quotes a
+  refusal of that way.
 - none: you cannot tell, or no action here is allowed. After a few asks with no usable answer the factory waits the stall
   out on its own.
 

@@ -45,7 +45,7 @@ describe('the committed suites', () => {
       name: 'steward',
       module: factorySteward,
       min: 12,
-      max: 16,
+      max: 18,
       input: FactoryStewardInput,
       reference: FactoryStewardReference,
     },
