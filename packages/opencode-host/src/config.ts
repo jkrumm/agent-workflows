@@ -23,7 +23,6 @@ type Env = Record<string, string | undefined>
  * the caller `agw-opencode`: it opens the gateway only, and the server holds no provider key.
  */
 export const PROVIDER_ANTHROPIC = 'anthropic'
-export const PROVIDER_CHAT = 'iu-chat'
 /** The gateway's OpenAI path over the Responses API: OpenAI's own models call tools only there (IU, 2026-10-28). */
 export const PROVIDER_RESPONSES = 'iu-responses'
 
@@ -74,12 +73,14 @@ export function opencodeRoutes(): ResolvedRoute[] {
 /**
  * Which leg serves a model, by its family alone: no other route sharing the id can move it. OpenAI's own models
  * (`gpt-`) go the Responses way (an agent session needs tool calls, which they make only there), a `claude-` model the
- * gateway's Anthropic path, anything else the OpenAI-compatible chat way. A single-call route on the same model (Haiku on
- * `iu-openai`, say) does not change the leg an agent session uses.
+ * gateway's Anthropic path. The opencode wire names no other family, so any other id is a build error rather than a
+ * provider no model reaches. A single-call route on the same model (Haiku on `iu-openai`, say) does not change the leg
+ * an agent session uses.
  */
 function providerFor(model: string): string {
   if (model.startsWith('gpt-')) return PROVIDER_RESPONSES
-  return model.startsWith('claude-') ? PROVIDER_ANTHROPIC : PROVIDER_CHAT
+  if (model.startsWith('claude-')) return PROVIDER_ANTHROPIC
+  throw new Error(`model "${model}" has no OpenCode provider: the opencode wire names only gpt- and claude- models`)
 }
 
 /** The rate OpenCode prices a route's messages with (its config cost rows): the route's own, nothing borrowed. */
@@ -267,7 +268,6 @@ export function buildServerConfig(
 ): Record<string, unknown> {
   const models: Record<string, Record<string, unknown>> = {
     [PROVIDER_ANTHROPIC]: {},
-    [PROVIDER_CHAT]: {},
     [PROVIDER_RESPONSES]: {},
   }
   for (const [model, row] of sharedRows(options.routes ?? opencodeRoutes())) {
@@ -315,12 +315,6 @@ export function buildServerConfig(
         settings: { baseURL: '{env:AGW_GATEWAY_URL}/anthropic/v1', apiKey: GATEWAY_KEY },
         headers: { 'x-agw-fallback': 'none' },
         models: models[PROVIDER_ANTHROPIC],
-      },
-      [PROVIDER_CHAT]: {
-        package: 'aisdk:@ai-sdk/openai-compatible',
-        name: 'The gateway, OpenAI path (chat completions)',
-        settings: { baseURL: '{env:AGW_GATEWAY_URL}/openai/v1', apiKey: GATEWAY_KEY },
-        models: models[PROVIDER_CHAT],
       },
       [PROVIDER_RESPONSES]: {
         package: 'aisdk:@ai-sdk/openai',
