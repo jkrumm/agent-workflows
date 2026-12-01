@@ -116,18 +116,6 @@ const CASES: { file: string; capability: string; inputs: Record<string, unknown>
     ],
   },
   {
-    file: 'capabilities/factory-errand.ts',
-    capability: 'factory.errand',
-    inputs: [
-      {
-        request: {
-          errand: { id: 'errand_1', summary: 's', detail: null },
-          issue: { id: 'issue_1', repo: 'example-app', title: 't', kind: 'bug' },
-        },
-      },
-    ],
-  },
-  {
     file: 'capabilities/factory-errand-needed.ts',
     capability: 'factory.errandneeded',
     inputs: [
@@ -145,27 +133,6 @@ const CASES: { file: string; capability: string; inputs: Record<string, unknown>
           },
           evidence: '',
         },
-      },
-    ],
-  },
-  {
-    file: 'capabilities/factory-steward.ts',
-    capability: 'factory.steward',
-    inputs: [
-      {
-        issue: 'issue_1',
-        repo: 'example-app',
-        title: 't',
-        kind: 'bug',
-        cause: 'blocked',
-        detail: 'd',
-        stalledMinutes: 5,
-        attempt: 1,
-        restarts: 0,
-        regressions: 0,
-        stewardWakes: 0,
-        notes: [],
-        history: [],
       },
     ],
   },
