@@ -165,6 +165,8 @@ describe('the task message', () => {
     const prompt = build()
     expect(prompt).toContain('sudo -n -ll -- <program> <arguments>')
     expect(prompt).toContain('Only a matched entry with `!authenticate`')
+    // the one command named without having run: the rule on what the reason names must not push it behind "Not tried"
+    expect(prompt).toContain('with one\nexception: `sudo -n <command>` after its -ll listing')
     expect(prompt).toContain('sudo password is deliberately MacBook-only')
     expect(prompt).toContain('for the sudo password')
   })
