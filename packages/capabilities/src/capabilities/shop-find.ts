@@ -49,7 +49,8 @@ const findOutput = z.object({
   text: z.string().describe('The shortlist as readable text, for `--format plain`'),
 })
 
-const judgement = z.object({
+/** Exported for the structured-output wire test, which cannot reach the judging call without a fake shop. */
+export const judgement = z.object({
   items: z.array(
     z.object({
       asin: z.string(),
