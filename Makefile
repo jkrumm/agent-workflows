@@ -48,6 +48,9 @@ SCAN_TESTS := packages/routes/src/guard.test.ts packages/testing/src/context-bud
 	packages/runtime/test/step-id-literal.test.ts packages/runtime/test/call-context.test.ts \
 	packages/capabilities/src/structured-output.test.ts packages/routes/src/rates.test.ts
 BUN_TEST_BASE ?= --timings=.bun-test-timings.json
+# The factory sets FACTORY_JUNIT_DIR for the command its slot runs and posts the *.xml files left there (a project's flake rate reads them).
+# Each bun test run writes its own file, named for the run; unset (CI, a bare local run) it writes none and prints what it printed before.
+junit = $(if $(FACTORY_JUNIT_DIR),--reporter=junit --reporter-outfile=$(FACTORY_JUNIT_DIR)/$(1).xml)
 # A red run costs slot-minutes and proves nothing that ships: a first pass that fails skips the heavy pass (a green run runs
 # both, so what ships is covered the same), and TEST_BAIL failures stop a pass from starting new files (bun's coordinator
 # bails at file granularity: the files already running finish). Ten is above what one change breaks in practice and below a
@@ -55,7 +58,7 @@ BUN_TEST_BASE ?= --timings=.bun-test-timings.json
 TEST_BAIL ?= 10
 BUN_TEST_FLAGS ?= --parallel=$(TEST_WORKERS) --bail=$(TEST_BAIL) $(BUN_TEST_BASE)
 CHANGED :=
-TEST_CMD = bun test $(BUN_TEST_FLAGS) $(CHANGED) $(foreach f,$(HEAVY_TESTS) $(USAGE_TESTS),--path-ignore-patterns=$(f)) || { rc=$$?; echo "==> the heavy pass is skipped: the first pass failed"; exit $$rc; }; bun test --parallel=$(HEAVY_WORKERS) --bail=$(TEST_BAIL) $(BUN_TEST_BASE) $(CHANGED) $(HEAVY_TESTS)
+TEST_CMD = bun test $(BUN_TEST_FLAGS) $(call junit,test) $(CHANGED) $(foreach f,$(HEAVY_TESTS) $(USAGE_TESTS),--path-ignore-patterns=$(f)) || { rc=$$?; echo "==> the heavy pass is skipped: the first pass failed"; exit $$rc; }; bun test --parallel=$(HEAVY_WORKERS) --bail=$(TEST_BAIL) $(BUN_TEST_BASE) $(call junit,test-heavy) $(CHANGED) $(HEAVY_TESTS)
 
 # The factory's step host (project.yaml `steps`, docs/architecture.md "Steps off the mini" in software-factory) may run `static` and
 # `test` off the mini when the mini's test line would make them wait. Install and the registry lint stay here: the host
@@ -123,7 +126,7 @@ test-fast-steps:
 scan-steps:
 	@echo "==> test (the repo scans, SCAN_TESTS)"
 	@for f in $(SCAN_TESTS); do [ -f "$$f" ] || { echo "SCAN_TESTS names $$f, which is not a file"; exit 1; }; done
-	@bun test --parallel=1 $(SCAN_TESTS)
+	@bun test --parallel=1 $(call junit,scan) $(SCAN_TESTS)
 
 # Home, and no slot: two light files on one worker (a slot would queue it behind a guessed 3.5 GiB first), and the suites need the usage-tracker checkout.
 usage:
