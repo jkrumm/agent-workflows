@@ -1,6 +1,7 @@
 import { assertPublicUrl, resolveWebDeps, type WebDeps } from '@agent-workflows/capabilities'
 import type { Json } from '@agent-workflows/runtime'
 import { z } from 'zod'
+import { createExec, type Exec, type ExecResult } from '../../process.ts'
 import type { LocalTool } from '../../tool-gate/index.ts'
 
 // The three reads the Errand screen's shell sandbox refuses (no network, no setuid: `packages/opencode-host/README.md`
@@ -12,18 +13,11 @@ import type { LocalTool } from '../../tool-gate/index.ts'
 // - `sudo_list`: `sudo -n -ll -- <argv>`, which lists and runs nothing.
 // An answer that starts `not tried:` means nothing was sent or run.
 
-export type CommandResult = { code: number; stdout: string; stderr: string }
-
-export type RunCommand = (
-  argv: string[],
-  options: { env: Record<string, string>; signal: AbortSignal },
-) => Promise<CommandResult>
-
 export type ErrandReadPorts = {
   /** The resolver and the pinned fetch of `url_status`; default: production. */
   web?: Pick<WebDeps, 'fetch' | 'resolve'>
-  /** Runs `gh` and `sudo`; default: a subprocess with exactly the given environment. */
-  run?: RunCommand
+  /** Runs `gh` and `sudo`; default: the host's helper runner, which passes on nothing of the host's environment but `PATH`. */
+  exec?: Exec
 }
 
 /** The Errand's own words: where `url_status` takes its URLs from. */
@@ -37,11 +31,30 @@ const MAX_ARGV = 64
 const MAX_ARG_CHARS = 1_000
 const READ_TIMEOUT_MS = 30_000
 
-/** Every http(s) URL the Errand's words hold, without the punctuation that closes a sentence or a Markdown span. */
+const count = (text: string, char: string) => text.split(char).length - 1
+
+/** `url` without what closes the sentence or Markdown around it; a bracket the URL itself opened stays. */
+function unclosed(url: string): string {
+  let end = url
+  for (;;) {
+    const last = end.at(-1) ?? ''
+    const stray =
+      '.,;:!?*>'.includes(last) ||
+      (last === ')' && count(end, ')') > count(end, '(')) ||
+      (last === ']' && count(end, ']') > count(end, '['))
+    if (!stray) return end
+    end = end.slice(0, -1)
+  }
+}
+
+/**
+ * Every http(s) URL the Errand's words hold, whole or not at all: a template (`…/<id>`, `…/{id}`) names no URL, and
+ * the part before its placeholder is one the Errand never wrote.
+ */
 export function urlsIn({ summary, detail, command }: ErrandWords): Set<string> {
-  const text = [summary, detail ?? '', command ?? ''].join('\n')
-  const found = text.match(/https?:\/\/[^\s<>"'`\\|{}^]+/g) ?? []
-  return new Set(found.map((url) => url.replace(/[.,;:!?)\]*]+$/, '')))
+  const text = [summary, detail ?? '', command ?? ''].join('\n').replaceAll('](', '] (')
+  const found = text.match(/https?:\/\/[^\s"'`]+/g) ?? []
+  return new Set(found.map(unclosed).filter((url) => !/[<>{}|^\\]/.test(url)))
 }
 
 /** A relative REST path with an optional query: no host, no scheme, no leading dash, no gh placeholder. */
@@ -71,45 +84,31 @@ function parse<T>(schema: z.ZodType<T>, args: Record<string, Json>): T {
   return parsed.data
 }
 
-const spawnCommand: RunCommand = async (argv, { env, signal }) => {
-  const proc = Bun.spawn(argv, {
-    cwd: '/',
-    env,
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'pipe',
-    // One read, not an agent run: a hang guard is fine here.
-    timeout: READ_TIMEOUT_MS,
-    signal,
-  })
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ])
-  return { code, stdout, stderr }
-}
-
 const clip = (text: string) =>
   text.length > MAX_OUTPUT_CHARS ? `${text.slice(0, MAX_OUTPUT_CHARS)}\n[cut at ${MAX_OUTPUT_CHARS} characters]` : text
 
-const answered = ({ code, stdout, stderr }: CommandResult) => ({
-  exitCode: code,
-  stdout: clip(stdout),
-  stderr: clip(stderr),
-})
+/** A command's own answer; one that was cut short or never ran answered nothing. */
+function answered({ code, stdout, stderr, timedOut }: ExecResult) {
+  if (timedOut) throw notTried(`the read did not end within ${READ_TIMEOUT_MS / 1000} s`)
+  if (code === null) throw notTried(`the command did not run to its end: ${clip(stderr)}`)
+  return { exitCode: code, stdout: clip(stdout), stderr: clip(stderr) }
+}
 
 /** The tools of one agent session: `url_status` holds its URL budget and answers a URL asked twice from the first ask. */
 export function errandReads(
   errand: ErrandWords,
   ownerHome: string,
-  { web, run = spawnCommand }: ErrandReadPorts = {},
+  { web, exec }: ErrandReadPorts = {},
 ): Record<'url_status' | 'github_get' | 'sudo_list', LocalTool> {
   const named = urlsIn(errand)
   const net = resolveWebDeps(web)
   const asked = new Map<string, Promise<Json>>()
   // `sudo -l` finds a bare program name on PATH, and the LaunchAgent's leaves out the system's sbin directories.
   const path = `${process.env.PATH ?? '/usr/bin'}:/bin:/usr/sbin:/sbin`
+
+  // One read, not an agent run: a hang guard is fine here.
+  const run = async (argv: string[], env: Record<string, string>, signal: AbortSignal) =>
+    answered(await (exec ?? createExec({ PATH: path }))(argv, { cwd: '/', env, timeoutMs: READ_TIMEOUT_MS, signal }))
 
   async function status(url: string, signal: AbortSignal): Promise<Json> {
     const bounded = AbortSignal.any([signal, AbortSignal.timeout(READ_TIMEOUT_MS)])
@@ -148,9 +147,9 @@ export function errandReads(
       const { path: target } = parse(GithubArgs, args)
       if (!GITHUB_PATH.test(target) || target.includes('://') || /^\/?graphql\b/i.test(target))
         throw notTried('only a relative REST path, such as repos/<owner>/<repo>')
-      const result = await run(['gh', 'api', '--method', 'GET', '--', target], {
-        env: {
-          PATH: path,
+      return run(
+        ['gh', 'api', '--method', 'GET', '--', target],
+        {
           HOME: ownerHome,
           GH_CONFIG_DIR: `${ownerHome}/.config/gh`,
           GH_PROMPT_DISABLED: '1',
@@ -158,16 +157,11 @@ export function errandReads(
           NO_COLOR: '1',
         },
         signal,
-      })
-      return answered(result)
+      )
     },
     sudo_list: async (args, { signal }) => {
       const { argv } = parse(SudoArgs, args)
-      const result = await run(['/usr/bin/sudo', '-n', '-ll', '--', ...argv], {
-        env: { PATH: path, HOME: ownerHome, LANG: 'C' },
-        signal,
-      })
-      return answered(result)
+      return run(['/usr/bin/sudo', '-n', '-ll', '--', ...argv], { HOME: ownerHome, LANG: 'C' }, signal)
     },
   }
 }
