@@ -55,7 +55,7 @@ for (const pool of reserveAboveCredit(config.registry)) {
     creditUsd: pool.creditUsd,
   })
 }
-const pools = createPools({ registry: config.registry, keys, meter: ledger })
+const pools = createPools({ registry: config.registry, keys, meter: ledger, proofs: ledger })
 const telemetry = createTelemetry({ env: process.env, logger, version: config.version, machine: config.machine })
 
 const reconciler = new Reconciler({

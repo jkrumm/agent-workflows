@@ -114,7 +114,7 @@ export interface Pools {
   /**
    * A spend-limit refusal (`isSpendLimitFailure`) on a non-Claude-Code request: the pool is ineligible until 00:00 UTC on
    * the first of the next month, when the organization's limit resets. Unlike `drained` it is not capped at the credit's
-   * expiry and not tied to a cycle: the limit outlives the credit's rollover. Held in memory; a restart re-learns it at
+   * expiry and not tied to a cycle: the limit outlives the credit's rollover. The mark is held in memory; a restart re-learns it at
    * the cost of one refused request.
    */
   spendLimited(pool: string): void
@@ -130,8 +130,16 @@ export interface Pools {
   unknownPoolCalls(): number
 }
 
+/** Where `unproven` outlives the process: a restart must not show a refused pool as working again. */
+export interface ProofStore {
+  unprovenPools(): readonly string[]
+  saveUnproven(pool: string, unproven: boolean): void
+}
+
 export interface PoolsOptions {
   registry: RegistryPool[]
+  /** Absent: `unproven` is held in memory only. */
+  proofs?: ProofStore
   /** Resolved API keys by pool id; `undefined` = the ref did not resolve. */
   keys: ReadonlyMap<string, string | undefined>
   meter: MeterSource
@@ -239,7 +247,27 @@ export function createPools(opts: PoolsOptions): Pools {
     }
   }
 
+  /** The stored refusals; none when the read fails, since a start must not depend on it. */
+  const readUnproven = (): ReadonlySet<string> => {
+    try {
+      return new Set(opts.proofs?.unprovenPools())
+    } catch {
+      return new Set()
+    }
+  }
+
+  const setUnproven = (state: PoolState, unproven: boolean): void => {
+    if (state.unproven === unproven) return
+    state.unproven = unproven
+    try {
+      opts.proofs?.saveUnproven(state.pool.id, unproven)
+    } catch {
+      // The request path never throws; the ledger records its failed write, which degrades /health.
+    }
+  }
+
   const states = new Map<string, PoolState>()
+  const unprovenAtStart = readUnproven()
   const created = now()
   for (const pool of opts.registry) {
     if (states.has(pool.id)) throw new Error(`pools: duplicate pool id "${pool.id}"`)
@@ -256,7 +284,7 @@ export function createPools(opts: PoolsOptions): Pools {
       meter: emptyMeter(start.getTime(), 'usd' in read ? read.usd : 0, created.getTime()),
       drainedUntilMs: null,
       spendLimitedUntilMs: null,
-      unproven: false,
+      unproven: unprovenAtStart.has(pool.id),
       unpricedCharges: 0,
       meterError: 'error' in read ? read.error : null,
       lastReadAttemptMs: created.getTime(),
@@ -403,7 +431,7 @@ export function createPools(opts: PoolsOptions): Pools {
       const at = now()
       if (state !== null) {
         sync(state, at)
-        if (state.drainedUntilMs === null && state.spendLimitedUntilMs === null) state.unproven = false
+        if (state.drainedUntilMs === null && state.spendLimitedUntilMs === null) setUnproven(state, false)
       }
       if (session === null) return
       const atMs = at.getTime()
@@ -441,7 +469,7 @@ export function createPools(opts: PoolsOptions): Pools {
       if (!isCurrentCycle(state, cycle, cycleStart)) return
       const untilMs = at.getTime() + DRAIN_MS
       state.drainedUntilMs = cycle.end === null ? untilMs : Math.min(untilMs, cycle.end.getTime())
-      state.unproven = true
+      setUnproven(state, true)
     },
 
     spendLimited(pool) {
@@ -450,7 +478,7 @@ export function createPools(opts: PoolsOptions): Pools {
       const at = now()
       sync(state, at)
       state.spendLimitedUntilMs = nextMonthStart(at).getTime()
-      state.unproven = true
+      setUnproven(state, true)
     },
 
     reconcile(pool, usd, cycleStart) {
