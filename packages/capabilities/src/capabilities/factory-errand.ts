@@ -150,11 +150,15 @@ is never named; any other you did not run stands only after "Not tried: ". What 
 // Keyed on `host` (an enum the factory validates, so it may sit outside the fence): the rule appears only for a MacBook Errand.
 const MACBOOK_RULE = `\n\n## This Errand's host is the owner's MacBook
 
-The step runs on the owner's MacBook. The mini cannot run it: no ssh, secrets-run, op or other call from the lead reaches the
-MacBook's shell, keychain or apps. Never write a turn_away reason that tells the lead to run the command itself, on the mini
-or over ssh. Turn the Errand away only for the other reasons above (it is not worth the owner's time, or the lead can do the
-step without the MacBook), and say what to do instead. What the mini's sudo list, files or CLIs answer says nothing about the
-MacBook's.`
+The step runs on the owner's MacBook. The lead can run a command there itself, over ssh from the mini:
+\`ssh iumac '<command>'\`. So turn_away an Errand whose command needs no secret, no physical act and no decision of the
+owner: the reason tells the lead to run it that way. Your shell cannot try it, so the reason names it as
+"Not tried: \`ssh iumac '<command>'\`", with \`<command>\` left as that placeholder.
+
+That ssh session has no Full Disk Access, no ssh identity, no Touch ID and no unlocked keychain. An Errand whose step needs
+one of them passes, and so does one that needs \`op\`, a sudo password or a click at the screen, or that quotes a refusal of
+that way. When you cannot tell what the command needs, pass. What the mini's sudo list, keychain or CLIs answer says
+nothing about the MacBook's.`
 
 /** What each part of the case file is for in this judgment. */
 const CASE_PURPOSES: CasePurposes = {
