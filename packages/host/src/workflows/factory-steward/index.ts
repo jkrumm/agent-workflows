@@ -24,7 +24,7 @@ export function createFactorySteward(deps: { registry: StewardCaller }): HostWor
     output: FactoryStewardOutput,
     scorer: factoryStewardScorer,
     async run(ctx, { stall }) {
-      // `steward-2`: the answer's shape changed, so an answer journaled in the old shape is never replayed into this one.
+      // `steward-3`: the answer's shape changed, so an answer journaled in the old shape is never replayed into this one.
       const answer = await ctx.step('steward-3', ({ callContext }) =>
         deps.registry.call('factory.steward', stall, callContext),
       )
