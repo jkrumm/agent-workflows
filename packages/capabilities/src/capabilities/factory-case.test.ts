@@ -125,7 +125,7 @@ const judges = [
       errand: { id: 'errand_1', summary: 'Rotate the token', detail: null },
       issue: { id: 'issue_12', repo: 'example-app', title: 'Export', kind: 'bug' },
     },
-    build: (input: never) => buildFactoryErrandPrompt(input, NONCE),
+    build: (input: never) => buildFactoryErrandPrompt(input, NONCE, '/srv/home/owner'),
   },
   {
     name: 'errand-needed',

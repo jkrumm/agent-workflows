@@ -62,10 +62,11 @@ const STATIC_CEILINGS = {
 /**
  * Floors of the learned caps per workflow. `factory-steward` became an agent after single calls of a few seconds (106 s at
  * most on 2026-11-27), and ten times their p95 would stop it for working: it is never judged below the static default. Its
- * stop is the idle watchdog.
+ * stop is the idle watchdog. `factory-errand` made the same move.
  */
 const RUNAWAY_FLOORS = {
   'factory-steward': DEFAULT_CEILING,
+  'factory-errand': DEFAULT_CEILING,
 }
 /** The host's runaway rule, with the ceilings and floors above. */
 export const hostRunawayCap = (options: Pick<RunawayCapOptions, 'connectionString' | 'schema'>) =>

@@ -1,0 +1,6 @@
+{
+  "route": "factory.errand",
+  "permissions": {
+    "shell": true
+  }
+}

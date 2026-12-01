@@ -175,22 +175,23 @@ describe('factory-steward workflow', () => {
 describe('the runaway cap', () => {
   const history = Array.from({ length: 200 }, () => ({ cost: 0.01, tokens: 3000, wallMs: 3000, steps: 1 }))
 
-  test('200 done calls of 3 s do not stop an agent run of ten minutes', async () => {
-    await seedRuns(sql.pool, db.schema, 'factory-steward', history)
-    const judged = hostRunawayCap({ connectionString: PG_URL, schema: db.schema })
-    const learned = runawayCap({ connectionString: PG_URL, schema: db.schema })
-    try {
-      const tenMinutes = 10 * 60 * 1000
-      expect((await learned.caps('factory-steward')).values.wallMs).toBeLessThan(tenMinutes)
-      const caps = await judged.caps('factory-steward')
-      expect(caps.basis.tree).toMatchObject({ kind: 'learned', sample: 200 })
-      expect(caps.values.wallMs).toBeGreaterThan(tenMinutes)
-      expect(caps.values.tokens).toBeGreaterThanOrEqual(10_000_000)
-    } finally {
-      await judged.close()
-      await learned.close()
-    }
-  })
+  for (const id of ['factory-steward', 'factory-errand'])
+    test(`${id}: 200 done calls of 3 s do not stop an agent run of ten minutes`, async () => {
+      await seedRuns(sql.pool, db.schema, id, history)
+      const judged = hostRunawayCap({ connectionString: PG_URL, schema: db.schema })
+      const learned = runawayCap({ connectionString: PG_URL, schema: db.schema })
+      try {
+        const tenMinutes = 10 * 60 * 1000
+        expect((await learned.caps(id)).values.wallMs).toBeLessThan(tenMinutes)
+        const caps = await judged.caps(id)
+        expect(caps.basis.tree).toMatchObject({ kind: 'learned', sample: 200 })
+        expect(caps.values.wallMs).toBeGreaterThan(tenMinutes)
+        expect(caps.values.tokens).toBeGreaterThanOrEqual(10_000_000)
+      } finally {
+        await judged.close()
+        await learned.close()
+      }
+    })
 })
 
 describe('every action', () => {

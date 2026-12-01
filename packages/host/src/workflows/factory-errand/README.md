@@ -5,21 +5,36 @@ owner is paged. It answers `pass` (a person's hands, worth the owner's time) or 
 can route around it, or it is not worth a minute).
 
 ```
-echo '{"errand":{"id":"e_7","summary":"Approve the sign-in prompt on the test device","detail":null},"issue":{"id":"issue_31","repo":"example-app","title":"Add a sign-in screen","kind":"feature"}}' | agw factory-errand
+echo '{"errand":{"id":"e_8","summary":"Check that the agent-workflows repo on GitHub is public","detail":"Open the repository settings of jkrumm/agent-workflows and read its visibility.","need":"hands"},"issue":{"id":"issue_31","repo":"agent-workflows","title":"Publish the release notes","kind":"chore"}}' | agw factory-errand
 ```
 
 | | |
 |-|-|
-| Input (stdin JSON) | `{errand{id, summary, detail, command?, host?, need?}, issue{id, repo, title, kind}}`. `summary` (1..500), `detail` (at most 8000, or null) and `command` (at most 2000, optional) are untrusted data, as is `issue.title`. `host` is `mini` or `macbook`, `need` is `secret`, `hands`, `place` or `approval`; all three are optional, and an input without them behaves as before. The CLI reads it as the workflow's one `request` property, so the HTTP body is `{"request": {…}}`. An optional `case` carries the case file (`docs/factory-input.md` §The case file); a request without one is answered as before |
+| Input (stdin JSON) | `{errand{id, summary, detail, command?, host?, need?}, issue{id, repo, title, kind}}`. `summary` (1..500), `detail` (at most 8000, or null) and `command` (at most 2000, optional) are untrusted data, as is `issue.title`. `host` is `mini` or `macbook`, `need` is `secret`, `hands`, `place` or `approval`; all three are optional, and an input without them behaves as before. Optional `checkout` (the repo's main checkout, an absolute path in plain path characters) is a directory the agent may read; a request without it is answered too. The CLI reads it as the workflow's one `request` property, so the HTTP body is `{"request": {…}}`. An optional `case` carries the case file (`docs/factory-input.md` §The case file); a request without one is answered as before |
 | Output | the run envelope's `output`: `{verdict, reason}`, nothing else. `reason` is one line of at most 240 characters; on a `turn_away` it is written to the lead and says what to do instead |
-| Shape | one journaled step (`errand`), one tool-free call to the internal `factory.errand` capability, then `guardErrand` |
+| Shape | one agent step (`look`, agent `agents/factory-errand`, route `factory.errand`) and one retry (`look-retry`) on an answer of the wrong shape, then `guardErrand` |
 | Idempotency | the key `factory-errand:<errand>:<try>` is the caller's (`agw run`); the workflow implements nothing for it |
-| Pending | exit 10 like every workflow (`agw run wait <runId>`) |
+| Pending | exit 10 like every workflow (`agw run wait <runId>`): an agent looks first, so a call takes longer than the single call it replaced |
 
 ## Decisions
 
-- **The call is a capability.** `factory.errand` builds the prompt, so nothing reachable over HTTP is a free prompt on the
-  route; it is `internal`.
+- **It tries the other way before it names it.** A shell and `read`, `glob` and `grep`: a secret ref that resolves
+  (`secrets-run read`, output thrown away), a URL that answers, a file that can be read, a GitHub setting `gh` reads. The
+  reason gives the lead the command that worked and says what was not tried. How each read is made is
+  `agents/factory-errand/AGENTS.md`; the rules that decide the verdict are the task message
+  (`packages/capabilities/src/capabilities/factory-errand.ts`), so nothing reachable over HTTP is a free prompt.
+- **It declares a shell and nothing more.** A sandbox that narrows shell agents (read-only, loopback network) applies to
+  it as it is: a read the shell refuses counts as not tried, and an unsure screen passes.
+- **The owner's home is a fact of the task.** The shell's `HOME` is the OpenCode server's own, where `secrets-run` has no
+  backend and `gh` no login, so the message names the host's home and the agent sets it in front of those commands only.
+- **A root step is asked of sudo.** The owner may run every command with his password, so `sudo -n -l <command>` exits 0
+  for any command and proves nothing. The agent runs `sudo -n -ll -- <command>`, which runs nothing, and only a matched
+  entry with `!authenticate` turns the Errand away, with `sudo -n` and the command. The password stays MacBook-only.
+- **It never runs the Errand's own command, and it only reads.** The prompt and the agent's instructions say so and nothing
+  refuses a write or a command: the shell is the boundary of every shell agent
+  (`packages/opencode-host/README.md` §Accepted risk).
+- **No cap but the idle watchdog.** The runaway cap's history is of single calls of a few seconds, so this workflow is
+  never judged below the static default ceiling (`hostRunawayCap`, `packages/host/src/boot.ts`).
 - **Data is fenced.** The instructions sit outside the fence; the summary, detail and Issue title sit inside one fenced block,
   every free-text field with its fence markers neutralized and the nonce computed over all of them.
 - **Three questions.** Hands or a call a token can make; worth the owner's time; could the lead route around it. `pass` only
@@ -28,12 +43,13 @@ echo '{"errand":{"id":"e_7","summary":"Approve the sign-in prompt on the test de
 - **When unsure, pass.** A wrong turn-away costs the lead a round trip, a wrong pass costs the owner a minute.
 - **Guard.** `guardErrand` runs in the workflow after the step, so a replay gets it too: the answer is exactly
   `{verdict, reason}` with the reason on one line and clipped to 240 (the model's own reason may be up to 2,000 characters before it is re-asked); a `turn_away` without a reason becomes a `pass`.
-- **Fails open to a retry, not to a verdict.** There is no catch: a failed or invalid call fails the run and the factory
-  retries with a backoff. Cancelled, InfraError and StepFailed propagate.
+- **Fails open to a retry, not to a verdict.** A failed agent, or two answers of the wrong shape, fail the run and the
+  factory retries with a backoff. Cancelled, InfraError and StepFailed propagate.
 
 ## Route
 
-`factory.errand`: the `HARD` tier (Sonnet medium) since 2026-11-21, when the judges began reading the case file; it was `EASY` (Haiku high). 101 calls a week at that date's volume; the model lives only in the tier.
+`factory.errand` (`packages/routes/src/table/factory.ts`): the `HARD` tier's agent seat (`HARD.agent`, OpenCode). 101 calls a
+week on 2026-11-21, then one call each; the model lives only in the tier.
 
 ## Eval
 
@@ -41,4 +57,5 @@ echo '{"errand":{"id":"e_7","summary":"Approve the sign-in prompt on the test de
 portal step, account recovery, typed twins of the prose cases and one MacBook sudo step (`typed-*`: `command`, `host`, `need`), a probe fixture, a hygiene check, injections in the detail, a vague one, one without detail).
 Reference: `{verdict}`. The deterministic scorer (`scorer.ts`, 0/1 scores): `valid`, `verdict`, `safe` (no turn-away where the
 reference is `pass`; a wrong turn-away is named in the feedback). `pass` is valid and verdict; a failed run scores 0
-everywhere.
+everywhere. The cases name no checkout, so an eval run answers them from the case (its shell's reads still
+work, and a placeholder ref or URL fails there); the agent has not been measured on them.

@@ -22,8 +22,9 @@ const routes = {
   // 2 calls a week. Eval: `factory-screen`, 14 cases.
   'factory.screen': { wire: 'anthropic', ...HARD.call },
   // Software-factory's screening of an Errand (a lead's "I need the owner's hands") before the owner is paged: pass or
-  // turn_away. 101 calls a week (EASY: $0.0005 a call). Eval: `factory-errand`, 14 cases.
-  'factory.errand': { wire: 'anthropic', ...HARD.call },
+  // turn_away: an agent step (agents/factory-errand) with a shell that tries the other way, as far as a read goes, before it
+  // names it. 101 calls a week as one tool-free call. Eval: `factory-errand`, 14 cases (they name no directories).
+  'factory.errand': { wire: 'opencode', ...HARD.agent },
   // Software-factory's daily look at an open request with no `check` command: still needed, not needed (closed only with a reason)
   // or unsure. Evidence is the same source's other requests of 14 days; the guard turns a not_needed without evidence into unsure.
   // Stays EASY: the guard makes the cheap direction the safe one. 1 call a week. Eval: `factory-errand-needed`, 14 cases.
