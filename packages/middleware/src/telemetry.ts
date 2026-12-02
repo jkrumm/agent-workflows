@@ -432,6 +432,7 @@ export class Telemetry {
       if (args.status === 'cancelled') span.setAttribute('agw.step.status', 'cancelled')
       else {
         span.setAttribute('agw.step.status', 'error')
+        span.setAttribute('error.type', 'step_without_post')
         span.setStatus({ code: SpanStatusCode.ERROR, message: 'step ended without stepPost' })
       }
       span.end(args.finishedAt)
