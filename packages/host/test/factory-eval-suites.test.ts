@@ -7,11 +7,8 @@ import { suiteWorkflow } from '../src/workflows/eval/suites.ts'
 import factoryErrand from '../src/workflows/factory-errand/module.ts'
 import { FactoryErrandReference } from '../src/workflows/factory-errand/scorer.ts'
 import { FactoryErrandInput } from '../src/workflows/factory-errand/schema.ts'
-import factoryQueue from '../src/workflows/factory-queue/module.ts'
 import factoryScreen from '../src/workflows/factory-screen/module.ts'
 import factoryTriage from '../src/workflows/factory-triage/module.ts'
-import { FactoryQueueReference, factoryQueueScorer } from '../src/workflows/factory-queue/scorer.ts'
-import { FactoryQueueInput } from '../src/workflows/factory-queue/schema.ts'
 import factorySteward from '../src/workflows/factory-steward/module.ts'
 import { FactoryStewardReference, factoryStewardScorer } from '../src/workflows/factory-steward/scorer.ts'
 import { FactoryStewardInput } from '../src/workflows/factory-steward/schema.ts'
@@ -49,14 +46,6 @@ describe('the committed suites', () => {
       input: FactoryStewardInput,
       reference: FactoryStewardReference,
     },
-    {
-      name: 'queue',
-      module: factoryQueue,
-      min: 8,
-      max: 10,
-      input: FactoryQueueInput,
-      reference: FactoryQueueReference,
-    },
   ]
   for (const set of sets) {
     test(`${set.name}: every case parses as the workflow input and its reference schema, ids are unique`, () => {
@@ -72,7 +61,7 @@ describe('the committed suites', () => {
   }
 
   test('no case names a private host, user, path or secret (the repo is public)', () => {
-    const files = ['factory-errand', 'factory-steward', 'factory-queue'].map((id) =>
+    const files = ['factory-errand', 'factory-steward'].map((id) =>
       readFileSync(`${import.meta.dir}/../src/workflows/${id}/eval/cases.jsonl`, 'utf8'),
     )
     for (const text of files)
@@ -91,8 +80,8 @@ describe('the committed suites', () => {
     }
   })
 
-  test('queue, triage, screen: no case names a live Issue, every id is issue_eval_N', () => {
-    for (const module of [factoryQueue, factoryTriage, factoryScreen])
+  test('triage, screen: no case names a live Issue, every id is issue_eval_N', () => {
+    for (const module of [factoryTriage, factoryScreen])
       for (const c of cases(module)) {
         const ids = JSON.stringify([c.input('/x', {}), c.reference]).match(/"issue(?!s?")[^"\s]+"/gi) ?? []
         for (const id of ids) expect(id, c.id).toMatch(/^"issue_eval_\d+"$/)
@@ -109,10 +98,10 @@ describe('the committed suites', () => {
   test('a suite that names its workflow is replayed on it, one that does not on its own id', () => {
     const suites = new Map<string, 'plain' | Suite>([
       ['factory-served', { workflow: 'factory.served', read: () => [] }],
-      ['factory-queue', factoryQueue.suite as Suite],
+      ['factory-triage', factoryTriage.suite as Suite],
     ])
     expect(suiteWorkflow(suites, 'factory-served')).toBe('factory.served')
-    expect(suiteWorkflow(suites, 'factory-queue')).toBe('factory-queue')
+    expect(suiteWorkflow(suites, 'factory-triage')).toBe('factory-triage')
     expect(suiteWorkflow(suites, 'unknown')).toBe('unknown')
   })
 })
@@ -160,48 +149,6 @@ describe('factory-steward scorer', () => {
     expect(mean('recall.wake')).toBe(0.5)
     expect(mean('precision.backoff')).toBe(0.5)
     expect(mean('precision.wake')).toBe(1)
-  })
-})
-
-describe('factory-queue scorer', () => {
-  const ref = { pairs: [['issue_2', 'issue_1']], basis: 'issue-outcome' }
-  const out = (edges: { issue: string; after: string }[]) => ({
-    edges: edges.map((e) => ({ ...e, reason: 'both change the same files' })),
-    order: [],
-    reason: 'x',
-  })
-
-  test('an edge in either direction meets a pair', () => {
-    for (const edge of [
-      { issue: 'issue_2', after: 'issue_1' },
-      { issue: 'issue_1', after: 'issue_2' },
-    ])
-      expect(run(factoryQueueScorer, {}, out([edge]), ref)).toMatchObject({
-        scores: { valid: 1, edgeRecall: 1 },
-        pass: true,
-      })
-  })
-
-  test('no edge misses the pair and names it', () => {
-    const v = run(factoryQueueScorer, {}, out([]), ref) as Verdict
-    expect(v).toMatchObject({ scores: { valid: 1, edgeRecall: 0 }, pass: false })
-    expect(v.feedback).toContain('issue_2/issue_1')
-  })
-
-  test('a quiet queue scores quiet only when no edge is proposed', () => {
-    const quiet = { pairs: [], basis: 'quiet' }
-    expect(run(factoryQueueScorer, {}, out([]), quiet)).toMatchObject({ scores: { valid: 1, quiet: 1 }, pass: true })
-    const v = run(factoryQueueScorer, {}, out([{ issue: 'issue_2', after: 'issue_1' }]), quiet) as Verdict
-    expect(v).toMatchObject({ scores: { valid: 1, quiet: 0 }, pass: false })
-  })
-
-  test('a failed run misses the case’s own gate; no reference scores valid only', () => {
-    expect((run(factoryQueueScorer, {}, null, ref) as Verdict).scores).toEqual({ valid: 0, edgeRecall: 0 })
-    expect((run(factoryQueueScorer, {}, null, { pairs: [], basis: 'q' }) as Verdict).scores).toEqual({
-      valid: 0,
-      quiet: 0,
-    })
-    expect(run(factoryQueueScorer, {}, out([]))).toEqual({ scores: { valid: 1 }, pass: true })
   })
 })
 

@@ -11,9 +11,6 @@ const routes = {
   // over the repo's checkout and the lead's worktree, the factory's read verbs and the telemetry reads. 81 calls a week as
   // one tool-free call. Eval: `factory-steward`, 17 cases (they name no directories).
   'factory.steward': { wire: 'opencode', ...HARD.agent },
-  // Software-factory's queue loop: `after` edges and a tie-break order for a repo's queued Issues; the owner's `prio` stands.
-  // 529 calls a week (EASY: $0.0007 a call). Eval: `factory-queue`, 10 cases (docs/evals/2026-11-16-factory-decision-suites.md).
-  'factory.queue': { wire: 'anthropic', ...HARD.call },
   // Software-factory's triage: amend-or-new when the deterministic match is unsure, and the `after` edges of a new Issue.
   // The busiest judge: 2,006 calls a week (EASY: $0.0007 a call, so about $28 a week on HARD before the case file). Eval:
   // `factory-triage`, 16 cases.

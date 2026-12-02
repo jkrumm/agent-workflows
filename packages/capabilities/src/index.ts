@@ -62,7 +62,7 @@ export {
   MAX_CASE_CHARS,
   type FactoryCase,
 } from './capabilities/factory-case.ts'
-// The `factory-steward`, `factory-queue`, `factory-triage`, `factory-screen`, `factory-errand`, `factory-errand-needed` workflows share their seats' vocabulary, input limits and guards.
+// The `factory-steward`, `factory-triage`, `factory-screen`, `factory-errand`, `factory-errand-needed` workflows share their seats' vocabulary, input limits and guards.
 export {
   buildFactoryStewardPrompt,
   factoryStewardAnswer,
@@ -76,13 +76,6 @@ export {
   type FactoryStewardInput,
   type FactoryStewardOutput,
 } from './capabilities/factory-steward.ts'
-export {
-  factoryQueueInput,
-  factoryQueueOutput,
-  guardQueue,
-  type FactoryQueueInput,
-  type FactoryQueueOutput,
-} from './capabilities/factory-queue.ts'
 export {
   buildFactoryErrandPrompt,
   ERRAND_SUBMIT_RETRY,

@@ -93,52 +93,6 @@ describe('a 300-character two-line reason is accepted and clipped, with one mode
     expectClipped((out as { reason: string }).reason)
   })
 
-  test('factory.queue, the answer and each edge', async () => {
-    iu.on('messages', () =>
-      messageResponse(
-        JSON.stringify({
-          edges: [{ issue: 'issue_20', after: 'issue_12', reason: long }],
-          order: [],
-          reason: long,
-        }),
-        tokens,
-      ),
-    )
-    const out = (await registry().call(
-      'factory.queue',
-      {
-        repo: 'example-app',
-        issues: [
-          {
-            id: 'issue_12',
-            title: 'a',
-            kind: 'bug',
-            state: 'working',
-            prio: 0,
-            ageMinutes: 1,
-            size: null,
-            summary: '',
-            after: [],
-          },
-          {
-            id: 'issue_20',
-            title: 'b',
-            kind: 'bug',
-            state: 'queued',
-            prio: 0,
-            ageMinutes: 1,
-            size: null,
-            summary: '',
-            after: [],
-          },
-        ],
-      },
-      noop,
-    )) as { reason: string; edges: { reason: string }[] }
-    expectClipped(out.reason)
-    expect(out.edges[0]?.reason).toMatch(/^[^\r\n]{1,240}$/)
-  })
-
   test('factory-steward: the workflow’s guard clips the agent’s reason', () => {
     for (const action of ['wake', 'none'] as const) {
       const answer = factoryStewardOutput.parse({ action, note: '', reason: long })
