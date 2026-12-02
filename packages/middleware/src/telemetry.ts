@@ -405,7 +405,10 @@ export class Telemetry {
     span.setAttributes({ ...this.pending.get(args.runId), 'agw.run.status': args.status })
     if (args.error) {
       span.setAttributes({ 'agw.error.kind': args.error.kind, 'agw.error.message': redactForSpan(args.error.message) })
-      if (args.status === 'failed') span.setStatus({ code: SpanStatusCode.ERROR, message: args.error.kind })
+      if (args.status === 'failed') {
+        span.setAttribute('error.type', args.error.kind)
+        span.setStatus({ code: SpanStatusCode.ERROR, message: args.error.kind })
+      }
     }
     span.end(args.finishedAt)
     this.pending.delete(args.runId)
@@ -502,7 +505,10 @@ export class Telemetry {
     if (typeof sessionId === 'string') span.setAttribute('opencode.session.id', sessionId)
     if (args.error) {
       span.setAttributes({ 'agw.error.kind': args.error.kind, 'agw.error.message': redactForSpan(args.error.message) })
-      if (args.status === 'failed') span.setStatus({ code: SpanStatusCode.ERROR, message: args.error.kind })
+      if (args.status === 'failed') {
+        span.setAttribute('error.type', args.error.kind)
+        span.setStatus({ code: SpanStatusCode.ERROR, message: args.error.kind })
+      }
     }
     span.end(args.finishedAt)
   }

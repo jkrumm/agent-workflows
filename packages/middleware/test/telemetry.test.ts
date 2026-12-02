@@ -69,6 +69,25 @@ describe('telemetry', () => {
     expect(spans.getFinishedSpans().some((s) => s.attributes['agw.suspended'])).toBe(false)
   })
 
+  test('a failed run span carries error.type, the class the error-class standing query reads', async () => {
+    const { t, mw, spans } = telemetry()
+    await mw.runPre?.(run('r-kind'))
+    const { resume: _, ...info } = run('r-kind')
+    await mw.runPost?.({
+      ...info,
+      status: 'failed',
+      output: null,
+      error: { kind: 'invalid_output', message: 'bad json' },
+      startedAt: new Date(),
+      finishedAt: new Date(),
+    })
+    await t.flush()
+    const runSpan = spans.getFinishedSpans().find((s) => s.name === 'agw.run t.wf')
+    expect(runSpan?.status.code).toBe(2)
+    expect(runSpan?.attributes['error.type']).toBe('invalid_output')
+    await t.shutdown()
+  })
+
   test('opencode.session.id comes from the step handle; error text is redacted and capped', async () => {
     const { t, mw, spans } = telemetry()
     await mw.runPre?.(run('r1'))
