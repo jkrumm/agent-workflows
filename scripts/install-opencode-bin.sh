@@ -15,7 +15,7 @@ root="$("$pins" root opencode)"
 dir="$root/$version"
 bin="$dir/node_modules/.bin/opencode"
 
-reported() { "$1" --version 2>/dev/null | awk '{print $NF}' | sed 's/^v//' || true; }
+reported() { OTEL_SDK_DISABLED=true "$1" --version 2>/dev/null | awk '{print $NF}' | sed 's/^v//' || true; }
 
 # `current` -> the pinned directory, swapped in one rename (mv -h / -T treat the existing link itself as the target).
 link_current() {

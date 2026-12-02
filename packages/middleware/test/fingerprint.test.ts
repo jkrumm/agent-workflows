@@ -216,4 +216,16 @@ describe('fsFingerprintSource', () => {
     // One run for the two concurrent failures, one for the two concurrent successes, none after.
     expect(readFileSync(flakyCalls, 'utf8').trim().split('\n')).toHaveLength(2)
   })
+
+  test('the --version probe runs with the OpenTelemetry SDK off', async () => {
+    const telemetry = join(dir, 'opencode-telemetry')
+    writeFileSync(telemetry, '#!/bin/sh\n[ "$OTEL_SDK_DISABLED" = true ] || exit 3\necho "2.0.32"\n')
+    chmodSync(telemetry, 0o755)
+    const s = fsFingerprintSource({
+      agentsDir: agents,
+      workflows: { w: [{ agent: 'brain', route: 'cheap.title' }] },
+      opencodeBin: telemetry,
+    })
+    expect((await s.inputs({ id: 'w', version: 'v1' })).opencodeVersion).toBe('2.0.32')
+  })
 })
