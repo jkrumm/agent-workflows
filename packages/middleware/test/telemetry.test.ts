@@ -63,6 +63,7 @@ describe('telemetry', () => {
     expect(byRun['r-cancel']?.attributes['agw.step.status']).toBe('cancelled')
     expect(byRun['r-fail']?.attributes['agw.step.status']).toBe('error')
     expect(byRun['r-fail']?.status.code).toBe(2)
+    expect(byRun['r-fail']?.attributes['error.type']).toBe('step_without_post')
     expect(asks.every((s) => s.attributes['agw.suspended'] === undefined)).toBe(true)
     // Nothing left open: a shutdown suspends no step.
     await t.shutdown()
@@ -105,6 +106,7 @@ describe('telemetry', () => {
     await t.flush()
     const ask = spans.getFinishedSpans().find((s) => s.name === 'agw.step ask')
     expect(ask?.attributes['opencode.session.id']).toBe('ses_42')
+    expect(ask?.attributes['error.type']).toBe('error')
     const message = String(ask?.attributes['agw.error.message'])
     expect(message).toStartWith('call failed: key=[redacted] sk-[redacted] ')
     expect(message.length).toBeLessThanOrEqual(501)
