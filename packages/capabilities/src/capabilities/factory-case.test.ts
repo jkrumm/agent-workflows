@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 import { buildFactoryErrandNeededPrompt, factoryErrandNeededInput } from './factory-errand-needed.ts'
 import { buildFactoryErrandPrompt, factoryErrandInput } from './factory-errand.ts'
 import { caseChars, factoryCase, factoryStewardCase, MAX_CASE_CHARS } from './factory-case.ts'
-import { buildFactoryQueuePrompt, factoryQueueInput } from './factory-queue.ts'
 import { buildFactoryScreenPrompt, factoryScreenInput } from './factory-screen.ts'
 import { buildFactoryStewardPrompt, factoryStewardInput } from './factory-steward.ts'
 import { buildFactoryTriagePrompt, factoryTriageInput } from './factory-triage.ts'
@@ -65,27 +64,6 @@ const judges = [
     },
     build: (input: never) => buildFactoryStewardPrompt(input, NONCE),
     pane: true,
-  },
-  {
-    name: 'queue',
-    schema: factoryQueueInput,
-    request: {
-      repo: 'example-app',
-      issues: [
-        {
-          id: 'issue_12',
-          title: 'Export',
-          kind: 'bug',
-          state: 'queued',
-          prio: 0,
-          ageMinutes: 5,
-          size: null,
-          summary: '',
-          after: [],
-        },
-      ],
-    },
-    build: (input: never) => buildFactoryQueuePrompt(input, NONCE),
   },
   {
     name: 'triage',
@@ -206,11 +184,11 @@ describe('the case cap', () => {
     expect(result.success).toBe(false)
     expect(JSON.stringify(result.error?.issues)).toContain('refused, never cut')
     // The judge's own input refuses it too.
-    expect(factoryScreenInput.safeParse({ ...judges[3]!.request, case: over }).success).toBe(false)
+    expect(factoryScreenInput.safeParse({ ...judges[2]!.request, case: over }).success).toBe(false)
   })
 
   test('a pane reaches only the steward', () => {
-    const parsed = factoryQueueInput.parse({ ...judges[1]!.request, case: { pane: 'PANE' } })
+    const parsed = factoryTriageInput.parse({ ...judges[1]!.request, case: { pane: 'PANE' } })
     expect(parsed.case).toEqual({})
   })
 })

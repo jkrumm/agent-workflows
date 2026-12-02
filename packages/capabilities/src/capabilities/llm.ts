@@ -2,7 +2,6 @@ import type { LlmDeps } from '../llm/model-call.ts'
 import { createDecide } from './decide.ts'
 import { createDigest } from './digest.ts'
 import { createFactoryErrandNeeded } from './factory-errand-needed.ts'
-import { createFactoryQueue } from './factory-queue.ts'
 import { createFactoryScreen } from './factory-screen.ts'
 import { createFactoryTriage } from './factory-triage.ts'
 import { createNarrativeCompose } from './narrative-compose.ts'
@@ -26,7 +25,6 @@ export function createLlmCapabilities(deps: LlmDeps) {
     createProseWrite(deps),
     createNarrativeCompose(deps),
     createOverviewClassify(deps),
-    createFactoryQueue(deps),
     createFactoryTriage(deps),
     createFactoryScreen(deps),
     createFactoryErrandNeeded(deps),

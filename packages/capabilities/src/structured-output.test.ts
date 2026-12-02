@@ -94,28 +94,6 @@ const CASES: { file: string; capability: string; inputs: Record<string, unknown>
     })),
   },
   {
-    file: 'capabilities/factory-queue.ts',
-    capability: 'factory.queue',
-    inputs: [
-      {
-        repo: 'example-app',
-        issues: [
-          {
-            id: 'issue_1',
-            title: 't',
-            kind: 'bug',
-            state: 'queued',
-            prio: 0,
-            ageMinutes: 1,
-            size: null,
-            summary: '',
-            after: [],
-          },
-        ],
-      },
-    ],
-  },
-  {
     file: 'capabilities/factory-errand-needed.ts',
     capability: 'factory.errandneeded',
     inputs: [
