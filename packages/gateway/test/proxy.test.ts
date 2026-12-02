@@ -247,6 +247,46 @@ describe('passthrough', () => {
     expect(row?.input_tokens).toBe(1000)
   })
 
+  const cutStream = async (events: object[]) => {
+    anthropic.reply(
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode(sse(events)))
+            },
+          }),
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
+    )
+    const exporter = new InMemorySpanExporter()
+    const telemetry = createTelemetry({ env: {}, logger: silentLogger(), exporter, scheduledDelayMillis: 1 })
+    const gw = start({ registry: [pool('iu')], telemetry })
+    const response = await gw.call(MESSAGES, jsonBody(request({ stream: true })))
+    const reader = response.body?.getReader()
+    await reader?.read()
+    await reader?.cancel()
+    for (let i = 0; i < 100 && (exporter.getFinishedSpans().length === 0 || gw.rows().records.length === 0); i++)
+      await Bun.sleep(10)
+    return { span: exporter.getFinishedSpans()[0], row: gw.rows().records[0]?.row }
+  }
+
+  test('a caller that hangs up after the usage block closed is no Error span; the row keeps the cut', async () => {
+    const { span, row } = await cutStream([
+      { type: 'message_start', message: { model: haikuId, usage: USAGE } },
+      { type: 'message_delta', usage: { output_tokens: 7 } },
+    ])
+    expect(span?.attributes).toMatchObject({ 'agw.gateway.status': 200 })
+    expect(span?.status.code).toBe(SpanStatusCode.UNSET)
+    expect(row).toMatchObject({ outcome: 'error', raw: { ended: 'aborted', usageComplete: true } })
+  })
+
+  test('a caller that hangs up before the usage block closed is an Error span', async () => {
+    const { span, row } = await cutStream([{ type: 'message_start', message: { model: haikuId, usage: USAGE } }])
+    expect(span?.status.code).toBe(SpanStatusCode.ERROR)
+    expect(row).toMatchObject({ raw: { ended: 'aborted', usageComplete: false } })
+  })
+
   test('the hang guard cuts a silent upstream: 504, a row, a free in-flight slot', async () => {
     anthropic.reply(async () => {
       await Bun.sleep(1000)
