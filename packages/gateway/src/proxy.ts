@@ -488,7 +488,10 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
   /** Closes the request with its row, unless it is a `count_tokens`. */
   const finisher = (x: Exchange, input: { status: number; answered: boolean; pick: PickLabel; record: boolean }) => {
     return (tee: TeeResult, ended: Ended): void => {
-      const failed = input.status >= 400 || ended !== 'complete' || tee.streamError
+      // A caller that hangs up after the usage block closed has the whole answer: the row stays an `error` (the cut is
+      // real), the span is not one. `oc` cuts a finished stream like that (9 of 90 in a day; 2026-12-02 04:00, 5 spans).
+      const answeredInFull = ended === 'aborted' && input.status < 400 && tee.complete
+      const failed = input.status >= 400 || (ended !== 'complete' && !answeredInFull) || tee.streamError
       close(x, input.status, failed, () => {
         spanUsage(x, tee)
         if (input.record) writeRow(x, { ...input, tee, ended })
