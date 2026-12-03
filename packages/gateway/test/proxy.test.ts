@@ -284,6 +284,7 @@ describe('passthrough', () => {
   test('a caller that hangs up before the usage block closed is an Error span', async () => {
     const { span, row } = await cutStream([{ type: 'message_start', message: { model: haikuId, usage: USAGE } }])
     expect(span?.status.code).toBe(SpanStatusCode.ERROR)
+    expect(span?.attributes['error.type']).toBe('aborted')
     expect(row).toMatchObject({ raw: { ended: 'aborted', usageComplete: false } })
   })
 
@@ -304,6 +305,18 @@ describe('passthrough', () => {
     const response = await gw.call(MESSAGES, jsonBody(request()))
     expect(response.status).toBe(502)
     expect(response.headers.get('x-agw-request-id')).toBe(gw.rows().records[0]?.row.source_id ?? '')
+  })
+
+  test('an unreachable upstream is a 502 Error span whose error.type is the status', async () => {
+    anthropic.stop()
+    const exporter = new InMemorySpanExporter()
+    const telemetry = createTelemetry({ env: {}, logger: silentLogger(), exporter, scheduledDelayMillis: 1 })
+    const gw = start({ registry: [pool('iu')], telemetry })
+    await (await gw.call(MESSAGES, jsonBody(request()))).text()
+    for (let i = 0; i < 100 && exporter.getFinishedSpans().length === 0; i++) await Bun.sleep(5)
+    const span = exporter.getFinishedSpans()[0]
+    expect(span?.status.code).toBe(SpanStatusCode.ERROR)
+    expect(span?.attributes['error.type']).toBe('502')
   })
 
   test.each([
