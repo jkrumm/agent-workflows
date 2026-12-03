@@ -40,11 +40,21 @@ jobs:
       # packages/audio exercises the real ffmpeg/ffprobe boundary (transcode, STT slicing, silence detection); without
       # the binaries those tests skip, and a skip on CI is coverage the gate never had. scripts/launch.sh is zsh (the
       # mini's /bin/zsh), and its tests run the real interpreter.
-      # A stuck mirror once held two runs on this step for over an hour: bound the step, and every fetch inside it.
+      # A stuck or trickling mirror holds this step: once for over an hour, once for the full 10 minutes (Acquire timeouts
+      # only catch a stalled connection, not a slow one). Bound each network phase and retry it; the install itself runs
+      # from the local cache, unbounded, so a timeout never kills dpkg mid-unpack.
       - run: |
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y -qq --no-install-recommends ffmpeg zsh
-        timeout-minutes: 10
+          apt_opts="-o Acquire::Retries=3 -o Acquire::http::Timeout=30"
+          for attempt in 1 2 3; do
+            if sudo timeout 60 apt-get $apt_opts update -qq \
+              && sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get $apt_opts install -y -qq --download-only --no-install-recommends ffmpeg zsh; then
+              sudo DEBIAN_FRONTEND=noninteractive apt-get $apt_opts install -y -qq --no-install-recommends ffmpeg zsh
+              exit 0
+            fi
+            echo "apt attempt $attempt failed" >&2
+          done
+          exit 1
+        timeout-minutes: 12
       - run: bun install --frozen-lockfile
       # Test files run in parallel (bun test --parallel, slowest first from .bun-test-timings.json). The Postgres service
       # above has the default 100 connection slots; four workers (the runner's cores) stay well inside them.
