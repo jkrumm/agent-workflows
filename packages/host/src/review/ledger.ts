@@ -303,12 +303,12 @@ export function reviewLedger(pool: ReviewPool, schema: string) {
       })
     },
 
-    /** Findings in `repo` on any of `paths`, newest first. */
-    async findingsOn(repo: string, paths: string[], limit: number): Promise<Finding[]> {
+    /** Findings of `thread` in `repo` on any of `paths`, newest first. */
+    async findingsOn(repo: string, thread: string, paths: string[], limit: number): Promise<Finding[]> {
       if (paths.length === 0) return []
       const { rows } = await pool.query(
-        `select * from ${findings} where repo = $1 and file = any($2::text[]) order by created_at desc, id desc limit $3`,
-        [repo, paths, limit],
+        `select * from ${findings} where repo = $1 and thread = $2 and file = any($3::text[]) order by created_at desc, id desc limit $4`,
+        [repo, thread, paths, limit],
       )
       return rows.map(toFinding)
     },

@@ -497,11 +497,9 @@ describe('convergence over rounds', () => {
     expect(patch).toContain('+export const roundTwo = 2')
     expect(patch).not.toContain('+export const roundOne = 1')
     const prior = JSON.parse(readFileSync(join(r2.jobDir, 'prior.json'), 'utf8'))
-    expect(
-      prior.map((p: { id: string; state: string; sameThread: boolean }) => [p.id, p.state, p.sameThread]).sort(),
-    ).toEqual([
-      [`${t}-1`, 'wrong', true],
-      [`${t}-2`, 'open', true],
+    expect(prior.map((p: { id: string; state: string }) => [p.id, p.state]).sort()).toEqual([
+      [`${t}-1`, 'wrong'],
+      [`${t}-2`, 'open'],
     ])
     const out2 = await s.submit({
       jobId: r2.jobId,
@@ -672,6 +670,36 @@ describe('convergence by disposition', () => {
     const r2 = await ready(s.prepare({ cwd: root }))
     expect(r2).toMatchObject({ round: 2, diffBase: r1.head })
     expect(r2.tier).not.toBe('none')
+  })
+})
+
+describe("prior findings are this thread's only", () => {
+  test("another thread's open finding on a touched file is neither prior nor this thread's finding", async () => {
+    const s = service()
+    const root = repo({ 'src/a.ts': lines(2) })
+    write(root, 'src/a.ts', `${lines(2)}export const other = 1\n`)
+    const other = await ready(s.prepare({ cwd: root, thread: 'other-thread' }))
+    const otherOut = await s.submit({
+      jobId: other.jobId,
+      attempt: 1,
+      reply: fakeReviewer(other.jobDir, [
+        { tag: 'important', file: 'src/a.ts', message: 'Other thread leaks a handle.' },
+      ]),
+    })
+    const otherId = otherOut.findings[0]?.id
+    write(root, 'src/a.ts', `${lines(2)}export const other = 1\nexport const mine = 2\n`)
+    const mine = await ready(s.prepare({ cwd: root, thread: 'this-thread' }))
+    expect(mine).toMatchObject({ round: 1 })
+    expect(JSON.parse(readFileSync(join(mine.jobDir, 'prior.json'), 'utf8'))).toEqual([])
+    const out = await s.submit({
+      jobId: mine.jobId,
+      attempt: 1,
+      reply: fakeReviewer(mine.jobDir, [
+        { tag: 'important', file: 'src/a.ts', message: 'Other thread leaks a handle.', id: otherId, stillOpen: true },
+      ]),
+    })
+    expect(out.findings.map((f) => [f.id, f.stillOpen ?? false])).toEqual([[`${mine.thread}-1`, false]])
+    expect((await findingRows(other.thread)).map((r) => r.id)).toEqual([otherId])
   })
 })
 

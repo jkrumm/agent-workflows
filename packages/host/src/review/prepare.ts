@@ -285,10 +285,9 @@ async function writeJobDir(
           ...files,
         ])
   writeFileSync(paths.history, history)
-  const prior = (await ledger.findingsOn(repo, files, PRIOR_LIMIT)).map((f) => ({
+  const prior = (await ledger.findingsOn(repo, thread, files, PRIOR_LIMIT)).map((f) => ({
     id: f.id,
     thread: f.thread,
-    sameThread: f.thread === thread,
     round: f.round,
     tag: f.tag,
     class: f.class,
