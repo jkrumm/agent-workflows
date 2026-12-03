@@ -471,6 +471,12 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
     options.outbox?.poke()
   }
 
+  /** The class of a failed exchange: its HTTP status, else whether the caller cut the stream or the stream failed. */
+  const errorType = (x: Exchange, status: number): string => {
+    if (status >= 400) return String(status)
+    return x.abort.signal.aborted ? 'aborted' : 'stream_failed'
+  }
+
   /** The end of an exchange, once, whichever of the stream, the abort listener or the error path gets here first. */
   const close = (x: Exchange, status: number, failed: boolean, write?: () => void): void => {
     if (x.closed) return
@@ -481,6 +487,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       logger.error('row not recorded', { requestId: x.requestId, error: errorMessage(error) })
     }
     x.span.set({ 'agw.gateway.status': status })
+    if (failed) x.span.set({ 'error.type': errorType(x, status) })
     x.span.end(failed)
     x.settled()
   }
