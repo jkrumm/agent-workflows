@@ -3,6 +3,7 @@
 // (`registry.call` from a workflow step) stay plain calls; their usage belongs to the calling step.
 import { createHash } from 'node:crypto'
 import { type Capability, CapabilityCallError, ERRORS, fetchFacts, sourceRefused } from '@agent-workflows/capabilities'
+import { ERROR_ANSWER } from '@agent-workflows/middleware'
 import { type AnyWorkflow, defineWorkflow, type Json, type Logger, type Runtime } from '@agent-workflows/runtime'
 import { ORPCError } from '@orpc/server'
 import { z } from 'zod'
@@ -122,7 +123,7 @@ export function createCapabilityWorkflows(
             return result
           } catch (error) {
             if (!(error instanceof CapabilityCallError)) throw error
-            if (isAnswer(capability.id, error)) annotate?.(ctx.runId, { 'agw.error.answer': true })
+            if (isAnswer(capability.id, error)) annotate?.(ctx.runId, { [ERROR_ANSWER]: true })
             if (capability.id === 'web.fetch') {
               annotate?.(
                 ctx.runId,
