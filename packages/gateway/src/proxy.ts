@@ -836,6 +836,12 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
     }
   }
 
+  /** The caller left before its request was read: nothing went upstream, so no row and (unless cut here) no Error. */
+  const closeUnread = (x: Exchange): void => {
+    x.span.set({ 'agw.gateway.ended': 'aborted' })
+    close(x, CALLER_LEFT, x.cutByGateway)
+  }
+
   const open = (request: Request, url: URL, search: string, caller: string, system: string): Exchange => {
     const span = telemetry.span(`gateway ${request.method} ${url.pathname}`, request.headers)
     const abort = new AbortController()
@@ -882,7 +888,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
     }
     inflight.set(x, settledPromise)
     // Reading the request: nothing went upstream, so an abort closes it without a row.
-    x.onCut = () => close(x, CALLER_LEFT, x.cutByGateway)
+    x.onCut = () => closeUnread(x)
     abort.signal.addEventListener(
       'abort',
       () => {
@@ -954,7 +960,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       try {
         bytes = hasBody ? new Uint8Array(await request.arrayBuffer()) : undefined
       } catch {
-        close(x, CALLER_LEFT, false)
+        closeUnread(x)
       }
       if (x.closed) return errorResponse(CALLER_LEFT, 'invalid_request_error', 'request not read')
       const parsed = bytes === undefined ? null : parseBody(bytes, request.headers.get('content-type'), anthropic)
