@@ -47,6 +47,10 @@ const CALLER_PRICED_PREFIXES = ['/openai/v1/images/', '/openai/v1/audio/', '/gem
 /** Statuses a credit org's balance or spend-limit refusal can carry; only these are read before they are answered. */
 const REFUSAL_STATUSES: ReadonlySet<number> = new Set([400, 402, 429, 503])
 const REFUSAL_LOG_CHARS = 300
+/** Upstream statuses that say the caller's request was wrong: the relay worked, the span is no Error. */
+const CALLER_FAULT_STATUSES: ReadonlySet<number> = new Set([400, 404, 405, 413, 415, 422])
+/** Its calls are measurements: whatever status the upstream answers is the result (docs/gateway.md §Span status). */
+const PROBE_CALLER = 'modelpick'
 /**
  * IU's LiteLLM answers every Anthropic 4xx as `503 text/plain`: `[Anthropic API StatusCode: <Name>] <the error JSON>`.
  * Only the two a thread request can meet are unwrapped (`docs/gateway.md` §Message threads).
@@ -137,6 +141,8 @@ interface Exchange {
   system: string
   span: RequestSpan
   abort: AbortController
+  /** The gateway itself aborted (the hang guard, the drain): any other abort is the caller leaving. */
+  cutByGateway: boolean
   guard: { arm(): void; disarm(): void }
   /** What an abort means now: the phase the exchange is in sets it. */
   onCut: () => void
@@ -471,10 +477,10 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
     options.outbox?.poke()
   }
 
-  /** The class of a failed exchange: its HTTP status, else whether the caller cut the stream or the stream failed. */
+  /** The class of a failed exchange: its HTTP status, else whether the gateway cut the stream or the stream failed. */
   const errorType = (x: Exchange, status: number): string => {
     if (status >= 400) return String(status)
-    return x.abort.signal.aborted ? 'aborted' : 'stream_failed'
+    return x.cutByGateway ? 'aborted' : 'stream_failed'
   }
 
   /** The end of an exchange, once, whichever of the stream, the abort listener or the error path gets here first. */
@@ -495,10 +501,18 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
   /** Closes the request with its row, unless it is a `count_tokens`. */
   const finisher = (x: Exchange, input: { status: number; answered: boolean; pick: PickLabel; record: boolean }) => {
     return (tee: TeeResult, ended: Ended): void => {
-      // A caller that hangs up after the usage block closed has the whole answer: the row stays an `error` (the cut is
-      // real), the span is not one. `oc` cuts a finished stream like that (9 of 90 in a day; 2026-12-02 04:00, 5 spans).
-      const answeredInFull = ended === 'aborted' && input.status < 400 && tee.complete
-      const failed = input.status >= 400 || (ended !== 'complete' && !answeredInFull) || tee.streamError
+      // The span is an Error when the gateway or its upstream failed. A caller that left is neither, and the row still
+      // says `error`: `oc` cuts finished streams, `hermes` gives up on a slow model list after 10 s.
+      const callerLeft = ended === 'aborted' && !x.cutByGateway
+      const refused =
+        input.answered && input.status >= 400 && !CALLER_FAULT_STATUSES.has(input.status) && x.caller !== PROBE_CALLER
+      // The tee flags a 4xx JSON error body too: only under a success status is it a failure the status does not say.
+      const brokenAnswer = input.status < 400 && tee.streamError
+      const failed = refused || (ended !== 'complete' && !callerLeft) || brokenAnswer
+      if (ended !== 'complete') x.span.set({ 'agw.gateway.ended': ended })
+      if (brokenAnswer && tee.streamErrorCode !== undefined) {
+        x.span.set({ 'agw.gateway.stream_error': tee.streamErrorCode })
+      }
       close(x, input.status, failed, () => {
         spanUsage(x, tee)
         if (input.record) writeRow(x, { ...input, tee, ended })
@@ -847,12 +861,16 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       system,
       span,
       abort,
+      cutByGateway: false,
       onCut: () => {},
       closed: false,
       guard: {
         arm() {
           clearTimeout(timer)
-          timer = setTimeout(() => abort.abort(), hangGuardMs)
+          timer = setTimeout(() => {
+            x.cutByGateway = true
+            abort.abort()
+          }, hangGuardMs)
         },
         disarm: () => clearTimeout(timer),
       },
@@ -864,7 +882,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
     }
     inflight.set(x, settledPromise)
     // Reading the request: nothing went upstream, so an abort closes it without a row.
-    x.onCut = () => close(x, CALLER_LEFT, true)
+    x.onCut = () => close(x, CALLER_LEFT, x.cutByGateway)
     abort.signal.addEventListener(
       'abort',
       () => {
@@ -936,7 +954,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       try {
         bytes = hasBody ? new Uint8Array(await request.arrayBuffer()) : undefined
       } catch {
-        close(x, CALLER_LEFT, true)
+        close(x, CALLER_LEFT, false)
       }
       if (x.closed) return errorResponse(CALLER_LEFT, 'invalid_request_error', 'request not read')
       const parsed = bytes === undefined ? null : parseBody(bytes, request.headers.get('content-type'), anthropic)
@@ -960,7 +978,10 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
 
     abortAll() {
       // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the abort listeners mutate the collection while it is walked
-      for (const x of [...inflight.keys()]) x.abort.abort()
+      for (const x of [...inflight.keys()]) {
+        x.cutByGateway = true
+        x.abort.abort()
+      }
     },
   }
 }

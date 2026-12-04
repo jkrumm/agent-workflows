@@ -16,6 +16,7 @@ import {
   harness,
   type Harness,
   HERMES_TOKEN,
+  MODELPICK_TOKEN,
   IU_KEY,
   jsonBody,
   OPENCODE_TOKEN,
@@ -281,11 +282,67 @@ describe('passthrough', () => {
     expect(row).toMatchObject({ outcome: 'error', raw: { ended: 'aborted', usageComplete: true } })
   })
 
-  test('a caller that hangs up before the usage block closed is an Error span', async () => {
+  test('a caller that hangs up before the usage block closed is no Error span either', async () => {
     const { span, row } = await cutStream([{ type: 'message_start', message: { model: haikuId, usage: USAGE } }])
+    expect(span?.status.code).toBe(SpanStatusCode.UNSET)
+    expect(span?.attributes['agw.gateway.ended']).toBe('aborted')
+    expect(row).toMatchObject({ outcome: 'error', raw: { ended: 'aborted', usageComplete: false } })
+  })
+
+  const spanOf = async (options: { hangGuardMs?: number; token?: string } = {}) => {
+    const exporter = new InMemorySpanExporter()
+    const telemetry = createTelemetry({ env: {}, logger: silentLogger(), exporter, scheduledDelayMillis: 1 })
+    const gw = start({ registry: [pool('iu')], telemetry, hangGuardMs: options.hangGuardMs })
+    const init = { ...jsonBody(request()), ...(options.token === undefined ? {} : { token: options.token }) }
+    await (await gw.call(MESSAGES, init)).text()
+    for (let i = 0; i < 100 && exporter.getFinishedSpans().length === 0; i++) await Bun.sleep(5)
+    return exporter.getFinishedSpans()[0]
+  }
+
+  const bothReply = (reply: () => Response | Promise<Response>) => {
+    anthropic.reply(reply)
+    iu.reply(reply)
+  }
+
+  test.each([
+    [400, SpanStatusCode.UNSET],
+    [422, SpanStatusCode.UNSET],
+    [401, SpanStatusCode.ERROR],
+    [429, SpanStatusCode.ERROR],
+    [503, SpanStatusCode.ERROR],
+  ])('an upstream %i sets the span status %i', async (status, code) => {
+    bothReply(() => Response.json({ type: 'error', error: { type: 'x', message: 'y' } }, { status }))
+    const span = await spanOf()
+    expect(span?.attributes['agw.gateway.status']).toBe(status)
+    expect(span?.status.code).toBe(code)
+  })
+
+  test("a probe caller's upstream 503 is its result, not an Error span; the row keeps the error", async () => {
+    bothReply(() => new Response('no such model', { status: 503 }))
+    const span = await spanOf({ token: MODELPICK_TOKEN })
+    expect(span?.attributes).toMatchObject({ 'agw.gateway.caller': 'modelpick', 'agw.gateway.status': 503 })
+    expect(span?.status.code).toBe(SpanStatusCode.UNSET)
+  })
+
+  test('a failed answer in a 200 stream is an Error span naming its code', async () => {
+    const failed = { type: 'response.failed', response: { error: { code: 'server_error', message: 'not stored' } } }
+    bothReply(() => new Response(sse([failed]), { headers: { 'content-type': 'text/event-stream' } }))
+    const span = await spanOf()
     expect(span?.status.code).toBe(SpanStatusCode.ERROR)
-    expect(span?.attributes['error.type']).toBe('aborted')
-    expect(row).toMatchObject({ raw: { ended: 'aborted', usageComplete: false } })
+    expect(span?.attributes).toMatchObject({
+      'error.type': 'stream_failed',
+      'agw.gateway.stream_error': 'server_error',
+    })
+  })
+
+  test('the hang guard cutting a silent upstream is an Error span', async () => {
+    bothReply(async () => {
+      await Bun.sleep(1000)
+      return anthropicReply()
+    })
+    const span = await spanOf({ hangGuardMs: 50 })
+    expect(span?.status.code).toBe(SpanStatusCode.ERROR)
+    expect(span?.attributes['error.type']).toBe('504')
   })
 
   test('the hang guard cuts a silent upstream: 504, a row, a free in-flight slot', async () => {

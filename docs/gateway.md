@@ -347,9 +347,16 @@ response carries `x-agw-request-id`, the row's `source_id`, and `x-agw-pool`. Th
 `service.version` (the deployed sha, `AGW_VERSION`), `service.namespace=agw`, `deployment.environment.name` (`prod` when a deploy started it, `dev` otherwise) and `host.name` (`AGW_MACHINE`), and warn and error log lines go to the same collector as OTLP logs
 (service `agw-gateway`; the stderr file stays).
 
-**Span status.** A span is an Error when the request failed: an upstream or gateway status of 400 or above, a cut or a
-broken stream. A caller that hangs up after the usage block closed (`oc` does, on a finished answer) has the whole answer: its
-span is not an Error, its row stays `outcome = error`, `raw.ended = aborted`. A refusal the pick decides is not one: the 402 of `x-agw-fallback: none` hands the caller's route fallback the
+**Span status.** A span is an Error when the gateway or its upstream failed: a status of 400 or above, a broken stream, an
+`error` or `response.failed` event in one (its code on `agw.gateway.stream_error`), or a cut by the gateway itself (the
+hang guard, the drain). Not one, though the row may stay `outcome = error`:
+- the caller's own fault (upstream 400, 404, 405, 413, 415, 422);
+- a caller that left, before or during the answer (`agw.gateway.ended = aborted`): `oc` cuts finished streams, `hermes`
+  gives up on a slow model list;
+- whatever status the upstream answers `modelpick`, whose calls are probes. A broken stream or an unreachable upstream
+  still is one.
+
+A refusal the pick decides is not one: the 402 of `x-agw-fallback: none` hands the caller's route fallback the
 word, and the eval 403 is that request's answer. Both end unset, with `agw.gateway.status`, `agw.gateway.pool=refused` and
 `agw.gateway.pick_reason`, so pool exhaustion stays queryable; `/health` reports it as `no-eligible-pool`.
 
