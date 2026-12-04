@@ -333,7 +333,7 @@ a running host and broke every run. A Homebrew copy ahead of the pin on `PATH` (
 | What | Where |
 |-|-|
 | the build | `~/.local/share/agent-workflows/opencode-bin/<version>/`, `current` links the pinned one |
-| the shim | `scripts/opencode`, linked as `~/.local/bin/opencode`: execs `current`. The host (`resolveOpencodeBinary`), interactive `oc`, `rd wave\|fan --kind opencode` and herdr panes all resolve `opencode` through it |
+| the shim | `scripts/opencode`, linked as `~/.local/bin/opencode`: execs `current`, defaulting an unset or empty `OTEL_RESOURCE_ATTRIBUTES` to `service.namespace=opencode,deployment.environment.name=prod` plus `host.name` from `~/.config/secrets/backend` (cache: mini, op: macbook, else omitted); a caller's value is never touched. The host (`resolveOpencodeBinary`), interactive `oc`, `rd wave\|fan --kind opencode` and herdr panes all resolve `opencode` through it |
 | the probe wrapper | `scripts/opencode-safe`, linked as `~/.local/bin/opencode-safe`: refuses to start `opencode` when the model endpoint is down (exit 75) instead of retrying forever; an explicit `IU_OPENAI_BASE` wins, then `AGW_GATEWAY_URL` (the mini: its `/health` must say status ok at 200, or 503 `degraded` with `reasons` exactly `["no-eligible-pool"]`), then `IU_BASE_URL` and the Keychain (the MacBook) |
 
 `make install-opencode` (from the main checkout, never a linked worktree: the links point at its `scripts/`) installs the
