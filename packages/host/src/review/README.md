@@ -139,7 +139,7 @@ that is 0; `anchoredShare` and `lineValidShare` over findings whose value is not
 
 Round = last submitted round of the thread + 1. **A repeat prepare is idempotent**: a prepared, unsubmitted job of the same repo, `cwd` root, thread, head **tree** (a snapshot's commit differs per call, its tree does not), diff base, tier, account and `--context` is returned as it is (`reused: true`), nothing is abandoned and no tree is built. Any other prepare of the thread abandons its unsubmitted job (only when a new job is written: a held or skipped prepare leaves a running review alone). The cap is for a fix loop: a prepare after three submitted rounds in a row that ended with an important finding is refused (`needs-human`); a clean round ends the loop, so a re-review of a settled thread (after a rebase) is not counted. From round 2
 the diff starts at the last reviewed head when it is an ancestor of the new head or the two share the base (two
-snapshots on one base), else at the base. Submit: a reply finding matches a thread finding E by `stillOpen` with E's id,
+snapshots on one base), else at the base; an uncounted last round (reviewer self or unknown) is never the base. Submit: a reply finding matches a thread finding E by `stillOpen` with E's id,
 else by file + class + normalized message, then by E's disposition: `wrong`, `intentional` or `irrelevant` is a dropped
 repeat (counted); `open` is kept under E's id with `stillOpen` (`last_job_id` moves); `fixed` is reopened, kept under E's
 id with `stillOpen` and E back to `open` in the same transaction. Two reply findings on one E keep the first. No match is
