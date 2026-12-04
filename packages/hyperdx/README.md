@@ -45,8 +45,8 @@ threshold, or delete the file and the live alert; `agw hdx query clickstack_get_
 The tiles read the run's status, not the span's, because a failure that is the answer is a failed run and no error
 span: a capability's `NOT_FOUND` or `NOT_RUNNING`, and a `web.fetch` or `web.read` of a page that is gone (404, 410) or
 turned the read away (every `blocked (<reason>)` but `no-text` and `unsupported-type`). Its spans carry
-`agw.error.answer` and `agw.error.kind`, and no `error.type`, so the fleet's error-class query (vps
-`docs/observability.md`) counts breakages only. A `StatusCode = 'Error'` search does not list them.
+`agw.error.answer` and `agw.error.kind`, and no `error.type`, so the fleet's error-class query (in vps,
+another repo: `docs/observability.md`) counts breakages only. A `StatusCode = 'Error'` search does not list them.
 
 The rolling cost tile, and so the alert, leaves out purpose `eval`: an eval is spend somebody started on purpose, and
 it fired the alert with nothing to fix (2026-11-17 three Issues, 2026-12-01 one: 13.6 of 31 USD, 11.1 of it 384
