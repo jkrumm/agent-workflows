@@ -2,7 +2,7 @@
 // fingerprint, telemetry, the usage outbox and the limits apply to it like to any workflow. In-process calls
 // (`registry.call` from a workflow step) stay plain calls; their usage belongs to the calling step.
 import { createHash } from 'node:crypto'
-import { type Capability, CapabilityCallError, ERRORS, fetchFacts } from '@agent-workflows/capabilities'
+import { type Capability, CapabilityCallError, ERRORS, fetchFacts, sourceRefused } from '@agent-workflows/capabilities'
 import { type AnyWorkflow, defineWorkflow, type Json, type Logger, type Runtime } from '@agent-workflows/runtime'
 import { ORPCError } from '@orpc/server'
 import { z } from 'zod'
@@ -91,6 +91,16 @@ function fetchAttributes(url: unknown, outcome: Parameters<typeof fetchFacts>[1]
   }
 }
 
+/**
+ * A failure that is the answer, not a breakage: nothing is listed under the name, an on-demand local dependency is not
+ * up, or a page a read asked for is gone or turned the read away. Its run fails all the same, but no span of it is an
+ * error span (packages/hyperdx/README.md).
+ */
+function isAnswer(capability: string, error: CapabilityCallError): boolean {
+  if (error.code === 'NOT_FOUND' || error.code === 'NOT_RUNNING') return true
+  return (capability === 'web.fetch' || capability === 'web.read') && sourceRefused(error.message, error.data)
+}
+
 export function createCapabilityWorkflows(
   registry: { served: readonly Capability[] },
   annotate?: AnnotateRun,
@@ -112,6 +122,7 @@ export function createCapabilityWorkflows(
             return result
           } catch (error) {
             if (!(error instanceof CapabilityCallError)) throw error
+            if (isAnswer(capability.id, error)) annotate?.(ctx.runId, { 'agw.error.answer': true })
             if (capability.id === 'web.fetch') {
               annotate?.(
                 ctx.runId,

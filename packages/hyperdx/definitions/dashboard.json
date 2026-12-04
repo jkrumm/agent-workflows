@@ -39,7 +39,7 @@
             "aggFn": "count",
             "alias": "Failed runs",
             "valueExpression": "",
-            "where": "ServiceName IN ('agw', 'agw-audio') AND SpanName LIKE 'agw.run %' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval') AND StatusCode = 'Error'",
+            "where": "ServiceName IN ('agw', 'agw-audio') AND SpanName LIKE 'agw.run %' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval') AND SpanAttributes['agw.run.status'] = 'failed'",
             "whereLanguage": "sql"
           }
         ],
@@ -125,7 +125,7 @@
             "aggFn": "count",
             "alias": "Failed",
             "valueExpression": "",
-            "where": "ServiceName IN ('agw', 'agw-audio') AND SpanName LIKE 'agw.run %' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval') AND StatusCode = 'Error'",
+            "where": "ServiceName IN ('agw', 'agw-audio') AND SpanName LIKE 'agw.run %' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval') AND SpanAttributes['agw.run.status'] = 'failed'",
             "whereLanguage": "sql"
           },
           {
@@ -156,7 +156,7 @@
             "aggFn": "count",
             "alias": "Failed runs",
             "valueExpression": "",
-            "where": "ServiceName IN ('agw', 'agw-audio') AND SpanName LIKE 'agw.run %' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval') AND StatusCode = 'Error' AND SpanAttributes['agw.workflow.id'] NOT LIKE 'cap.web.%' AND SpanAttributes['agw.error.message'] NOT LIKE '%\"code\":\"NOT_FOUND\"%' AND SpanAttributes['agw.error.message'] NOT LIKE '%\"code\":\"NOT_RUNNING\"%'",
+            "where": "ServiceName IN ('agw', 'agw-audio') AND SpanName LIKE 'agw.run %' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval') AND SpanAttributes['agw.run.status'] = 'failed' AND SpanAttributes['agw.workflow.id'] NOT LIKE 'cap.web.%' AND SpanAttributes['agw.error.message'] NOT LIKE '%\"code\":\"NOT_FOUND\"%' AND SpanAttributes['agw.error.message'] NOT LIKE '%\"code\":\"NOT_RUNNING\"%'",
             "whereLanguage": "sql"
           }
         ],
@@ -179,7 +179,7 @@
             "aggFn": "count",
             "alias": "Failed runs",
             "valueExpression": "",
-            "where": "ServiceName IN ('agw', 'agw-audio') AND SpanName LIKE 'agw.run %' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval') AND StatusCode = 'Error' AND SpanAttributes['agw.workflow.id'] LIKE 'cap.web.%'",
+            "where": "ServiceName IN ('agw', 'agw-audio') AND SpanName LIKE 'agw.run %' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval') AND SpanAttributes['agw.run.status'] = 'failed' AND SpanAttributes['agw.workflow.id'] LIKE 'cap.web.%'",
             "whereLanguage": "sql"
           }
         ],
@@ -237,7 +237,7 @@
         "displayType": "number",
         "connection": "Local ClickHouse",
         "source": "Traces",
-        "sqlTemplate": "SELECT count() AS dead_workflows FROM (SELECT SpanAttributes['agw.workflow.id'] AS w, count() AS runs, countIf(StatusCode = 'Error') AS failed FROM $__sourceTable WHERE Timestamp > fromUnixTimestamp64Milli({endDateMilliseconds:Int64}) - INTERVAL 6 HOUR AND Timestamp <= fromUnixTimestamp64Milli({endDateMilliseconds:Int64}) AND ServiceName IN ('agw', 'agw-audio') AND SpanName LIKE 'agw.run %' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval') GROUP BY w HAVING runs >= 3 AND failed = runs)",
+        "sqlTemplate": "SELECT count() AS dead_workflows FROM (SELECT SpanAttributes['agw.workflow.id'] AS w, count() AS runs, countIf(SpanAttributes['agw.run.status'] = 'failed') AS failed FROM $__sourceTable WHERE Timestamp > fromUnixTimestamp64Milli({endDateMilliseconds:Int64}) - INTERVAL 6 HOUR AND Timestamp <= fromUnixTimestamp64Milli({endDateMilliseconds:Int64}) AND ServiceName IN ('agw', 'agw-audio') AND SpanName LIKE 'agw.run %' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval') GROUP BY w HAVING runs >= 3 AND failed = runs)",
         "numberFormat": { "output": "number", "mantissa": 0 },
         "color": "chart-green",
         "colorRules": [{ "operator": "gte", "value": 1, "color": "chart-error", "label": "dead workflow" }]
@@ -254,7 +254,7 @@
         "displayType": "table",
         "connection": "Local ClickHouse",
         "source": "Traces",
-        "sqlTemplate": "SELECT SpanAttributes['agw.workflow.id'] AS Workflow, count() AS Runs, countIf(StatusCode = 'Error') AS Failed, round(Failed / Runs, 2) AS FailedShare FROM $__sourceTable WHERE Timestamp > fromUnixTimestamp64Milli({endDateMilliseconds:Int64}) - INTERVAL 6 HOUR AND Timestamp <= fromUnixTimestamp64Milli({endDateMilliseconds:Int64}) AND ServiceName IN ('agw', 'agw-audio') AND SpanName LIKE 'agw.run %' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval') GROUP BY Workflow HAVING Runs >= 3 ORDER BY FailedShare DESC, Runs DESC LIMIT 30"
+        "sqlTemplate": "SELECT SpanAttributes['agw.workflow.id'] AS Workflow, count() AS Runs, countIf(SpanAttributes['agw.run.status'] = 'failed') AS Failed, round(Failed / Runs, 2) AS FailedShare FROM $__sourceTable WHERE Timestamp > fromUnixTimestamp64Milli({endDateMilliseconds:Int64}) - INTERVAL 6 HOUR AND Timestamp <= fromUnixTimestamp64Milli({endDateMilliseconds:Int64}) AND ServiceName IN ('agw', 'agw-audio') AND SpanName LIKE 'agw.run %' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval') GROUP BY Workflow HAVING Runs >= 3 ORDER BY FailedShare DESC, Runs DESC LIMIT 30"
       }
     },
     {
@@ -359,7 +359,7 @@
         "displayType": "table",
         "connection": "Local ClickHouse",
         "source": "Traces",
-        "sqlTemplate": "SELECT SpanAttributes['agw.workflow.id'] AS Workflow, substring(replaceOne(SpanAttributes['agw.error.message'], 'step \"call\" failed (error): ', ''), 1, 70) AS Reason, count() AS Runs FROM $__sourceTable WHERE $__timeFilter(Timestamp) AND ServiceName = 'agw' AND SpanName LIKE 'agw.run cap.web.%' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND StatusCode = 'Error' AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval') GROUP BY Workflow, Reason ORDER BY Runs DESC LIMIT 30"
+        "sqlTemplate": "SELECT SpanAttributes['agw.workflow.id'] AS Workflow, substring(replaceOne(SpanAttributes['agw.error.message'], 'step \"call\" failed (error): ', ''), 1, 70) AS Reason, count() AS Runs FROM $__sourceTable WHERE $__timeFilter(Timestamp) AND ServiceName = 'agw' AND SpanName LIKE 'agw.run cap.web.%' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.run.status'] = 'failed' AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval') GROUP BY Workflow, Reason ORDER BY Runs DESC LIMIT 30"
       }
     },
     {

@@ -154,6 +154,8 @@ function routeDiag(logger: Logger) {
 }
 
 const MAX_ERROR_ATTRIBUTE = 500
+/** Set by `annotateRun` (`true`): the run's failure is an answer, so no span of it is an error span. */
+export const ERROR_ANSWER = 'agw.error.answer'
 /** Re-deliveries follow within the recovery backoff, long before this many later runs end. */
 const MAX_CLOSED_RUNS = 10_000
 /** Span text leaves the host: secrets-shaped substrings redacted, length capped. The journal keeps the original. */
@@ -191,6 +193,8 @@ export class Telemetry {
   private readonly pending = new Map<string, Attributes>()
   /** Runs whose span this process already ended: a re-delivered `runPost` must not open a second one. Bounded. */
   private readonly closedRuns = new Set<string>()
+  /** Open runs annotated {@link ERROR_ANSWER}. A new step attempt starts over. */
+  private readonly answered = new Set<string>()
   private reportedLoss = 0
   private closed: Promise<void> | null = null
 
@@ -235,6 +239,7 @@ export class Telemetry {
   /** Attributes for a run's span; held until the span opens when it is not open yet. */
   annotateRun(runId: string, attributes: Attributes) {
     if (this.closedRuns.has(runId)) return
+    if (attributes[ERROR_ANSWER] === true) this.answered.add(runId)
     const open = this.runs.get(runId)
     if (open) open.span.setAttributes(attributes)
     else this.pending.set(runId, { ...this.pending.get(runId), ...attributes })
@@ -403,14 +408,9 @@ export class Telemetry {
     this.endLeftoverSteps(args)
     const { span } = open
     span.setAttributes({ ...this.pending.get(args.runId), 'agw.run.status': args.status })
-    if (args.error) {
-      span.setAttributes({ 'agw.error.kind': args.error.kind, 'agw.error.message': redactForSpan(args.error.message) })
-      if (args.status === 'failed') {
-        span.setAttribute('error.type', args.error.kind)
-        span.setStatus({ code: SpanStatusCode.ERROR, message: args.error.kind })
-      }
-    }
+    this.setError(span, args)
     span.end(args.finishedAt)
+    this.answered.delete(args.runId)
     this.pending.delete(args.runId)
     this.runs.delete(args.runId)
     this.closedRuns.add(args.runId)
@@ -447,6 +447,7 @@ export class Telemetry {
   }
 
   private openStep(args: StepPreArgs) {
+    this.answered.delete(args.runId)
     const run = this.runs.get(args.runId)
     if (!run) {
       this.logger.warn('telemetry: step without an open run span', { runId: args.runId, stepId: args.stepId })
@@ -504,13 +505,23 @@ export class Telemetry {
     })
     const sessionId = (args.handle as { sessionId?: unknown } | null)?.sessionId
     if (typeof sessionId === 'string') span.setAttribute('opencode.session.id', sessionId)
-    if (args.error) {
-      span.setAttributes({ 'agw.error.kind': args.error.kind, 'agw.error.message': redactForSpan(args.error.message) })
-      if (args.status === 'failed') {
-        span.setAttribute('error.type', args.error.kind)
-        span.setStatus({ code: SpanStatusCode.ERROR, message: args.error.kind })
-      }
-    }
+    if (this.answered.has(args.runId)) span.setAttribute(ERROR_ANSWER, true)
+    this.setError(span, args)
     span.end(args.finishedAt)
+  }
+
+  /**
+   * A run's or step's failure on its span. A failure that is the answer (`agw.error.answer`: the source said no) keeps
+   * its kind and message and stays no error span.
+   */
+  private setError(
+    span: Span,
+    args: { runId: string; status: string; error?: { kind: string; message: string } | null },
+  ) {
+    if (!args.error) return
+    span.setAttributes({ 'agw.error.kind': args.error.kind, 'agw.error.message': redactForSpan(args.error.message) })
+    if (args.status !== 'failed' || this.answered.has(args.runId)) return
+    span.setAttribute('error.type', args.error.kind)
+    span.setStatus({ code: SpanStatusCode.ERROR, message: args.error.kind })
   }
 }
