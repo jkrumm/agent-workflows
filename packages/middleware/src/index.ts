@@ -33,7 +33,7 @@ export { createLogShipper, type LogShipper, type LogShipperOptions } from './log
 export { type Platform, type PlatformOptions, platformMiddleware } from './platform.ts'
 export { hasPurpose, purposeMiddleware } from './purpose.ts'
 export { type RunRecord, recordMiddleware } from './record.ts'
-export { redactForSpan, Telemetry, type TelemetryOptions } from './telemetry.ts'
+export { ERROR_ANSWER, redactForSpan, Telemetry, type TelemetryOptions } from './telemetry.ts'
 export {
   additiveTokens,
   type FlushResult,
