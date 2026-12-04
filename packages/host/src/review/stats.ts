@@ -97,6 +97,7 @@ const keyOf = (job: StatsJob, by: By): string => {
   if (by === 'tier') return job.tier
   if (by === 'rule') return normalizeRule(job.rule)
   if (by === 'prompt') return job.reviewerPrompt ?? 'unknown'
+  if (by === 'reviewer') return job.reviewer ?? 'unrecorded'
   return job.repo
 }
 

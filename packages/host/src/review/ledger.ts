@@ -25,6 +25,10 @@ export interface Job {
   decidedBy: RouteDecision['decidedBy']
   route: Record<string, unknown>
   account: string | null
+  /** The session that prepared the job (the change's author), when the caller named one. */
+  authorSession: string | null
+  /** The model that ran the review as submit named it, `unknown` or `self`; null: not submitted, or before migration 0023. */
+  reviewer: string | null
   transport: 'in-session' | 'hidden'
   intent: string
   reviewConfig: { none: string[]; sensitive: string[]; nits: number }
@@ -91,6 +95,8 @@ const toJob = (r: Row): Job => ({
   decidedBy: r.decided_by as Job['decidedBy'],
   route: r.route as Record<string, unknown>,
   account: (r.account as string | null) ?? null,
+  authorSession: orNull<string>(r.author_session),
+  reviewer: orNull<string>(r.reviewer),
   transport: (r.transport as Job['transport'] | undefined) ?? 'in-session',
   intent: r.intent as string,
   reviewConfig: r.review_config as Job['reviewConfig'],
@@ -164,6 +170,7 @@ export interface StatsJob {
   round: number
   state: JobState
   reviewerPrompt: string | null
+  reviewer: string | null
   outcome: string | null
   wallS: number | null
   thread: string
@@ -176,6 +183,10 @@ export interface StatsFinding {
   lineValid: boolean | null
   anchored: boolean | null
 }
+
+/** Reviewers whose submit does not prove a review ran: `covered` leaves their jobs out. */
+export const UNCOUNTED_REVIEWERS = ['unknown', 'self'] as const
+const COUNTED = `coalesce(reviewer, '') not in (${UNCOUNTED_REVIEWERS.map((r) => `'${r}'`).join(', ')})`
 
 export type NewJob = Omit<Job, 'state' | 'attempt' | 'output' | 'submittedAt'>
 export type NewFinding = Omit<Finding, 'disposition' | 'reason' | 'disposedAt' | 'createdAt'>
@@ -265,9 +276,9 @@ export function reviewLedger(pool: ReviewPool, schema: string) {
         await client.query(
           `insert into ${jobs} (id, repo, root, thread, round, scope, base, diff_base, head, head_tree, tier, seat, rule,
              decided_by, route, account, intent, review_config, files, job_dir, worktree, transport,
-             reviewer_prompt, verifier_prompt, ceiling, quota_five_hour, quota_seven_day, created_at)
+             reviewer_prompt, verifier_prompt, ceiling, quota_five_hour, quota_seven_day, created_at, author_session)
            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22,
-             $23, $24, $25, $26, $27, $28)`,
+             $23, $24, $25, $26, $27, $28, $29)`,
           [
             job.id,
             job.repo,
@@ -297,6 +308,7 @@ export function reviewLedger(pool: ReviewPool, schema: string) {
             job.quotaFiveHour,
             job.quotaSevenDay,
             job.createdAt,
+            job.authorSession,
           ],
         )
         return rows.map((r) => r.id as string)
@@ -371,11 +383,12 @@ export function reviewLedger(pool: ReviewPool, schema: string) {
       output: ReviewOutputV4Value,
       at: Date,
       account: string | null,
+      reviewer: string,
     ): Promise<void> {
       await q.query(
         `update ${jobs} set state = 'submitted', attempt = $2, output = $3, submitted_at = $4,
-           account = coalesce(account, $5) where id = $1`,
-        [id, attempt, JSON.stringify(output), at, account],
+           account = coalesce(account, $5), reviewer = $6 where id = $1`,
+        [id, attempt, JSON.stringify(output), at, account, reviewer],
       )
     },
 
@@ -471,7 +484,8 @@ export function reviewLedger(pool: ReviewPool, schema: string) {
 
     async submittedSince(repo: string, since: Date): Promise<Job[]> {
       const { rows } = await pool.query(
-        `select * from ${jobs} where repo = $1 and state = 'submitted' and created_at >= $2 order by created_at`,
+        `select * from ${jobs} where repo = $1 and state = 'submitted' and created_at >= $2
+            and ${COUNTED} order by created_at`,
         [repo, since],
       )
       return rows.map(toJob)
@@ -501,7 +515,7 @@ export function reviewLedger(pool: ReviewPool, schema: string) {
       const args = [input.since, input.repo]
       const [jobRows, findingRows] = await Promise.all([
         pool.query(
-          `select j.id, j.repo, j.thread, j.tier, j.rule, j.round, j.state, j.reviewer_prompt, j.created_at, j.submitted_at,
+          `select j.id, j.repo, j.thread, j.tier, j.rule, j.round, j.state, j.reviewer_prompt, j.reviewer, j.created_at, j.submitted_at,
                   j.output->>'outcome' as outcome
              from ${jobs} j where ${where}`,
           args,
@@ -522,6 +536,7 @@ export function reviewLedger(pool: ReviewPool, schema: string) {
           round: r.round as number,
           state: r.state as JobState,
           reviewerPrompt: (r.reviewer_prompt as string | null) ?? null,
+          reviewer: (r.reviewer as string | null) ?? null,
           outcome: (r.outcome as string | null) ?? null,
           createdAt: r.created_at as Date,
           wallS:
@@ -540,10 +555,15 @@ export function reviewLedger(pool: ReviewPool, schema: string) {
     },
 
     /** Every submitted (thread, round, tier) of these threads: a thread's cover tier is the max up to a round. */
-    async threadTiers(repo: string, threads: string[]): Promise<{ thread: string; round: number; tier: Tier }[]> {
+    async threadTiers(
+      repo: string,
+      threads: string[],
+      only: 'submitted' | 'counted' = 'submitted',
+    ): Promise<{ thread: string; round: number; tier: Tier }[]> {
       if (threads.length === 0) return []
       const { rows } = await pool.query(
-        `select thread, round, tier from ${jobs} where repo = $1 and state = 'submitted' and thread = any($2::text[])`,
+        `select thread, round, tier from ${jobs}
+          where repo = $1 and state = 'submitted' and thread = any($2::text[]) and ${only === 'counted' ? COUNTED : 'true'}`,
         [repo, threads],
       )
       return rows as { thread: string; round: number; tier: Tier }[]

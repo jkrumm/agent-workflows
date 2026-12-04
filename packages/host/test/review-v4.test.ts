@@ -32,14 +32,23 @@ afterAll(async () => {
 const service = (
   options: { quota?: (account: string) => Promise<QuotaReading | null>; env?: Record<string, string> } = {},
 ) =>
-  createReviewService({
-    pool,
-    schema: db.schema,
-    stateDir,
-    git: gitRunner,
-    env: { ...process.env, ...options.env },
-    ...(options.quota ? { quota: options.quota } : {}),
-  })
+  withReviewer(
+    createReviewService({
+      pool,
+      schema: db.schema,
+      stateDir,
+      git: gitRunner,
+      env: { ...process.env, ...options.env },
+      ...(options.quota ? { quota: options.quota } : {}),
+    }),
+  )
+
+/** A submit names the model that ran the reviewer, as the skill does; `rawService` tests the one that does not. */
+const REVIEWER = 'claude-sonnet-5-5'
+const withReviewer = (s: ReturnType<typeof createReviewService>): ReturnType<typeof createReviewService> => ({
+  ...s,
+  submit: (input) => s.submit({ reviewer: REVIEWER, ...input }),
+})
 
 const repo = (files: Record<string, string>) => {
   const root = makeRepo(files)
@@ -1255,6 +1264,80 @@ describe('cancel, thread keys and the submit account', () => {
     const done = await s.submit({ jobId: own.jobId, attempt: 1, account: 'work', reply: fakeReviewer(own.jobDir) })
     expect(done.account).toBe('private')
     expect((await jobRow(own.jobId)).account).toBe('private')
+  })
+})
+
+describe('who ran the review', () => {
+  const small = () => {
+    const root = repo({ 'src/a.ts': lines(2) })
+    write(root, 'src/a.ts', lines(3))
+    return root
+  }
+
+  test('--reviewer is printed in REVIEW_OUTPUT, stored on the job and shown by status', async () => {
+    const s = service()
+    const job = await ready(s.prepare({ cwd: small(), min: 'standard' }))
+    const out = await s.submit({
+      jobId: job.jobId,
+      attempt: 1,
+      reviewer: 'iu-responses/gpt-6.2-sol',
+      reply: fakeReviewer(job.jobDir),
+    })
+    expect(out.reviewer).toEqual({ model: 'iu-responses/gpt-6.2-sol' })
+    expect((await jobRow(job.jobId)).reviewer).toBe('iu-responses/gpt-6.2-sol')
+    expect((await s.status({ jobId: job.jobId })).job).toMatchObject({ reviewer: 'iu-responses/gpt-6.2-sol' })
+  })
+
+  test('no --reviewer is unknown; the author session without one is self; a named model wins over the session', async () => {
+    const s = createReviewService({ pool, schema: db.schema, stateDir, git: gitRunner, env: { ...process.env } })
+    const reviewerOfJob = async (prepare: { session?: string }, submit: { reviewer?: string; session?: string }) => {
+      const job = await ready(s.prepare({ cwd: small(), min: 'standard', ...prepare }))
+      return (await s.submit({ jobId: job.jobId, attempt: 1, reply: fakeReviewer(job.jobDir), ...submit })).reviewer
+    }
+    expect(await reviewerOfJob({}, {})).toEqual({ model: 'unknown' })
+    expect(await reviewerOfJob({ session: 'lead-1' }, {})).toEqual({ model: 'unknown' })
+    expect(await reviewerOfJob({ session: 'lead-1' }, { session: 'other' })).toEqual({ model: 'unknown' })
+    expect(await reviewerOfJob({}, { session: 'lead-1' })).toEqual({ model: 'unknown' }) // no author recorded
+    expect(await reviewerOfJob({ session: 'lead-1' }, { session: 'lead-1' })).toEqual({ model: 'self' })
+    expect(await reviewerOfJob({ session: 'lead-1' }, { session: 'lead-1', reviewer: REVIEWER })).toEqual({
+      model: REVIEWER,
+    })
+  })
+
+  test('covered does not count an unknown or self review, and counts a named one', async () => {
+    const s = createReviewService({ pool, schema: db.schema, stateDir, git: gitRunner, env: { ...process.env } })
+    const covered = async (submit: { reviewer?: string; session?: string }) => {
+      const root = small()
+      const start = git(root, 'rev-parse', 'HEAD')
+      const job = await ready(s.prepare({ cwd: root, min: 'standard', session: 'lead-1' }))
+      await s.submit({ jobId: job.jobId, attempt: 1, reply: fakeReviewer(job.jobDir), ...submit })
+      commit(root, {}, 'the reviewed change')
+      return s.covered({ cwd: root, range: `${start}..HEAD` })
+    }
+    expect(await covered({ reviewer: REVIEWER })).toMatchObject({ covered: true })
+    expect(await covered({})).toMatchObject({ covered: false, state: 'no-review' })
+    expect(await covered({ session: 'lead-1' })).toMatchObject({ covered: false, state: 'no-review' })
+  })
+
+  test('a job submitted before migration 0023 (no reviewer) still counts', async () => {
+    const s = service()
+    const root = small()
+    const start = git(root, 'rev-parse', 'HEAD')
+    const job = await ready(s.prepare({ cwd: root, min: 'standard' }))
+    await s.submit({ jobId: job.jobId, attempt: 1, reply: fakeReviewer(job.jobDir) })
+    await pool.query(`update "${db.schema}".review_jobs set reviewer = null where id = $1`, [job.jobId])
+    commit(root, {}, 'the reviewed change')
+    expect(await s.covered({ cwd: root, range: `${start}..HEAD` })).toMatchObject({ covered: true })
+  })
+
+  test('stats --by reviewer groups by the recorded model', async () => {
+    const s = service()
+    for (const reviewer of ['claude-sonnet-5-5', 'iu-responses/gpt-6.2-sol']) {
+      const job = await ready(s.prepare({ cwd: small(), min: 'standard' }))
+      await s.submit({ jobId: job.jobId, attempt: 1, reviewer, reply: fakeReviewer(job.jobDir) })
+    }
+    const keys = (await s.stats({ by: 'reviewer' })).groups.map((g) => g.key)
+    expect(keys).toEqual(expect.arrayContaining(['claude-sonnet-5-5', 'iu-responses/gpt-6.2-sol']))
   })
 })
 

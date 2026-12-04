@@ -96,6 +96,16 @@ export const ReviewOutputV4 = z.object({
   tier: TIER,
   seat: SEAT.nullable(),
   rule: z.string(),
+  reviewer: z
+    .object({
+      model: z
+        .string()
+        .describe('The model that ran the reviewer, as submit was told; `unknown` or `self` when it was not'),
+    })
+    .optional()
+    .describe(
+      'Who ran the review (absent on a job submitted before migration 0023). `unknown` and `self` are not counted by `covered`',
+    ),
   account: z.string().nullable(),
   intent: z.string().describe("The reviewer's one line on what the change was asked to do"),
   outcome: z.enum(OUTCOMES),
@@ -120,6 +130,8 @@ export const ReviewOutputV4 = z.object({
   head: z.string(),
 })
 export type ReviewOutputV4Value = z.output<typeof ReviewOutputV4>
+
+const SESSION = z.string().trim().min(1).max(200)
 
 const CWD = z
   .string()
@@ -157,6 +169,9 @@ export const PrepareInput = z
       .regex(new RegExp(ACCOUNT_ID_PATTERN))
       .optional()
       .describe("The caller's Max account: recorded on the job with its quota reading"),
+    session: SESSION.optional().describe(
+      "The caller's own session id: recorded as the change's author, so a submit from it that names no reviewer reads as `self`",
+    ),
   })
   .strict()
 export type PrepareInputValue = z.output<typeof PrepareInput>
@@ -223,6 +238,18 @@ export const SubmitInput = z
       .regex(new RegExp(ACCOUNT_ID_PATTERN))
       .optional()
       .describe("The account the reviewer session ran on; sets the job's account only when it has none"),
+    reviewer: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .optional()
+      .describe(
+        'The model id of the agent that ran the reviewer, as its provider names it. Without it the job is recorded as `unknown` (`self` from the author session) and `covered` does not count it',
+      ),
+    session: SESSION.optional().describe(
+      "The submitting session's id; with no --reviewer, the author's own session records `self`",
+    ),
   })
   .strict()
 
@@ -307,6 +334,7 @@ export const StatusOutput = z.object({
       tier: TIER,
       seat: SEAT.nullable(),
       account: z.string().nullable(),
+      reviewer: z.string().nullable().describe('The model that ran the review (null: not yet submitted, or older job)'),
       transport: z.enum(['in-session', 'hidden']),
       reviewerPrompt: z.string().nullable().describe('Fingerprint of the reviewer agent file at prepare'),
       verifierPrompt: z.string().nullable().describe('Fingerprint of the review-verifier agent file at prepare'),
@@ -392,7 +420,7 @@ export const CoveredOutput = z.object({
 })
 export type CoveredOutputValue = z.output<typeof CoveredOutput>
 
-const STATS_BY = ['tier', 'rule', 'prompt', 'repo'] as const
+const STATS_BY = ['tier', 'rule', 'prompt', 'repo', 'reviewer'] as const
 
 export const StatsInput = z
   .object({
@@ -403,7 +431,10 @@ export const StatsInput = z
         'ISO datetime or a duration back from now (30m, 24h, 7d, 2w): only jobs created at or after it (default: all time)',
       ),
     repo: z.string().min(1).optional().describe('Exact repo id (as `status` prints it)'),
-    by: z.enum(STATS_BY).default('tier').describe('Group by tier, normalized rule, reviewer prompt or repo'),
+    by: z
+      .enum(STATS_BY)
+      .default('tier')
+      .describe('Group by tier, normalized rule, reviewer prompt, repo or reviewer model'),
     bucket: z.enum(['week']).optional().describe('ISO week, Monday 00:00 UTC; with --by = one group per week and key'),
   })
   .strict()

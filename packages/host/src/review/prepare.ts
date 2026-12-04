@@ -444,6 +444,8 @@ async function prepareResolved(
     decidedBy: route.decidedBy,
     route: { ...route, changes },
     account,
+    authorSession: input.session ?? null,
+    reviewer: null,
     transport: 'in-session',
     intent: input.context ?? '',
     reviewConfig: config,

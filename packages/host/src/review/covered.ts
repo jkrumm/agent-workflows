@@ -187,7 +187,7 @@ export async function covered(ctx: ReviewContext, input: { cwd: string; range: s
   const candidates = await ledger.submittedSince(repo, since)
   const threads = [...new Set(candidates.map((j) => j.thread))]
   const [tiers, openImportant] = await Promise.all([
-    ledger.threadTiers(repo, threads),
+    ledger.threadTiers(repo, threads, 'counted'),
     ledger.openImportant(repo, threads),
   ])
   const coverTier = (job: Job): Tier =>

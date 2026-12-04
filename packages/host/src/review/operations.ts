@@ -141,7 +141,7 @@ export function reviewOperations(service: ReviewService): Record<(typeof OPERATI
       {
         summary: "Submit the reviewer agent's JSON reply (stdin); prints REVIEW_OUTPUT v4",
         description:
-          'Idempotent per (job, attempt). Refused for an abandoned job, another attempt of a submitted one, or a files list with a path that is not in stat.txt (nothing is written: re-ask the agent). A list may omit binary and wholly deleted files (deleted.txt). A list that leaves other stat.txt paths out is accepted: they are recorded as `unreviewed`, `covered` does not count them, the next prepare on the thread reads them. A list that echoes none of them is refused.',
+          'Idempotent per (job, attempt). Refused for an abandoned job, another attempt of a submitted one, or a files list with a path that is not in stat.txt (nothing is written: re-ask the agent). A list may omit binary and wholly deleted files (deleted.txt). A list that leaves other stat.txt paths out is accepted: they are recorded as `unreviewed`, `covered` does not count them, the next prepare on the thread reads them. A list that echoes none of them is refused. `--reviewer <model-id>` names the model that ran the reviewer agent (REVIEW_OUTPUT `reviewer.model`); without it the job is recorded as `unknown` (`self` when `--session` is the `--session` the job was prepared with) and `covered` does not count it.',
         cli: { mutating: true, positional: ['jobId'], stdin: 'reply' },
         input: SubmitInput,
         output: ReviewOutputV4,
@@ -194,7 +194,7 @@ export function reviewOperations(service: ReviewService): Record<(typeof OPERATI
       {
         summary: 'Quality numbers of the review ledger: jobs, wall time, findings, dispositions, precision, anchoring',
         description:
-          'Read-only and deterministic (no LLM). Grouped by tier (default), normalized routing rule, reviewer prompt fingerprint or repo; --since and --repo narrow it; --bucket week splits the result into ISO weeks (Monday 00:00 UTC, by the creation of the job). Probe repos (agw-verify, agw-eval-recall) are left out.',
+          'Read-only and deterministic (no LLM). Grouped by tier (default), normalized routing rule, reviewer prompt fingerprint, repo or reviewer model (`unrecorded`: before migration 0023); --since and --repo narrow it; --bucket week splits the result into ISO weeks (Monday 00:00 UTC, by the creation of the job). Probe repos (agw-verify, agw-eval-recall) are left out.',
         input: StatsInput,
         output: StatsOutput,
       },
