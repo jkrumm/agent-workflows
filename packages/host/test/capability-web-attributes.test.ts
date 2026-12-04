@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { defineCapability, fail } from '@agent-workflows/capabilities'
+import { type Capability, defineCapability, fail } from '@agent-workflows/capabilities'
 import { z } from 'zod'
 import { createCapabilityWorkflows } from '../src/capability-runs.ts'
 
@@ -39,10 +39,11 @@ const other = defineCapability({
 })
 
 /** Runs the `cap.<id>` workflow's body as the runtime would: one `call` step. */
-async function runCap(id: string, input: unknown) {
+async function runCap(id: string, input: unknown, ...served: Capability[]) {
   const seen: { runId: string; attributes: Record<string, unknown> }[] = []
-  const workflows = createCapabilityWorkflows({ served: [webFetch, other] }, (runId, attributes) =>
-    seen.push({ runId, attributes }),
+  const workflows = createCapabilityWorkflows(
+    { served: served.length > 0 ? served : [webFetch, other] },
+    (runId, attributes) => seen.push({ runId, attributes }),
   )
   const ctx = {
     runId: 'run-1',
@@ -77,13 +78,36 @@ describe('cap.web.fetch span attributes', () => {
   test('a refused page carries its host and why it was turned away', async () => {
     const { seen, outcome } = await runCap('web.fetch', { url: 'https://shop.example.com/walled/cart?s=SECRET' })
     expect(outcome).toBe('failed')
-    expect(seen[0]!.attributes).toEqual({
+    expect(seen[0]!.attributes).toEqual({ 'agw.error.answer': true })
+    expect(seen[1]!.attributes).toEqual({
       'agw.web.host': 'shop.example.com',
       'agw.web.leg': undefined,
       'agw.web.cached': undefined,
       'agw.web.blocked': 'cloudflare-challenge',
     })
     expect(JSON.stringify(seen)).not.toMatch(/SECRET|walled|cart/)
+  })
+
+  test.each([
+    ['web.read', 'UPSTREAM_ERROR', 'web.fetch: HTTP 404 · gone', { status: 404 }, true],
+    ['web.read', 'UPSTREAM_ERROR', 'gateway request failed (404): no such model', { status: 404 }, false],
+    ['web.search', 'UPSTREAM_ERROR', 'web.fetch: HTTP 404 · gone', { status: 404 }, false],
+    ['shop.offers', 'NOT_FOUND', 'idealo has no product with that part number', {}, true],
+    ['hdx.query', 'NOT_RUNNING', 'the local ClickStack is not running', {}, true],
+  ] as const)('%s failing %s (%s) is marked as the answer: %#', async (id, code, message, data, answer) => {
+    const failing = defineCapability({
+      id,
+      summary: 'fake',
+      input: z.object({}),
+      output: z.object({}),
+      handler: () => {
+        // The cast is for the types alone: `fail` takes data per code.
+        throw fail(code as 'UPSTREAM_ERROR', message, data)
+      },
+    })
+    const { seen, outcome } = await runCap(id, {}, failing)
+    expect(outcome).toBe('failed')
+    expect(seen.map((s) => s.attributes)).toEqual(answer ? [{ 'agw.error.answer': true }] : [])
   })
 
   test('another capability is left alone', async () => {

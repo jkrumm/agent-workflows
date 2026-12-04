@@ -70,6 +70,42 @@ describe('telemetry', () => {
     expect(spans.getFinishedSpans().some((s) => s.attributes['agw.suspended'])).toBe(false)
   })
 
+  test('a failure annotated as the answer keeps its kind and is no error span, on the step and the run', async () => {
+    const { t, mw, spans } = telemetry()
+    const error = { kind: 'step_failed' as const, message: 'web.fetch: HTTP 404' }
+    await mw.runPre?.(run('r-answer'))
+    await mw.stepPre?.({ ...step('r-answer', 'call'), status: 'running', replay: false })
+    t.annotateRun('r-answer', { 'agw.error.answer': true })
+    const { resume: _, ...info } = run('r-answer')
+    await mw.stepPost?.({
+      ...step('r-answer', 'call'),
+      status: 'failed',
+      output: null,
+      error,
+      handle: null,
+      usage,
+      finishedAt: new Date(),
+    })
+    await mw.runPost?.({
+      ...info,
+      status: 'failed',
+      output: null,
+      error,
+      startedAt: new Date(),
+      finishedAt: new Date(),
+    })
+    await t.flush()
+    const ended = spans.getFinishedSpans()
+    expect(ended.map((s) => s.name).sort()).toEqual(['agw.run t.wf', 'agw.step call'])
+    for (const span of ended) {
+      expect(span.status.code).toBe(0)
+      expect(span.attributes['error.type']).toBeUndefined()
+      expect(span.attributes['agw.error.answer']).toBe(true)
+      expect(span.attributes['agw.error.kind']).toBe('step_failed')
+    }
+    await t.shutdown()
+  })
+
   test('a failed run span carries error.type, the class the error-class standing query reads', async () => {
     const { t, mw, spans } = telemetry()
     await mw.runPre?.(run('r-kind'))

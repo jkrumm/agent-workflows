@@ -257,6 +257,7 @@ export {
   fetchFacts,
   hostOf,
   type Leg,
+  sourceRefused,
   TAVILY_USD_PER_CREDIT,
   type WebDeps,
 } from './web/index.ts'

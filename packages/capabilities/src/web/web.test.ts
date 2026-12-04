@@ -6,7 +6,7 @@ import { createRegistry } from '../registry.ts'
 import { fakeTransports } from '@agent-workflows/testing/transports'
 import { fakeWeb } from './fake.ts'
 import { resolveWebDeps, type WebDeps } from './deps.ts'
-import { BLOCK_REASONS, blockedReason, createWebCapabilities, fetchFacts } from './index.ts'
+import { BLOCK_REASONS, blockedReason, createWebCapabilities, fetchFacts, sourceRefused } from './index.ts'
 import { ReadCache } from './fetch.ts'
 import {
   BrowserFailure,
@@ -4439,4 +4439,16 @@ describe('readViaCdp: a sign-in redirect', () => {
       browser.stop()
     }
   })
+})
+
+test('a refusal of the source is told from a failed read', () => {
+  expect(sourceRefused('web.fetch: HTTP 404 · gone', { status: 404 })).toBe(true)
+  expect(sourceRefused('web.fetch: blocked (needs-human) · direct: login wall', { legs: [] })).toBe(true)
+  expect(sourceRefused('web.fetch: blocked (forbidden) · direct: HTTP 403', { status: 403 })).toBe(true)
+  // The page answered and the chain could not read it, an outage, or another call's 4xx: breakages.
+  expect(sourceRefused('web.fetch: blocked (no-text) · direct: a script-built shell', {})).toBe(false)
+  expect(sourceRefused('web.fetch: blocked (unsupported-type) · direct: a video', {})).toBe(false)
+  expect(sourceRefused('web.fetch: HTTP 500 · direct: HTTP 500', {})).toBe(false)
+  expect(sourceRefused('web.fetch: direct: timed out', undefined)).toBe(false)
+  expect(sourceRefused('anthropic request failed (404): no such model', { status: 404 })).toBe(false)
 })

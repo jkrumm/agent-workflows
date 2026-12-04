@@ -14,6 +14,7 @@ export {
   type FetchFacts,
   fetchFacts,
   hostOf,
+  sourceRefused,
   type Leg,
 } from './fetch.ts'
 export { cleanUrl } from './pages.ts'

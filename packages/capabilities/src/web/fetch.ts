@@ -249,6 +249,18 @@ export function blockedReason(message: string): BlockReason | undefined {
   return BLOCK_REASONS.find((r) => r === reason)
 }
 
+/**
+ * Whether a failed read is the source's own answer: the page is gone, or the site turned the read away. Not
+ * `no-text` or `unsupported-type`, where the page answered and the chain could not extract it.
+ */
+export function sourceRefused(message: string, data: unknown): boolean {
+  if (!message.startsWith('web.fetch: ')) return false
+  const reason = blockedReason(message)
+  if (reason !== undefined) return reason !== 'no-text' && reason !== 'unsupported-type'
+  const status = (data as { status?: unknown } | null | undefined)?.status
+  return status === 404 || status === 410
+}
+
 /** What the caller does next for each reason a page turned the read away; every failed `web.fetch` message ends with one of these. */
 const NEXT_STEP: Record<BlockReason, string> = {
   'cloudflare-challenge': 'the site blocks automated reads; do not retry, use web.search for another source',
