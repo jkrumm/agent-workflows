@@ -16,7 +16,7 @@ import { join, sep } from 'node:path'
 import { tail } from '../process.ts'
 import { removeClone, removeEscapingSymlinks, sweepStaleClones } from './clone.ts'
 import { jobsRoot, type QuotaReading, type ReviewContext } from './context.ts'
-import type { Job } from './ledger.ts'
+import { type Job, UNCOUNTED_REVIEWERS } from './ledger.ts'
 import { isAncestor, repoIdentity, type ResolvedScope, resolveRoot, resolveScope, threadId, tryGit } from './repo.ts'
 import { routeRange, type Seat, type Tier } from './route.ts'
 import type { PrepareInputValue, PrepareOutputValue } from './schema.ts'
@@ -307,6 +307,9 @@ async function writeJobDir(
   )
 }
 
+/** The predicate `covered` applies (ledger.ts COUNTED): a round whose reviewer is self or unknown proves no review ran. */
+const counts = (job: Job): boolean => !(UNCOUNTED_REVIEWERS as readonly string[]).includes(job.reviewer ?? '')
+
 async function prepareResolved(
   ctx: ReviewContext,
   input: PrepareInputValue,
@@ -330,8 +333,10 @@ async function prepareResolved(
 
   // The last head already landed on the asked base (a strict ancestor of it): the new base is the diff's start, never that head.
   const landed = last !== null && last.head !== base && (await isAncestor(git, gitDir, last.head, base))
+  // An uncounted round is not followed: its head was never reviewed, so the range is read again in full, as on a fresh thread.
   const followsLast =
     last !== null &&
+    counts(last) &&
     !landed &&
     (last.base === base || (await isAncestor(git, gitDir, last.head, head))) &&
     (await tryGit(git, gitDir, ['cat-file', '-e', `${last.head}^{commit}`])) !== null
