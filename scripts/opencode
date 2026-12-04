@@ -15,4 +15,14 @@ if [ ! -x "$bin" ]; then
   echo "opencode: pinned build missing ($bin) — run 'make install-opencode' in the agent-workflows checkout" >&2
   exit 127
 fi
+# A bare run (no launcher) would land in telemetry as deployment.environment.name=dev; default what `oc`, `oc-lead` and
+# opencode-service-env.sh export. A caller's own value is never touched.
+if [ -z "${OTEL_RESOURCE_ATTRIBUTES:-}" ]; then
+  attrs="service.namespace=opencode,deployment.environment.name=prod"
+  case "$(cat "$HOME/.config/secrets/backend" 2>/dev/null || true)" in
+    cache) attrs="$attrs,host.name=mini" ;;
+    op) attrs="$attrs,host.name=macbook" ;;
+  esac
+  export OTEL_RESOURCE_ATTRIBUTES="$attrs"
+fi
 exec "$bin" "$@"
