@@ -1319,6 +1319,22 @@ describe('who ran the review', () => {
     expect(await covered({ session: 'lead-1' })).toMatchObject({ covered: false, state: 'no-review' })
   })
 
+  test('an uncounted self review is not a diff base: a repeat prepare of the same range reads it in full', async () => {
+    const s = createReviewService({ pool, schema: db.schema, stateDir, git: gitRunner, env: { ...process.env } })
+    const root = small()
+    const first = await ready(s.prepare({ cwd: root, min: 'standard', session: 'lead-1' }))
+    const submitted = await s.submit({
+      jobId: first.jobId,
+      attempt: 1,
+      reply: fakeReviewer(first.jobDir),
+      session: 'lead-1',
+    })
+    expect(submitted.reviewer).toEqual({ model: 'self' })
+    const again = await ready(s.prepare({ cwd: root, min: 'standard', session: 'lead-1' }))
+    expect(again).toMatchObject({ round: 2, diffBase: first.diffBase, files: first.files })
+    expect(again.diffBase).toBe(first.base)
+  })
+
   test('a job submitted before migration 0023 (no reviewer) still counts', async () => {
     const s = service()
     const root = small()
