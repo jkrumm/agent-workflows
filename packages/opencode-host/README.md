@@ -99,7 +99,9 @@ string belongs to Effect's `OpenAiStructuredOutput`, not to anything the host ca
 tool's `input` may be a plain JSON Schema object. OpenCode offers it to the model as the tool's input schema as it is,
 validates every call against it, and ends an invalid call as a tool part `status: error` with `Invalid arguments for
 tool "…": - <path>: Expected <type> … Update the arguments and call the tool again.`; the model retries in the same
-turn. A valid call ends `completed` with `state.input` the arguments. A tool without an `output` schema must return
+turn. A valid call ends `completed` with `state.input` the arguments. It does not insist on the required keys: a model
+that puts its whole input under `arguments` ends `completed` too (17 of 2,616 calls, 2026-12-04, all `factory-plan`),
+so `wait` takes a sole `arguments` object off, and a schema with a root property of that name is refused at `open`. A tool without an `output` schema must return
 no `output` key (`Tool result declared output without an output schema`), and `execute` must return a promise.
 
 **How a JSON step answers.** The runtime hands the step's schema to `open` as `spec.schema`

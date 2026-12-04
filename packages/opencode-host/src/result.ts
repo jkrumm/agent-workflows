@@ -13,6 +13,12 @@ const RESULT_PLUGIN = 'agw-result.js'
 /** The key the step's schema sits under when its root cannot be a tool's arguments (§Structured output). */
 const WRAP_KEY = 'result'
 
+/**
+ * The key a model now and then puts the whole input under (`{ arguments: { … } }`). OpenCode accepts such a call, since
+ * it does not insist on the required keys, so `resultValue` takes the envelope off and no result schema may use the key.
+ */
+const ENVELOPE_KEY = 'arguments'
+
 type JsonObject = { [key: string]: Json }
 
 /**
@@ -68,6 +74,9 @@ export function resultTool(agent: string, spec: { schema?: Json; schemaError?: s
   }
   if (!isObject(schema)) throw refuse('the output schema is not a JSON Schema object')
   const { $schema: _meta, ...rest } = schema
+  if (isObject(rest.properties) && ENVELOPE_KEY in rest.properties) {
+    throw refuse(`its output schema has a property "${ENVELOPE_KEY}", which an enveloped call could not be told from`)
+  }
   const objectRoot = rest.type === 'object' && !ROOT_COMBINATORS.some((k) => k in rest)
   if (objectRoot) return { schema: rest, wrapped: false, digest: digestOf(rest) }
   const ref = brokenRef(rest)
@@ -134,10 +143,17 @@ export function withResultTool(def: AgentDefinition, tool: ResultTool): AgentDef
   }
 }
 
+/** The input without the model's envelope: a sole `arguments` object is the input itself. */
+function unenveloped(input: JsonObject): JsonObject {
+  const inner = input[ENVELOPE_KEY]
+  return isObject(inner) && Object.keys(input).length === 1 ? inner : input
+}
+
 /** The step's output from the tool's input: unwrapped when the schema was wrapped, which needs the `result` key. */
 export function resultValue(agent: string, input: JsonObject, wrapped: boolean): Json {
-  if (!wrapped) return input
-  const value = input[WRAP_KEY]
+  const given = unenveloped(input)
+  if (!wrapped) return given
+  const value = given[WRAP_KEY]
   if (value === undefined) {
     throw new WorkflowError('invalid_output', `agent "${agent}": its ${RESULT_TOOL} call has no "${WRAP_KEY}" key`)
   }

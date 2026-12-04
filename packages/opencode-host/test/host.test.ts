@@ -15,6 +15,7 @@ import {
   type ServerPort,
 } from '../src/index.ts'
 import { isCompactionFailure, onlyReadOnlyTools, priceOpenCodeMessages, sessionPermissions } from '../src/host.ts'
+import { resultTool, resultValue } from '../src/result.ts'
 import { sessionState } from '../src/session.ts'
 import { type FakeServer, startFake } from '@agent-workflows/testing/opencode'
 import { attributionOf } from './attribution.ts'
@@ -862,6 +863,18 @@ describe('structured output (submit_result)', () => {
     const handle = await t.host.open({ ...jsonSpec('x'), key: 'run-1:rejected' })
     await t.host.prompt(handle, '[result-rejected] give me data')
     expect(await failure(t.host.wait(handle, waitOptions()))).toContain('without a completed submit_result call')
+  })
+
+  test('a call that put its whole input under `arguments` is read without the envelope', () => {
+    const given = { ops: [], reason: 'nothing' }
+    expect(resultValue('tester', { arguments: given }, false)).toEqual(given)
+    expect(resultValue('tester', { arguments: { result: ['a'] } }, true)).toEqual(['a'])
+    // Only a sole object is an envelope.
+    expect(resultValue('tester', { arguments: given, ops: [] }, false)).toEqual({ arguments: given, ops: [] })
+    expect(resultValue('tester', { arguments: 'x' }, false)).toEqual({ arguments: 'x' })
+    expect(() =>
+      resultTool('tester', { schema: { type: 'object', properties: { arguments: { type: 'object' } } } }),
+    ).toThrow('has a property "arguments"')
   })
 
   test('a non-object root is wrapped under `result` and unwrapped on the way back', async () => {
