@@ -26,6 +26,7 @@ import {
   type StatsInput,
   type StatsOutput,
   type StatusOutput,
+  type SubmitInput,
 } from './schema.ts'
 import { computeStats } from './stats.ts'
 import { submit } from './submit.ts'
@@ -51,7 +52,7 @@ export interface ReviewServicePorts {
 export interface ReviewService {
   prepare(input: z.output<typeof PrepareInput>): Promise<z.output<typeof PrepareOutput>>
   cancel(input: z.output<typeof CancelInput>): Promise<z.output<typeof CancelOutput>>
-  submit(input: { jobId: string; attempt: number; reply: string; account?: string }): Promise<ReviewOutputV4Value>
+  submit(input: z.output<typeof SubmitInput>): Promise<ReviewOutputV4Value>
   dispose(input: z.output<typeof DisposeInput>): Promise<z.output<typeof DisposeOutput>>
   status(input: z.output<typeof StatusInput>): Promise<z.output<typeof StatusOutput>>
   route(input: z.output<typeof RouteInput>): Promise<z.output<typeof RouteOutput>>
@@ -162,6 +163,7 @@ export function createReviewService(ports: ReviewServicePorts): ReviewService {
             tier: job.tier,
             seat: job.seat,
             account: job.account,
+            reviewer: job.reviewer,
             transport: job.transport,
             reviewerPrompt: job.reviewerPrompt,
             verifierPrompt: job.verifierPrompt,

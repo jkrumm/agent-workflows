@@ -16,14 +16,14 @@ CLI exits non-zero naming it.
 
 | Command | What |
 |-|-|
-| `agw review prepare --cwd <dir> [--scope uncommitted\|head\|<ref>\|<a>..<b> \| --pr N \| --branch B] [--context] [--min] [--thread] [--account]` | Thread, round, route, quota reading, deep cap, job dir. `status`: `ready` (run the agent with `prompt`, also in `promptFile`, on `seat`; `reused` when it is the prepared job of an identical earlier call), `skipped` (tier none), `held` (the deep cap; wait, the tier is never lowered), `needs-human` (a 4th fix-loop round: three in a row ended with an important finding) |
+| `agw review prepare --cwd <dir> [--scope uncommitted\|head\|<ref>\|<a>..<b> \| --pr N \| --branch B] [--context] [--min] [--thread] [--account] [--session <id>]` | Thread, round, route, quota reading, deep cap, job dir. `status`: `ready` (run the agent with `prompt`, also in `promptFile`, on `seat`; `reused` when it is the prepared job of an identical earlier call), `skipped` (tier none), `held` (the deep cap; wait, the tier is never lowered), `needs-human` (a 4th fix-loop round: three in a row ended with an important finding) |
 | `agw review cancel <jobId> [--cwd]` | A `prepared` job is abandoned and its tree removed → `{status: 'cancelled', jobId}`. A submitted or abandoned job is refused naming its state |
-| `agw review submit <jobId> --attempt <n> [--account <a>] [--cwd]` (reply on stdin) | REVIEW_OUTPUT v4. Idempotent per (job, attempt): the same attempt gets the stored output back, another attempt is refused naming the winner. `--account` sets the job's account only when it has none |
+| `agw review submit <jobId> --attempt <n> [--reviewer <model-id>] [--session <id>] [--account <a>] [--cwd]` (reply on stdin) | REVIEW_OUTPUT v4. Idempotent per (job, attempt): the same attempt gets the stored output back, another attempt is refused naming the winner. `--account` sets the job's account only when it has none. `--reviewer` names the model that ran the reviewer agent: it is stored on the job and printed as `reviewer.model`. Without it the job is recorded as `unknown`, or `self` when `--session` equals the `--session` the job was prepared with; `covered` does not count either, and `stats --by reviewer` groups on it. agw cannot see who wrote a reply: the value is the caller's word, and a session that writes its own reply must not name a reviewer |
 | `agw review dispose <jobId> <id>[,<id>...] fixed\|wrong\|intentional\|irrelevant\|open [--reason] [--cwd]`, or `<jobId> --all-open <disposition>` | The answer to findings of the job's thread; idempotent. One id: that finding. A list or `--all-open` (every open finding of the thread; `open` is refused): `{disposed: [...]}`. An id outside the thread refuses the call and disposes nothing |
 | `agw review status [<jobId>] [--cwd]` | A job (a running review is `prepared`) with its `thread` id and `threadKey` (absent on jobs older than the key) and its thread's findings, or the 10 newest jobs of the repo at `--cwd` plus `stalled`: threads of the last 14 days (newest 10) whose last submitted round was actionable and that no prepared round followed, so the fix loop is not silently dropped (`prepare --thread <id>` re-reviews it) |
 | `agw review route --cwd --base --head [--min]` | `routeRange` alone; no ledger (HTTP `/review/route`) |
 | `agw review covered --cwd --range <a>..<b>` | Coverage of each first-parent commit; exit 0 either way, read `covered` and `state` (`covered`, `uncovered`, `no-review`); each uncovered commit carries a `reason` (below) |
-| `agw review stats [--since <iso>\|<duration>] [--repo <id>] [--by tier\|rule\|prompt\|repo] [--bucket week]` | The ledger's quality numbers (below); read-only, JSON, no `--cwd` (HTTP `/review/stats`) |
+| `agw review stats [--since <iso>\|<duration>] [--repo <id>] [--by tier\|rule\|prompt\|repo\|reviewer] [--bucket week]` | The ledger's quality numbers (below); read-only, JSON, no `--cwd` (HTTP `/review/stats`) |
 
 `prepare`, `cancel`, `submit` and `dispose` change state, so the CLI asks for `--commit` (non-TTY callers must pass it).
 
@@ -52,11 +52,11 @@ findings of this thread on the touched paths, newest first, with the disposition
 (from base, or a note that there is none), `tree/` (a `clone --shared --no-checkout`, detached at head, escaping
 symlinks removed). The tree goes on submit; each prepare sweeps trees older than 24 h and job dirs older than 14 days.
 
-## The ledger (migrations 0017, 0018, 0019)
+## The ledger (migrations 0017, 0018, 0019, 0023)
 
 `review_jobs`: one row per prepared job (`prepared → submitted | abandoned`), the route decision with its facts, the
 REVIEW.md config read at the thread base (`prepare` routes every round on that config, so a REVIEW.md the change
-edits cannot decide a later round's tier), the stat paths, the output, the `transport` (`in-session`; older rows may say `hidden`, migration 0018; `status` shows it, and a submitted job's REVIEW_OUTPUT as `output`). Migration 0019 adds `reviewer_prompt`, `verifier_prompt` and the quota reading (`ceiling`, `quota_five_hour`, `quota_seven_day`) to the jobs and `line_valid` and `anchored` to the findings (all nullable; below). `review_findings`: stable ids `<thread>-<n>`, `job_id` (first reported),
+edits cannot decide a later round's tier), the stat paths, the output, the `transport` (`in-session`; older rows may say `hidden`, migration 0018; `status` shows it, and a submitted job's REVIEW_OUTPUT as `output`). Migration 0023 adds `author_session` (the `--session` of prepare) and `reviewer` (the model submit named, `unknown` or `self`; null on a job from before it, which `covered` still counts). Migration 0019 adds `reviewer_prompt`, `verifier_prompt` and the quota reading (`ceiling`, `quota_five_hour`, `quota_seven_day`) to the jobs and `line_valid` and `anchored` to the findings (all nullable; below). `review_findings`: stable ids `<thread>-<n>`, `job_id` (first reported),
 `last_job_id` (latest round that reported it), the disposition.
 
 ## Routing
@@ -114,6 +114,7 @@ selected. Without `--bucket` the output has no `bucket` or `weeks`.
 | `tier` | the job's tier |
 | `repo` | the job's repo id |
 | `prompt` | the reviewer prompt fingerprint, `unknown` when null |
+| `reviewer` | the model `submit` named, `unknown` or `self`; `unrecorded` when null: a job not submitted yet, or from before migration 0023 |
 | `rule` | the normalized rule (below) |
 
 | Rule text | Key |
@@ -170,7 +171,7 @@ with `reason: 'open-important'` and the blocking `findings` ids.
 
 **Why a commit is uncovered.** Every uncovered commit that needs a review carries a `reason`, and the answer a `state`, so a
 ship can tell a review that was never recorded from one that does not match. A *related* job is one of the last 30 days
-whose `base` ≤ `c^` and whose files include one of the commit's. `no-review`: no related job. `tier-too-low`: related
+whose `base` ≤ `c^` and whose files include one of the commit's. `no-review`: no related job (a job submitted as `unknown` or `self` is not one: re-submit it with `--reviewer`, never re-run the review). `tier-too-low`: related
 jobs, none at the tier `c` needs (`related` names the newest three). `stale`: a related job at the tier exists, but its
 head is neither `c`'s tree, nor a descendant of `c`, nor the same patch or replay, nor `c` plus changes that route none
 (`related` as above). `open-important`: above. `unreviewed`: a job at the tier exists, but its reply left out files the commit touches (`unreviewed` names them; the next prepare on the thread reads them). `state` is `covered`, `no-review` (every uncovered commit is

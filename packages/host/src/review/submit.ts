@@ -14,6 +14,7 @@ import {
   type ReviewerReplyValue,
   ReviewerReply,
   type ReviewOutputV4Value,
+  type SubmitInput,
 } from './schema.ts'
 
 const DEFAULT_STEP_BACK =
@@ -110,10 +111,18 @@ function refuseState(job: Job, attempt: number): ReviewOutputV4Value | null {
   throw new ReviewError(`job ${job.id} is already submitted by attempt ${job.attempt}`)
 }
 
-export async function submit(
-  ctx: ReviewContext,
-  input: { jobId: string; attempt: number; reply: string; account?: string },
-): Promise<ReviewOutputV4Value> {
+/**
+ * Who ran the review, as the caller said. A named model is taken as given (agw cannot see who wrote the reply, only the
+ * caller can say). With none named, a submit from the session that prepared the job is `self` (the author wrote it),
+ * anything else `unknown`; `covered` counts neither. The author session may still submit a reply a reviewer subagent
+ * wrote: the in-session transport has no other submitter, so it names that subagent's model.
+ */
+export function reviewerOf(job: Pick<Job, 'authorSession'>, input: { reviewer?: string; session?: string }): string {
+  if (input.reviewer) return input.reviewer
+  return job.authorSession !== null && input.session === job.authorSession ? 'self' : 'unknown'
+}
+
+export async function submit(ctx: ReviewContext, input: z.output<typeof SubmitInput>): Promise<ReviewOutputV4Value> {
   const { ledger } = ctx
   const known = await ledger.job(input.jobId)
   if (!known) throw new ReviewError(`unknown job ${input.jobId}`)
@@ -133,10 +142,19 @@ export async function submit(
     const existing = await ledger.threadFindings(job.repo, job.thread, client)
     const account = job.account ?? input.account ?? null
     const priorFixRounds = await ledger.fixLoopRounds(job.repo, job.thread, client)
-    const output = assemble({ ...job, account }, reply, existing, anchoring, priorFixRounds, checked.unreviewed)
+    const reviewer = reviewerOf(job, input)
+    const output = assemble(
+      { ...job, account },
+      reply,
+      existing,
+      anchoring,
+      priorFixRounds,
+      checked.unreviewed,
+      reviewer,
+    )
     for (const f of output.newFindings) await ledger.insertFinding(client, f)
     for (const t of output.touched) await ledger.touchFinding(client, t.id, job.id, t.reopen)
-    await ledger.markSubmitted(client, job.id, input.attempt, output.output, ctx.now(), account)
+    await ledger.markSubmitted(client, job.id, input.attempt, output.output, ctx.now(), account, reviewer)
     return { output: output.output, fresh: true }
   })
   if (result.fresh) removeWorktree(ctx, known.jobDir, known.worktree)
@@ -231,6 +249,7 @@ function reviewOutput(input: {
   /** Submitted rounds in the thread's fix loop before this one. */
   priorFixRounds: number
   unreviewed: string[]
+  reviewer: string
 }): ReviewOutputV4Value {
   const { job, reply, kept, unreviewed } = input
   const important = kept.some((f) => f.tag === 'important')
@@ -243,6 +262,7 @@ function reviewOutput(input: {
     tier: job.tier,
     seat: job.seat,
     rule: job.rule,
+    reviewer: { model: input.reviewer },
     account: job.account,
     intent: reply.intent,
     outcome: !important ? 'clean' : stuck ? 'needs-human' : 'actionable',
@@ -267,6 +287,7 @@ function assemble(
   anchoring: Map<string, Anchoring>,
   priorFixRounds: number,
   unreviewed: string[],
+  reviewer: string,
 ) {
   const byId = new Map(existing.map((f) => [f.id, f]))
   const byKey = new Map<string, Finding>()
@@ -309,7 +330,7 @@ function assemble(
   }
 
   return {
-    output: reviewOutput({ job, reply, kept, dropped, priorFixRounds, unreviewed }),
+    output: reviewOutput({ job, reply, kept, dropped, priorFixRounds, unreviewed, reviewer }),
     newFindings: fresh.map((f) => newFinding(job, f)),
     touched,
   }

@@ -41,6 +41,7 @@ describe('computeStats', () => {
     round: 1,
     state: 'submitted',
     reviewerPrompt: null,
+    reviewer: null,
     outcome: 'clean',
     wallS: 10,
     createdAt: new Date('2026-01-01T00:00:00Z'),
@@ -53,6 +54,20 @@ describe('computeStats', () => {
     lineValid: null,
     anchored: null,
     ...extra,
+  })
+
+  test('by reviewer groups on the recorded model; a job without one is unrecorded', () => {
+    const out = computeStats({
+      jobs: [job('a', { reviewer: 'claude-sonnet-5-5' }), job('b', { reviewer: 'self' }), job('c')],
+      findings: [],
+      by: 'reviewer',
+      since: null,
+    })
+    expect(out.groups.map((g) => [g.key, g.jobs])).toEqual([
+      ['claude-sonnet-5-5', 1],
+      ['self', 1],
+      ['unrecorded', 1],
+    ])
   })
 
   test('empty ledger: null ratios, zero counts', () => {
