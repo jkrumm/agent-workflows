@@ -14,6 +14,7 @@ export const API_SECRET = 'a'.repeat(32)
 export const DOOR_TOKEN = 'b'.repeat(32)
 export const HERMES_TOKEN = 'c'.repeat(32)
 export const OPENCODE_TOKEN = 'd'.repeat(32)
+export const MODELPICK_TOKEN = 'e'.repeat(32)
 export const IU_KEY = 'fake-iu-key'
 export const POOL_KEY = 'fake-pool-key'
 
@@ -138,6 +139,7 @@ export function harness(input: {
       ['oc', DOOR_TOKEN],
       ['hermes', HERMES_TOKEN],
       ['agw-opencode', OPENCODE_TOKEN],
+      ['modelpick', MODELPICK_TOKEN],
     ]),
     apiSecret: API_SECRET,
     iu: {

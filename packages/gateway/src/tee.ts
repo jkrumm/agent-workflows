@@ -28,8 +28,10 @@ export interface TeeResult {
   usage: ReportedUsage | null
   tokens: TokenColumns | null
   model: string | null
-  /** An SSE stream carried an `error` event after its 2xx. */
+  /** An `error` or `response.failed` event or body; under a 2xx it is a broken answer. */
   streamError: boolean
+  /** That event's error code or type, when it names one. */
+  streamErrorCode?: string
   /** The block is whole: both sides counted, and a stream's final counts arrived (or the provider stated a cost). */
   complete: boolean
   /** Response body bytes seen, decoded when the copy could be. */
@@ -68,6 +70,19 @@ export function decodeBody(bytes: Uint8Array, encoding: string | null): Uint8Arr
     default:
       throw new Error(`unsupported content-encoding ${encoding}`)
   }
+}
+
+const MAX_ERROR_CODE_CHARS = 100
+
+/** The code or type of an error event, never its message: `error`, `response.error` or the event itself carries it. */
+function errorCode(event: Record<string, unknown>): string | undefined {
+  const response = isRecord(event.response) ? event.response.error : undefined
+  for (const holder of [event.error, response, { code: event.code }]) {
+    if (!isRecord(holder)) continue
+    const code = [holder.code, holder.type].find((field) => typeof field === 'string' && field !== '')
+    if (typeof code === 'string') return code.slice(0, MAX_ERROR_CODE_CHARS)
+  }
+  return undefined
 }
 
 function anthropicColumns(usage: Record<string, unknown>): TokenColumns | null {
@@ -151,6 +166,7 @@ export class UsageTee {
   private gemini: Record<string, unknown> | null = null
   private model: string | null = null
   private streamError = false
+  private streamErrorCode: string | undefined
   private received = 0
   /** Anthropic's `message_start` came and its `message_delta` has not. */
   private awaitingFinal = false
@@ -197,6 +213,7 @@ export class UsageTee {
       tokens: this.columns(),
       model: this.model,
       streamError: this.streamError,
+      ...(this.streamErrorCode === undefined ? {} : { streamErrorCode: this.streamErrorCode }),
       complete: this.complete(),
       bytesReceived: this.received,
     }
@@ -268,7 +285,11 @@ export class UsageTee {
       return
     }
     if (!isRecord(value)) return
-    if (value.type === 'error') this.streamError = true
+    // Anthropic and OpenAI send `error`; OpenAI Responses also ends a broken answer with `response.failed`.
+    if (value.type === 'error' || value.type === 'response.failed') {
+      this.streamError = true
+      this.streamErrorCode ??= errorCode(value)
+    }
     if (value.type === 'message_start') this.awaitingFinal = true
     if (value.type === 'message_delta' && isRecord(value.usage)) this.awaitingFinal = false
     if (isRecord(value.message)) this.read(value.message)
