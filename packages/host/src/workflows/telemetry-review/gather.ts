@@ -688,7 +688,8 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
       read.alertsUnread = Math.max(0, covering.length - MAX_ALERTS_PER_SERVICE)
       for (const alert of covering.slice(0, MAX_ALERTS_PER_SERVICE)) {
         const detail = await reader.read('clickstack_get_alert', { id: str(alert.id) }, ['history'])
-        if (detail.ok) read.alerts.push(alertRead(detail.data, detail.id))
+        // An answer with no history array is no read of the history.
+        if (detail.ok && Array.isArray(rec(detail.data).history)) read.alerts.push(alertRead(detail.data, detail.id))
         else read.alertsUnread++
       }
     }
@@ -724,8 +725,9 @@ export type Decision = { quiet: true; reason: string } | { quiet: false; reason:
 /**
  * Whether anything is worth a session, from the bundle alone. Quiet only when it can be shown: a read that failed leaves
  * the run not quiet. A probe is quiet when no service has an error pattern or a span whose last two daily reads both stand
- * above the seven days before; a weekly run when no service has a fault flag, no covering alert fired and no service's
- * error rows are anonymous at 10 % or more.
+ * above the seven days before, and no service's span read came back empty; a weekly run when no service has a fault flag,
+ * no covering alert fired within its recorded history (ClickStack keeps about the last 20 evaluations) or is unread, and no
+ * service's error rows are anonymous at 10 % or more.
  */
 export function decide(bundle: Bundle): Decision {
   if (bundle.unavailable) return { quiet: false, reason: bundle.unavailable }
