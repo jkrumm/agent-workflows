@@ -23,7 +23,7 @@ const P95_MIN_SPANS = 20
 /** A last, partial day under this share of a day is left out of the daily reads. */
 const MIN_DAY_COVERAGE = 0.25
 const MAX_PATTERNS = 10
-const MAX_ALERTS_PER_SERVICE = 8
+const MAX_ALERTS_PER_SERVICE = 20
 /** An alert that went into ALERT this many times within its recorded history is flapping: noise, not a fault. */
 const FLAPPING_FIRES = 3
 /** The service_health flags that mean something moved: the others (traffic_spike, low_volume) are context. */
@@ -141,6 +141,8 @@ export interface ServiceRead {
   anonymous: { errorRows: number; withoutEvent: number; share: number; q: string } | null
   spans: { rows: SpanRead[]; q: string } | null
   alerts: AlertRead[]
+  /** covering alerts whose history was not read (the read failed, or past the cap): the run cannot be quiet over them */
+  alertsUnread: number
   savedSearches: { id: string; name: string }[]
 }
 
@@ -596,6 +598,7 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
       anonymous: null,
       spans: null,
       alerts: [],
+      alertsUnread: 0,
       savedSearches: [],
     }
     const emerging = await reader.read(
@@ -681,10 +684,12 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
 
     // the alerts whose texts name the service: their history is the fires and the noise
     if (alertList?.ok) {
-      const covering = alerts.filter((a) => matchesService(a, name)).slice(0, MAX_ALERTS_PER_SERVICE)
-      for (const alert of covering) {
+      const covering = alerts.filter((a) => matchesService(a, name))
+      read.alertsUnread = Math.max(0, covering.length - MAX_ALERTS_PER_SERVICE)
+      for (const alert of covering.slice(0, MAX_ALERTS_PER_SERVICE)) {
         const detail = await reader.read('clickstack_get_alert', { id: str(alert.id) }, ['history'])
         if (detail.ok) read.alerts.push(alertRead(detail.data, detail.id))
+        else read.alertsUnread++
       }
     }
     read.savedSearches = searches
@@ -727,7 +732,10 @@ export function decide(bundle: Bundle): Decision {
   if (bundle.services.length === 0) return { quiet: true, reason: 'no traffic' }
   const names = bundle.services.map((s) => s.name)
   if (bundle.trigger === 'probe') {
-    const unread = bundle.services.filter((s) => !s.patterns || !s.spans).map((s) => s.name)
+    // A service over the traffic floor has server spans: none read back means the read is wrong, not that the service is flat.
+    const unread = bundle.services
+      .filter((s) => !s.patterns || !s.spans || s.spans.rows.length === 0)
+      .map((s) => s.name)
     if (unread.length > 0) return { quiet: false, reason: `the probe reads of ${unread.join(', ')} are incomplete` }
     const above = bundle.services.filter(
       (s) => s.patterns!.rows.some((p) => p.standsAbove) || s.spans!.rows.some((p) => p.standsAbove),
@@ -743,6 +751,8 @@ export function decide(bundle: Bundle): Decision {
   const flagged = bundle.services.filter((s) => faultFlags(s.health.flags).length > 0)
   if (flagged.length > 0)
     return { quiet: false, reason: `${flagged.map((s) => s.name).join(', ')} carry a health flag` }
+  const blind = bundle.services.filter((s) => s.alertsUnread > 0).map((s) => s.name)
+  if (blind.length > 0) return { quiet: false, reason: `covering alerts of ${blind.join(', ')} could not be read` }
   const fired = bundle.services.filter((s) => s.alerts.some((a) => a.fires > 0 || a.state === 'ALERT'))
   if (fired.length > 0) return { quiet: false, reason: `an alert of ${fired.map((s) => s.name).join(', ')} fired` }
   const unread = bundle.services.filter((s) => !s.anonymous).map((s) => s.name)

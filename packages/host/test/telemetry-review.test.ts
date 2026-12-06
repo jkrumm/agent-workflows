@@ -70,6 +70,8 @@ type World = {
   alerts?: unknown[] | 'fail'
   history?: string[]
   fail?: string[]
+  /** the alert list reads, the detail of each does not */
+  failAlertDetail?: boolean
 }
 
 const spanRow = (span: string, bucket: string, p95: number, spans = 400) => ({
@@ -78,6 +80,14 @@ const spanRow = (span: string, bucket: string, p95: number, spans = 400) => ({
   'quantileIf(0.95)(toFloat64OrDefault(toString(divide(Duration, 1000000.))))': p95,
   'countIf(equals(ServiceName, x))': String(spans),
 })
+
+const SPAN_DAYS_START = '2026-11-28T00:00:00.000Z'
+/** One span's p95 per day from 28 November, as the probe's timeseries reports it. */
+const flatSpans = (p95: number[]) =>
+  p95.map((v, i) => ({
+    ...spanRow('GET /orders', '', v),
+    __hdx_time_bucket: new Date(Date.parse(SPAN_DAYS_START) + i * 86_400_000).toISOString(),
+  }))
 
 /** An hdx port that answers like ClickStack for `world`, and records what it was asked. */
 function hdxFor(world: World) {
@@ -127,6 +137,7 @@ function hdxFor(world: World) {
       case 'clickstack_get_alert': {
         if (world.alerts === 'fail') throw new Error('alerts unreachable')
         if (args.id === undefined) return ok(world.alerts ?? [])
+        if (world.failAlertDetail) throw new Error('alert detail unreachable')
         const history = world.history ?? ['OK', 'OK', 'OK']
         return ok({ id: args.id, name: 'x', state: history[0] ?? 'OK', history: history.map((state) => ({ state })) })
       }
@@ -329,6 +340,10 @@ describe('decide', () => {
     ['an alert firing now', { alerts: [{ id: 'a1', name: API, state: 'ALERT' }], history: ['ALERT'] }],
     ['an anonymous share of 10 %', { anonymous: [200, 20] as [number, number] }],
     ['alerts that cannot be read', { alerts: 'fail' as const }],
+    [
+      'a covering alert whose history cannot be read',
+      { alerts: [{ id: 'a1', name: API, state: 'ALERT' }], failAlertDetail: true },
+    ],
     ['error rows that cannot be counted', { fail: ['clickstack_table'] }],
   ] satisfies [string, World][])('a weekly with %s is not quiet', async (_name, world) => {
     const { port } = hdxFor({ alerts: [], ...world })
@@ -336,16 +351,8 @@ describe('decide', () => {
     expect(decide(bundle).quiet).toBe(false)
   })
 
-  const base = '2026-11-28T00:00:00.000Z'
-  const above = trend(base, [2, 3, 2, 2, 3, 2, 40, 45])
-  const flatSecond = trend(base, [2, 3, 2, 2, 3, 2, 40, 3])
-  const flatSpans = (p95: number[]) =>
-    p95
-      .map((v, i) => spanRow('GET /orders', `2026-11-${28 + i > 30 ? '' : 28 + i}`, v))
-      .map((row, i) => ({
-        ...row,
-        __hdx_time_bucket: new Date(Date.parse(base) + i * 86_400_000).toISOString(),
-      }))
+  const above = trend(SPAN_DAYS_START, [2, 3, 2, 2, 3, 2, 40, 45])
+  const flatSecond = trend(SPAN_DAYS_START, [2, 3, 2, 2, 3, 2, 40, 3])
 
   test('a probe with a flat second read is quiet', async () => {
     const { port } = hdxFor({
@@ -373,6 +380,20 @@ describe('decide', () => {
     })
     const bundle = await gather(probe, { hdx: port, git: noGit })
     expect(bundle.services[0]?.spans?.rows[0]).toMatchObject({ span: 'GET /orders', standsAbove: true })
+    expect(decide(bundle).quiet).toBe(false)
+  })
+
+  test('a probe whose span read comes back empty is not quiet', async () => {
+    const { port } = hdxFor({ patterns: { [API]: [] }, spans: {} })
+    const bundle = await gather(probe, { hdx: port, git: noGit })
+    expect(decide(bundle).quiet).toBe(false)
+  })
+
+  test('more covering alerts than are read leave the run not quiet', async () => {
+    const alerts = Array.from({ length: 21 }, (_, i) => ({ id: `a${i}`, name: `${API} alert ${i}`, state: 'OK' }))
+    const { port } = hdxFor({ alerts })
+    const bundle = await gather(weekly, { hdx: port, git: noGit })
+    expect(bundle.services[0]?.alertsUnread).toBe(1)
     expect(decide(bundle).quiet).toBe(false)
   })
 
@@ -492,7 +513,7 @@ describe('telemetry-review workflow', () => {
         patterns: {
           [API]: [{ pattern: PATTERN, trend: trend('2026-11-28T00:00:00.000Z', [2, 3, 2, 2, 3, 2, 40, 3]) }],
         },
-        spans: {},
+        spans: { [API]: flatSpans([40, 42, 41, 40, 43, 41, 44, 42]) },
       },
       probe,
     )
