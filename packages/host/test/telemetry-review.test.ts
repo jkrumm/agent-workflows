@@ -839,6 +839,12 @@ describe('guardReview', () => {
       expect(guard([finding('q1', { paths: [path] })], { noGos: ['apps/legacy/'] }).findings).toEqual([])
   })
 
+  test('a fix path that is the root or a directory holding a no-go area is dropped', () => {
+    for (const path of ['.', './', '/', 'apps', 'apps/'])
+      expect(guard([finding('q1', { paths: [path] })], { noGos: ['apps/legacy/'] }).findings).toEqual([])
+    expect(guard([finding('q1', { paths: ['apps/web'] })], { noGos: ['apps/legacy/'] }).findings).toHaveLength(1)
+  })
+
   test('a root no-go entry blocks every path', () => {
     for (const root of ['.', './', '/'])
       expect(guard([finding('q1', { paths: ['apps/web/a.ts'] })], { noGos: [root] }).findings).toEqual([])
