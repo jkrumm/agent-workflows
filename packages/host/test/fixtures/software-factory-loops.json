@@ -297,5 +297,84 @@
       "evidence": "e_5 (same source, closed done 2 days ago): Rotate the production API key"
     },
     "output": { "verdict": "needed", "reason": "the key is still the old one and the portal step is open" }
+  },
+  "telemetryReview": {
+    "input": {
+      "product": "example-app",
+      "repo": "example-app",
+      "cwd": "/tmp/factory-telemetry/example-app",
+      "ref": "3f2a9c1d",
+      "window": {
+        "from": "2026-11-29T00:00:00.000Z",
+        "to": "2026-12-06T00:00:00.000Z"
+      },
+      "trigger": "weekly",
+      "ship": null,
+      "services": ["example-app-api", "example-app-mailer"],
+      "open": [
+        {
+          "id": "issue_31",
+          "title": "Checkout button unresponsive on iOS Safari"
+        }
+      ],
+      "max": 5,
+      "maxCostUsd": 2.5,
+      "noGos": ["apps/legacy/"]
+    },
+    "output": {
+      "status": "findings",
+      "findings": [
+        {
+          "type": "fix",
+          "title": "The mailer logs 90 error rows a day since 2 December",
+          "evidence": "q1 (error rows per day by service.name) returned example-app-mailer: 2 on 1 Dec, 88 on 2 Dec, 90 on 5 Dec; q2 (body of the newest rows) returned \"SMTP 421 too many connections\" on every row.",
+          "query": {
+            "tool": "hyperdx_query",
+            "arguments": {
+              "service": "example-app-mailer",
+              "severity": "error",
+              "from": "2026-12-01T00:00:00.000Z",
+              "to": "2026-12-06T00:00:00.000Z"
+            }
+          },
+          "figure": {
+            "name": "mailer error rows per day",
+            "before": 2,
+            "after": 90,
+            "unit": "rows/day",
+            "window": "2026-11-29 to 2026-12-06"
+          },
+          "onset": {
+            "at": "2026-12-02T08:10:00.000Z",
+            "commit": "978e0fb"
+          },
+          "paths": ["src/mailer/pool.ts"],
+          "ask": "Reuse one SMTP connection per batch instead of one per message, and back off on a 421 answer.",
+          "severity": "error"
+        },
+        {
+          "type": "capture",
+          "title": "Most error rows of the API carry no event name",
+          "evidence": "q3 (error rows grouped by event.name) returned 78 % with an empty event.name.",
+          "query": null,
+          "figure": {
+            "name": "error rows without event name",
+            "before": 78,
+            "after": 0,
+            "unit": "%",
+            "window": "2026-11-29 to 2026-12-06"
+          },
+          "onset": null,
+          "paths": [],
+          "ask": "Name the event in the error logger of the request handler so the rows can be grouped and alerted on.",
+          "severity": "warn"
+        }
+      ],
+      "read": {
+        "services": ["example-app-api", "example-app-mailer"],
+        "queries": 9
+      },
+      "reason": "one fault with an onset and one capture gap among two services read"
+    }
   }
 }

@@ -71,6 +71,7 @@ describe('workflow discovery', () => {
       'research',
       'retrospective',
       'smoke',
+      'telemetry-review',
     ])
     expect(HOST_MODULES.filter((m) => m.phase === 'last').map((m) => m.id)).toEqual(['retrospective'])
     expect([...suitesOf(HOST_MODULES).keys()]).toEqual([
