@@ -96,6 +96,7 @@ describe('workflow discovery', () => {
       'prose',
       'research',
       'retrospective',
+      'telemetry-review',
     ])
   })
 

@@ -1,16 +1,19 @@
 import { defaultExec } from '../../process.ts'
 import { type Ctx, defineWorkflow, type Json, StepFailed } from '@agent-workflows/runtime'
 import type { HostWorkflow } from '../../operations.ts'
+import { requireEvalPurpose } from '../eval-fixture.ts'
 import { type ToolGate, underFreeGrant } from '../../tool-gate/index.ts'
 import type { HostRegistry } from '../index.ts'
 import { Calls, otelGrant, runCalls } from '../otel/tools.ts'
 import { type Bundle, decide, type GatherDeps, gather, GIT_LOG_FORMAT, type GitPort, type HdxPort } from './gather.ts'
+import { fixturePorts } from './fixture.ts'
 import { guardReview } from './guard.ts'
 import { buildReviewPrompt, reviewNonce, SUBMIT_RESULT_RETRY } from './prompt.ts'
+import { telemetryReviewScorer } from './scorer.ts'
 import { ReviewDraft, TelemetryReviewAnswer, TelemetryReviewInput, type TelemetryReviewRequest } from './schema.ts'
 
 const TELEMETRY_REVIEW_WORKFLOW_ID = 'telemetry-review'
-const TELEMETRY_REVIEW_VERSION = '2026-12-06.2'
+const TELEMETRY_REVIEW_VERSION = '2026-12-06.3'
 const REVIEW_AGENT = 'telemetry-review'
 const GIT_TIMEOUT_MS = 60_000
 /** The most characters one ClickStack answer may carry: a longer one is cut, and a cut answer is not read. */
@@ -110,8 +113,14 @@ export function createTelemetryReview(deps: TelemetryReviewDeps): HostWorkflow {
     version: TELEMETRY_REVIEW_VERSION,
     input: TelemetryReviewInput,
     output: TelemetryReviewAnswer,
-    async run(ctx, { request }) {
+    scorer: telemetryReviewScorer,
+    async run(ctx, { request, fixture }) {
       const journaled = await ctx.step('gather', async ({ callContext, attempt, progress }) => {
+        if (fixture) {
+          requireEvalPurpose(callContext, TELEMETRY_REVIEW_WORKFLOW_ID)
+          const recorded = fixturePorts(fixture)
+          return JSON.parse(JSON.stringify(await gather(request, { ...recorded, attempt, onCall: progress }))) as Json
+        }
         const hdx: HdxPort = async (tool, args) => {
           const out = await deps.registry.call(
             'hdx.query',

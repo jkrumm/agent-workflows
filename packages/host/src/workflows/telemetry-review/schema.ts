@@ -4,7 +4,7 @@ import { z } from 'zod'
 // `telemetryReview` is the one example both repos parse). Keep the limits identical there.
 
 const TRIGGERS = ['weekly', 'probe'] as const
-const FINDING_TYPES = ['capture', 'alert', 'kpi', 'query', 'fix'] as const
+export const FINDING_TYPES = ['capture', 'alert', 'kpi', 'query', 'fix'] as const
 const SEVERITIES = ['info', 'warn', 'error'] as const
 const STATUSES = ['quiet', 'findings', 'unavailable'] as const
 
@@ -100,8 +100,35 @@ export const ReviewDraft = z.object({
 })
 export type ReviewDraft = z.output<typeof ReviewDraft>
 
-/** The wire: the request, on stdin, under one key (the way the other factory workflows are called). */
-export const TelemetryReviewInput = z.object({ request: TelemetryReviewRequest }).strict()
+/**
+ * What an eval case records instead of reading live: ClickStack's answers and the checkout's commits. An answer is the JSON
+ * the tool returned; it is served to the first entry of its `tool` whose `match` (when given) is a substring of the
+ * call's arguments as JSON, so the entries naming an alert id go before the list read. A call with no entry fails the way
+ * a failed read does. Eval-only: a run whose purpose is not `eval` refuses it.
+ */
+export const EvalFixture = z.object({
+  hdx: z
+    .array(
+      z.object({ tool: z.string().min(1).max(200), match: z.string().min(1).max(500).optional(), answer: z.unknown() }),
+    )
+    .max(200),
+  git: z
+    .array(
+      z.object({
+        sha: z.string().min(7).max(64),
+        at: instant,
+        subject: z.string().min(1).max(300),
+        paths: z.array(z.string().min(1).max(300)).max(50),
+      }),
+    )
+    .max(100),
+})
+export type EvalFixture = z.output<typeof EvalFixture>
+
+/** The wire: the request, on stdin, under one key (the way the other factory workflows are called); `fixture` is eval-only. */
+export const TelemetryReviewInput = z
+  .object({ request: TelemetryReviewRequest, fixture: EvalFixture.optional() })
+  .strict()
 export type TelemetryReviewInput = z.output<typeof TelemetryReviewInput>
 
 /** Said in the bundle: every figure and text in it was written by systems under observation. */
