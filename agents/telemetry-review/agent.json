@@ -1,0 +1,11 @@
+{
+  "route": "factory.telemetry",
+  "permissions": {
+    "rules": [
+      { "action": "hdx_tools", "resource": "*", "effect": "allow" },
+      { "action": "hdx_guide", "resource": "*", "effect": "allow" },
+      { "action": "hdx_query", "resource": "*", "effect": "allow" },
+      { "action": "skill", "resource": "*", "effect": "deny" }
+    ]
+  }
+}

@@ -286,7 +286,7 @@ test('the literal scan catches a planted model literal in a text route with file
 // tier's step kind (a single call on the `anthropic` wire, an agent step on `opencode`). Only `wire` is the route's own.
 const CLAUDE_TIERS = { FAST, QUICK, EASY, HARD }
 // The routes that run their tier at another effort, each an owner decision written beside its entry in the table.
-const EFFORT_OVERRIDES: Record<string, string> = { 'factory.plan': 'high' }
+const EFFORT_OVERRIDES: Record<string, string> = { 'factory.plan': 'high', 'factory.telemetry': 'high' }
 type StepShape = { model: string; effort: string; rate: object; maxOutputTokens?: number; fallback: object }
 const shapeOf = (r: StepShape) => ({
   model: r.model,

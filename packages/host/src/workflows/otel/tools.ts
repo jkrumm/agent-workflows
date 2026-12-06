@@ -68,9 +68,10 @@ export const returnedRows = (query: Query) =>
  * the gate; a retried or resumed `tools` step prefixes its attempt, `q2.<n>`, so an id never means two calls), and the
  * agent is shown that id with the answer (the grant's label), so what it cites is what was recorded. `hdx_tools` and
  * `hdx_guide` get `t<n>` ids and no label: reading about the tools is not a query. Once `take` or `close` has run the
- * recorder is closed: a late hook (a call that outlived the step) changes nothing and nothing is kept for it.
+ * recorder is closed: a late hook (a call that outlived the step) changes nothing and nothing is kept for it. `prefix`
+ * (default `q`) starts a query id: telemetry-review's agent numbers its own `a<n>`, apart from the gather's `q<n>`.
  */
-export function runCalls() {
+export function runCalls(prefix = 'q') {
   let attempt = 1
   let queries = 0
   let tools = 0
@@ -80,7 +81,7 @@ export function runCalls() {
   /** Place of each call in the run: a query's at its start, a tool listing's at its end. */
   const place = new Map<string, number>()
 
-  const queryId = () => `q${attempt > 1 ? `${attempt}.` : ''}${++queries}`
+  const queryId = () => `${prefix}${attempt > 1 ? `${attempt}.` : ''}${++queries}`
 
   /** The tools step's `attempt`: a later one numbers its own queries apart from the earlier attempt's. */
   const begin = (n: number) => {
