@@ -38,7 +38,8 @@ const normal = (path: string) =>
     .replace(/^\/+/, '')
     .replace(/\/+$/, '')
     .toLowerCase()
-const inside = (path: string, area: string) => path === area || path.startsWith(`${area}/`)
+const inside = (path: string, area: string) =>
+  area === '' || area === '.' || path === area || path.startsWith(`${area}/`)
 
 /** The reasons a finding is dropped, in the order they are checked. */
 const REASONS = {
@@ -66,7 +67,8 @@ export function guardReview(input: {
   const { draft, request, bundle, calls } = input
   const solid = solidQueries(bundle, calls)
   const services = new Set(bundle.services.map((s) => s.name))
-  const noGos = request.noGos.map(normal).filter((n) => n !== '' && n !== '.')
+  // a blank entry names nothing; a root entry (`.`, `./`, `/`) names everything
+  const noGos = request.noGos.filter((n) => n.trim() !== '').map(normal)
   const dropped: Record<Reason, number> = { uncited: 0, service: 0, fix: 0, nogo: 0 }
   const kept: TelemetryReviewAnswer['findings'] = []
   for (const { service, ...finding } of draft.findings) {
