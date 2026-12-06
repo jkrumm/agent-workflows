@@ -437,10 +437,12 @@ export function runawayCap(options: RunawayCapOptions): RunawayCap {
         if (asked === undefined) requested.delete(args.runId)
         else if (asked === null) {
           requested.delete(args.runId)
-          logger.warn('runaway cap: maxCostUsd in the run input is not a positive finite number; ignored', {
-            runId: args.runId,
-            workflowId: args.workflowId,
-          })
+          // A resume repeats runPre for a run that was already warned about.
+          if (!args.resume)
+            logger.warn('runaway cap: maxCostUsd in the run input is not a positive finite number; ignored', {
+              runId: args.runId,
+              workflowId: args.workflowId,
+            })
         } else requested.set(args.runId, asked)
       }
       // Admission may wait (bounded by the query timeout); the step hooks never do.
