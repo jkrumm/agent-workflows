@@ -191,6 +191,22 @@ describe('the runaway cap', () => {
         await learned.close()
       }
     })
+
+  test('telemetry-review: quiet runs that open no session never lower its 2 dollar cap', async () => {
+    await seedRuns(
+      sql.pool,
+      db.schema,
+      'telemetry-review',
+      Array.from({ length: 20 }, () => ({ cost: 0, tokens: 0, wallMs: 50, steps: 1 })),
+    )
+    const judged = hostRunawayCap({ connectionString: PG_URL, schema: db.schema })
+    try {
+      expect((await judged.caps('telemetry-review')).values.cost).toBe(2)
+      expect((await judged.caps('telemetry-review.unknown')).values.cost).toBe(5)
+    } finally {
+      await judged.close()
+    }
+  })
 })
 
 describe('every action', () => {

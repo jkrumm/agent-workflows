@@ -146,6 +146,8 @@ export function runawayCap(options: RunawayCapOptions): RunawayCap {
   const loading = new Map<string, Promise<boolean>>()
   const cache = new Map<string, CacheEntry>()
   const flagged = new Set<string>()
+  /** The cost bound a root run's own input asked for, by root run id (only a valid one is kept). */
+  const requested = new Map<string, number>()
 
   function ceiling(workflowId: string): Metrics {
     return { ...defaultCeiling, ...options.ceilings?.[workflowId] }
@@ -349,7 +351,11 @@ export function runawayCap(options: RunawayCapOptions): RunawayCap {
         flagged.delete(runId)
       }
     }
-    for (const [rootId, state] of roots) if (now - state.seenAt > STALE_RUN_MS) roots.delete(rootId)
+    for (const [rootId, state] of roots) {
+      if (now - state.seenAt <= STALE_RUN_MS) continue
+      roots.delete(rootId)
+      requested.delete(rootId)
+    }
   }
 
   function decide(
@@ -361,7 +367,13 @@ export function runawayCap(options: RunawayCapOptions): RunawayCap {
   ): CapDecision {
     const treeCaps = capsNow(root.workflowId)
     const ownCaps = run.workflowId === root.workflowId ? treeCaps : capsNow(run.workflowId)
-    const caps: Metrics = { ...treeCaps.values, steps: ownCaps.values.steps }
+    const asked = requested.get(run.rootId)
+    const lowered = asked !== undefined && asked < treeCaps.values.cost
+    const caps: Metrics = {
+      ...treeCaps.values,
+      cost: lowered ? asked : treeCaps.values.cost,
+      steps: ownCaps.values.steps,
+    }
     let liveCost = 0
     let liveTokens = 0
     for (const spent of root.live.values()) {
@@ -385,7 +397,10 @@ export function runawayCap(options: RunawayCapOptions): RunawayCap {
       allowed: exceeded === null,
       observed,
       caps,
-      basis: { tree: treeCaps.basis.tree, steps: ownCaps.basis.steps },
+      basis: {
+        tree: lowered && exceeded === 'cost' ? { kind: 'request', maxCostUsd: asked } : treeCaps.basis.tree,
+        steps: ownCaps.basis.steps,
+      },
       unpricedCalls: root.unpricedCalls,
       exceeded,
     }
@@ -416,6 +431,18 @@ export function runawayCap(options: RunawayCapOptions): RunawayCap {
       const now = Date.now()
       sweep(now)
       capsNow(args.workflowId)
+      // Only a root run's own input bounds its tree; a child's input is its parent's business.
+      if (args.runId === args.rootId) {
+        const asked = requestedCostCap(args.input)
+        if (asked === undefined) requested.delete(args.runId)
+        else if (asked === null) {
+          requested.delete(args.runId)
+          logger.warn('runaway cap: maxCostUsd in the run input is not a positive finite number; ignored', {
+            runId: args.runId,
+            workflowId: args.workflowId,
+          })
+        } else requested.set(args.runId, asked)
+      }
       // Admission may wait (bounded by the query timeout); the step hooks never do.
       if (args.resume) {
         await load(args.runId, true)
@@ -494,7 +521,10 @@ export function runawayCap(options: RunawayCapOptions): RunawayCap {
       runs.delete(args.runId)
       loading.delete(args.runId)
       flagged.delete(args.runId)
-      if (args.runId === args.rootId) roots.delete(args.rootId)
+      if (args.runId === args.rootId) {
+        roots.delete(args.rootId)
+        requested.delete(args.rootId)
+      }
     },
 
     async caps(workflowId: string) {
@@ -510,6 +540,14 @@ export function runawayCap(options: RunawayCapOptions): RunawayCap {
   }
 }
 
+/** The run input's `maxCostUsd`: undefined when absent, null when present but not a positive finite number. */
+function requestedCostCap(input: unknown): number | null | undefined {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return undefined
+  const value = (input as Record<string, unknown>).maxCostUsd
+  if (value === undefined) return undefined
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
+}
+
 function format(metric: Metric, value: number): string {
   if (metric === 'cost') return `$${value.toFixed(4)}`
   if (metric === 'wallMs') return `${Math.round(value)} ms`
@@ -517,6 +555,7 @@ function format(metric: Metric, value: number): string {
 }
 
 function source(basis: CapBasis): string {
+  if (basis.kind === 'request') return `requested by the run's input, maxCostUsd ${format('cost', basis.maxCostUsd)}`
   return basis.kind === 'learned'
     ? `${basis.factor} × p95 of ${basis.sample} done runs`
     : `static ceiling, ${basis.sample} done runs (${basis.reason})`
