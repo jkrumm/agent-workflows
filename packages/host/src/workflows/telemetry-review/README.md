@@ -69,7 +69,7 @@ the run, never a quiet one.
 
 `guardReview` runs after the step, so a replay gets it too. It drops a finding whose evidence names no query id of this run that
 returned rows (a `q<n>` of the bundle, an `a<n>` of the agent's own `hdx_query` calls; only reads of telemetry, alerts and saved searches count, not a source listing), one for a service not in the bundle, a
-fix with no path and one touching a no-go path (by path segment, any spelling of the path, any case); it cuts to `max`; with no finding left the status is `quiet` and
+fix with no path and one touching a no-go path (by path segment; `.`, `..`, doubled slashes and case do not hide a path, a backslash separator is not one); it cuts to `max`; with no finding left the status is `quiet` and
 the reason counts what was dropped.
 
 ## Decisions
