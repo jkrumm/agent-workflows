@@ -342,8 +342,11 @@ describe('run ops', () => {
   })
 
   test('cancel of a running run ends it cancelled (200 with its state)', async () => {
+    const enteredBefore = t.gate.entered
     const started = await t.json(await t.call('/workflows/hold/open', { body: {}, headers: { prefer: 'wait=0.2' } }))
-    expect(started.body.status).toBe('running')
+    // Under load the drive may not have claimed the run within the wait: it is running once its step waits on the gate.
+    await until(() => t.gate.entered > enteredBefore, 'hold step waiting on the gate')
+    expect((await run(started.body.runId)).status).toBe('running')
     const { status, body } = await t.json(await t.call(`/runs/${started.body.runId}/cancel`, { method: 'POST' }))
     expect(status).toBe(200)
     expect(body).toMatchObject({ runId: started.body.runId, status: 'cancelled', error: { kind: 'cancelled' } })
