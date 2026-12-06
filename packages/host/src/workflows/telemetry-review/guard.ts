@@ -38,8 +38,10 @@ const normal = (path: string) =>
     .replace(/^\/+/, '')
     .replace(/\/+$/, '')
     .toLowerCase()
+const isRoot = (path: string) => path === '' || path === '.'
+/** A fix path touches a no-go area when it is the area, lies under it, or is a directory that holds it (the root included). */
 const inside = (path: string, area: string) =>
-  area === '' || area === '.' || path === area || path.startsWith(`${area}/`)
+  isRoot(area) || isRoot(path) || path === area || path.startsWith(`${area}/`) || area.startsWith(`${path}/`)
 
 /** The reasons a finding is dropped, in the order they are checked. */
 const REASONS = {
