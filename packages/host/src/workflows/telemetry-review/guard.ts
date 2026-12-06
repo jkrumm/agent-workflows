@@ -38,7 +38,8 @@ const normal = (path: string) =>
     .replace(/^\/+/, '')
     .replace(/\/+$/, '')
     .toLowerCase()
-const isRoot = (path: string) => path === '' || path === '.'
+/** The checkout's root, or a path that leaves it: either holds every area. */
+const isRoot = (path: string) => path === '' || path === '.' || path === '..' || path.startsWith('../')
 /** A fix path touches a no-go area when it is the area, lies under it, or is a directory that holds it (the root included). */
 const inside = (path: string, area: string) =>
   isRoot(area) || isRoot(path) || path === area || path.startsWith(`${area}/`) || area.startsWith(`${path}/`)
@@ -75,13 +76,15 @@ export function guardReview(input: {
   const kept: TelemetryReviewAnswer['findings'] = []
   for (const { service, ...finding } of draft.findings) {
     const cites = [...finding.evidence.matchAll(CITED)].some((m) => solid.has(m[0].toLowerCase()))
+    // a blank path names nothing: a fix with only blank paths has no path
+    const paths = finding.paths.filter((p) => p.trim() !== '')
     const reason: Reason | null = !cites
       ? 'uncited'
       : !services.has(service)
         ? 'service'
-        : finding.type === 'fix' && finding.paths.length === 0
+        : finding.type === 'fix' && paths.length === 0
           ? 'fix'
-          : finding.paths.some((p) => noGos.some((n) => inside(normal(p), n)))
+          : paths.some((p) => noGos.some((n) => inside(normal(p), n)))
             ? 'nogo'
             : null
     if (reason) dropped[reason]++
