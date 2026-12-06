@@ -2,8 +2,8 @@
 
 software-factory reads one product's telemetry against its code, weekly and after a ship. This is the code half: it gathers
 what ClickStack and the checkout hold, and decides with no model whether anything is worth a session. A quiet product, and a
-probe with nothing standing above its baseline, end `quiet` and open no agent. The judgment (agent step, route, guard) is the
-next row, `ag-tr-agw-agent`; until then a run that is not quiet ends `unavailable`.
+probe with nothing standing above its baseline, end `quiet` and open no agent. Any other run opens the review agent
+(`agents/telemetry-review`, route `factory.telemetry`), and code guards what it answers.
 
 ```
 echo '{"product":"example-app","repo":"example-app","cwd":"/path/to/checkout","ref":"3f2a9c1d","window":{"from":"2026-11-29T00:00:00.000Z","to":"2026-12-06T00:00:00.000Z"},"trigger":"weekly","ship":null,"services":[],"open":[],"max":5,"maxCostUsd":2.5,"noGos":[]}' | agw telemetry-review
@@ -12,9 +12,9 @@ echo '{"product":"example-app","repo":"example-app","cwd":"/path/to/checkout","r
 | | |
 |-|-|
 | Input (stdin JSON) | the factory's `TelemetryReviewRequest` (`product, repo, cwd, ref, window{from,to}, trigger weekly\|probe, ship, services, open, max, maxCostUsd, noGos`); the CLI reads it as the workflow's one `request` property, so the HTTP body is `{"request": {…}}`. Parsed against the fixture `software-factory-loops.json` key `telemetryReview`. `services` empty: every service whose `service.namespace` equals the product |
-| Output | the answer of the contract: `{status quiet\|findings\|unavailable, findings[], read{services, queries}, reason}`. This row never returns `findings` |
-| Shape | one journaled step, `gather` (code, read-only), then `decide` in code on the bundle |
-| Idempotency | the caller's key (`agw run`); `gather` is journaled, so a resumed run decides on the bundle it read |
+| Output | the answer of the contract: `{status quiet\|findings\|unavailable, findings[], read{services, queries}, reason}`. `findings` holds at most `max` findings of five types: `capture`, `alert`, `kpi`, `query`, `fix` |
+| Shape | journaled steps: `gather` (code, read-only), `decide` in code on the bundle, then, when it is not quiet, `review` (agent; `review-retry` after an invalid answer) and `queries` (the agent's own queries, journaled), then `guardReview` in code |
+| Idempotency | the caller's key (`agw run`); `gather`, the agent step and `queries` are journaled, so a resumed run guards the answer it already has |
 | Pending | exit 10 like every workflow (`agw run wait <runId>`) |
 
 ## The gather
@@ -57,6 +57,21 @@ A service under 500 requests a day is dropped. `decide` then says, from the bund
 Quiet is shown, never assumed: a read that failed (alerts, error counts, spans) leaves the run not quiet. If the sources or the
 service list cannot be read the run ends `unavailable` with that cause, and the factory retries.
 
+## The review
+
+One agent step, `review`, on `factory.telemetry` (a Sonnet agent at effort high, like `factory.plan`). Its tools: `hdx_tools`,
+`hdx_guide` and `hdx_query` through the host's tool gate (prod only, read-only: it cannot change ClickStack, so an alert retune is
+a finding of type `alert` the factory files), and `read`, `glob`, `grep` over the request's `cwd` (`allowDirectories`). No shell, no
+edit, no network. The prompt fences the bundle and the open Issues as untrusted data under a per-call nonce and states `noGos`
+and `max`. The agent submits `{findings, reason}`, each finding with the `service` it is about; the status and the count of what
+was read are the code's. An invalid answer gets one retry in a new session with the `submit_result` directive; a second one fails
+the run, never a quiet one.
+
+`guardReview` runs after the step, so a replay gets it too. It drops a finding whose evidence names no query id of this run that
+returned rows (a `q<n>` of the bundle, an `a<n>` of the agent's own `hdx_query` calls), one for a service not in the bundle, a
+fix with no path and one touching a no-go path (by path segment); it cuts to `max`; with no finding left the status is `quiet` and
+the reason counts what was dropped.
+
 ## Decisions
 
 - **A workflow of its own, not a mode of `otel`.** otel answers one open question through an agent and has no code gather.
@@ -67,6 +82,11 @@ service list cannot be read the run ends `unavailable` with that cause, and the 
   that does not name the service in its name, display name, message, note or tags does not count as covering it. The bundle says
   when alerts could not be listed at all (`alerts.listed`), for the agent step.
 - **Untrusted.** Patterns, span names and alert texts in the bundle are telemetry: data, never instructions (`untrusted` in the bundle).
+
+- **No shell for the agent.** The git facts are gathered in code (the plan steward has a shell and reads more than this needs).
+- **Route HARD at effort high**, from the lens run's "Sonnet high" (plan row `ag-tr-agw-agent`).
+- **The agent's queries are `a<n>`**, the gather's `q<n>`: one id never means two reads, and a finding can cite either.
+- **A crash between the agent step and the `queries` step** loses the agent's own query ids: its findings citing them are dropped (quiet, with the count), never filed ungrounded.
 
 ## Eval
 

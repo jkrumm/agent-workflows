@@ -34,6 +34,11 @@ const routes = {
   // Software-factory's hygiene loop: an agent step with read-only tools (read, glob, grep) over a checkout; it reads several
   // files and judges text, so the default agent tier. Eval: `factory-hygiene`, 3 cases (docs/evals/2026-11-16-factory-decision-suites.md); the guard bounds what it can say.
   'factory.hygiene': { wire: 'opencode', ...EASY.agent },
+  // Software-factory's telemetry review (agents/telemetry-review): an agent step with read-only file tools over a checkout and
+  // three ClickStack reads, judging what a bundle of telemetry means (a rise joined to a commit, a missing alert, a KPI nobody
+  // reads). It runs weekly and after a ship, and a wrong finding costs a lead hours, so HARD at effort high like factory.plan
+  // (the plan's, from the lens run's "Sonnet high"; guard.test.ts names the override). Eval: row ag-tr-agw-eval.
+  'factory.telemetry': { wire: 'opencode', ...HARD.agent, effort: 'high' },
 } satisfies Record<string, RouteEntry>
 
 export default routes

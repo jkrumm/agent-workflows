@@ -41,33 +41,33 @@ export const TelemetryReviewRequest = z.object({
 })
 export type TelemetryReviewRequest = z.output<typeof TelemetryReviewRequest>
 
-const Finding = z
-  .object({
-    type: z.enum(FINDING_TYPES),
-    title: line,
-    /** the query ids cited and what they returned */
-    evidence: text,
-    query: z.object({ tool: z.string().min(1).max(200), arguments: z.record(z.string(), z.unknown()) }).nullable(),
-    figure: z
-      .object({
-        name: line,
-        before: z.number(),
-        after: z.number(),
-        unit: z.string().min(1).max(40),
-        window: line,
-      })
-      .nullable(),
-    onset: z.object({ at: instant, commit: z.string().min(7).max(64).nullable() }).nullable(),
-    /** files or areas a fix touches; at least one for a fix */
-    paths: z.array(z.string().min(1).max(300)).max(20),
-    /** what to change */
-    ask: text,
-    severity: z.enum(SEVERITIES),
-  })
-  .refine((finding) => finding.type !== 'fix' || finding.paths.length > 0, {
-    message: 'a fix names at least one path',
-    path: ['paths'],
-  })
+export const FindingShape = z.object({
+  type: z.enum(FINDING_TYPES),
+  title: line,
+  /** the query ids cited and what they returned */
+  evidence: text,
+  query: z.object({ tool: z.string().min(1).max(200), arguments: z.record(z.string(), z.unknown()) }).nullable(),
+  figure: z
+    .object({
+      name: line,
+      before: z.number(),
+      after: z.number(),
+      unit: z.string().min(1).max(40),
+      window: line,
+    })
+    .nullable(),
+  onset: z.object({ at: instant, commit: z.string().min(7).max(64).nullable() }).nullable(),
+  /** files or areas a fix touches; at least one for a fix */
+  paths: z.array(z.string().min(1).max(300)).max(20),
+  /** what to change */
+  ask: text,
+  severity: z.enum(SEVERITIES),
+})
+
+const Finding = FindingShape.refine((finding) => finding.type !== 'fix' || finding.paths.length > 0, {
+  message: 'a fix names at least one path',
+  path: ['paths'],
+})
 
 export const TelemetryReviewAnswer = z
   .object({
@@ -86,6 +86,19 @@ export const TelemetryReviewAnswer = z
     path: ['findings'],
   })
 export type TelemetryReviewAnswer = z.output<typeof TelemetryReviewAnswer>
+
+/**
+ * What the review agent submits. A finding carries the `service` it is about, which the guard holds to the bundle's services
+ * and drops from the answer (the wire has no such field: the title and evidence name it); a fix with no path is left to the
+ * guard to drop, not refused here, so one bad finding does not cost the run its other findings. The status and what was read
+ * are counted in code, never the agent's.
+ */
+export const ReviewDraft = z.object({
+  findings: z.array(FindingShape.extend({ service: z.string().min(1).max(200) })).max(20),
+  /** one line: the deciding fact */
+  reason: z.string().trim().min(1).max(1_000),
+})
+export type ReviewDraft = z.output<typeof ReviewDraft>
 
 /** The wire: the request, on stdin, under one key (the way the other factory workflows are called). */
 export const TelemetryReviewInput = z.object({ request: TelemetryReviewRequest }).strict()
