@@ -6,12 +6,12 @@ probe with nothing standing above its baseline, end `quiet` and open no agent. T
 next row, `ag-tr-agw-agent`; until then a run that is not quiet ends `unavailable`.
 
 ```
-echo '{"request":{"product":"example-app","repo":"example-app","cwd":"/path/to/checkout","ref":"3f2a9c1d","window":{"from":"2026-11-29T00:00:00.000Z","to":"2026-12-06T00:00:00.000Z"},"trigger":"weekly","ship":null,"services":[],"open":[],"max":5,"maxCostUsd":2.5,"noGos":[]}}' | agw telemetry-review
+echo '{"product":"example-app","repo":"example-app","cwd":"/path/to/checkout","ref":"3f2a9c1d","window":{"from":"2026-11-29T00:00:00.000Z","to":"2026-12-06T00:00:00.000Z"},"trigger":"weekly","ship":null,"services":[],"open":[],"max":5,"maxCostUsd":2.5,"noGos":[]}' | agw telemetry-review
 ```
 
 | | |
 |-|-|
-| Input (stdin JSON) | `{request}`: the factory's `TelemetryReviewRequest` (`product, repo, cwd, ref, window{from,to}, trigger weekly\|probe, ship, services, open, max, maxCostUsd, noGos`), parsed against the fixture `software-factory-loops.json` key `telemetryReview`. `services` empty: every service whose `service.namespace` equals the product |
+| Input (stdin JSON) | the factory's `TelemetryReviewRequest` (`product, repo, cwd, ref, window{from,to}, trigger weekly\|probe, ship, services, open, max, maxCostUsd, noGos`); the CLI reads it as the workflow's one `request` property, so the HTTP body is `{"request": {…}}`. Parsed against the fixture `software-factory-loops.json` key `telemetryReview`. `services` empty: every service whose `service.namespace` equals the product |
 | Output | the answer of the contract: `{status quiet\|findings\|unavailable, findings[], read{services, queries}, reason}`. This row never returns `findings` |
 | Shape | one journaled step, `gather` (code, read-only), then `decide` in code on the bundle |
 | Idempotency | the caller's key (`agw run`); `gather` is journaled, so a resumed run decides on the bundle it read |
