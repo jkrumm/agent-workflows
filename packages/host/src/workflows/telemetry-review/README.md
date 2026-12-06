@@ -47,9 +47,11 @@ A service under 500 requests a day is dropped. `decide` then says, from the bund
 - **probe** → `quiet` unless some error pattern's count, or some span's p95, stands above its seven-day baseline on both of the
   last two daily reads. A pattern stands above at twice its baseline mean and at least 5 rows a day; a span p95 at 1.5 times and 50 ms
   over its baseline (service_health's `latency_up` thresholds), counting days of at least 20 spans. A last day the window ends part-way
-  through is scaled to a day (pattern counts) and left out under a quarter of one.
+  through is scaled to a day (pattern counts) and left out under a quarter of one. A service whose span read returns no rows is an
+  incomplete read, not a flat one.
 - **weekly** → `quiet` with no fault flag (`error_rate_up, high_error_rate, latency_up, traffic_drop, missing_service, new_errors,
-  new_service`; `traffic_spike` and `low_volume` are context), no covering alert that fired or fires now, and an anonymous-row
+  new_service`; `traffic_spike` and `low_volume` are context), no covering alert that fired in its recorded history or fires now, no
+  covering alert left unread (a failed detail read, no history in the answer, or more than 20 for one service), and an anonymous-row
   share under 10 % in every service.
 
 Quiet is shown, never assumed: a read that failed (alerts, error counts, spans) leaves the run not quiet. If the sources or the

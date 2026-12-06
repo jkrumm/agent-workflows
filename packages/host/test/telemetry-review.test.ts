@@ -71,7 +71,7 @@ type World = {
   history?: string[]
   fail?: string[]
   /** the alert list reads, the detail of each does not */
-  failAlertDetail?: boolean
+  failAlertDetail?: boolean | 'no-history'
 }
 
 const spanRow = (span: string, bucket: string, p95: number, spans = 400) => ({
@@ -137,6 +137,7 @@ function hdxFor(world: World) {
       case 'clickstack_get_alert': {
         if (world.alerts === 'fail') throw new Error('alerts unreachable')
         if (args.id === undefined) return ok(world.alerts ?? [])
+        if (world.failAlertDetail === 'no-history') return ok({ id: args.id, name: 'x', state: 'OK' })
         if (world.failAlertDetail) throw new Error('alert detail unreachable')
         const history = world.history ?? ['OK', 'OK', 'OK']
         return ok({ id: args.id, name: 'x', state: history[0] ?? 'OK', history: history.map((state) => ({ state })) })
@@ -343,6 +344,10 @@ describe('decide', () => {
     [
       'a covering alert whose history cannot be read',
       { alerts: [{ id: 'a1', name: API, state: 'ALERT' }], failAlertDetail: true },
+    ],
+    [
+      'a covering alert whose detail has no history',
+      { alerts: [{ id: 'a1', name: API, state: 'OK' }], failAlertDetail: 'no-history' as const },
     ],
     ['error rows that cannot be counted', { fail: ['clickstack_table'] }],
   ] satisfies [string, World][])('a weekly with %s is not quiet', async (_name, world) => {
