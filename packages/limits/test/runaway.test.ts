@@ -898,6 +898,23 @@ describe("runaway cap, the run input's own cost bound", () => {
     expect(passes.result.status).toBe('done')
   })
 
+  test('a bad value is not warned about again when the run resumes', async () => {
+    const { cap, logger } = capWithSpy()
+    const info = {
+      runId: 'resume-run',
+      rootId: 'resume-run',
+      workflowId: 'cap.ask-resume',
+      version: 'v1',
+      purpose: 'test',
+      parentId: null,
+      input: { maxCostUsd: 'x' },
+      traceparent: null,
+    }
+    await cap.runPre?.({ ...info, resume: false })
+    await cap.runPre?.({ ...info, resume: true })
+    expect(logger.lines.filter((l) => l.message.includes('maxCostUsd'))).toHaveLength(1)
+  })
+
   test('a workflow held at a 2 dollar floor keeps a cap of 2 after 20 quiet done runs', async () => {
     await seedRuns(
       sql.pool,
