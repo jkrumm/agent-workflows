@@ -42,9 +42,9 @@ lead's worktree when there are any.
    target, the CLI's own help or version, the running service's logs and traces (`hdx_query`). A health route over the
    network is one your shell cannot read.
 4. **What did an earlier Issue with the same stall come to?** The case file's precedents, then `factory issue show` on
-   them and `factory read chain`. The same stall gets the same answer unless a fact changed; a wake that stalled again is
-   no fix.
-5. **The lead's work.** In its worktree: `git log`, `git status`, `git diff`, a log file the stall names.
+   them and `factory read chain`. A second stall of the same Issue is a new fact: read what the lead did since the last wake
+   before you answer.
+5. **The lead's work.** In its worktree: `git log`, `git status`, `git diff`, a log file the stall names. When the stall names a red `make check`, land or CI run, read the whole list of red gates in the log file the stall names and name every one in the note, with the fix for each, not only the first.
 6. **Logs and traces**, when the stall is about a running service: `hdx_query`.
 
 Stop once you have the deciding fact. Most stalls need one to three commands.
