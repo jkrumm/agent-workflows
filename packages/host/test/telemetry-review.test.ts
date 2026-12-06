@@ -839,6 +839,11 @@ describe('guardReview', () => {
       expect(guard([finding('q1', { paths: [path] })], { noGos: ['apps/legacy/'] }).findings).toEqual([])
   })
 
+  test('a root no-go entry blocks every path', () => {
+    for (const root of ['.', './', '/'])
+      expect(guard([finding('q1', { paths: ['apps/web/a.ts'] })], { noGos: [root] }).findings).toEqual([])
+  })
+
   test('a blank no-go entry blocks nothing', () => {
     expect(guard([finding('q1', { paths: ['.'] })], { noGos: ['  '] }).findings).toHaveLength(1)
   })
