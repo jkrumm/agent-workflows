@@ -6,9 +6,13 @@ export type Metric = (typeof METRICS)[number]
 /** One value per metric: cost in USD, tokens (input + output + cache read + reasoning), wall time in ms, steps. */
 export type Metrics = Record<Metric, number>
 
-/** Where a group of caps came from: the workflow's own history, or the static ceiling. */
+/**
+ * Where a group of caps came from: the workflow's own history, the static ceiling, or the caller's own bound on this
+ * run (`maxCostUsd` in its input), which can only lower the cost cap.
+ */
 export type CapBasis =
   | { kind: 'learned'; sample: number; factor: number }
+  | { kind: 'request'; maxCostUsd: number }
   | { kind: 'static'; sample: number; reason: 'below_sample_minimum' | 'history_unavailable' | 'history_pending' }
 
 /**
@@ -30,8 +34,12 @@ export type CapDecision = {
    * included.
    */
   observed: Metrics
-  /** Cost, tokens and wall time from the root workflow's caps, steps from this run's workflow. */
+  /**
+   * Cost, tokens and wall time from the root workflow's caps (cost lowered to the root run's `maxCostUsd` when that is
+   * smaller), steps from this run's workflow.
+   */
   caps: Metrics
+  /** `tree` is the request's basis when the request's cost cap is what `exceeded` names. */
   basis: { tree: CapBasis; steps: CapBasis }
   /** Usage reports without a price in the tree: cost is a lower bound and the token cap is the binding check. */
   unpricedCalls: number

@@ -819,3 +819,97 @@ describe('runaway cap, while an agent step runs', () => {
     }
   })
 })
+
+describe("runaway cap, the run input's own cost bound", () => {
+  const asking = (id: string) =>
+    defineWorkflow({
+      id,
+      version: 'v1',
+      input: z.object({ cost: z.number(), maxCostUsd: z.unknown().optional() }),
+      output: empty,
+      async run(ctx, { cost }) {
+        await ctx.step('a', (s) => {
+          s.addUsage(costUsage(cost, 1000))
+          return 1
+        })
+        await ctx.step('b', () => 2)
+        return {}
+      },
+    })
+
+  async function runWith(
+    id: string,
+    input: { cost: number; maxCostUsd?: unknown },
+    options: Partial<RunawayCapOptions> = {},
+  ) {
+    const wf = asking(id)
+    const spy = capWithSpy(options)
+    const rt = await started(testRuntime({ schema: db.schema, workflows: [wf], middleware: [spy.spied] }))
+    const result = await rt.wait((await rt.start(wf, input, { purpose: 'test' })).runId)
+    return { ...spy, result }
+  }
+
+  test('a request below the cap stops the run, and the record says whose limit it was', async () => {
+    const { result, thrown, decisions } = await runWith('cap.ask-low', { cost: 0.6, maxCostUsd: 0.5 })
+    expect(result.status).toBe('failed')
+    expect(thrown[0]).toMatchObject({
+      metric: 'cost',
+      cap: 0.5,
+      basis: { kind: 'request', maxCostUsd: 0.5 },
+    })
+    expect((thrown[0] as RunawayCapExceeded).message).toContain('requested by the run')
+    const refused = decisions.filter((d): d is CapDecision => d.rule === 'runaway-cap' && !d.allowed)
+    expect(refused[0]).toMatchObject({ caps: { cost: 0.5 }, basis: { tree: { kind: 'request', maxCostUsd: 0.5 } } })
+  })
+
+  test('a request never raises the cap: 9 under a 2 dollar ceiling stops at 2', async () => {
+    const { result, thrown } = await runWith(
+      'cap.ask-high',
+      { cost: 2.5, maxCostUsd: 9 },
+      { ceilings: { 'cap.ask-high': { cost: 2 } } },
+    )
+    expect(result.status).toBe('failed')
+    expect(thrown[0]).toMatchObject({ metric: 'cost', cap: 2 })
+    expect((thrown[0] as RunawayCapExceeded).basis.kind).toBe('static')
+  })
+
+  test('a run under its request passes', async () => {
+    const { result, thrown } = await runWith('cap.ask-ok', { cost: 0.4, maxCostUsd: 0.5 })
+    expect(result.status).toBe('done')
+    expect(thrown).toHaveLength(0)
+  })
+
+  test('no field, "x", -1, 0 and null behave as before; a bad value is logged once', async () => {
+    const ceilings = { ceilings: { 'cap.ask-none': { cost: 0.5 } } }
+    const none = await runWith('cap.ask-none', { cost: 0.6 }, ceilings)
+    expect(none.thrown[0]).toMatchObject({ metric: 'cost', cap: 0.5 })
+    expect((none.thrown[0] as RunawayCapExceeded).basis.kind).toBe('static')
+    expect(none.logger.lines.filter((l) => l.message.includes('maxCostUsd'))).toHaveLength(0)
+
+    for (const [i, bad] of ['x', -1, 0, null].entries()) {
+      const id = `cap.ask-bad${i}`
+      const ran = await runWith(id, { cost: 0.6, maxCostUsd: bad }, { ceilings: { [id]: { cost: 0.5 } } })
+      expect(ran.thrown[0]).toMatchObject({ metric: 'cost', cap: 0.5 })
+      expect((ran.thrown[0] as RunawayCapExceeded).basis.kind).toBe('static')
+      expect(ran.logger.lines.filter((l) => l.message.includes('maxCostUsd'))).toHaveLength(1)
+    }
+    // Ignored, not a limit: 0.6 dollars passes under the default 5 dollar ceiling.
+    const passes = await runWith('cap.ask-pass', { cost: 0.6, maxCostUsd: 'x' })
+    expect(passes.result.status).toBe('done')
+  })
+
+  test('a workflow held at a 2 dollar floor keeps a cap of 2 after 20 quiet done runs', async () => {
+    await seedRuns(
+      sql.pool,
+      db.schema,
+      'telemetry-review',
+      Array.from({ length: 20 }, () => ({ cost: 0, tokens: 0, wallMs: 50, steps: 1 })),
+    )
+    const held = { ceilings: { 'telemetry-review': { cost: 2 } }, floors: { 'telemetry-review': { cost: 2 } } }
+    const caps = await capWithSpy(held).cap.caps('telemetry-review')
+    expect(caps.values.cost).toBe(2)
+    expect(caps.basis.tree).toMatchObject({ kind: 'learned', sample: 20 })
+    // Without the floor the same history would cap at the default floor.
+    expect((await capWithSpy({ ceilings: held.ceilings }).cap.caps('telemetry-review')).values.cost).toBe(0.05)
+  })
+})
