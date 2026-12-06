@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CALLER_PATTERN, PROJECT_PATTERN } from '../../host/src/auth.ts'
-import { CALLER_NAME, callerHeaders, gitProject, PROJECT_NAME } from '../src/host.ts'
+import { CALLER_NAME, callerHeaders, callerTraceparent, gitProject, PROJECT_NAME } from '../src/host.ts'
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'agw-caller-')))
 afterAll(() => rmSync(base, { recursive: true, force: true }))
@@ -158,6 +158,27 @@ describe('caller headers', () => {
 
   test('a malformed AGW_CALLER is a usage error naming the rule', () => {
     expect(() => callerHeaders({ AGW_CALLER: 'Not Valid', HOME: base }, base)).toThrow(/AGW_CALLER must match/)
+  })
+
+  test('TRACEPARENT is taken only as a valid, non-zero version 00 value', () => {
+    expect(callerTraceparent({ TRACEPARENT: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01' })).toBe(
+      '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+    )
+    expect(callerTraceparent({ TRACEPARENT: ` 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01\n` })).toBe(
+      '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+    )
+    for (const bad of [
+      undefined,
+      '',
+      'nope',
+      '00-0AF7651916CD43DD8448EB211C80319C-B7AD6B7169203331-01',
+      '00-00000000000000000000000000000000-b7ad6b7169203331-01',
+      '00-0af7651916cd43dd8448eb211c80319c-0000000000000000-01',
+      '01-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+      '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01-extra',
+    ]) {
+      expect(callerTraceparent({ TRACEPARENT: bad })).toBeUndefined()
+    }
   })
 
   test('the CLI’s copies of the name rules are the host’s', () => {

@@ -188,6 +188,21 @@ describe('workflow start', () => {
     expect(bad.status).toBe(400)
   })
 
+  test("a traceparent header is the run's caller trace, and a wait does not change it", async () => {
+    const traceparent = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
+    const started = await t.json(
+      await t.call('/workflows/echo/say', { body: { text: 'traced' }, headers: { prefer: 'wait=10', traceparent } }),
+    )
+    expect(await run(started.body.runId)).toMatchObject({ traceparent, trace_id: '0af7651916cd43dd8448eb211c80319c' })
+    await t.call(`/runs/${started.body.runId}/wait`, {
+      method: 'POST',
+      headers: { prefer: 'wait=1', traceparent: 'x' },
+    })
+    expect(await run(started.body.runId)).toMatchObject({ traceparent, trace_id: '0af7651916cd43dd8448eb211c80319c' })
+    const plain = await t.json(await t.call('/workflows/echo/say', { body: {}, headers: { prefer: 'wait=10' } }))
+    expect((await run(plain.body.runId)).traceparent).toBeNull()
+  })
+
   test('a failed run is 200 with status failed and error.kind', async () => {
     const { status, body } = await t.json(
       await t.call('/workflows/boom/fail', { body: {}, headers: { prefer: 'wait=10' } }),

@@ -125,6 +125,20 @@ export function callerHeaders(
   return headers
 }
 
+const TRACEPARENT = /^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$/
+
+/**
+ * The caller's W3C `TRACEPARENT` (the factory hands one to what it spawns), sent as the `traceparent` header on a
+ * request that starts a run, so the run's trace joins the caller's. A value that is not a valid version 00 value, or
+ * names an all-zero trace or span id, is ignored without a word: tracing must never fail a call.
+ */
+export function callerTraceparent(env: Env): string | undefined {
+  const value = env.TRACEPARENT?.trim()
+  const match = value ? TRACEPARENT.exec(value) : null
+  if (!value || !match || /^0+$/.test(match[1]!) || /^0+$/.test(match[2]!)) return undefined
+  return value
+}
+
 export interface Reply {
   status: number
   body: unknown
@@ -373,6 +387,10 @@ export class Host {
     if (waitS !== undefined) headers.prefer = `wait=${waitS}`
     if (options.idempotencyKey) headers['idempotency-key'] = options.idempotencyKey
     if (this.env.AGW_PURPOSE) headers['x-agw-purpose'] = this.env.AGW_PURPOSE
+    // Every POST but a run command carries it; the host reads it only where a run starts. A wait, status or cancel of a run
+    // sends none, so the run keeps the trace stored on its row.
+    const traceparent = method === 'POST' && options.command?.x.kind !== 'run' ? callerTraceparent(this.env) : undefined
+    if (traceparent) headers.traceparent = traceparent
     this.#caller ??= callerHeaders(this.env, process.cwd())
     Object.assign(headers, this.#caller)
 

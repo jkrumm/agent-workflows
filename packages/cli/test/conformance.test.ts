@@ -480,6 +480,31 @@ describe('agw against the fake host', () => {
     expect(host.requests.at(-1)?.headers['x-agw-purpose']).toBe('eval')
   })
 
+  test('TRACEPARENT rides on the request that starts a run, never on a wait or status, and a bad value changes nothing', async () => {
+    const b = box()
+    const traceparent = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
+    const started = await agw(b, ['fixture', 'echo', 'traced'], { env: { TRACEPARENT: traceparent } })
+    expect(started.code).toBe(0)
+    expect(host.requests.findLast((q) => q.path === '/workflows/fixture/echo')?.headers.traceparent).toBe(traceparent)
+    const runId = String(started.json().runId)
+    await agw(b, ['run', 'status', runId], { env: { TRACEPARENT: traceparent } })
+    expect(host.requests.at(-1)?.headers.traceparent).toBeUndefined()
+    await agw(b, ['run', 'wait', runId], { env: { TRACEPARENT: traceparent } })
+    expect(host.requests.at(-1)?.headers.traceparent).toBeUndefined()
+    for (const bad of [
+      '',
+      'garbage',
+      '00-00000000000000000000000000000000-b7ad6b7169203331-01',
+      '01-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+    ]) {
+      const r = await agw(b, ['fixture', 'echo', 'plain'], { env: { TRACEPARENT: bad } })
+      expect(r.code).toBe(0)
+      expect(host.requests.findLast((q) => q.path === '/workflows/fixture/echo')?.headers.traceparent).toBeUndefined()
+    }
+    await agw(b, ['fixture', 'echo', 'plain'])
+    expect(host.requests.findLast((q) => q.path === '/workflows/fixture/echo')?.headers.traceparent).toBeUndefined()
+  })
+
   test('schema works offline with the host down', async () => {
     const own = await startFakeHost()
     const b = sandbox({ AGW_URL: own.url, AGW_API_SECRET: own.secret })
