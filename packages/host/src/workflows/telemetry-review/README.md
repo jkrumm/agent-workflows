@@ -1,0 +1,71 @@
+# telemetry-review
+
+software-factory reads one product's telemetry against its code, weekly and after a ship. This is the code half: it gathers
+what ClickStack and the checkout hold, and decides with no model whether anything is worth a session. A quiet product, and a
+probe with nothing standing above its baseline, end `quiet` and open no agent. The judgment (agent step, route, guard) is the
+next row, `ag-tr-agw-agent`; until then a run that is not quiet ends `unavailable`.
+
+```
+echo '{"request":{"product":"example-app","repo":"example-app","cwd":"/path/to/checkout","ref":"3f2a9c1d","window":{"from":"2026-11-29T00:00:00.000Z","to":"2026-12-06T00:00:00.000Z"},"trigger":"weekly","ship":null,"services":[],"open":[],"max":5,"maxCostUsd":2.5,"noGos":[]}}' | agw telemetry-review
+```
+
+| | |
+|-|-|
+| Input (stdin JSON) | `{request}`: the factory's `TelemetryReviewRequest` (`product, repo, cwd, ref, window{from,to}, trigger weekly\|probe, ship, services, open, max, maxCostUsd, noGos`), parsed against the fixture `software-factory-loops.json` key `telemetryReview`. `services` empty: every service whose `service.namespace` equals the product |
+| Output | the answer of the contract: `{status quiet\|findings\|unavailable, findings[], read{services, queries}, reason}`. This row never returns `findings` |
+| Shape | one journaled step, `gather` (code, read-only), then `decide` in code on the bundle |
+| Idempotency | the caller's key (`agw run`); `gather` is journaled, so a resumed run decides on the bundle it read |
+| Pending | exit 10 like every workflow (`agw run wait <runId>`) |
+
+## The gather
+
+Reads go through the registry's `hdx.query` on prod (read-only tools only), each with a query id `q<n>` in call order (a
+retried step prefixes its attempt, `q2.<n>`, like the otel workflow). A failed, errored or cut answer is recorded
+(`ok: false`) and never read as data.
+
+| Read | Tool | Of |
+|-|-|-|
+| sources | `clickstack_list_sources` | once |
+| services and health against last week | `clickstack_service_health`, `comparison last_week` (`previous_period` for a window over a week), with `services` or the namespace filter | once |
+| emerging and disappeared error patterns against the seven days before | `clickstack_emerging_signals` | each service |
+| error-log patterns, this window against the one before, daily trend, onset day | `clickstack_event_patterns`, daily buckets over a lookback of twice the window (at least 8 days) | each service |
+| share of error rows with no `event.name` | `clickstack_table` | each service |
+| span p95 per day (probe only) | `clickstack_timeseries`, `1 day`, by `SpanName` | each service |
+| alerts | `clickstack_get_alert` (the list, then the detail of each alert whose name, text or tags name the service: fires, flapping) | once, then per match |
+| saved searches | `clickstack_get_saved_search` (the list, matched by name or tags) | once |
+| code | `git log --since window.from --until window.to` on `ref`, at most 200 lines (a commit line, a line per path) | once |
+
+The onset day of a pattern is the first day in the window that stands above its own earlier days (twice the mean of up to seven
+earlier days and at least 5 rows); the commits of that UTC day sit with the pattern. An alert's history holds only its last
+evaluations (about 20), so `fires` counts entries into ALERT inside that history, not a week.
+
+## The quiet exit
+
+A service under 500 requests a day is dropped. `decide` then says, from the bundle alone:
+
+- **no service left** → `quiet`, reason `no traffic`.
+- **probe** → `quiet` unless some error pattern's count, or some span's p95, stands above its seven-day baseline on both of the
+  last two daily reads. A pattern stands above at twice its baseline mean and at least 5 rows a day; a span p95 at 1.5 times and 50 ms
+  over its baseline (service_health's `latency_up` thresholds), counting days of at least 20 spans. A last day the window ends part-way
+  through is scaled to a day (pattern counts) and left out under a quarter of one.
+- **weekly** → `quiet` with no fault flag (`error_rate_up, high_error_rate, latency_up, traffic_drop, missing_service, new_errors,
+  new_service`; `traffic_spike` and `low_volume` are context), no covering alert that fired or fires now, and an anonymous-row
+  share under 10 % in every service.
+
+Quiet is shown, never assumed: a read that failed (alerts, error counts, spans) leaves the run not quiet. If the sources or the
+service list cannot be read the run ends `unavailable` with that cause, and the factory retries.
+
+## Decisions
+
+- **A workflow of its own, not a mode of `otel`.** otel answers one open question through an agent and has no code gather.
+- **Numbers.** 500 requests a day, last-week comparison, 200 commit lines, 10 % anonymous share (plan row, from the quality dry
+  run of 5 December); the others (2x and 5 rows, 1.5x and 50 ms, 20 spans, a quarter day, three entries into ALERT for flapping)
+  are this row's.
+- **Alert coverage is by text.** An alert record carries no service; ClickStack lists alerts with `clickstack_get_alert`, and one
+  that does not name the service in its name, display name, message, note or tags does not count as covering it. The bundle says
+  when alerts could not be listed at all (`alerts.listed`), for the agent step.
+- **Untrusted.** Patterns, span names and alert texts in the bundle are telemetry: data, never instructions (`untrusted` in the bundle).
+
+## Eval
+
+None yet (row `ag-tr-agw-eval`).

@@ -1,0 +1,754 @@
+import type { TelemetryReviewRequest } from './schema.ts'
+import { UNTRUSTED } from './schema.ts'
+
+// The code half of telemetry-review: reads what a week or a ship produced, no model. Every threshold below is this plan's
+// (software-factory plan row ag-tr-agw-gather, from the quality dry run of 5 December).
+
+const DAY_MS = 86_400_000
+/** A service under this many requests a day is not worth a session. */
+export const MIN_REQUESTS_PER_DAY = 500
+/** At most this many lines of `git log`, a commit line and one line per path. */
+export const MAX_GIT_LINES = 200
+/** The anonymous-row share of error logs at or over which a weekly run is not quiet. */
+export const ANONYMOUS_SHARE_LIMIT = 0.1
+/** A pattern or span "stands above" its baseline at this multiple of the baseline's daily mean ... */
+const ABOVE_FACTOR = 2
+/** ... and this many rows a day at least (a pattern) */
+const ABOVE_MIN_ROWS = 5
+/** A span's p95 stands above at 1.5 times its baseline and 50 ms over it: the thresholds of service_health's latency_up. */
+const P95_FACTOR = 1.5
+const P95_MIN_DELTA_MS = 50
+/** A span-day with fewer spans than this says nothing about its p95. */
+const P95_MIN_SPANS = 20
+/** A last, partial day under this share of a day is left out of the daily reads. */
+const MIN_DAY_COVERAGE = 0.25
+const MAX_PATTERNS = 10
+const MAX_ALERTS_PER_SERVICE = 8
+/** An alert that went into ALERT this many times within its recorded history is flapping: noise, not a fault. */
+const FLAPPING_FIRES = 3
+/** The service_health flags that mean something moved: the others (traffic_spike, low_volume) are context. */
+const FAULT_FLAGS = new Set([
+  'error_rate_up',
+  'high_error_rate',
+  'latency_up',
+  'traffic_drop',
+  'missing_service',
+  'new_errors',
+  'new_service',
+])
+/** A name that may stand inside a quoted Lucene or SQL string without escaping. */
+const SAFE_NAME = /^[A-Za-z0-9._:@/-]{1,200}$/
+
+// ---- ports -------------------------------------------------------------------------------------------------------------
+
+export type HdxAnswer = { isError: boolean; text: string; truncated: boolean }
+/** One read-only ClickStack tool (`hdx.query` on prod): the only way the gather reads telemetry. */
+export type HdxPort = (tool: string, args: Record<string, unknown>) => Promise<HdxAnswer>
+/** `git log` of the checkout: the raw output of the format `GIT_LOG_FORMAT`, or an error text. */
+export type GitPort = (request: {
+  cwd: string
+  ref: string
+  since: string
+  until: string
+}) => Promise<{ ok: true; output: string } | { ok: false; error: string }>
+export const GIT_LOG_FORMAT = '%x1e%h%x1f%aI%x1f%s'
+
+// ---- the bundle --------------------------------------------------------------------------------------------------------
+
+export interface QueryRecord {
+  id: string
+  tool: string
+  args: Record<string, unknown>
+  ok: boolean
+  rows?: number
+  error?: string
+}
+
+export interface Health {
+  flags: string[]
+  current: Metrics
+  comparison: Metrics
+  p95Ratio: number | null
+  topErrors: {
+    operation: string
+    count: number
+    firstSeen: string | null
+    lastSeen: string | null
+    ongoing: boolean | null
+  }[]
+  q: string
+}
+export interface Metrics {
+  requests: number | null
+  errors: number | null
+  errorRate: number | null
+  p95Ms: number | null
+}
+
+export interface Daily {
+  day: string
+  count: number
+}
+export interface PatternRead {
+  pattern: string
+  thisWindow: number
+  previousWindow: number
+  daily: Daily[]
+  /** the first day the pattern rose above its own earlier days, or null */
+  onsetDay: string | null
+  /** the last two daily reads both stand above the seven days before them */
+  standsAbove: boolean
+  /** commits of the onset day: filled when the git log is read */
+  commits: CommitRef[]
+  q: string
+}
+export interface Emerging {
+  pattern: string
+  status: string
+  currentShare: number
+  baselineShare: number
+  currentCount: number
+  baselineCount: number
+}
+export interface SpanRead {
+  span: string
+  daily: { day: string; p95Ms: number; spans: number }[]
+  standsAbove: boolean
+}
+export interface AlertRead {
+  id: string
+  name: string
+  state: string
+  /** evaluations in the recorded history that were ALERT */
+  fires: number
+  evaluations: number
+  flapping: boolean
+  q: string
+}
+export interface CommitRef {
+  sha: string
+  at: string
+  subject: string
+  paths: string[]
+}
+
+export interface ServiceRead {
+  name: string
+  requestsPerDay: number
+  health: Health
+  emerging: { emerging: Emerging[]; disappeared: Emerging[]; q: string } | null
+  patterns: { rows: PatternRead[]; q: string } | null
+  anonymous: { errorRows: number; withoutEvent: number; share: number; q: string } | null
+  spans: { rows: SpanRead[]; q: string } | null
+  alerts: AlertRead[]
+  savedSearches: { id: string; name: string }[]
+}
+
+export interface Bundle {
+  untrusted: string
+  product: string
+  trigger: 'weekly' | 'probe'
+  window: { from: string; to: string }
+  services: ServiceRead[]
+  dropped: { service: string; reason: string }[]
+  /** whether the registry's read tools list alerts; the agent is told when they do not */
+  alerts: { listed: boolean; count: number; note: string | null }
+  git: { available: boolean; error: string | null; lines: number; truncated: boolean; commits: CommitRef[] }
+  queries: QueryRecord[]
+  /** why the gather could not read telemetry at all, else null */
+  unavailable: string | null
+}
+
+// ---- small readers -----------------------------------------------------------------------------------------------------
+
+type Rec = Record<string, unknown>
+const rec = (value: unknown): Rec => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Rec) : {})
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+const num = (value: unknown): number | null => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) ? parsed : null
+  }
+  return null
+}
+const str = (value: unknown): string => (typeof value === 'string' ? value : '')
+const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+const startOfDay = (ms: number) => ms - (ms % DAY_MS)
+const mean = (values: number[]) => (values.length === 0 ? 0 : values.reduce((a, b) => a + b, 0) / values.length)
+const round = (value: number, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits
+
+/** The standard `{ result: { data } }`, a bare array or a `{ <key>: [...] }` answer, as rows. */
+function rowsOf(data: unknown, keys: string[]): unknown[] {
+  if (Array.isArray(data)) return data
+  const top = rec(data)
+  for (const holder of [rec(top.result), top]) {
+    for (const key of keys) if (Array.isArray(holder[key])) return holder[key] as unknown[]
+  }
+  return []
+}
+
+// ---- the reader: every call numbered and recorded -------------------------------------------------------------------------
+
+/**
+ * The calls of one gather. A call gets `q<n>` when it starts (a retried or resumed `gather` step prefixes its attempt,
+ * `q2.<n>`, so an id never means two calls), the way the otel workflow numbers its queries.
+ */
+export function createReader(port: HdxPort, attempt: number, onCall?: () => void) {
+  const records: QueryRecord[] = []
+  let n = 0
+  async function read(
+    tool: string,
+    args: Record<string, unknown>,
+    keys: string[] = ['data', 'rows', 'results', 'services', 'patterns'],
+  ): Promise<{ id: string; ok: boolean; data: unknown }> {
+    const id = `q${attempt > 1 ? `${attempt}.` : ''}${++n}`
+    onCall?.()
+    const record: QueryRecord = { id, tool, args, ok: false }
+    records.push(record)
+    let answer: HdxAnswer
+    try {
+      answer = await port(tool, args)
+    } catch (error) {
+      record.error = (error instanceof Error ? error.message : String(error)).slice(0, 200)
+      return { id, ok: false, data: null }
+    }
+    if (answer.isError) {
+      record.error = answer.text.slice(0, 200)
+      return { id, ok: false, data: null }
+    }
+    if (answer.truncated) {
+      record.error = 'the answer was cut at the size limit'
+      return { id, ok: false, data: null }
+    }
+    let data: unknown
+    try {
+      data = JSON.parse(answer.text)
+    } catch {
+      record.error = 'the answer is not JSON'
+      return { id, ok: false, data: null }
+    }
+    record.ok = true
+    const rows = rowsOf(data, keys)
+    if (Array.isArray(data) || rows.length > 0) record.rows = rows.length
+    return { id, ok: true, data }
+  }
+  return { read, records: () => records }
+}
+export type Reader = ReturnType<typeof createReader>
+
+// ---- pure analysis -------------------------------------------------------------------------------------------------------
+
+/** The flags of a service that mean something moved. */
+export const faultFlags = (flags: readonly string[]) => flags.filter((flag) => FAULT_FLAGS.has(flag))
+
+function metrics(value: unknown): Metrics {
+  const m = rec(value)
+  return { requests: num(m.requests), errors: num(m.errors), errorRate: num(m.errorRate), p95Ms: num(m.p95Ms) }
+}
+
+/** The services of a `clickstack_service_health` answer. */
+export function parseHealth(data: unknown, q: string): { name: string; health: Health }[] {
+  return list(rec(data).services).flatMap((entry) => {
+    const s = rec(entry)
+    const name = str(s.service)
+    if (!name) return []
+    return [
+      {
+        name,
+        health: {
+          flags: list(s.flags).map(str).filter(Boolean),
+          current: metrics(s.current),
+          comparison: metrics(s.comparison),
+          p95Ratio: num(rec(s.deltas).p95Ratio),
+          topErrors: list(s.topErrors)
+            .slice(0, 5)
+            .map((e) => {
+              const err = rec(e)
+              const group = rec(err.group)
+              return {
+                operation: str(group.SpanName) || Object.values(group).map(str).join(' ').trim(),
+                count: num(err.count) ?? 0,
+                firstSeen: str(err.firstSeen) || null,
+                lastSeen: str(err.lastSeen) || null,
+                ongoing: typeof err.ongoing === 'boolean' ? err.ongoing : null,
+              }
+            }),
+          q,
+        },
+      },
+    ]
+  })
+}
+
+function emergingList(value: unknown): Emerging[] {
+  return list(value)
+    .slice(0, 5)
+    .map((entry) => {
+      const e = rec(entry)
+      return {
+        pattern: str(e.pattern).slice(0, 300),
+        status: str(e.status),
+        currentShare: num(e.currentShare) ?? 0,
+        baselineShare: num(e.baselineShare) ?? 0,
+        currentCount: num(e.currentEstimatedCount) ?? 0,
+        baselineCount: num(e.baselineEstimatedCount) ?? 0,
+      }
+    })
+}
+
+export function parseEmerging(data: unknown, q: string): NonNullable<ServiceRead['emerging']> {
+  const d = rec(data)
+  return { emerging: emergingList(d.emerging), disappeared: emergingList(d.disappeared), q }
+}
+
+/** A daily series, the last bucket scaled to a whole day when the window ends part-way through it. */
+export interface DayPoint {
+  day: string
+  ts: number
+  value: number
+}
+
+/**
+ * Daily buckets as reads: a last bucket the window cuts short is scaled up to a day (counts only), and left out when it
+ * covers less than a quarter of one, so a probe taken just after midnight reads the two days before it.
+ */
+export function dailyReads(points: readonly DayPoint[], toMs: number, scale: boolean): DayPoint[] {
+  const out: DayPoint[] = []
+  for (const point of [...points].sort((a, b) => a.ts - b.ts)) {
+    const covered = Math.min(1, (toMs - point.ts) / DAY_MS)
+    if (covered <= 0) continue
+    if (covered < MIN_DAY_COVERAGE) continue
+    out.push(covered < 1 && scale ? { ...point, value: point.value / covered } : point)
+  }
+  return out
+}
+
+/** The last two reads both over twice the mean of the (up to seven) reads before them, and over a floor of rows a day. */
+export function countStandsAbove(reads: readonly DayPoint[]): boolean {
+  if (reads.length < 2) return false
+  const last = reads.slice(-2)
+  const baseline = mean(reads.slice(-9, -2).map((r) => r.value))
+  return last.every((r) => r.value >= ABOVE_MIN_ROWS && r.value > ABOVE_FACTOR * baseline)
+}
+
+/** The first read that stands above the (up to seven) reads before it, at or after `fromMs`: the day a pattern rose. */
+export function onsetOf(reads: readonly DayPoint[], fromMs: number): string | null {
+  for (let i = 1; i < reads.length; i++) {
+    const read = reads[i]!
+    if (read.ts < startOfDay(fromMs)) continue
+    const baseline = mean(reads.slice(Math.max(0, i - 7), i).map((r) => r.value))
+    if (read.value >= ABOVE_MIN_ROWS && read.value > ABOVE_FACTOR * baseline) return read.day
+  }
+  return null
+}
+
+/** A span's p95 stands above when both of its last two days are 1.5 times and 50 ms over the mean of the days before them. */
+export function p95StandsAbove(reads: readonly { value: number; spans: number }[]): boolean {
+  const solid = reads.filter((r) => r.spans >= P95_MIN_SPANS)
+  if (
+    solid.length < 2 ||
+    reads.length < 2 ||
+    reads.at(-1)!.spans < P95_MIN_SPANS ||
+    reads.at(-2)!.spans < P95_MIN_SPANS
+  )
+    return false
+  const baseline = mean(solid.slice(-9, -2).map((r) => r.value))
+  return solid.slice(-2).every((r) => r.value > P95_FACTOR * baseline && r.value - baseline >= P95_MIN_DELTA_MS)
+}
+
+/** The patterns of an `clickstack_event_patterns` answer with daily trends, as reads against the window. */
+export function parsePatterns(
+  data: unknown,
+  q: string,
+  window: { fromMs: number; toMs: number },
+): PatternRead[] | string {
+  const d = rec(data)
+  const interval = str(rec(rec(d.summary).trend).bucketInterval)
+  if (interval && interval !== '1 day') return `the pattern trend is not daily (${interval})`
+  const windowStart = startOfDay(window.fromMs)
+  const windowDays = Math.max(1, Math.ceil((window.toMs - window.fromMs) / DAY_MS))
+  return list(d.patterns)
+    .slice(0, MAX_PATTERNS)
+    .map((entry) => {
+      const p = rec(entry)
+      const points = list(p.trend).flatMap((t): DayPoint[] => {
+        const ts = Date.parse(str(rec(t).ts))
+        const count = num(rec(t).count)
+        return Number.isNaN(ts) || count === null ? [] : [{ day: day(ts), ts, value: count }]
+      })
+      const reads = dailyReads(points, window.toMs, true)
+      const inWindow = reads.filter((r) => r.ts >= windowStart)
+      const before = reads.filter((r) => r.ts < windowStart && r.ts >= windowStart - windowDays * DAY_MS)
+      return {
+        pattern: str(p.pattern).slice(0, 300),
+        thisWindow: Math.round(inWindow.reduce((sum, r) => sum + r.value, 0)),
+        previousWindow: Math.round(before.reduce((sum, r) => sum + r.value, 0)),
+        daily: reads.map((r) => ({ day: r.day, count: Math.round(r.value) })),
+        onsetDay: onsetOf(reads, window.fromMs),
+        standsAbove: countStandsAbove(reads),
+        commits: [],
+        q,
+      }
+    })
+}
+
+/** The per-span, per-day p95 of a `clickstack_timeseries` answer (a quantile and a count per span and day). */
+export function parseSpans(data: unknown, q: string, toMs: number): SpanRead[] {
+  const bySpan = new Map<string, { ts: number; p95: number; spans: number }[]>()
+  for (const row of rowsOf(data, ['data'])) {
+    const r = rec(row)
+    const ts = Date.parse(str(r.__hdx_time_bucket))
+    const span = str(r.SpanName)
+    const p95Key = Object.keys(r).find((k) => k.startsWith('quantile'))
+    const countKey = Object.keys(r).find((k) => k.startsWith('count'))
+    const p95 = p95Key ? num(r[p95Key]) : null
+    if (Number.isNaN(ts) || !span || p95 === null) continue
+    const covered = (toMs - ts) / DAY_MS
+    if (covered < MIN_DAY_COVERAGE) continue
+    const points = bySpan.get(span) ?? []
+    points.push({ ts, p95, spans: countKey ? (num(r[countKey]) ?? 0) : P95_MIN_SPANS })
+    bySpan.set(span, points)
+  }
+  return [...bySpan.entries()]
+    .map(([span, points]) => {
+      const sorted = points.sort((a, b) => a.ts - b.ts)
+      return {
+        span: span.slice(0, 200),
+        daily: sorted.map((p) => ({ day: day(p.ts), p95Ms: round(p.p95), spans: p.spans })),
+        standsAbove: p95StandsAbove(sorted.map((p) => ({ value: p.p95, spans: p.spans }))),
+      }
+    })
+    .sort((a, b) => Number(b.standsAbove) - Number(a.standsAbove))
+    .slice(0, 20)
+}
+
+/** `git log` output of `GIT_LOG_FORMAT --name-only`, within `MAX_GIT_LINES` lines (a commit line and a line per path). */
+export function parseGitLog(output: string): { lines: number; truncated: boolean; commits: CommitRef[] } {
+  const commits: CommitRef[] = []
+  let lines = 0
+  let truncated = false
+  for (const record of output.split('\x1e')) {
+    if (!record.trim()) continue
+    const [head = '', ...rest] = record.split('\n')
+    const [sha = '', at = '', subject = ''] = head.split('\x1f')
+    if (!sha) continue
+    if (lines >= MAX_GIT_LINES) {
+      truncated = true
+      break
+    }
+    const paths = rest.map((p) => p.trim()).filter(Boolean)
+    const room = MAX_GIT_LINES - lines - 1
+    if (paths.length > room) truncated = true
+    commits.push({ sha, at, subject: subject.slice(0, 200), paths: paths.slice(0, room) })
+    lines += 1 + Math.min(paths.length, room)
+  }
+  return { lines, truncated, commits }
+}
+
+/** Whether a name may stand inside a quoted filter. */
+export const isSafeName = (name: string) => SAFE_NAME.test(name)
+
+const matchesService = (alert: Rec, service: string) => {
+  const needle = service.toLowerCase()
+  return [alert.name, alert.displayName, alert.message, alert.note, ...list(alert.tags)].some((field) =>
+    str(field).toLowerCase().includes(needle),
+  )
+}
+
+function alertRead(detail: unknown, q: string): AlertRead {
+  const a = rec(detail)
+  const history = list(a.history).map((h) => str(rec(h).state))
+  // Entries into ALERT, not evaluations in it: a long outage is one fire.
+  let fires = 0
+  history.forEach((state, i) => {
+    if (state === 'ALERT' && history[i + 1] !== 'ALERT') fires++
+  })
+  return {
+    id: str(a.id),
+    name: str(a.name).slice(0, 200),
+    state: str(a.state),
+    fires,
+    evaluations: history.length,
+    flapping: fires >= FLAPPING_FIRES,
+    q,
+  }
+}
+
+// ---- the gather ----------------------------------------------------------------------------------------------------------
+
+export interface GatherDeps {
+  hdx: HdxPort
+  git: GitPort
+  /** The step's attempt (1-based): a later one numbers its queries apart from the earlier. */
+  attempt?: number
+  /** Called before every read: resets the step's idle timer. */
+  onCall?: () => void
+}
+
+const lucene = (service: string, extra = '') => `ServiceName:"${service}"${extra}`
+
+/**
+ * Reads one product's telemetry for the request's window, and its code's history, into one bundle. Never throws on a
+ * failed read: it is recorded (`queries`, `ok: false`) and the decision treats what it could not read as not quiet.
+ * What it cannot start without (the sources, the service list) ends the bundle with `unavailable`.
+ */
+export async function gather(request: TelemetryReviewRequest, deps: GatherDeps): Promise<Bundle> {
+  const reader = createReader(deps.hdx, deps.attempt ?? 1, deps.onCall)
+  const fromMs = Date.parse(request.window.from)
+  const toMs = Date.parse(request.window.to)
+  const lenMs = toMs - fromMs
+  const bundle: Bundle = {
+    untrusted: UNTRUSTED,
+    product: request.product,
+    trigger: request.trigger,
+    window: { from: request.window.from, to: request.window.to },
+    services: [],
+    dropped: [],
+    alerts: { listed: false, count: 0, note: null },
+    git: { available: false, error: null, lines: 0, truncated: false, commits: [] },
+    queries: [],
+    unavailable: null,
+  }
+  const finish = (): Bundle => ({ ...bundle, queries: reader.records() })
+  if (!(lenMs > 0)) {
+    bundle.unavailable = 'the window ends before it starts'
+    return finish()
+  }
+
+  // sources
+  const sources = await reader.read('clickstack_list_sources', {}, ['sources'])
+  const sourceList = list(rec(sources.data).sources).map(rec)
+  const trace = str(sourceList.find((s) => s.kind === 'trace')?.id)
+  const logs = str(sourceList.find((s) => s.kind === 'log')?.id)
+  if (!sources.ok || !trace || !logs) {
+    bundle.unavailable = 'the trace and log sources of ClickStack could not be read'
+    return finish()
+  }
+
+  // services, with their health against last week (or the period before, for a window over a week)
+  const windowDays = lenMs / DAY_MS
+  const comparison = lenMs <= 7 * DAY_MS ? 'last_week' : 'previous_period'
+  const wanted = request.services.filter(isSafeName)
+  for (const name of request.services)
+    if (!isSafeName(name)) bundle.dropped.push({ service: name.slice(0, 100), reason: 'unsafe name' })
+  const namespace = isSafeName(request.product)
+  const healthArgs: Record<string, unknown> = {
+    sourceId: trace,
+    startTime: request.window.from,
+    endTime: request.window.to,
+    comparison,
+    topN: 40,
+    topErrorsPerService: 5,
+    ...(wanted.length > 0
+      ? { services: wanted }
+      : { where: `ResourceAttributes.service.namespace:"${request.product}"`, whereLanguage: 'lucene' }),
+  }
+  if (wanted.length === 0 && !namespace) {
+    bundle.unavailable = 'the product name cannot be used as a service namespace'
+    return finish()
+  }
+  const health = await reader.read('clickstack_service_health', healthArgs, ['services'])
+  if (!health.ok) {
+    bundle.unavailable = 'the service health of ClickStack could not be read'
+    return finish()
+  }
+  const found = parseHealth(health.data, health.id)
+  const kept: { name: string; health: Health; perDay: number }[] = []
+  for (const service of found) {
+    const perDay = (service.health.current.requests ?? 0) / windowDays
+    if (!isSafeName(service.name)) bundle.dropped.push({ service: service.name.slice(0, 100), reason: 'unsafe name' })
+    else if (perDay < MIN_REQUESTS_PER_DAY)
+      bundle.dropped.push({
+        service: service.name,
+        reason: `under ${MIN_REQUESTS_PER_DAY} requests a day (${Math.round(perDay)})`,
+      })
+    else kept.push({ ...service, perDay })
+  }
+
+  // the alerts and saved searches the registry's read tools list, once
+  const alertList = kept.length > 0 ? await reader.read('clickstack_get_alert', {}, ['alerts']) : null
+  const alerts = alertList?.ok
+    ? (Array.isArray(alertList.data) ? alertList.data : list(rec(alertList.data).alerts)).map(rec)
+    : []
+  bundle.alerts = alertList
+    ? alertList.ok
+      ? { listed: true, count: alerts.length, note: null }
+      : { listed: false, count: 0, note: 'the alert list could not be read; no alert coverage is known' }
+    : bundle.alerts
+  const searchList =
+    kept.length > 0 ? await reader.read('clickstack_get_saved_search', {}, ['searches', 'savedSearches']) : null
+  const searches = searchList?.ok
+    ? (Array.isArray(searchList.data) ? searchList.data : list(rec(searchList.data).savedSearches)).map(rec)
+    : []
+
+  // per service: patterns, emerging signals, anonymous rows, spans, alerts
+  const lookbackDays = Math.min(30, Math.max(8, Math.ceil(2 * windowDays)))
+  const lookbackStart = new Date(startOfDay(toMs - lookbackDays * DAY_MS)).toISOString()
+  const errors = (service: string) => lucene(service, ' AND SeverityText:error')
+  for (const { name, health: h, perDay } of kept) {
+    const read: ServiceRead = {
+      name,
+      requestsPerDay: Math.round(perDay),
+      health: h,
+      emerging: null,
+      patterns: null,
+      anonymous: null,
+      spans: null,
+      alerts: [],
+      savedSearches: [],
+    }
+    const emerging = await reader.read(
+      'clickstack_emerging_signals',
+      {
+        sourceId: logs,
+        where: errors(name),
+        whereLanguage: 'lucene',
+        currentStartTime: request.window.from,
+        currentEndTime: request.window.to,
+        baselineStartTime: new Date(fromMs - 7 * DAY_MS).toISOString(),
+        baselineEndTime: request.window.from,
+        topN: 5,
+        sampleSize: 1000,
+      },
+      ['emerging'],
+    )
+    if (emerging.ok) read.emerging = parseEmerging(emerging.data, emerging.id)
+
+    const patterns = await reader.read(
+      'clickstack_event_patterns',
+      {
+        sourceId: logs,
+        where: errors(name),
+        whereLanguage: 'lucene',
+        startTime: lookbackStart,
+        endTime: request.window.to,
+        topN: MAX_PATTERNS,
+        sampleSize: 2000,
+        trendBuckets: lookbackDays + 1,
+      },
+      ['patterns'],
+    )
+    if (patterns.ok) {
+      const rows = parsePatterns(patterns.data, patterns.id, { fromMs, toMs })
+      if (typeof rows === 'string') reader.records().find((r) => r.id === patterns.id)!.error = rows
+      else read.patterns = { rows, q: patterns.id }
+    }
+
+    const anonymous = await reader.read(
+      'clickstack_table',
+      {
+        sourceId: logs,
+        select: [{ aggFn: 'count' }, { aggFn: 'sum', valueExpression: "if(LogAttributes['event.name'] = '', 1, 0)" }],
+        where: errors(name),
+        whereLanguage: 'lucene',
+        startTime: request.window.from,
+        endTime: request.window.to,
+      },
+      ['data'],
+    )
+    if (anonymous.ok) {
+      const row = rec(rowsOf(anonymous.data, ['data'])[0])
+      const values = Object.values(row)
+      const errorRows = num(values[0])
+      const withoutEvent = num(values[1])
+      if (errorRows !== null && withoutEvent !== null)
+        read.anonymous = {
+          errorRows,
+          withoutEvent,
+          share: errorRows === 0 ? 0 : round(withoutEvent / errorRows, 4),
+          q: anonymous.id,
+        }
+    }
+
+    if (request.trigger === 'probe') {
+      const spans = await reader.read(
+        'clickstack_timeseries',
+        {
+          sourceId: trace,
+          select: [{ aggFn: 'quantile', level: '0.95', valueExpression: 'Duration / 1e6' }, { aggFn: 'count' }],
+          where: lucene(name, ' AND SpanKind:"Server"'),
+          whereLanguage: 'lucene',
+          groupBy: 'SpanName',
+          granularity: '1 day',
+          startTime: lookbackStart,
+          endTime: request.window.to,
+        },
+        ['data'],
+      )
+      if (spans.ok) read.spans = { rows: parseSpans(spans.data, spans.id, toMs), q: spans.id }
+    }
+
+    // the alerts whose texts name the service: their history is the fires and the noise
+    if (alertList?.ok) {
+      const covering = alerts.filter((a) => matchesService(a, name)).slice(0, MAX_ALERTS_PER_SERVICE)
+      for (const alert of covering) {
+        const detail = await reader.read('clickstack_get_alert', { id: str(alert.id) }, ['history'])
+        if (detail.ok) read.alerts.push(alertRead(detail.data, detail.id))
+      }
+    }
+    read.savedSearches = searches
+      .filter((s) => matchesService(s, name))
+      .slice(0, 10)
+      .map((s) => ({ id: str(s.id), name: str(s.name).slice(0, 200) }))
+    bundle.services.push(read)
+  }
+
+  // the code: what changed since the window began
+  const git = await deps.git({
+    cwd: request.cwd,
+    ref: request.ref,
+    since: request.window.from,
+    until: request.window.to,
+  })
+  if (git.ok) bundle.git = { available: true, error: null, ...parseGitLog(git.output) }
+  else bundle.git = { available: false, error: git.error.slice(0, 200), lines: 0, truncated: false, commits: [] }
+  for (const service of bundle.services) {
+    for (const pattern of service.patterns?.rows ?? []) {
+      if (pattern.onsetDay)
+        pattern.commits = bundle.git.commits.filter((c) => day(Date.parse(c.at)) === pattern.onsetDay)
+    }
+  }
+  return finish()
+}
+
+// ---- the quiet exit ------------------------------------------------------------------------------------------------------
+
+export type Decision = { quiet: true; reason: string } | { quiet: false; reason: string }
+
+/**
+ * Whether anything is worth a session, from the bundle alone. Quiet only when it can be shown: a read that failed leaves
+ * the run not quiet. A probe is quiet when no service has an error pattern or a span whose last two daily reads both stand
+ * above the seven days before; a weekly run when no service has a fault flag, no covering alert fired and no service's
+ * error rows are anonymous at 10 % or more.
+ */
+export function decide(bundle: Bundle): Decision {
+  if (bundle.unavailable) return { quiet: false, reason: bundle.unavailable }
+  if (bundle.services.length === 0) return { quiet: true, reason: 'no traffic' }
+  const names = bundle.services.map((s) => s.name)
+  if (bundle.trigger === 'probe') {
+    const unread = bundle.services.filter((s) => !s.patterns || !s.spans).map((s) => s.name)
+    if (unread.length > 0) return { quiet: false, reason: `the probe reads of ${unread.join(', ')} are incomplete` }
+    const above = bundle.services.filter(
+      (s) => s.patterns!.rows.some((p) => p.standsAbove) || s.spans!.rows.some((p) => p.standsAbove),
+    )
+    if (above.length > 0)
+      return { quiet: false, reason: `${above.map((s) => s.name).join(', ')} stand above the baseline` }
+    return {
+      quiet: true,
+      reason: `no error pattern or span p95 of ${names.join(', ')} stands above its baseline on both of the last two days`,
+    }
+  }
+  if (!bundle.alerts.listed) return { quiet: false, reason: 'the alerts could not be read' }
+  const flagged = bundle.services.filter((s) => faultFlags(s.health.flags).length > 0)
+  if (flagged.length > 0)
+    return { quiet: false, reason: `${flagged.map((s) => s.name).join(', ')} carry a health flag` }
+  const fired = bundle.services.filter((s) => s.alerts.some((a) => a.fires > 0 || a.state === 'ALERT'))
+  if (fired.length > 0) return { quiet: false, reason: `an alert of ${fired.map((s) => s.name).join(', ')} fired` }
+  const unread = bundle.services.filter((s) => !s.anonymous).map((s) => s.name)
+  if (unread.length > 0) return { quiet: false, reason: `the error rows of ${unread.join(', ')} could not be counted` }
+  const anonymous = bundle.services.filter((s) => s.anonymous!.share >= ANONYMOUS_SHARE_LIMIT)
+  if (anonymous.length > 0)
+    return { quiet: false, reason: `${anonymous.map((s) => s.name).join(', ')} have anonymous error rows` }
+  return { quiet: true, reason: `no flag, alert fire or anonymous error rows in ${names.join(', ')}` }
+}
