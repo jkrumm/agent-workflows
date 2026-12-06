@@ -110,6 +110,20 @@ Scorer (`scorer.ts`, deterministic): `valid`, `status`, `types` (every expected 
 citing a query that returned rows, from a replay of the gather and the guard's rule: `isGrounded` of otel stops at the data tools
 and would fail an alert finding). A case passes when every score it has is 1; the plan's line is five of six.
 
+### Runs
+
+Recorded on 6 December 2026, on the release of the change that added the suite (`agw eval run telemetry-review --yes`, fingerprint
+`5bab24a3c766`, about 25 cents a run; the two quiet cases open no agent).
+
+| Eval run | Passed | Misses |
+|-|-|-|
+| `01a24c46-090b-76da-808e-e1d46e55ab10` | 4 of 6 | `probe-p95-up-no-alert`: the agent found the slowdown and said no alert covers it, but filed it as `capture` (the alert ask sits inside it), so `types` is 0. `weekly-anonymous-error-rows`: answered `quiet` on 78 % anonymous error rows. |
+| `01a24c47-0b0e-77c8-aca7-229622c314d4` | 5 of 6 | `weekly-anonymous-error-rows`: `quiet` again. |
+
+Two runs are two samples of a model: the p95 case flipped between them, so read it as unstable. The anonymous-rows miss is the one
+the set shows: `decide` calls that case not quiet (the rows are 78 %), but `agents/telemetry-review` never names anonymous rows, so
+the agent reads the flat error pattern and answers `quiet`. Tuning against it is the next row; the set stays as recorded.
+
 The agent's own `hdx_query` calls reach the live prod ClickStack, where the example services have no rows: only the recorded
 reads ground a finding in an eval, and a run that cites an `a<n>` is ungrounded. The set measures the false-positive rate and the
 fix path, not a prompt's best score: tuning against it waits for a week of production answers.
