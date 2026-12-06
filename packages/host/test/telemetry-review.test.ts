@@ -840,9 +840,14 @@ describe('guardReview', () => {
   })
 
   test('a fix path that is the root or a directory holding a no-go area is dropped', () => {
-    for (const path of ['.', './', '/', 'apps', 'apps/'])
+    for (const path of ['.', './', '/', 'apps', 'apps/', '..', '../x'])
       expect(guard([finding('q1', { paths: [path] })], { noGos: ['apps/legacy/'] }).findings).toEqual([])
     expect(guard([finding('q1', { paths: ['apps/web'] })], { noGos: ['apps/legacy/'] }).findings).toHaveLength(1)
+  })
+
+  test('a blank fix path is no path, not a no-go touch', () => {
+    const answer = guard([finding('q1', { paths: ['  '] })], { noGos: ['apps/legacy/'] })
+    expect(answer.reason).toBe('1 finding(s) dropped by the guard: 1 are a fix with no path')
   })
 
   test('a root no-go entry blocks every path', () => {
