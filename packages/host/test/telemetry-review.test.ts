@@ -798,6 +798,47 @@ describe('guardReview', () => {
     expect(answer.reason).toBe('the agent says (3 more dropped by the guard)')
   })
 
+  test('a source listing returns rows and grounds nothing, nor does an agent query of one', () => {
+    const listed = {
+      services: [{ name: API }],
+      queries: [{ id: 'q1', tool: 'clickstack_list_sources', args: {}, ok: true, rows: 2 }],
+    } as never
+    const calls = [
+      {
+        id: 'a1',
+        tool: 'hdx_query',
+        target: 'clickstack_describe_source',
+        argsDigest: 'x',
+        ok: true,
+        rows: 4,
+        chars: 9,
+      },
+      { id: 'a2', tool: 'hdx_query', target: 'clickstack_get_alert', argsDigest: 'x', ok: true, rows: 1, chars: 9 },
+    ] as never[]
+    const run = (cites: string) =>
+      guardReview({
+        draft: { findings: [finding(cites)], reason: 'r' } as never,
+        request: { max: 5, noGos: [] },
+        bundle: listed,
+        calls,
+      })
+    expect(run('q1').findings).toEqual([])
+    expect(run('a1').findings).toEqual([])
+    expect(run('a2').findings).toHaveLength(1)
+  })
+
+  test('a no-go path is found under any spelling of it', () => {
+    const paths = [
+      'apps/./legacy/a.ts',
+      'apps//legacy/a.ts',
+      'apps/x/../legacy/a.ts',
+      'Apps/Legacy/a.ts',
+      '/apps/legacy/a.ts',
+    ]
+    for (const path of paths)
+      expect(guard([finding('q1', { paths: [path] })], { noGos: ['apps/legacy/'] }).findings).toEqual([])
+  })
+
   test('a no-go area is a path segment, not a string prefix', () => {
     expect(
       guard([finding('q1', { paths: ['apps/legacy-new/a.ts'] })], { noGos: ['apps/legacy'] }).findings,

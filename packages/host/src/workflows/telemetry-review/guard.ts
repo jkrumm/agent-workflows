@@ -1,25 +1,43 @@
 import { clipLine, clipReason } from '@agent-workflows/capabilities'
+import { posix } from 'node:path'
 import type { Query } from '../otel/schema.ts'
+import { DATA_TOOLS } from '../otel/tools.ts'
 import type { Bundle } from './gather.ts'
 import type { ReviewDraft, TelemetryReviewAnswer, TelemetryReviewRequest } from './schema.ts'
 
 /** `q3` (a read of the gather), `q2.3` (a retried gather's) and `a4` (a query the agent ran). */
 const CITED = /\b[qa]\d+(?:\.\d+)?\b/gi
 
-/** The ids of this run's queries that worked and returned rows: the gather's, and the agent's `hdx_query` calls. */
+/**
+ * The ClickStack tools whose rows ground a finding: the ones that read telemetry, and the alert and saved-search reads (an
+ * `alert` or `kpi` finding rests on them). A source listing or a description returns rows and says nothing about the product.
+ */
+const GROUNDING_TOOLS: ReadonlySet<string> = new Set([
+  ...DATA_TOOLS,
+  'clickstack_get_alert',
+  'clickstack_get_saved_search',
+])
+
+/** The ids of this run's queries that read telemetry, worked and returned rows: the gather's, and the agent's `hdx_query` calls. */
 export function solidQueries(bundle: Pick<Bundle, 'queries'>, calls: readonly Query[]): Set<string> {
   const ids = new Set<string>()
-  for (const q of bundle.queries) if (q.ok && (q.rows ?? 0) > 0) ids.add(q.id.toLowerCase())
-  for (const q of calls) if (q.tool === 'hdx_query' && q.ok && (q.rows ?? 0) > 0) ids.add(q.id.toLowerCase())
+  for (const q of bundle.queries)
+    if (GROUNDING_TOOLS.has(q.tool) && q.ok && (q.rows ?? 0) > 0) ids.add(q.id.toLowerCase())
+  for (const q of calls) {
+    if (q.tool === 'hdx_query' && q.target && GROUNDING_TOOLS.has(q.target) && q.ok && (q.rows ?? 0) > 0)
+      ids.add(q.id.toLowerCase())
+  }
   return ids
 }
 
+/** A path as one comparable spelling: `.`, `..` and doubled slashes collapsed, no leading or trailing slash, lower case. */
 const normal = (path: string) =>
-  path
-    .trim()
+  posix
+    .normalize(path.trim())
     .replace(/^(\.\/)+/, '')
     .replace(/^\/+/, '')
     .replace(/\/+$/, '')
+    .toLowerCase()
 const inside = (path: string, area: string) => path === area || path.startsWith(`${area}/`)
 
 /** The reasons a finding is dropped, in the order they are checked. */
