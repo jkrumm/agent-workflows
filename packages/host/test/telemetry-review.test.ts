@@ -827,7 +827,7 @@ describe('guardReview', () => {
     expect(run('a2').findings).toHaveLength(1)
   })
 
-  test('a no-go path is found under any spelling of it', () => {
+  test('a no-go path is found with `.`, `..`, doubled slashes and any case', () => {
     const paths = [
       'apps/./legacy/a.ts',
       'apps//legacy/a.ts',
@@ -837,6 +837,10 @@ describe('guardReview', () => {
     ]
     for (const path of paths)
       expect(guard([finding('q1', { paths: [path] })], { noGos: ['apps/legacy/'] }).findings).toEqual([])
+  })
+
+  test('a blank no-go entry blocks nothing', () => {
+    expect(guard([finding('q1', { paths: ['.'] })], { noGos: ['  '] }).findings).toHaveLength(1)
   })
 
   test('a no-go area is a path segment, not a string prefix', () => {

@@ -66,7 +66,7 @@ export function guardReview(input: {
   const { draft, request, bundle, calls } = input
   const solid = solidQueries(bundle, calls)
   const services = new Set(bundle.services.map((s) => s.name))
-  const noGos = request.noGos.map(normal).filter((n) => n !== '')
+  const noGos = request.noGos.map(normal).filter((n) => n !== '' && n !== '.')
   const dropped: Record<Reason, number> = { uncited: 0, service: 0, fix: 0, nogo: 0 }
   const kept: TelemetryReviewAnswer['findings'] = []
   for (const { service, ...finding } of draft.findings) {
