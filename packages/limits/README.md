@@ -47,6 +47,11 @@ await cap.close()
 
   The bias is toward under-counting, so a restart never kills a healthy run. Repeated crashes end in the runtime's
   `crash_loop`. Exact active time needs a runtime liveness column.
+- **A run can lower its own cost cap.** An optional top-level positive number `maxCostUsd` in a root run's input
+  (the workflow's input schema must declare it) bounds that run's tree: the cap is the smaller of it and the workflow's
+  own cost cap, so a request lowers a cap and never raises it. A value that is not a positive finite number is ignored
+  and logged once per run. A run it stops fails with `RunawayCapExceeded` whose `basis` is `request`. A child run's
+  input is not read.
 - **Enforced in `stepPre`**: the first metric above its cap throws `RunawayCapExceeded` (`metric`, `observed`,
   `cap`, `basis`); the step fails as `middleware` and the run as `step_failed`. Usage is known per finished step, so
   a run is stopped at the step *after* the one that crossed the cap.
@@ -144,7 +149,7 @@ Both rules report what they saw through `onDecision(decision)`, for the record m
 
 - `CapDecision`: `hook` (`stepPre` / `toolPre` / `stepLive`), run, root, workflow, step, `allowed`, `observed` and `caps` per
   metric (tree cost, tokens and wall time; this run's steps), `basis` per group (`tree`, `steps`: `learned` with
-  sample and factor, or `static` with the reason), `unpricedCalls`, `exceeded`. The p95 behind a learned cap comes
+  sample and factor, `static` with the reason, or `request` with the run's `maxCostUsd`, only when that is the cost cap that stopped it), `unpricedCalls`, `exceeded`. The p95 behind a learned cap comes
   from `cap.caps(workflowId)`.
 - `WalletDecision`: run, workflow, `resume`, `allowed`, `reason`, `rolling30Usd`, `thresholdUsd`, `pausedUntil`.
 
