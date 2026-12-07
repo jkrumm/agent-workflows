@@ -33,6 +33,10 @@ document is not a finding; a document whose pattern repeats is. Style preference
 `findings: []` is the common, correct answer. Report only what you verified and would put your name to. At most the
 number of findings the task allows; prefer the strongest. One finding per kind and path.
 
+A claim that cites a path outside this checkout (host dotfiles, another repo, a command) cannot be checked here, so it is
+not a finding. Check that a cited path exists with `glob` before you `read` it; after one verified miss, move on and do
+not retry it.
+
 ## Output
 
 Submit one result with `submit_result`; text is not read. Shape:
