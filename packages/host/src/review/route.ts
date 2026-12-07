@@ -21,9 +21,10 @@ const DEEP_PACKAGES = 3
 const LIGHT_CODE_LINES = 40
 const LIGHT_FILES = 3
 const DOC = /\.(md|mdx|txt)$/
-const DOCS_DIR = /(^|\/)docs\//
+// Git quotes numstat paths containing non-ASCII or other special characters.
+const DOCS_DIR = /^"?docs\//
 const AGENT_FILE = /(^|\/)(AGENTS|CLAUDE|SKILL|REVIEW)\.md$|(^|\/)(rules|skills|agents|\.claude)\//
-/** A doc: a prose file, or anything under a `docs/` directory. */
+/** A doc: a prose file, or anything under the repository's `docs/` directory. */
 const isDoc = (path: string): boolean => DOC.test(path) || DOCS_DIR.test(path)
 /** Instructions an agent reads: reviewed even when they are docs. */
 const isAgentFacing = (path: string): boolean => AGENT_FILE.test(path)

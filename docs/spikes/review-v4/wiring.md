@@ -35,7 +35,7 @@ may raise the tier (`--min`), never lower it:
 |-|-|
 | No content change (renames, whitespace) or every file matches `REVIEW.md` `none` (wave plans, spike data, lockfiles) | none |
 | A non-test file matches `REVIEW.md` `sensitive` (runtime, middleware, gateway, limits, CLI generator, launchers, env templates, CI, SQL; dotfiles: hooks, settings, the global CLAUDE.md and security rules, secret scripts, plists). A doc counts only where the glob names docs (`rules/security.md`), not a package's README | deep |
-| Docs only (`*.md`, `*.mdx`, `*.txt`, or any file under a `docs/` directory) | none |
+| Docs only (`*.md`, `*.mdx`, `*.txt`, or any file under the repository-root `docs/` directory) | none |
 | Docs only, but an agent-facing file is among them (basename `AGENTS.md`, `CLAUDE.md`, `SKILL.md`, `REVIEW.md`, or under `rules/`, `skills/`, `agents/`, `.claude/`): in doubt the router hits higher | light |
 | Tests only | light |
 | > 800 changed non-test code lines, or > 3 packages | deep |
