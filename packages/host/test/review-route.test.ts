@@ -88,6 +88,22 @@ describe('decide', () => {
       'docs only',
       'rule',
     ],
+    [
+      'source under nested docs/ is code',
+      [change('src/docs/decide.ts')],
+      'light',
+      'small: 10 code lines in 1 files',
+      'rule',
+    ],
+    ['nested docs prose is still a doc', [change('src/docs/guide.md')], 'none', 'docs only', 'rule'],
+    ['git-quoted root docs', [change('"docs/caf\\303\\251.svg"')], 'none', 'docs only', 'rule'],
+    [
+      'git-quoted nested docs source',
+      [change('"src/docs/caf\\303\\251.ts"')],
+      'light',
+      'small: 10 code lines in 1 files',
+      'rule',
+    ],
     ['AGENTS.md only', [change('AGENTS.md', 20)], 'light', 'agent instructions', 'rule'],
     ['a skill', [change('skills/x/SKILL.md', 20)], 'light', 'agent instructions', 'rule'],
     ['a rules dir doc', [change('pkg/rules/a.md', 5), change('README.md')], 'light', 'agent instructions', 'rule'],
@@ -295,7 +311,15 @@ describe('globs (fnmatch semantics)', () => {
 
 // `covered` skips routing a delta once one of its files passes `keepsReview`: such a file must never route to none
 describe('keepsReview', () => {
-  const kept = ['src/a.ts', 'package.json', 'rules/style.md', 'AGENTS.md', 'packages/runtime/x.ts', '.github/ci.yml']
+  const kept = [
+    'src/a.ts',
+    'src/docs/decide.ts',
+    'package.json',
+    'rules/style.md',
+    'AGENTS.md',
+    'packages/runtime/x.ts',
+    '.github/ci.yml',
+  ]
   const free = ['README.md', 'docs/a.ts', 'docs/waves/plan.md', 'bun.lock', 'test/__snapshots__/a.snap']
 
   test('a content change in a kept file routes above none, alone or beside files that route none', () => {

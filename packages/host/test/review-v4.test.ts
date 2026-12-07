@@ -156,6 +156,20 @@ describe('prepare', () => {
     expect(out.jobId).toBeUndefined()
   })
 
+  test('prepare routes TypeScript under src/docs as code', async () => {
+    const root = repo({ 'REVIEW.md': REVIEW_MD, 'src/docs/decide.ts': lines(2) })
+    commit(root, { 'src/docs/decide.ts': lines(4) })
+    const out = await ready(service().prepare({ cwd: root, scope: 'head' }))
+    expect(out).toMatchObject({ status: 'ready', tier: 'light', rule: 'small: 2 code lines in 1 files' })
+  })
+
+  test('prepare keeps git-quoted root docs as documentation', async () => {
+    const root = repo({ 'docs/café.svg': 'old\n' })
+    commit(root, { 'docs/café.svg': 'new\n' })
+    const out = await service().prepare({ cwd: root, scope: 'head' })
+    expect(out).toMatchObject({ status: 'skipped', tier: 'none', rule: 'docs only' })
+  })
+
   test('the quota reading is recorded on the job and never holds it', async () => {
     const root = repo({ 'src/a.ts': lines(2) })
     write(root, 'src/a.ts', lines(4))
