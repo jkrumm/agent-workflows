@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { fail } from '../errors.ts'
 import type { Env } from '../transports/config.ts'
+import { classOf, loadClasses, type VaultClass } from './classes.ts'
 
 /** The brain capabilities' dependencies. Every field defaults to production; tests inject a temp vault through `env`. */
 export interface BrainDeps {
@@ -21,24 +22,26 @@ export const MAX_NOTE_BYTES = 1_000_000
 export interface Vault {
   /** The vault's real path: every readable file's real path starts with it. */
   root: string
+  classes: VaultClass[]
 }
 
 /** The canonical form of a path the tools print: Unicode NFC, whatever form the file system stores. */
 export const canonical = (path: string) => path.normalize('NFC')
 
-/** The form two paths are compared in (lookup and grounding): NFC and case-folded. */
-export const fold = (path: string) => path.normalize('NFC').toLowerCase()
+export { fold } from './classes.ts'
 
 /** The vault's root from `AGW_BRAIN_DIR` (default `~/SourceRoot/brain`), resolved; `NOT_CONFIGURED` when it is no directory. */
 export async function openVault(deps: BrainDeps = {}): Promise<Vault> {
   const configured = (deps.env ?? process.env).AGW_BRAIN_DIR?.trim()
   const dir = configured || join(homedir(), 'SourceRoot', 'brain')
+  let root: string | undefined
   try {
-    const root = await realpath(dir)
-    if ((await stat(root)).isDirectory()) return { root }
+    const resolved = await realpath(dir)
+    if ((await stat(resolved)).isDirectory()) root = resolved
   } catch {
     // fall through: a missing or unreadable directory is the same answer
   }
+  if (root) return { root, classes: await loadClasses(root) }
   throw fail(
     'NOT_CONFIGURED',
     `brain unavailable: AGW_BRAIN_DIR (${configured ? 'set' : 'default'}) is not a directory`,
@@ -69,12 +72,12 @@ export function readable(rel: string): boolean {
  * absolute path, a `..` segment, not `.md`, outside the readable set). Percent escapes are not decoded: `%2e%2e` is a
  * file name, which does not exist.
  */
-export function cleanPath(raw: string): string | null {
+export function cleanPath(raw: string, classes: VaultClass[] = []): string | null {
   if (!raw || raw.includes('\0') || raw.includes('\\') || raw.startsWith('/') || /^[a-zA-Z]:/.test(raw)) return null
   const parts = raw.split('/').filter((p) => p !== '.')
   if (parts.includes('..')) return null
   const rel = parts.join('/')
-  return readable(rel) ? rel : null
+  return readable(rel) && classOf(classes, rel)?.agentRead !== false ? rel : null
 }
 
 export interface NoteFile {
@@ -93,12 +96,13 @@ export interface NoteFile {
  * check is refused rather than read. The path is never opened again.
  */
 export async function readNote(vault: Vault, rel: string): Promise<NoteFile | null> {
+  if (!cleanPath(rel, vault.classes)) return null
   let handle: Awaited<ReturnType<typeof open>> | undefined
   try {
     const real = await realpath(join(vault.root, rel))
     if (!inside(vault.root, real)) return null
     const realRel = posix(relative(vault.root, real))
-    if (!readable(realRel)) return null
+    if (!cleanPath(realRel, vault.classes)) return null
     const vetted = await lstat(real)
     if (!vetted.isFile()) return null
     handle = await open(real, constants.O_RDONLY | constants.O_NOFOLLOW)
@@ -147,7 +151,7 @@ export async function listNotes(vault: Vault): Promise<Listing> {
       if (entry.isDirectory()) {
         if (rel === '' && !(ROOT_DIRS as readonly string[]).includes(entry.name.toLowerCase())) continue
         await visit(child)
-      } else if (entry.isFile() && readable(child)) {
+      } else if (entry.isFile() && cleanPath(child, vault.classes)) {
         if (notes.length >= MAX_NOTES) {
           truncated = true
           return

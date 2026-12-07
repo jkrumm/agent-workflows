@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Usage } from '../context.ts'
+import { classOf, loadClasses } from './classes.ts'
 import { createBrainCapabilities } from './index.ts'
 import { linksOf } from './read.ts'
 import { cleanPath, readable } from './vault.ts'
@@ -334,6 +335,102 @@ describe('the vault root', () => {
     const out = await s.call({ query: 'zzzz-never-in-any-note' }).catch((e) => e)
     if (out instanceof Error) expect(out).toMatchObject({ code: 'NOT_CONFIGURED' })
     else expect(out.matches).toEqual([])
+  })
+})
+
+describe('vault classes', () => {
+  const classVault = join(base, 'class-vault')
+  const mapPath = join(classVault, '.scripts', 'vault-classes.json')
+  const map = {
+    version: 1,
+    classes: {
+      knowledge: { agentRead: true, committed: true, paths: ['Areas/**', 'wiki/**'] },
+      derived: { agentRead: false, committed: true, paths: ['Areas/Documents/**'] },
+      special: { agentRead: true, committed: true, paths: ['Areas/Documents/public/*.md'] },
+      logs: { agentRead: false, committed: false, paths: ['**/*.log'] },
+    },
+    ignore: ['.*/**'],
+  }
+  const [s, r] = createBrainCapabilities({ env: { AGW_BRAIN_DIR: classVault } })
+  const writeMap = () => writeFileSync(mapPath, JSON.stringify(map))
+
+  beforeAll(() => {
+    for (const path of ['Areas/Documents/nested', 'Areas/Documents/public', 'Areas/Health', 'wiki', '.scripts']) {
+      mkdirSync(join(classVault, path), { recursive: true })
+    }
+    writeFileSync(join(classVault, 'Areas/Documents/nested/hidden.md'), 'classneedle')
+    writeFileSync(join(classVault, 'Areas/Documents/nested/hidden\nline.md'), 'linebreakneedle')
+    writeFileSync(join(classVault, 'Areas/Documents/public/shared.md'), 'publicneedle')
+    writeFileSync(join(classVault, 'Areas/Health/health.md'), 'classneedle')
+    symlinkSync('../Areas/Documents/nested/hidden.md', join(classVault, 'wiki/alias.md'))
+  })
+
+  test('search hides Documents and retains Health', async () => {
+    writeMap()
+    expect((await s.call({ query: 'classneedle' })).matches.map((m) => m.path)).toEqual(['Areas/Health/health.md'])
+  })
+
+  test('direct paths and symlinks into a hidden class are refused', async () => {
+    writeMap()
+    const refused = await r.call({ note: 'Inbox/raw.md' })
+    expect(await r.call({ note: 'Areas/Documents/nested/hidden.md' })).toEqual(refused)
+    expect((await r.call({ note: 'wiki/alias.md' })).found).toBe(false)
+    expect((await r.call({ note: '[[hidden]]' })).found).toBe(false)
+  })
+
+  test('globstars hide paths containing line terminators', async () => {
+    writeMap()
+    expect((await s.call({ query: 'linebreakneedle' })).matches).toEqual([])
+    expect((await r.call({ note: 'Areas/Documents/nested/hidden\nline.md' })).found).toBe(false)
+    const classes = await loadClasses(classVault)
+    expect(classOf(classes, 'deep\nline/file.log')?.name).toBe('logs')
+  })
+
+  test('missing class file retains the existing search and read behavior', async () => {
+    rmSync(mapPath, { force: true })
+    expect((await s.call({ query: 'classneedle' })).matches.map((m) => m.path).sort()).toEqual([
+      'Areas/Documents/nested/hidden.md',
+      'Areas/Health/health.md',
+    ])
+    expect((await r.call({ note: 'Areas/Documents/nested/hidden.md' })).found).toBe(true)
+  })
+
+  test('malformed JSON and invalid maps fail closed on both tools', async () => {
+    for (const text of ['{', JSON.stringify({ ...map, classes: { derived: { paths: [] } } })]) {
+      writeFileSync(mapPath, text)
+      for (const call of [() => s.call({ query: 'classneedle' }), () => r.call({ note: 'Areas/Health/health.md' })]) {
+        const error = await call().catch((e) => e)
+        expect(error).toMatchObject({ code: 'NOT_CONFIGURED', message: expect.stringContaining('vault-classes.json') })
+      }
+    }
+  })
+
+  test('a dangling map symlink fails closed', async () => {
+    rmSync(mapPath, { force: true })
+    symlinkSync('missing.json', mapPath)
+    for (const call of [() => s.call({ query: 'classneedle' }), () => r.call({ note: 'Areas/Health/health.md' })]) {
+      expect(await call().catch((e) => e)).toMatchObject({ code: 'NOT_CONFIGURED' })
+    }
+    rmSync(mapPath)
+  })
+
+  test('a dangling scripts directory symlink fails closed', async () => {
+    const other = join(base, 'dangling-scripts')
+    mkdirSync(other)
+    symlinkSync('missing', join(other, '.scripts'))
+    const [searchOther] = createBrainCapabilities({ env: { AGW_BRAIN_DIR: other } })
+    expect(await searchOther.call({ query: 'x' }).catch((e) => e)).toMatchObject({ code: 'NOT_CONFIGURED' })
+  })
+
+  test('longest literal prefix wins, including a more-specific readable class', async () => {
+    writeMap()
+    const classes = await loadClasses(classVault)
+    expect(classOf(classes, 'areas/DOCUMENTS/nested/hidden.md')?.name).toBe('derived')
+    expect(classOf(classes, 'Areas/Documents/public/shared.md')?.name).toBe('special')
+    expect((await r.call({ note: 'Areas/Documents/public/shared.md' })).found).toBe(true)
+    expect(classOf(classes, 'file.log')?.name).toBe('logs')
+    expect(classOf(classes, 'deep/a/file.log')?.name).toBe('logs')
+    expect(classOf(classes, 'Areas/Documents/public/deep/shared.md')?.name).toBe('derived')
   })
 })
 
