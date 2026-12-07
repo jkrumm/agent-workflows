@@ -21,7 +21,9 @@ function setup(shutdown: () => Promise<void>, backstopMs = 10_000) {
 describe('process lifecycle', () => {
   test('SIGTERM shuts down once and exits 0', async () => {
     let calls = 0
-    const { proc, exits } = setup(async () => void calls++)
+    const { proc, exits } = setup(async () => {
+      calls++
+    })
     proc.emit('SIGTERM')
     await Bun.sleep(10)
     expect(calls).toBe(1)
@@ -30,7 +32,9 @@ describe('process lifecycle', () => {
 
   test('a repeat signal right after the first is the same stop and is ignored', async () => {
     let calls = 0
-    const { proc, exits, clock } = setup(async () => void calls++)
+    const { proc, exits, clock } = setup(async () => {
+      calls++
+    })
     proc.emit('SIGTERM')
     clock.t = 5
     proc.emit('SIGTERM')
@@ -65,7 +69,9 @@ describe('process lifecycle', () => {
 
   test('an uncaught exception shuts down and exits 1', async () => {
     let calls = 0
-    const { proc, exits } = setup(async () => void calls++)
+    const { proc, exits } = setup(async () => {
+      calls++
+    })
     proc.emit('uncaughtException', new Error('x'))
     await Bun.sleep(10)
     expect(calls).toBe(1)
@@ -74,7 +80,9 @@ describe('process lifecycle', () => {
 
   test('an unhandled rejection is logged and the process keeps serving', async () => {
     let calls = 0
-    const { proc, exits, logs } = setup(async () => void calls++)
+    const { proc, exits, logs } = setup(async () => {
+      calls++
+    })
     proc.emit('unhandledRejection', new Error('x'))
     await Bun.sleep(10)
     expect(calls).toBe(0)
