@@ -28,6 +28,8 @@ claim what it does. Run your own `hdx_query` only to check or to go deeper than 
 and their input; `hdx_guide` is ClickStack's own guidance). Each of your queries is numbered `a1`, `a2`, ... in the answer
 you get back.
 
+`clickstack_timeseries` takes `aggFn` values `avg`, `count`, `count_distinct`, `last_value`, `max`, `min`, `quantile`, `sum`, `none` and `increase` (`increase` on metric sources only). A percentile is `aggFn: quantile` with a `level` such as `"0.95"` and a `valueExpression`; a `p95` aggFn is rejected with an enum error.
+
 ## Evidence
 
 Cite query ids in `evidence`: `q<n>` for a read in the bundle (each section carries its id), `a<n>` for one you ran.
