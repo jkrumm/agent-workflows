@@ -31,6 +31,13 @@ repo's `make check` and any commands a caller names itself; only a repo with nei
 - A step passes when its exit code is 0 (for `gofmt -l` and `ruff format --check`, also require empty output). A
   failing step's `errors` are its error lines from the output; report all of them in changed files, never dismiss
   one as pre-existing.
+- Distinguish a validator failure from a blocked validation in the summary when the output supports it: for example,
+  a registry lookup failed or fallow could not create its base-ref worktree. Keep the step failed and include the
+  actual error; do not infer why worktree creation failed without evidence. Do not install or fetch a missing tool
+  yourself; if a declared command tries to fetch it and fails, report that failure.
+- Separate lint errors in confirmed generated output from source errors in the summary. Keep every error in changed
+  files; for other generated output, give representative errors and the total when known. If the output is confirmed
+  generated, suggest checking whether the lint configuration should exclude it, without assuming it should.
 - Never run tests in watch mode: force a single run (`vitest run`, `jest --ci --watchAll=false`, `CI=true`);
   `bun test` is one-shot already.
 - An empty test suite is a pass ("0 test files", "No test files found", pytest exit 5): record the step as passed.
