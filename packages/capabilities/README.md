@@ -285,6 +285,10 @@ root `index.md`. `Inbox/`, `docs/`, `log.md`, every other root file, every dotdi
 not `.md` are outside, for search and for read alike. Every comparison is case-insensitive (the vault lives on a case-insensitive file system: `INBOX`, `NODE_MODULES` and `.MD` are the same names). A new top-level directory in the vault stays unreadable until it is
 added to the list.
 
+The optional `.scripts/vault-classes.json` further restricts that list: a path whose most-specific matching class has
+`agentRead: false` is excluded from search and read. A missing file keeps the positive-list behavior; a malformed or
+unreadable file fails with `NOT_CONFIGURED`.
+
 **What cannot get out.** A request path is refused when it is empty, holds a NUL or a backslash, is absolute, has a `..`
 segment, is not `.md`, or is not in the readable set; percent escapes are not decoded (`%2e%2e` is a file name, which does
 not exist). A path that passes is resolved with `realpath`, and the real path must again be inside the vault's real path

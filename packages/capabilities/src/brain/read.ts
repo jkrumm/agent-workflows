@@ -163,7 +163,7 @@ export const createRead = (deps: BrainDeps) =>
         if ('none' in located) return missing(`no note named [[${name}]]`)
         file = await readNote(vault, located.rel)
       } else {
-        const rel = cleanPath(note.trim())
+        const rel = cleanPath(note.trim(), vault.classes)
         if (!rel) return { found: false as const, reason: REFUSED }
         // As typed first. A name that differs only in case or Unicode form is found through the listing, so the answer
         // does not depend on whether the file system folds them.
