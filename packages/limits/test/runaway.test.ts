@@ -392,7 +392,9 @@ describe('runaway cap, history, hot path and trees', () => {
       connectionString: PG_URL,
       schema: db.schema,
       logger,
-      onDecision: (d) => void (d.rule === 'runaway-cap' && decisions.push(d)),
+      onDecision: (d) => {
+        if (d.rule === 'runaway-cap') decisions.push(d)
+      },
       ...options,
     })
     open.push(cap)
