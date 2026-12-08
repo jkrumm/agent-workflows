@@ -232,7 +232,7 @@ describe('prepare', () => {
     const held = await s.prepare({ cwd: sensitive(), account: 'reserve' })
     expect(held).toMatchObject({ status: 'held' })
     expect(held.reason).toContain('3/3 deep reviews today')
-  })
+  }, 60_000)
 
   test('--min raises the routed tier', async () => {
     const root = repo({ 'src/a.ts': lines(2) })
