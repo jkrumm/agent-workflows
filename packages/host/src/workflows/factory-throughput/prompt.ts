@@ -33,7 +33,7 @@ Each item, code checks and drops what fails (a title over 160 characters is cut)
 - \`figure.kpi\`, \`figure.unit\` and \`figure.before\` are one figure of the packet, copied exactly (an improvement's \`before\` or
   \`after\`); \`figure.target\` lies in \`figure.direction\` of it.
 - \`cites\` has at least one entry, and every entry holds: a file of that repo's checkout as \`path\` or \`path:line\`, or a
-  factory read command you ran (\`factory read throughput\`).`
+  factory read command you ran (\`factory issue show issue_12\`).`
 
 // `repos` is routing, said outside the fence: `undefined` leaves it out of the JSON.
 const packetText = (packet: Packet) => neutralizeFenceMarkers(JSON.stringify({ ...packet, repos: undefined }, null, 1))

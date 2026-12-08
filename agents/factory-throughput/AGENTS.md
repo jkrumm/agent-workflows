@@ -22,8 +22,9 @@ A shell, `read`, `glob`, `grep`, `hdx_tools` and `hdx_query`. The task message n
   stop, update or start herdr-core (`hc server …`, `hc update`). Your answer is the one thing you do.
 - Run commands as `git -C <dir> --no-optional-locks …` or `rg … <dir>`. Your shell's `HOME` is not the owner's: give
   absolute paths.
-- The factory's read verbs work (a read-only token; every write is refused): `factory read throughput`,
-  `factory read chain --format plain`, `factory issue show <id>`, `factory plan show <repo>`.
+- The factory's read token is narrow: `factory read chain`, `factory read flow`, `factory read capacity-loop --days 7`,
+  `factory issue show <id>`, `factory issue list` and `factory plan show <repo>` work; `factory read throughput` and
+  `factory capacity get` answer 403, and the packet already carries their figures.
 - The shell is sandboxed: no network but the factory's reads. A refused connection is the sandbox's, and no evidence.
 - Logs and traces are `hdx_query` (`clickstack_list_sources` first; every query takes `startTime` and `endTime`).
 

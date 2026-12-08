@@ -17,7 +17,8 @@ echo '{"at":"2026-12-08T03:00:00Z","repos":[{"repo":"example-app","checkout":"/p
 
 ## Decisions
 
-- **Read-only.** A shell over the packet's checkouts (`rg`, `git log`), the factory's read verbs (`FACTORY_READ_TOKEN`) and
+- **Read-only.** A shell over the packet's checkouts (`rg`, `git log`), the factory's read verbs (`FACTORY_READ_TOKEN`,
+  which does not reach `read throughput`: the packet carries those figures) and
   `hdx_tools`/`hdx_query` through the tool gate, in the `read` sandbox of `factory-steward`.
 - **Code guard** (`guard.ts`). The repo is one the packet lists; `kpi`, `unit` and `before` are one figure of the packet (an
   improvement gives its `before` and its `after`); the target lies in the direction; there is a cite and every cite holds: a
