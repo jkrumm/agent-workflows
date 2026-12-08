@@ -42,34 +42,34 @@ jobs:
       # mini's /bin/zsh), and its tests run the real interpreter.
       # The Ubuntu mirror stalls often enough to redden master, so the .deb files are cached per runner image and only the
       # first run on a new image touches the network. Same image, same installed set: the cached files are the whole
-      # dependency closure and dpkg installs them offline.
+      # dependency closure and dpkg installs them offline. A miss installs the same way, so a set dpkg rejects fails the
+      # job before it is ever cached. The workflow hash in the key drops the cache when the package list changes.
       - id: image
         run: echo "id=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/apt-debs
-          key: apt-${{ steps.image.outputs.id }}-ffmpeg-zsh
+          key: apt-${{ steps.image.outputs.id }}-${{ hashFiles('.github/workflows/ci.yml') }}
       # On a miss: a stuck or trickling mirror held this step once for over an hour, once for the full 10 minutes (Acquire
       # timeouts only catch a stalled connection, not a slow one). Bound each network phase and retry it; -q (not -qq)
       # names the source that stalls. The install runs from local files, unbounded, so a timeout never kills dpkg mid-unpack.
       - run: |
-          if compgen -G "$HOME/apt-debs/*.deb" > /dev/null; then
-            sudo dpkg -i "$HOME"/apt-debs/*.deb
-            exit 0
-          fi
-          apt_opts="-o Acquire::Retries=3 -o Acquire::http::Timeout=30"
-          sudo apt-get clean
-          for attempt in 1 2 3; do
-            if sudo timeout 60 apt-get $apt_opts update -q \
-              && sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get $apt_opts install -y -q --download-only --no-install-recommends ffmpeg zsh; then
-              mkdir -p "$HOME/apt-debs"
-              cp /var/cache/apt/archives/*.deb "$HOME/apt-debs/"
-              sudo DEBIAN_FRONTEND=noninteractive apt-get $apt_opts install -y -qq --no-install-recommends ffmpeg zsh
-              exit 0
-            fi
-            echo "apt attempt $attempt failed" >&2
-          done
-          exit 1
+          fetch() {
+            apt_opts="-o Acquire::Retries=3 -o Acquire::http::Timeout=30"
+            sudo apt-get clean
+            for attempt in 1 2 3; do
+              if sudo timeout 60 apt-get $apt_opts update -q \
+                && sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get $apt_opts install -y -q --download-only --no-install-recommends ffmpeg zsh; then
+                mkdir -p "$HOME/apt-debs"
+                cp /var/cache/apt/archives/*.deb "$HOME/apt-debs/"
+                return 0
+              fi
+              echo "apt attempt $attempt failed" >&2
+            done
+            return 1
+          }
+          compgen -G "$HOME/apt-debs/*.deb" > /dev/null || fetch
+          sudo DEBIAN_FRONTEND=noninteractive dpkg -i "$HOME"/apt-debs/*.deb
         timeout-minutes: 12
       - run: bun install --frozen-lockfile
       # Test files run in parallel (bun test --parallel, slowest first from .bun-test-timings.json). The Postgres service
