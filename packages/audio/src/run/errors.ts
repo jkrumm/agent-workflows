@@ -1,8 +1,8 @@
 import * as Data from 'effect/Data'
 
-// The failures of the audio step runner, as tagged errors for the Effect error channel. The process runner
-// (ffmpeg.ts) raises ClientGone; the others are declared for the poll (.claude/rules/effect.md). At the port they map back
-// to what callers get today.
+// The failures of the audio step runner, as tagged errors for the Effect error channel (.claude/rules/effect.md). The
+// process runner (ffmpeg.ts) raises ClientGone, the poll (poll.ts) PollTransient and PredictionBilled. At the port they
+// map back to what callers get today.
 
 /** The step or the client stopped waiting: its signal aborted. */
 export class ClientGone extends Data.TaggedError('ClientGone')<{ readonly reason: unknown }> {}
@@ -35,4 +35,5 @@ export class PollTransient extends Data.TaggedError('PollTransient')<{
 export class PredictionBilled extends Data.TaggedError('PredictionBilled')<{
   readonly predictionId: string
   readonly message: string
+  readonly cause?: unknown
 }> {}
