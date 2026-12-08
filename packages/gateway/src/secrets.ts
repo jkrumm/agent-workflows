@@ -10,6 +10,8 @@ export type ReadSecret = (ref: string) => Promise<{ value: string } | { reason: 
 export const secretsRunReader =
   (command = 'secrets-run'): ReadSecret =>
   async (ref) => {
+    // Checked before the spawn: a loaded host can report a missing binary as exit 127 instead of throwing.
+    if (Bun.which(command) === null) return { reason: `${command} is not on PATH` }
     let proc: Bun.Subprocess<'ignore', 'pipe', 'ignore'>
     try {
       proc = Bun.spawn([command, 'read', ref], {
