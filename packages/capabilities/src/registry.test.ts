@@ -274,6 +274,7 @@ describe('OpenAPI', () => {
       [
         'post /brain/read',
         'post /brain/search',
+        'post /brain/write',
         'post /decide',
         'post /eval/judge',
         'post /eval/label',
@@ -338,6 +339,7 @@ describe('OpenAPI', () => {
     expect(ids.sort()).toEqual([
       'brainRead',
       'brainSearch',
+      'brainWrite',
       'decide',
       'evalJudge',
       'evalLabel',

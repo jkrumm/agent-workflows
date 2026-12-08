@@ -61,6 +61,16 @@ export const ERRORS = {
   NOT_FOUND: { status: 404, message: 'Not found' },
   /** Something on this machine that runs on demand (the local ClickStack) is not up. Nothing was sent; the message says how to start it. */
   NOT_RUNNING: { status: 503, message: 'A local dependency is not running' },
+  /** `brain.write`: the path is in no class of the vault's class map, or in one the vault never commits. Nothing was written. */
+  VAULT_CLASS_REFUSED: { status: 422, message: 'Vault path refused by its class' },
+  /** `brain.write`: `expectHash` names a page that is missing or whose blob has changed since. Nothing was written. */
+  VAULT_HASH_MISMATCH: { status: 409, message: 'Vault page changed or missing' },
+  /** `brain.write`: brain-sync's lock stayed held by a live run through every retry. Nothing was written. */
+  VAULT_LOCKED: { status: 423, message: 'Vault lock is held' },
+  /** `brain.write`: the write would pass a commit cap counted from the vault's git trailers. Nothing was written. */
+  VAULT_CAP_REACHED: { status: 429, message: 'Vault commit cap reached' },
+  /** `brain.write`: the vault's lint failed after the write; the pages were restored. Nothing was committed. */
+  VAULT_LINT_FAILED: { status: 422, message: 'Vault lint failed' },
   /** The caller's signal aborted the call. */
   CANCELLED: { status: 499, message: 'Cancelled' },
 } as const

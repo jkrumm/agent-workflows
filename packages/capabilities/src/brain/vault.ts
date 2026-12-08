@@ -5,11 +5,14 @@ import { join, relative, sep } from 'node:path'
 import { fail } from '../errors.ts'
 import type { Env } from '../transports/config.ts'
 import { classOf, loadClasses, type VaultClass } from './classes.ts'
+import type { VaultWriteDeps } from './write.ts'
 
 /** The brain capabilities' dependencies. Every field defaults to production; tests inject a temp vault through `env`. */
 export interface BrainDeps {
   /** Where `AGW_BRAIN_DIR` is read, on each call. Default `process.env`. */
   env?: Env
+  /** `brain.write`'s lock, clock and lint interpreter. */
+  write?: VaultWriteDeps
 }
 
 /** The directories of the vault an agent may search and read, lower case: names are compared case-insensitively. */

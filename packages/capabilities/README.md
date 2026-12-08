@@ -64,6 +64,11 @@ Declared on every operation (they land in the OpenAPI document), keyed by `code`
 | `URL_REFUSED` | 422 | `web.fetch` will not fetch the URL (not http(s), credentials in it, an internal name, or a non-public address, on the first URL or on a redirect hop). Nothing was sent. The CLI maps 422 to its usage exit code |
 | `NOT_FOUND` | 404 | the thing asked for does not exist: `web.package` for a package the registry does not know or a crate with no stable version. The CLI maps 404 to its `not_found` exit |
 | `NOT_RUNNING` | 503 | something on this machine that runs on demand is not up: `hdx.*` with `env: local` while the local ClickStack is down. Nothing was sent, nothing is retried, and the message says how to start it. The failed-runs alert does not count it |
+| `VAULT_CLASS_REFUSED` | 422 | `brain.write`: the path is in no class of the vault's class map, or in one it never commits (`logs`). Nothing written |
+| `VAULT_HASH_MISMATCH` | 409 | `brain.write`: `expectHash` names a missing page or one whose blob has changed. Nothing written |
+| `VAULT_LOCKED` | 423 | `brain.write`: brain-sync's lock stayed held by a live run through every retry. Nothing written |
+| `VAULT_CAP_REACHED` | 429 | `brain.write`: a commit cap counted from the vault's `Vault-Port` trailers is full. Nothing written |
+| `VAULT_LINT_FAILED` | 422 | `brain.write`: the vault's lint failed after the write; the pages were restored, nothing committed |
 | `CANCELLED` | 499 | the caller's signal aborted |
 
 ### `internal` and `hidden`
@@ -72,7 +77,7 @@ Declared on every operation (they land in the OpenAPI document), keyed by `code`
 
 ### `x-cli`
 
-Every operation carries `x-cli`, with defaults filled in: `{ command, positional, mutating, defaultFormat, kind, stdin?, stdinOnly?, plainField?, resume? }`. Flags come from the input schema's properties that are not positional. `kind` is `capability` here; the host's workflow and run operations set `workflow` and `run`, and `resume` (`{ command, positional }`, the command that continues a still-running workflow) rides on workflows only. The host attaches the same block to its own operations through the exported `withCli`, and merges a registry into its router through `registry.router` and `registry.requestContext` (see the host README). `stdin` names the input property that is read from stdin when it is not given as an argument or flag. It is new in this package (the S3 spike's `x-cli` had no equivalent), so the Wave 3 generator must read it. `stdinOnly` makes the CLI refuse that property as a value on the command line (`llm.read`). The block is attached through one `spec` callback in `procedure.ts`.
+Every operation carries `x-cli`, with defaults filled in: `{ command, positional, mutating, defaultFormat, kind, stdin?, stdinOnly?, stdinFlag?, plainField?, resume? }`. Flags come from the input schema's properties that are not positional. `kind` is `capability` here; the host's workflow and run operations set `workflow` and `run`, and `resume` (`{ command, positional }`, the command that continues a still-running workflow) rides on workflows only. The host attaches the same block to its own operations through the exported `withCli`, and merges a registry into its router through `registry.router` and `registry.requestContext` (see the host README). `stdin` names the input property that is read from stdin when it is not given as an argument or flag. It is new in this package (the S3 spike's `x-cli` had no equivalent), so the Wave 3 generator must read it. `stdinOnly` makes the CLI refuse that property as a value on the command line (`llm.read`). `stdinFlag` names a boolean property that, given as true, makes the CLI read the `stdin` property from stdin (`agw vault write <path> --stdin`). The block is attached through one `spec` callback in `procedure.ts`.
 
 ## Transports
 
@@ -270,7 +275,8 @@ The cost of the wall memory is a solved wall staying answered as blocked for up 
 
 ## Brain capabilities (`src/brain/`)
 
-The brain agent's tools (Wave 7): read-only search and read over the owner's vault, no model, no network. A direct
+The brain agent's tools (Wave 7): search and read over the owner's vault, and the one write port, no model. The agent's
+grant holds search and read only. A direct
 read is priced at `$0` (`rate`, like `web.fetch`'s direct read), not `unknown`. The vault is `AGW_BRAIN_DIR`, read on each call
 (default `~/SourceRoot/brain`); a path that is no directory is `NOT_CONFIGURED`. The CLI commands are `agw vault …`, not
 `agw brain …`: `agw brain "<question>"` is the workflow, and the host refuses a command that is the prefix of another.
@@ -279,6 +285,35 @@ read is priced at `$0` (`rate`, like `web.fetch`'s direct read), not `unknown`. 
 |-|-|-|-|
 | `brain.search` | `agw vault search <query> [--max-results n]` | `{ query, maxResults = 20 (1..50) }` | `{ matches: [{ path, line, snippet }], notes, truncated, warnings }` |
 | `brain.read` | `agw vault read <note> [--max-chars n]` | `{ note, maxChars = 20000 (1..100000) }` | `{ found: true, path, frontmatter (raw text), body, links, truncated }` or `{ found: false, reason, candidates? }` |
+| `brain.write` | `agw vault write <path> --stdin --message <text> [--expect-hash <blob sha>] [--effect-key <key>] --commit < page`, `agw vault write --from-disk <path>... --message <text> [--effect-key <key>] --commit` | `{ paths, stdin, fromDisk, content?, message, expectHash?, effectKey? }` | `{ paths, committed, pushed, sha, pushError? }` |
+
+**The write port (`brain.write`, `write.ts`).** Mutating: off a TTY it needs `--commit`. `--stdin` writes the page
+content piped on stdin to one path; `--from-disk` commits pages a caller already changed on disk (Hermes writes files
+itself). Gates, in this order, each refusal its own code (table above) and nothing written:
+
+1. **Class.** The path's most specific class in `.scripts/vault-classes.json` must be one the vault commits: no class,
+   or `logs`, is `VAULT_CLASS_REFUSED` (a vault without the map refuses every write). A path with a dot segment or one
+   whose real path leaves the vault is `INVALID_INPUT`; the real path is class-checked too, so a symlinked directory
+   cannot carry a write into another class, and an existing page must be a regular file.
+2. **Hash.** With `--expect-hash` (`--stdin` only) the page must exist and `git hash-object` of it must equal the
+   given blob sha (`VAULT_HASH_MISMATCH`), so a patch never creates a note or overwrites a page that changed. Checked
+   again once the lock is held.
+3. **Lock.** brain-sync's mkdir lock (`~/Library/Caches/brain-sync.lock`) with `pid`, `expires` (epoch seconds, 10
+   minutes on) and an `owner` token. A lock whose pid is dead, whose expiry has passed, or that has had no pid for 60 s
+   (brain-sync's own rule) is moved aside and taken; a live one is retried 6 times 5 s apart, then `VAULT_LOCKED`.
+   Only the call whose token is in `owner` removes it.
+4. **Caps.** Counted from the commit trailers of HEAD's history, never a state file: at most 3 commits in 24 hours
+   carrying `Vault-Port: derived` or `Vault-Port: records`, and at most 5 in 7 days carrying `Vault-Port: patch`
+   (`VAULT_CAP_REACHED`). A commit carries one `Vault-Port` trailer per class it touches, plus `patch` when written
+   with `--expect-hash`.
+5. **Lint.** After the write, `node .scripts/vault-lint.mjs --json` in the vault; anything but `ok: true` restores the
+   paths (a `--stdin` page to its old bytes or away, a `--from-disk` page to HEAD, untracked ones removed) and is
+   `VAULT_LINT_FAILED`.
+
+Then `git add` and `git commit -- <paths>` of the named paths only (other dirty files stay as they are), the message,
+the trailers and the optional `Effect-Key` in the last paragraph, and `git push` fail-soft: a rejected push is
+`pushed: false` with `pushError`, and brain-sync's 5-minute run pushes later. Pages that already match HEAD commit
+nothing (`committed: false`, `sha` is HEAD). Priced at `$0` like the reads.
 
 **What is readable.** A positive list (`vault.ts`, `readable`): a `.md` file under `wiki/`, `Areas/` or `Projects/`, or the
 root `index.md`. `Inbox/`, `docs/`, `log.md`, every other root file, every dotdir and dotfile, `node_modules` and anything

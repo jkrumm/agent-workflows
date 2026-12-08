@@ -169,6 +169,9 @@ const variadicField = (command: Command): Field | undefined => {
 }
 
 function stdinNote(command: Command, f: Field): string {
+  const flag = command.fields.find((field) => field.name === command.x.stdinFlag)
+  if (flag)
+    return `read from stdin with --${flag.flag}${command.x.stdinOnly ? ', never a value on the command line' : ''}`
   if (command.x.stdinOnly) return 'read from stdin only, never a value on the command line'
   return f.required ? 'read from stdin when omitted' : 'pass - to read from stdin'
 }

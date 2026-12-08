@@ -25,6 +25,7 @@ export interface Workflow {
   plainField?: string
   stdin?: string
   stdinOnly?: boolean
+  stdinFlag?: string
   positional?: string[]
   /** Overrides `x-cli.kind`, to serve one the CLI does not know. */
   kind?: string
@@ -150,6 +151,19 @@ export const FIXTURE_WORKFLOWS: Workflow[] = [
     outcome: (input) => ({ output: { text: input.text ?? null } }),
   },
   {
+    id: 'fixture.page',
+    summary: 'A stdin-only text read when a boolean flag is set',
+    input: {
+      type: 'object',
+      properties: { path: { type: 'string' }, stdin: { type: 'boolean' }, text: { type: 'string' } },
+    },
+    positional: ['path'],
+    stdin: 'text',
+    stdinOnly: true,
+    stdinFlag: 'stdin',
+    outcome: (input) => ({ output: { path: input.path ?? null, text: input.text ?? null } }),
+  },
+  {
     id: 'fixture.norunid',
     summary: 'Answers 202 without a run id',
     input: { type: 'object', properties: {} },
@@ -266,6 +280,7 @@ function workflowOperation(w: Workflow) {
       defaultFormat: 'json',
       ...(w.stdin ? { stdin: w.stdin } : {}),
       ...(w.stdinOnly ? { stdinOnly: true } : {}),
+      ...(w.stdinFlag ? { stdinFlag: w.stdinFlag } : {}),
       ...(w.plainField ? { plainField: w.plainField } : {}),
       kind: w.kind ?? 'workflow',
       ...(w.serverOnly ? { serverOnly: true } : {}),
