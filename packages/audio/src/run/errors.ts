@@ -1,7 +1,8 @@
-import { Data } from 'effect'
+import * as Data from 'effect/Data'
 
-// The failures of the audio step runner, as tagged errors for the Effect error channel. Declarations only: nothing
-// raises them yet (.claude/rules/effect.md). At the port they map back to what callers get today.
+// The failures of the audio step runner, as tagged errors for the Effect error channel. The process runner
+// (ffmpeg.ts) raises ClientGone; the others are declared for the poll (.claude/rules/effect.md). At the port they map back
+// to what callers get today.
 
 /** The step or the client stopped waiting: its signal aborted. */
 export class ClientGone extends Data.TaggedError('ClientGone')<{ readonly reason: unknown }> {}
