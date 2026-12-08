@@ -12,9 +12,10 @@ const routes = {
   // one tool-free call. Eval: `factory-steward`, 17 cases (they name no directories).
   'factory.steward': { wire: 'opencode', ...HARD.agent },
   // Software-factory's triage: amend-or-new when the deterministic match is unsure, and the `after` edges of a new Issue.
-  // The busiest judge: 2,006 calls a week (EASY: $0.0007 a call, so about $28 a week on HARD before the case file). Eval:
-  // `factory-triage`, 16 cases.
-  'factory.triage': { wire: 'anthropic', ...HARD.call },
+  // The busiest judge: 2,006 calls a week at the 2026-11-21 volume. Eval `factory-triage`, 22 cases, 2026-12-08
+  // (docs/evals/2026-12-08-factory-triage-case-file.md): EASY passed 22 of 22, HARD 22 of 22; EASY costs about $0.0004 a call
+  // against $0.005 on HARD, so the judge is back on EASY.
+  'factory.triage': { wire: 'anthropic', ...EASY.call },
   // Software-factory's Judge screening of held signals: promote, dismiss or leave (on a last look promote or dismiss).
   // 2 calls a week. Eval: `factory-screen`, 14 cases.
   'factory.screen': { wire: 'anthropic', ...HARD.call },

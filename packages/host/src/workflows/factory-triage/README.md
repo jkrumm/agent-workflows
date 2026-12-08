@@ -32,7 +32,7 @@ echo '{"mode":"settle","repo":"app","issue":{"id":"issue_20","title":"…","text
 
 ## Route
 
-`factory.triage`: the `HARD` tier (Sonnet medium) since 2026-11-21, when the judges began reading the case file; it was `EASY` (Haiku high). 2,006 calls a week at that date's volume; the model lives only in the tier.
+`factory.triage`: the `EASY` tier (Haiku high) since 2026-12-08: the case-file eval (`docs/evals/2026-12-08-factory-triage-case-file.md`) passed 22 of 22 on EASY and 22 of 22 on HARD. It was `HARD` (Sonnet medium) from 2026-11-21, when the judges began reading the case file, with no quality measurement before. 2,006 calls a week at that date's volume; the model lives only in the tier.
 
 ## Eval
 
