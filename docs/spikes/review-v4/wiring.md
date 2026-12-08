@@ -97,7 +97,7 @@ fourth round on the same thread (`needs-human`, the author or the lead reconside
    existing rule, "never done with Review: none unless the reason is written"). `scripts/wave-gate.py` gains a check:
    `agw review covered --repo . --range <wave start>..HEAD` (every non-`none` commit range of the wave sits under a
    ledger run at its required tier); uncovered → the gate stops the chain with the uncovered ranges named.
-3. **Role `reviewer`** in the role table: Sonnet (effort from the job's seat), hidden child placement, its own
+3. **Role `reviewer`** in the role table: the seat's model (Sonnet; Haiku for `light`, see line 46) at the job's seat effort, hidden child placement, its own
    admission rule (the ceiling above), spawn key `review-<jobId>-a<attempt>`, settings with a deny list for anything
    but read-only tools (proven against a planted-injection diff before cutover).
 4. **The deep cap** is agw's counter; the factory shows it (`factory status`: "deep reviews today 5/8") and raises
