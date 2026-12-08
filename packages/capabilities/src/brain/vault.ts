@@ -33,10 +33,15 @@ export const canonical = (path: string) => path.normalize('NFC')
 
 export { fold } from './classes.ts'
 
-/** The vault's root from `AGW_BRAIN_DIR` (default `~/SourceRoot/brain`), resolved; `NOT_CONFIGURED` when it is no directory. */
+const configuredDir = (deps: BrainDeps) => (deps.env ?? process.env).AGW_BRAIN_DIR?.trim()
+
+/** The directory the process is configured for: `AGW_BRAIN_DIR`, default `~/SourceRoot/brain`. */
+export const vaultDir = (deps: BrainDeps = {}) => configuredDir(deps) || join(homedir(), 'SourceRoot', 'brain')
+
+/** The vault's root (`vaultDir`), resolved; `NOT_CONFIGURED` when it is no directory. */
 export async function openVault(deps: BrainDeps = {}): Promise<Vault> {
-  const configured = (deps.env ?? process.env).AGW_BRAIN_DIR?.trim()
-  const dir = configured || join(homedir(), 'SourceRoot', 'brain')
+  const configured = configuredDir(deps)
+  const dir = vaultDir(deps)
   let root: string | undefined
   try {
     const resolved = await realpath(dir)

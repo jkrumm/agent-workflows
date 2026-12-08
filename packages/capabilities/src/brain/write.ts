@@ -1,20 +1,34 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { lstat, mkdir, open, readFile, realpath, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { dirname, join, relative, sep } from 'node:path'
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  rmdir,
+  stat,
+  unlink,
+  writeFile,
+} from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { fail, redactSecrets } from '../errors.ts'
 import { defineCapability } from '../procedure.ts'
 import { webUsage } from '../web/deps.ts'
 import { classOf, type VaultClass } from './classes.ts'
-import { type BrainDeps, openVault } from './vault.ts'
+import { type BrainDeps, openVault, type Vault, vaultDir } from './vault.ts'
 
 // `brain.write` (`agw vault write`): the one write port into the vault. Gates in order, each refusal its own error code
-// and nothing written: the path's class, the page's blob hash, the brain-sync lock, the commit caps (counted from the
-// `Vault-Port` trailers of git history, never a state file), the vault's lint. Then the named paths alone are committed
-// and pushed fail-soft. Lifted from the podcast note's git chain (packages/audio/src/workflows/podcast-produce/brain-note.ts).
+// and the caller's disk and index left as they were: the path's class, the page's blob hash, the brain-sync lock, the
+// commit caps (counted from the `Vault-Port` trailers of git history, never a state file), the vault's lint. Then the
+// named paths alone are committed and pushed fail-soft. A caller may name another checkout (`vault`): what that runs
+// and who may is the trusted boundary of the package README. Lifted from the podcast note's git chain (packages/audio/src/workflows/podcast-produce/brain-note.ts).
 
 /** What a test replaces. Every field defaults to production. */
 export interface VaultWriteDeps {
@@ -65,6 +79,14 @@ const writeInput = z.object({
     .describe(
       'With --stdin: the git blob sha of the page as it was read; refused unless the page exists and still hashes to it. Counts as a patch',
     ),
+  vault: z
+    .string()
+    .min(1)
+    .max(1000)
+    .optional()
+    .describe(
+      "Absolute path of the checkout to write in (the CLI fills it from AGW_BRAIN_DIR). Another one than the host's vault is committed in and never pushed",
+    ),
   effectKey: z
     .string()
     .trim()
@@ -80,7 +102,7 @@ const writeOutput = z.object({
   committed: z.boolean().describe('A commit was made; false when the pages already matched HEAD'),
   pushed: z.boolean().describe('The push went through; a rejected one is pushed by the 5-minute brain-sync'),
   sha: z.string().describe('The commit made, or HEAD when nothing changed'),
-  pushError: z.string().optional().describe('Why the push failed'),
+  pushError: z.string().optional().describe('Why the push failed or was not made'),
 })
 
 interface Exec {
@@ -89,22 +111,31 @@ interface Exec {
   stderr: string
 }
 
+/** A checkout and the environment its processes (git, its hooks, its lint) get. */
+interface Repo {
+  root: string
+  env: NodeJS.ProcessEnv
+}
+
+/** All a caller-named checkout's processes inherit: none of the host's secrets, and no `GIT_*` that could point elsewhere. */
+const CHECKOUT_ENV = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR']
+
 /** One process, argv only (never a shell); a non-zero exit, a spawn failure and a timeout are `ok: false`. */
-function exec(cwd: string, file: string, args: string[], timeout: number): Promise<Exec> {
-  return new Promise((resolve) => {
+function exec(repo: Repo, file: string, args: string[], timeout: number): Promise<Exec> {
+  return new Promise((done) => {
     execFile(
       file,
       args,
-      { cwd, timeout, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
-      (error, stdout, stderr) => resolve({ ok: !error, stdout, stderr: stderr || error?.message || '' }),
+      { cwd: repo.root, timeout, maxBuffer: 32 * 1024 * 1024, env: { ...repo.env, GIT_TERMINAL_PROMPT: '0' } },
+      (error, stdout, stderr) => done({ ok: !error, stdout, stderr: stderr || error?.message || '' }),
     )
   })
 }
 
-const git = (cwd: string, args: string[]) => exec(cwd, 'git', args, GIT_TIMEOUT_MS)
+const git = (repo: Repo, args: string[]) => exec(repo, 'git', args, GIT_TIMEOUT_MS)
 
-async function gitOrThrow(cwd: string, args: string[]): Promise<string> {
-  const out = await git(cwd, args)
+async function gitOrThrow(repo: Repo, args: string[]): Promise<string> {
+  const out = await git(repo, args)
   if (!out.ok) throw new Error(`git ${args[0]} failed: ${redactSecrets(out.stderr.trim().slice(-300))}`)
   return out.stdout
 }
@@ -160,13 +191,13 @@ async function resolvePage(root: string, classes: VaultClass[], rel: string): Pr
 }
 
 /** Gate 2: the page exists and `git hash-object` of it equals `expected`. */
-async function hashGate(root: string, rel: string, expected: string): Promise<void> {
+async function hashGate(repo: Repo, rel: string, expected: string): Promise<void> {
   try {
-    if (!(await lstat(join(root, rel))).isFile()) throw new Error('not a file')
+    if (!(await lstat(join(repo.root, rel))).isFile()) throw new Error('not a file')
   } catch {
     throw fail('VAULT_HASH_MISMATCH', `${rel} does not exist: --expect-hash patches an existing page only`)
   }
-  const actual = (await gitOrThrow(root, ['hash-object', '--', rel])).trim()
+  const actual = (await gitOrThrow(repo, ['hash-object', '--', rel])).trim()
   if (actual !== expected)
     throw fail('VAULT_HASH_MISMATCH', `${rel} changed since it was read: its blob is ${actual}, not ${expected}`)
 }
@@ -253,19 +284,19 @@ function portValues(classes: VaultClass[], patch: boolean): string[] {
 }
 
 /** Gate 4: the caps, counted from the trailers of HEAD's history in the last 7 days. */
-async function capGate(root: string, values: string[], now: number): Promise<void> {
+async function capGate(repo: Repo, values: string[], now: number): Promise<void> {
   const capped = values.some((v) => CAPPED_CLASSES.has(v))
   const patch = values.includes('patch')
   if (!capped && !patch) return
   const since = new Date(now - 7 * DAY_MS).toISOString()
-  const out = await git(root, [
+  const out = await git(repo, [
     'log',
     `--since=${since}`,
     '--format=%ct%x09%(trailers:key=Vault-Port,valueonly,separator=%x2C)',
     'HEAD',
   ])
   // An unborn HEAD has no history to count; any other failed log fails closed.
-  if (!out.ok && (await git(root, ['rev-parse', '--verify', '-q', 'HEAD'])).ok)
+  if (!out.ok && (await git(repo, ['rev-parse', '--verify', '-q', 'HEAD'])).ok)
     throw new Error(`git log failed, the caps cannot be counted: ${redactSecrets(out.stderr.trim().slice(-300))}`)
   const commits = out.ok
     ? out.stdout
@@ -320,19 +351,9 @@ async function writePage(abs: string, content: string): Promise<() => Promise<vo
   }
 }
 
-/** Puts pages committed from disk back to HEAD: a tracked page is checked out, an untracked one removed. */
-async function restoreFromHead(root: string, rels: string[]): Promise<void> {
-  await git(root, ['reset', '-q', '--', ...rels])
-  for (const rel of rels) {
-    const tracked = (await git(root, ['cat-file', '-e', `HEAD:${rel}`])).ok
-    if (tracked) await gitOrThrow(root, ['checkout', 'HEAD', '--', rel])
-    else await unlink(join(root, rel)).catch(() => undefined)
-  }
-}
-
 /** Gate 5: `.scripts/vault-lint.mjs --json` over the vault; a lint that does not answer `ok: true` refuses. */
-async function lintErrors(root: string, node: string): Promise<string[] | null> {
-  const out = await exec(root, node, ['.scripts/vault-lint.mjs', '--json'], LINT_TIMEOUT_MS)
+async function lintErrors(repo: Repo, node: string): Promise<string[] | null> {
+  const out = await exec(repo, node, ['.scripts/vault-lint.mjs', '--json'], LINT_TIMEOUT_MS)
   let report: { ok?: unknown; errors?: unknown }
   try {
     report = JSON.parse(out.stdout) as typeof report
@@ -342,6 +363,69 @@ async function lintErrors(root: string, node: string): Promise<string[] | null> 
   if (report.ok === true) return null
   const errors = Array.isArray(report.errors) ? report.errors.map(String) : []
   return errors.length ? errors : ['vault-lint answered ok: false']
+}
+
+/**
+ * Commits the named paths from a scratch index (HEAD plus those paths), so a refused commit (a hook, a merge in
+ * progress) leaves what the caller had staged; only a commit that was made moves the real index, for those paths alone.
+ * False when the pages already match HEAD.
+ */
+async function commitPaths(repo: Repo, paths: string[], messages: string[], w: Required<VaultWriteDeps>) {
+  const dir = await mkdtemp(join(tmpdir(), 'agw-vault-index-'))
+  try {
+    const scratch: Repo = { root: repo.root, env: { ...repo.env, GIT_INDEX_FILE: join(dir, 'index') } }
+    if ((await git(repo, ['rev-parse', '--verify', '-q', 'HEAD'])).ok) await gitOrThrow(scratch, ['read-tree', 'HEAD'])
+    await gitOrThrow(scratch, ['add', '--all', '--', ...paths])
+    if ((await git(scratch, ['diff', '--cached', '--quiet', '--', ...paths])).ok) return false
+    await gitOrThrow(scratch, ['commit', '-q', ...messages.flatMap((m) => ['-m', m]), '--', ...paths])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+  // Another git process may hold the index for a moment; left stale, the pages would read as staged reverts.
+  for (let attempt = 0; !(await git(repo, ['reset', '-q', '--', ...paths])).ok; attempt++) {
+    if (attempt >= w.lockAttempts) {
+      console.warn('brain.write: committed, but the index was not updated', { paths })
+      break
+    }
+    await w.sleep(w.lockDelayMs)
+  }
+  return true
+}
+
+/** Where one call writes. */
+interface Target {
+  vault: Vault
+  repo: Repo
+  lockDir: string
+  push: boolean
+}
+
+const sameDir = async (a: string, b: string) => {
+  const [x, y] = await Promise.all([stat(a), stat(b)].map((s) => s.catch(() => null)))
+  return !!x && !!y && x.dev === y.dev && x.ino === y.ino
+}
+
+/**
+ * The host's own vault (brain-sync's lock, pushed), or the other checkout the caller named: the root of a git work
+ * tree, its processes on `CHECKOUT_ENV` alone, a lock of its own in its git directory, never pushed.
+ */
+async function openTarget(deps: BrainDeps, named: string | undefined, lockDir: string): Promise<Target> {
+  if (named !== undefined && !isAbsolute(named)) throw fail('INVALID_INPUT', 'vault must be an absolute path')
+  if (named === undefined || (await sameDir(named, vaultDir(deps)))) {
+    const vault = await openVault(deps)
+    return { vault, repo: { root: vault.root, env: process.env }, lockDir, push: true }
+  }
+  const refuse = () => fail('INVALID_INPUT', `vault is not the root of a git work tree: ${named.slice(0, 200)}`)
+  const root = await realpath(named).catch(() => {
+    throw refuse()
+  })
+  const env = Object.fromEntries(CHECKOUT_ENV.flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : [])))
+  const repo: Repo = { root, env }
+  const out = await git(repo, ['rev-parse', '--show-toplevel', '--absolute-git-dir'])
+  const [top, gitDir] = out.stdout.split('\n')
+  if (!out.ok || !top || !gitDir || !(await sameDir(resolve(root, top), root))) throw refuse()
+  const vault = await openVault({ ...deps, env: { AGW_BRAIN_DIR: root } })
+  return { vault, repo, lockDir: join(gitDir, 'agw-vault.lock'), push: false }
 }
 
 export const createWrite = (deps: BrainDeps) =>
@@ -359,6 +443,7 @@ export const createWrite = (deps: BrainDeps) =>
       stdinFlag: 'stdin',
       mutating: true,
       defaultFormat: 'json',
+      envPaths: { vault: 'AGW_BRAIN_DIR' },
     },
     async handler(input, ctx) {
       if (input.stdin === input.fromDisk) throw fail('INVALID_INPUT', 'give exactly one of --stdin and --from-disk')
@@ -376,7 +461,7 @@ export const createWrite = (deps: BrainDeps) =>
         node: 'node',
         ...deps.write,
       }
-      const vault = await openVault(deps)
+      const { vault, repo, lockDir, push: pushes } = await openTarget(deps, input.vault, w.lockDir)
       const { root } = vault
       // A local write sends nothing out and costs nothing: priced at $0, not unknown.
       ctx.addUsage(webUsage('brain-vault', 0))
@@ -384,14 +469,14 @@ export const createWrite = (deps: BrainDeps) =>
       const paths = [...new Set(input.paths.map(cleanWritePath))]
       const classes = paths.map((rel) => classGate(vault.classes, rel))
       const pages = await Promise.all(paths.map((rel) => resolvePage(root, vault.classes, rel)))
-      if (input.expectHash) await hashGate(root, paths[0] as string, input.expectHash)
+      if (input.expectHash) await hashGate(repo, paths[0] as string, input.expectHash)
 
-      const lock = await acquireLock(w)
+      const lock = await acquireLock({ ...w, lockDir })
       try {
         // Again under the lock: the page may have changed while the call waited for it.
-        if (input.expectHash) await hashGate(root, paths[0] as string, input.expectHash)
+        if (input.expectHash) await hashGate(repo, paths[0] as string, input.expectHash)
         const values = portValues(classes, input.expectHash !== undefined)
-        await capGate(root, values, w.now())
+        await capGate(repo, values, w.now())
 
         if (input.fromDisk) {
           for (const rel of paths) {
@@ -399,47 +484,42 @@ export const createWrite = (deps: BrainDeps) =>
               () => true,
               () => false,
             )
-            if (!exists && !(await git(root, ['cat-file', '-e', `HEAD:${rel}`])).ok)
+            if (!exists && !(await git(repo, ['cat-file', '-e', `HEAD:${rel}`])).ok)
               throw fail('INVALID_INPUT', `${rel} is neither on disk nor in HEAD`)
           }
         }
-        const restore = input.stdin
-          ? await writePage(pages[0] as string, input.content as string)
-          : () => restoreFromHead(root, paths)
-
-        const errors = await lintErrors(root, w.node)
-        if (errors) {
-          await restore()
-          throw fail(
-            'VAULT_LINT_FAILED',
-            `vault-lint failed, the pages were restored: ${errors.slice(0, 5).join('; ')}`,
-          )
-        }
-
-        const status = await gitOrThrow(root, ['status', '--porcelain', '--', ...paths])
-        if (status.trim() === '') {
-          const head = (await git(root, ['rev-parse', 'HEAD'])).stdout.trim()
-          return { paths, committed: false, pushed: false, sha: head }
-        }
+        // Only a --stdin write changes the caller's tree, so only it has anything to put back.
+        const restore = input.stdin ? await writePage(pages[0] as string, input.content as string) : undefined
         const trailers = [
           ...values.map((v) => `Vault-Port: ${v}`),
           ...(input.effectKey ? [`Effect-Key: ${input.effectKey}`] : []),
         ].join('\n')
+        let committed: boolean
         try {
-          await gitOrThrow(root, ['add', '--all', '--', ...paths])
-          await gitOrThrow(root, ['commit', '-q', '-m', input.message, '-m', trailers, '--', ...paths])
-        } catch (error) {
-          if (input.stdin) {
-            await git(root, ['reset', '-q', '--', ...paths])
-            await restore()
+          const errors = await lintErrors(repo, w.node)
+          if (errors) {
+            const kept = restore ? 'the page was restored' : 'your files and staging are untouched'
+            throw fail('VAULT_LINT_FAILED', `vault-lint failed, ${kept}: ${errors.slice(0, 5).join('; ')}`)
           }
+          committed = await commitPaths(repo, paths, [input.message, trailers], w)
+        } catch (error) {
+          await restore?.()
           throw error
         }
-        const sha = (await gitOrThrow(root, ['rev-parse', 'HEAD'])).trim()
-        const push = await git(root, ['push'])
+        const sha = (await git(repo, ['rev-parse', 'HEAD'])).stdout.trim()
+        if (!committed) return { paths, committed, pushed: false, sha }
+        if (!pushes)
+          return {
+            paths,
+            committed,
+            pushed: false,
+            sha,
+            pushError: 'not pushed: a caller-named checkout is never pushed',
+          }
+        const push = await git(repo, ['push'])
         return {
           paths,
-          committed: true,
+          committed,
           pushed: push.ok,
           sha,
           ...(push.ok ? {} : { pushError: redactSecrets(push.stderr.trim().slice(-300)) }),

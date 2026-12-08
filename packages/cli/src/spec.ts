@@ -27,6 +27,8 @@ export interface XCli {
   stdinFlag?: string
   /** A boolean input property the CLI sets from `--commit`; without it the command is a dry run, not refused. */
   commitField?: string
+  /** Properties holding a caller's directory, each with the env variable it is taken from; sent absolute. */
+  envPaths?: Record<string, string>
   plainField?: string
   kind: 'capability' | 'workflow' | 'run'
   resume?: { command: string[]; positional: string[] }
@@ -174,6 +176,7 @@ function readXCli(raw: Partial<XCli>): XCli | string {
     ...(raw.stdinOnly === true ? { stdinOnly: true } : {}),
     ...(typeof raw.stdinFlag === 'string' ? { stdinFlag: raw.stdinFlag } : {}),
     ...(typeof raw.commitField === 'string' ? { commitField: raw.commitField } : {}),
+    ...(raw.envPaths && typeof raw.envPaths === 'object' ? { envPaths: raw.envPaths } : {}),
     ...(typeof raw.plainField === 'string' ? { plainField: raw.plainField } : {}),
     kind,
     ...(raw.serverOnly === true ? { serverOnly: true } : {}),

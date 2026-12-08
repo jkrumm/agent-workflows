@@ -68,7 +68,7 @@ Declared on every operation (they land in the OpenAPI document), keyed by `code`
 | `VAULT_HASH_MISMATCH` | 409 | `brain.write`: `expectHash` names a missing page or one whose blob has changed. Nothing written |
 | `VAULT_LOCKED` | 423 | `brain.write`: brain-sync's lock stayed held by a live run through every retry. Nothing written |
 | `VAULT_CAP_REACHED` | 429 | `brain.write`: a commit cap counted from the vault's `Vault-Port` trailers is full. Nothing written |
-| `VAULT_LINT_FAILED` | 422 | `brain.write`: the vault's lint failed after the write; the pages were restored, nothing committed |
+| `VAULT_LINT_FAILED` | 422 | `brain.write`: the vault's lint failed; nothing committed, the caller's disk and index as they were |
 | `CANCELLED` | 499 | the caller's signal aborted |
 
 ### `internal` and `hidden`
@@ -285,11 +285,12 @@ read is priced at `$0` (`rate`, like `web.fetch`'s direct read), not `unknown`. 
 |-|-|-|-|
 | `brain.search` | `agw vault search <query> [--max-results n]` | `{ query, maxResults = 20 (1..50) }` | `{ matches: [{ path, line, snippet }], notes, truncated, warnings }` |
 | `brain.read` | `agw vault read <note> [--max-chars n]` | `{ note, maxChars = 20000 (1..100000) }` | `{ found: true, path, frontmatter (raw text), body, links, truncated }` or `{ found: false, reason, candidates? }` |
-| `brain.write` | `agw vault write <path> --stdin --message <text> [--expect-hash <blob sha>] [--effect-key <key>] --commit < page`, `agw vault write --from-disk <path>... --message <text> [--effect-key <key>] --commit` | `{ paths, stdin, fromDisk, content?, message, expectHash?, effectKey? }` | `{ paths, committed, pushed, sha, pushError? }` |
+| `brain.write` | `agw vault write <path> --stdin --message <text> [--expect-hash <blob sha>] [--effect-key <key>] [--vault <dir>] --commit < page`, `agw vault write --from-disk <path>... --message <text> [--effect-key <key>] [--vault <dir>] --commit` | `{ paths, stdin, fromDisk, content?, message, expectHash?, effectKey?, vault? }` | `{ paths, committed, pushed, sha, pushError? }` |
 
 **The write port (`brain.write`, `write.ts`).** Mutating: off a TTY it needs `--commit`. `--stdin` writes the page
 content piped on stdin to one path; `--from-disk` commits pages a caller already changed on disk (Hermes writes files
-itself). Gates, in this order, each refusal its own code (table above) and nothing written:
+itself). Gates, in this order, each refusal its own code (table above), with the caller's disk and index left as they
+were:
 
 1. **Class.** The path's most specific class in `.scripts/vault-classes.json` must be one the vault commits: no class,
    or `logs`, is `VAULT_CLASS_REFUSED` (a vault without the map refuses every write). A path with a dot segment or one
@@ -306,14 +307,26 @@ itself). Gates, in this order, each refusal its own code (table above) and nothi
    carrying `Vault-Port: derived` or `Vault-Port: records`, and at most 5 in 7 days carrying `Vault-Port: patch`
    (`VAULT_CAP_REACHED`). A commit carries one `Vault-Port` trailer per class it touches, plus `patch` when written
    with `--expect-hash`.
-5. **Lint.** After the write, `node .scripts/vault-lint.mjs --json` in the vault; anything but `ok: true` restores the
-   paths (a `--stdin` page to its old bytes or away, a `--from-disk` page to HEAD, untracked ones removed) and is
-   `VAULT_LINT_FAILED`.
+5. **Lint.** After the write, `node .scripts/vault-lint.mjs --json` in the vault; anything but `ok: true` is
+   `VAULT_LINT_FAILED`. A `--stdin` page gets its old bytes back (or is removed); `--from-disk` changed nothing, so the
+   caller's edits stay on disk to be fixed (and brain-sync may commit them in the meantime).
 
-Then `git add` and `git commit -- <paths>` of the named paths only (other dirty files stay as they are), the message,
-the trailers and the optional `Effect-Key` in the last paragraph, and `git push` fail-soft: a rejected push is
-`pushed: false` with `pushError`, and brain-sync's 5-minute run pushes later. Pages that already match HEAD commit
-nothing (`committed: false`, `sha` is HEAD). Priced at `$0` like the reads.
+Then the named paths alone are committed from a scratch index (HEAD plus those paths), so a commit a hook refuses leaves
+what was staged: the message, the trailers and the optional `Effect-Key` in the last paragraph, and `git push`
+fail-soft: a rejected push is `pushed: false` with `pushError`, and brain-sync's 5-minute run pushes later. Pages that
+already match HEAD commit nothing (`committed: false`, `sha` is HEAD). Priced at `$0` like the reads.
+
+**A caller-named checkout (`vault`).** `agw vault write` sends its caller's `AGW_BRAIN_DIR` (or `--vault`) as an
+absolute path (`x-cli.envPaths`), so the choice is part of the run's input and survives a retry. The host's own vault
+named this way is an ordinary write. Any other directory must be the root of a git work tree (else `INVALID_INPUT`): it
+is classed, linted, capped and committed on its own, locked in its git directory, and never pushed. Reads and searches
+stay on the host's vault.
+
+**Trusted boundary.** Naming a checkout makes the host run that checkout's `.scripts/vault-lint.mjs`, git hooks and git
+config as the host's user. The boundary is the API secret: its holder is that user and can already run a checkout's code
+through `agw check`. No agent holds it, and the tool gate never grants a mutating capability. Those processes inherit
+`PATH`, `HOME`, the user, locale and `TMPDIR` only, none of the host's secrets. It is not a sandbox: name only a checkout
+you would run.
 
 **What is readable.** A positive list (`vault.ts`, `readable`): a `.md` file under `wiki/`, `Areas/` or `Projects/`, or the
 root `index.md`. `Inbox/`, `docs/`, `log.md`, every other root file, every dotdir and dotfile, `node_modules` and anything

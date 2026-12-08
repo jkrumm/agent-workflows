@@ -95,6 +95,24 @@ async function refusal(call: Promise<unknown>): Promise<{ code: string }> {
   throw new Error('the write was not refused')
 }
 
+const fromDisk = (...paths: string[]) => ({ paths, fromDisk: true, message: 'm' })
+
+/** A page staged in one version and changed again on disk, beside an untracked one; both on disk fail lint unless `clean`. */
+function stagedAndDirty(vault: string, clean?: 'clean') {
+  const marker = clean ? 'fine' : 'LINT-ERROR'
+  writeFileSync(join(vault, 'wiki', 'page.md'), 'staged\n')
+  git(vault, 'add', 'wiki/page.md')
+  writeFileSync(join(vault, 'wiki', 'page.md'), `${marker} on disk\n`)
+  writeFileSync(join(vault, 'wiki', 'new.md'), `${marker} untracked\n`)
+  const now = () => ({
+    page: read(vault, 'wiki/page.md'),
+    untracked: read(vault, 'wiki/new.md'),
+    status: git(vault, 'status', '--porcelain'),
+    staged: git(vault, 'diff', '--cached'),
+  })
+  return { now, before: now() }
+}
+
 /** A pid that existed and is gone. */
 function deadPid(): number {
   const child = spawnSync('true')
@@ -203,12 +221,46 @@ describe('brain.write gates', () => {
       const created = await refusal(write.call(page('wiki/deep/new.md', 'LINT-ERROR\n')))
       expect(created.code).toBe('VAULT_LINT_FAILED')
       expect(existsSync(join(vault, 'wiki', 'deep'))).toBe(false)
-      writeFileSync(join(vault, 'wiki', 'page.md'), 'LINT-ERROR on disk\n')
-      const fromDisk = await refusal(write.call({ paths: ['wiki/page.md'], fromDisk: true, message: 'm' }))
-      expect(fromDisk.code).toBe('VAULT_LINT_FAILED')
-      expect(read(vault, 'wiki/page.md')).toBe('# Page\n')
       expect(git(vault, 'rev-parse', 'HEAD')).toBe(head)
       expect(git(vault, 'status', '--porcelain')).toBe('')
+    },
+    SLOW,
+  )
+
+  test(
+    "a --from-disk lint refusal leaves the caller's tracked and untracked files and staging",
+    async () => {
+      const { vault, write } = makeVault()
+      const head = git(vault, 'rev-parse', 'HEAD')
+      const state = stagedAndDirty(vault)
+      const error = await refusal(write.call(fromDisk('wiki/page.md', 'wiki/new.md')))
+      expect(error.code).toBe('VAULT_LINT_FAILED')
+      expect(state.now()).toEqual(state.before)
+      expect(git(vault, 'rev-parse', 'HEAD')).toBe(head)
+    },
+    SLOW,
+  )
+
+  test(
+    'a --stdin lint refusal puts back the page and what was staged for it',
+    async () => {
+      const { vault, write } = makeVault()
+      const state = stagedAndDirty(vault)
+      const error = await refusal(write.call(page('wiki/page.md', 'LINT-ERROR\n')))
+      expect(error.code).toBe('VAULT_LINT_FAILED')
+      expect(state.now()).toEqual(state.before)
+    },
+    SLOW,
+  )
+
+  test(
+    'a commit a hook refuses leaves the files and staging',
+    async () => {
+      const { vault, write } = makeVault()
+      writeFileSync(join(vault, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+      const state = stagedAndDirty(vault, 'clean')
+      await refusal(write.call(fromDisk('wiki/page.md', 'wiki/new.md')))
+      expect(state.now()).toEqual(state.before)
     },
     SLOW,
   )
@@ -337,6 +389,61 @@ describe('brain.write commits', () => {
       }
       const both = await refusal(write.call({ paths: ['wiki/page.md'], stdin: true, fromDisk: true, message: 'm' }))
       expect(both.code).toBe('INVALID_INPUT')
+    },
+    SLOW,
+  )
+})
+
+describe('brain.write in a caller-named checkout', () => {
+  test(
+    "commits there alone: no push, no brain-sync lock, none of the host's environment",
+    async () => {
+      const host = makeVault()
+      const other = makeVault()
+      const head = git(host.vault, 'rev-parse', 'HEAD')
+      writeFileSync(
+        join(other.vault, '.scripts', 'vault-lint.mjs'),
+        'console.log(JSON.stringify({ ok: !process.env.AGW_API_SECRET, errors: ["the secret leaked"] }))\n',
+      )
+      holdLock(host.lockDir, process.pid, 600)
+      const had = process.env.AGW_API_SECRET
+      process.env.AGW_API_SECRET = 'not-for-the-checkout'
+      try {
+        const out = await host.write.call(page('wiki/new.md', 'there\n', { vault: other.vault }))
+        expect(out).toMatchObject({ committed: true, pushed: false })
+        expect(out.pushError).toContain('never pushed')
+        expect(out.sha).toBe(git(other.vault, 'rev-parse', 'HEAD'))
+      } finally {
+        if (had === undefined) delete process.env.AGW_API_SECRET
+        else process.env.AGW_API_SECRET = had
+      }
+      expect(git(other.remote, 'rev-parse', 'master')).not.toBe(git(other.vault, 'rev-parse', 'HEAD'))
+      expect(git(host.vault, 'rev-parse', 'HEAD')).toBe(head)
+      expect(existsSync(join(host.vault, 'wiki', 'new.md'))).toBe(false)
+    },
+    SLOW,
+  )
+
+  test(
+    "naming the host's own vault changes nothing",
+    async () => {
+      const { vault, write } = makeVault()
+      const out = await write.call(page('wiki/page.md', 'named\n', { vault }))
+      expect(out).toMatchObject({ committed: true, pushed: true })
+    },
+    SLOW,
+  )
+
+  test(
+    "a relative path, a missing one, a plain directory and a directory inside the host's vault are refused",
+    async () => {
+      const { vault, write } = makeVault()
+      const plain = mkdtempSync(join(base, 'plain-'))
+      for (const named of ['vault', join(base, 'gone'), plain, join(vault, 'wiki')]) {
+        const error = await refusal(write.call(page('wiki/page.md', 'x\n', { vault: named })))
+        expect(error.code).toBe('INVALID_INPUT')
+      }
+      expect(read(vault, 'wiki/page.md')).toBe('# Page\n')
     },
     SLOW,
   )

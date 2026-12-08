@@ -57,6 +57,7 @@ The platform runs one `host` process plus own processes for heavy pipelines (con
 | objects, arrays, unions with an object or array | one JSON value: `--labels '{"bug":"…"}'` |
 | `x-cli.stdin` | read from stdin only when that field is required, not given otherwise, and stdin is not a TTY. An optional field is never read implicitly, so an inherited open pipe cannot hang the call; given as `-` it is read from stdin |
 | `x-cli.stdinOnly` | the `stdin` field is private: any value on the command line but `-` is a usage error that does not echo it (`agw llm read`); the usage line shows `< field` |
+| `x-cli.envPaths` | input property → env variable: a caller's directory, taken from the variable when no flag gives it and sent absolute (`agw vault write` and `AGW_BRAIN_DIR`) |
 | `x-cli.stdinFlag` | a boolean field: given as true, the `stdin` field is read from stdin, as for `-` (`agw vault write <path> --stdin`) |
 
 - **Globals:** `--format json|plain`, `--help`. `--commit` exists only on mutating commands, and `--idempotency-key <k>` only on workflows and mutating commands. They are reserved: an operation with a non-positional input property of one of those names (`format`, `commit`, `idempotencyKey`, `help`) is skipped like one with an unknown `kind`, and `agw schema` lists it under `skipped` with the reason. The host refuses such operations at start, so this is defence only.
