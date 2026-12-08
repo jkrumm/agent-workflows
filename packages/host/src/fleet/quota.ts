@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { type AccountQuota, LANE_PICKS, type LanePick, type LanePicks } from './schema.ts'
+import { type AccountQuota, FRESHNESS, LANE_PICKS, type LanePick, type LanePicks } from './schema.ts'
 
 // Multi-account Claude Max quota. The cache is owned by the dotfiles CLI `claude-account`; `claude-account usage --json`
 // reads only its local cache files (no network, ~100 ms). This module runs it, merges in the numbers a statusline
@@ -12,8 +12,6 @@ const CLI_TIMEOUT_MS = 5_000
 const MEMO_MS = 15_000
 /** Distinct reported accounts beyond the CLI's registry that `record` accepts. */
 export const ACCOUNT_SLACK = 4
-/** A sample older than this is `stale`: the picker's eligibility cutoff. */
-const STALE_AFTER_MS = 6 * 3600 * 1000
 /** Account id shape: the one definition, used by the CLI parser and the report body. */
 export const ACCOUNT_ID_PATTERN = '^[a-z][a-z0-9-]{0,15}$'
 const ACCOUNT_ID_RE = new RegExp(ACCOUNT_ID_PATTERN)
@@ -35,6 +33,8 @@ const CLI_ACCOUNT = z.object({
   source: z.string().nullable().optional(),
   auth_ok: z.boolean().nullable().optional(),
   exhausted_until: nullableNum,
+  sampled_at: nullableNum,
+  freshness: z.enum(FRESHNESS).nullable().optional(),
 })
 // One malformed account row never hides the others: rows are validated one by one.
 const CLI_OUTPUT = z.object({ accounts: z.array(z.unknown()) })
@@ -132,7 +132,7 @@ export function mergeAccountQuota(
   let fiveHourPct = cli?.five_hour ?? null
   let fiveResets = cli?.five_hour_resets_at ?? null
   let sevenPct = cli?.seven_day ?? null
-  let updatedAt = fiveTs != null && sevenTs != null ? Math.max(fiveTs, sevenTs) : (fiveTs ?? sevenTs)
+  let updatedAt: number | null = cli?.sampled_at != null ? cli.sampled_at * 1000 : null
   let source = cli?.source ?? null
 
   if (post && (fiveTs == null || post.updated_at > fiveTs)) {
@@ -161,6 +161,7 @@ export function mergeAccountQuota(
     enabled: cli?.enabled ?? true,
     plan: cli?.plan ?? null,
     updated_at: updatedAt,
+    freshness: cli?.freshness ?? 'none',
     source,
   }
 }
@@ -338,7 +339,7 @@ const pct = (v: number | null): string => (v == null ? '?' : `${Math.round(v)}%`
 
 /**
  * One line per enabled account: `iu  5h 8% ↺2h31m · 7d 88% ↺Tue 17:00`, plus `exhausted until HH:MM`, `auth!` and
- * `stale` (sample older than 6 h) markers. Empty when no account is enabled. Times are local to the host.
+ * `stale` (claude-account's freshness: sample older than 30 min) markers. Empty when no account is enabled. Times are local to the host.
  */
 export function renderQuotaHeader(
   accounts: Record<string, AccountQuota>,
@@ -355,7 +356,7 @@ export function renderQuotaHeader(
         line += ` · exhausted until ${hhmm(new Date(q.exhausted_until * 1000))}`
       }
       if (q.auth_ok === false) line += ' · auth!'
-      if (q.updated_at == null || now - q.updated_at > STALE_AFTER_MS) line += ' · stale'
+      if (q.freshness === 'stale' || q.updated_at == null) line += ' · stale'
       return line
     })
 }

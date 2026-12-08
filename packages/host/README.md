@@ -130,7 +130,7 @@ processes and checks that rule. Settings reach them as closures over the process
 | Command | Method, path | Does |
 |-|-|-|
 | `agw agents [--text] [--cols N] [--color]` | `POST /agents` | the agents overview, `{data}` (the overview payload; formerly agent-gateway's `GET /api/overview` under `data`, minus the retired dispatch fields) or `{text}` for `watch` (`--format plain` prints it). A client of the factory's /v1 read API (`factory read overview` and `factory read sessions --live`); agw adds the recommendations and the Max quota. A factory that is down or exits non-zero is no projects and a warning naming the exit code and stderr's first line, the quota still present (an `overview` run fails, rather than act on an empty fleet) |
-| `agw quota` | `GET /quota` | `{data, accounts}`: the last `iu` report and every account's quota (the CLI numbers, overridden per window by a newer report, `stale` after 6 h) |
+| `agw quota` | `GET /quota` | `{data, accounts}`: the last `iu` report and every account's quota (the CLI numbers, overridden per window by a newer report, `stale` beyond 30 min as claude-account judges it) |
 | `agw quota-report --five-hour-pct N [--five-hour-mins-left N] [--seven-day-pct N] [--account ID]` | `POST /quota/report` | the statusline's report, kept in memory (`account` default `iu`) |
 
 `agents` is a POST because its flags are typed (`--cols` is an integer, `--text` a boolean) and a GET query string would

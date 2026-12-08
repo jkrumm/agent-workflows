@@ -134,6 +134,9 @@ export type OverviewOutput = z.infer<typeof OVERVIEW_OUTPUT>
 
 const NULLABLE_NUM = z.number().nullable()
 
+/** claude-account's verdict on a sample's age: fresh up to 10 min, aging up to 30 min, stale beyond; none without a sample. */
+export const FRESHNESS = ['fresh', 'aging', 'stale', 'none'] as const
+
 export const ACCOUNT_QUOTA = z.object({
   five_hour_pct: NULLABLE_NUM,
   seven_day_pct: NULLABLE_NUM,
@@ -144,7 +147,8 @@ export const ACCOUNT_QUOTA = z.object({
   exhausted_until: NULLABLE_NUM.describe('Epoch seconds; null when the account is not marked exhausted'),
   enabled: z.boolean(),
   plan: z.string().nullable(),
-  updated_at: NULLABLE_NUM.describe('Epoch ms of the freshest window value'),
+  updated_at: NULLABLE_NUM.describe('Epoch ms of the CLI sample, or of a newer report that won a window'),
+  freshness: z.enum(FRESHNESS).describe("claude-account's verdict on the CLI sample; 'none' without a CLI row"),
   source: z.string().nullable(),
 })
 export type AccountQuota = z.infer<typeof ACCOUNT_QUOTA>

@@ -31,6 +31,8 @@ const CLI_JSON = JSON.stringify({
       age_s: 100,
       five_hour_age_s: 100,
       seven_day_age_s: 100,
+      sampled_at: 1_799_999_900,
+      freshness: 'fresh',
       source: 'statusline',
       auth_ok: true,
       exhausted_until: null,
@@ -327,6 +329,19 @@ describe('mergeAccountQuota — POST precedence per window', () => {
     expect(q.enabled).toBe(true)
     expect(q.plan).toBeNull()
   })
+
+  test('updated_at is the CLI sample time and freshness its verdict; no row is none', () => {
+    const q = mergeAccountQuota({ ...cli, sampled_at: 1_799_999_900, freshness: 'aging' }, NOW, null, NOW)
+    expect(q.updated_at).toBe(1_799_999_900_000)
+    expect(q.freshness).toBe('aging')
+    expect(mergeAccountQuota(undefined, NOW, post(1000), NOW).freshness).toBe('none')
+  })
+
+  test('a stale CLI sample renders the stale marker, judged by claude-account alone', () => {
+    const sampledAt = Math.floor(NOW / 1000) - 31 * 60
+    const merged = mergeAccountQuota({ ...cli, sampled_at: sampledAt, freshness: 'stale' }, NOW, null, NOW)
+    expect(renderQuotaHeader({ iu: merged }, NOW)[0]).toEndWith('· stale')
+  })
 })
 
 describe('renderQuotaHeader', () => {
@@ -343,6 +358,7 @@ describe('renderQuotaHeader', () => {
     plan: 'max20x',
     updated_at: NOW - 60_000,
     source: 'statusline',
+    freshness: 'fresh',
   }
 
   test('plain line, disabled accounts skipped', () => {
@@ -358,7 +374,8 @@ describe('renderQuotaHeader', () => {
           ...base,
           exhausted_until: until,
           auth_ok: false,
-          updated_at: NOW - 7 * 3600 * 1000,
+          freshness: 'stale',
+          updated_at: NOW - 31 * 60_000,
         },
       },
       NOW,
@@ -366,6 +383,16 @@ describe('renderQuotaHeader', () => {
     expect(line).toContain('· exhausted until 14:05')
     expect(line).toContain('· auth!')
     expect(line).toEndWith('· stale')
+  })
+
+  test('aging and fresh samples carry no stale marker, whatever their age; none is not stale either', () => {
+    const old = NOW - 7 * 3600 * 1000
+    const [aging] = renderQuotaHeader({ me: { ...base, freshness: 'aging', updated_at: old } }, NOW)
+    const [fresh] = renderQuotaHeader({ me: { ...base, freshness: 'fresh' } }, NOW)
+    const [none] = renderQuotaHeader({ me: { ...base, freshness: 'none', updated_at: old } }, NOW)
+    expect(aging).not.toContain('· stale')
+    expect(fresh).not.toContain('· stale')
+    expect(none).not.toContain('· stale')
   })
 
   test('past exhausted_until is not shown; unknown pct is ?', () => {
