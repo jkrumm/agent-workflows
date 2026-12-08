@@ -242,8 +242,9 @@ call; only the `usage.records` projection is filtered.
   `scorePass: null` with `scoreError: { kind: 'scorer' | 'infra', message }`, never a fail.
 - **Machine id.** `AGW_MACHINE`; unset, the host name with a logged warning. It is an attribute of the row, not part of
   its key: a changed name does not duplicate a row.
-- **IU key label.** `billing` = `api_key` and `api_key` = `personal`, a constant: every IU call goes through
-  the gateway, which holds only the personal IU key. agw reads no `IU_KEY_ID`. The journal's `runs.iu_key`
+- **IU key label.** `billing` = `api_key`. `api_key` = `personal` for every call through the gateway, which holds only
+  the personal IU key; NULL for `CALLER_CHARGES` (`tavily-search`, `tavily-extract`), paid with Tavily's own key, so no
+  IU budget counts them. agw reads no `IU_KEY_ID`. The journal's `runs.iu_key`
   column stays, unwritten and unread (no migration), so a rollback to a release that stamps it still works. It is never
   in `raw`.
 - **A required deploy secret.** `scripts/launch.sh` builds `USAGE_PG_URL` from the `USAGE_PG_PASSWORD` ref in `.env.tpl`
@@ -283,14 +284,14 @@ the sink behind them changed from Argo's HTTP endpoint to `usage.records`. What 
 | — | `cost_usd`, `cost_source`, `price_id` | from `usage.compute_cost(...)` in the same `INSERT`: the reported cost wins, else the price tables, else NULL / `none` for an unknown model. Pricing is never reimplemented here |
 | step failed/cancelled, or run `invalid_output` | `outcome` = `error` (else `ok`) | |
 | project, workspace | `project_raw` (verbatim), `repo`, `workspace` | `repo` is the project only when it is a plain SourceRoot directory slug and the run is not declared `work` (work projects live under IuRoot, whose `iu/<dir>` namespace is usage-tracker's); else NULL. `workspace` only as declared |
-| — | `billing` = `api_key`, `api_key` = `personal`, `account` = NULL | the gateway holds only the personal key |
+| model | `billing` = `api_key`, `api_key` = `personal` (NULL for Tavily), `account` = NULL | the gateway holds only the personal key; Tavily is not paid through it |
 | — | `lane` = `agw_workflow`, `lane_detail` = `{ workflow, step, caller, purpose }` | the run has no route of its own, so none is named |
 | run id | `run_id`, and `session_id` of the run's `usage.sessions` row | |
 | — | `machine` = `AGW_MACHINE` (else the host name, warned) | an attribute, not part of the key |
 | run id, step id, root id, purpose, fingerprint, trace id, session id, tool calls, unpriced calls (the row's own), run outcome, run wall ms, scores, friction | `raw` | the table has no columns for them |
 
 `usage.sessions` gets one row per run: `source` = `agent-workflows`, `source_session_id` = `run_id` = the run id, lane
-`agw_workflow`, `lane_detail` = `{ workflow, caller, purpose }`, `billing`, `api_key`, `machine`, `repo`, `model` (the
+`agw_workflow`, `lane_detail` = `{ workflow, caller, purpose }`, `billing`, `api_key` (that of any row with one), `machine`, `repo`, `model` (the
 earliest row's, set once), and `first_ts`/`last_ts` over its steps. A child run is its own session; no parent link is written.
 
 **Why normalise.** Provider usage is not additive. `output` includes reasoning, `input` includes cache reads and

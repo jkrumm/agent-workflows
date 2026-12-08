@@ -358,7 +358,8 @@ The other media routes (cutout, upscale and vectorize on `/replicate/v1/`, TTS o
 Rows labelled `athena-team` date from before 2026-11-02, when agw held the IU key itself and an override could swap in the
 team key. A budget that must leave media calls out cannot do it by key: select on `source = 'agent-workflows'` and the
 model (one per route in `routes/src/table/`). `cost_source` is `reported` on TTS and Tavily rows too, so alone it
-separates nothing.
+separates nothing. Tavily rows are no media rows: Tavily is paid with its own key, so they carry `billing = 'api_key'`
+with `api_key` NULL and count against no IU key.
 
 One span per request, service `agw-gateway` (`gen_ai.*` attributes, pool, cache read/write tokens, time to the first
 body byte, `agw.gateway.route` and `agw.gateway.effort` when the caller sent them), parented by `traceparent`. Every

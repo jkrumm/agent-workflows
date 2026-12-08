@@ -409,7 +409,21 @@ describe('usage rows: none for what the gateway records', () => {
 })
 
 describe('usage rows: who paid and where', () => {
-  test('billing is api_key and api_key always personal (the only key the gateway holds); never inside raw', () => {
+  test('a charge outside the gateway carries no IU key; the session keeps the key of its other rows', () => {
+    const charge = { tokens: none, cost: 0.008, toolCalls: 0, unpricedCalls: 0 }
+    const tavily = (model: string, over: Partial<OutboxStep> = {}) =>
+      usageRowsForStep(step({ model, tokens: none, cost: 0.008, byModel: { [model]: charge }, ...over }), opts)
+    const rows = [...tavily('tavily-search'), ...tavily('tavily-extract', { stepId: 'extract' })]
+    expect(rows.map((r) => [r.model, r.billing, r.api_key])).toEqual([
+      ['tavily-search', 'api_key', null],
+      ['tavily-extract', 'api_key', null],
+    ])
+    expect(sessionsOf(rows).map((s) => s.api_key)).toEqual([null])
+    const later = usageRowsForStep(step({ stepId: 'later', startedAt: new Date(startedAt.getTime() + 60_000) }), opts)
+    expect(sessionsOf([...rows, ...later]).map((s) => s.api_key)).toEqual(['personal'])
+  })
+
+  test('billing is api_key and a gateway call is labelled personal (the only key it holds); never inside raw', () => {
     const [row] = usageRowsForStep(step(), opts)
     expect(row).toMatchObject({ billing: 'api_key', api_key: 'personal' })
     expect(JSON.stringify(row?.raw)).not.toMatch(/iu_?key|api_?key/i)

@@ -1,5 +1,5 @@
 import { hostname } from 'node:os'
-import { callerRecords } from '@agent-workflows/routes'
+import { CALLER_CHARGES, callerRecords } from '@agent-workflows/routes'
 import type { Logger, ModelUsage, RunScores, TokenCounts } from '@agent-workflows/runtime'
 import { DatabaseError, Pool, type PoolClient } from 'pg'
 import { errorMessage, type JournalDb } from './db.ts'
@@ -25,8 +25,11 @@ export type UsageRow = {
   project_raw: string | null
   workspace: 'work' | 'private' | null
   billing: 'api_key'
-  /** The label of the IU key that paid: always `personal`, the only key the gateway holds. */
-  api_key: 'personal'
+  /**
+   * The label of the IU key that paid: `personal`, the only key the gateway holds. Null for a charge that never passes
+   * the gateway ({@link CALLER_CHARGES}, Tavily on its own key): usage-tracker's IU budgets count rows by this label.
+   */
+  api_key: 'personal' | null
   machine: string
   outcome: 'ok' | 'error'
   lane: UsageLane
@@ -49,7 +52,8 @@ export type UsageSession = {
   source_session_id: string
   lane: UsageLane
   lane_detail: { workflow: string; caller: string; purpose: string }
-  api_key: 'personal'
+  /** The IU key of any of the run's rows; null when none of them was paid with one. */
+  api_key: 'personal' | null
   machine: string
   model: string
   repo: string | null
@@ -147,12 +151,13 @@ const SESSION_UPSERT = `
   values ($1::text, $2::text, $10::text, $3::jsonb, 'api_key', $4::text, $5::text, $6::text, $7::text, $2::text,
     $8::timestamptz, $9::timestamptz)
   on conflict (source, source_session_id) do update set
-    lane_detail = excluded.lane_detail, billing = excluded.billing, api_key = excluded.api_key,
+    lane_detail = excluded.lane_detail, billing = excluded.billing, api_key = coalesce(excluded.api_key, usage.sessions.api_key),
     machine = excluded.machine, repo = excluded.repo, model = coalesce(usage.sessions.model, excluded.model),
     first_ts = least(usage.sessions.first_ts, excluded.first_ts), last_ts = greatest(usage.sessions.last_ts, excluded.last_ts)
   where (usage.sessions.lane_detail, usage.sessions.billing, usage.sessions.api_key, usage.sessions.machine,
       usage.sessions.repo, usage.sessions.model, usage.sessions.first_ts, usage.sessions.last_ts)
-    is distinct from (excluded.lane_detail, excluded.billing, excluded.api_key, excluded.machine, excluded.repo,
+    is distinct from (excluded.lane_detail, excluded.billing, coalesce(excluded.api_key, usage.sessions.api_key),
+      excluded.machine, excluded.repo,
       coalesce(usage.sessions.model, excluded.model), least(usage.sessions.first_ts, excluded.first_ts),
       greatest(usage.sessions.last_ts, excluded.last_ts))`
 
@@ -171,7 +176,7 @@ export function sessionsOf(rows: UsageRow[]): UsageSession[] {
         caller: first.lane_detail.caller,
         purpose: first.lane_detail.purpose,
       },
-      api_key: first.api_key,
+      api_key: sorted.find((r) => r.api_key !== null)?.api_key ?? null,
       machine: first.machine,
       model: first.model,
       repo: first.repo,
@@ -511,9 +516,9 @@ export function usageRowsForStep(step: OutboxStep, options: UsageRowOptions): Us
       repo: repoOf(run.project, run.workspace),
       project_raw: run.project ?? null,
       workspace: run.workspace === 'work' || run.workspace === 'private' ? run.workspace : null,
-      // `api_key` is the IU key label, never the key: `personal`, the only key the gateway holds.
+      // `api_key` is the IU key label, never the key.
       billing: 'api_key',
-      api_key: 'personal',
+      api_key: CALLER_CHARGES.has(model) ? null : 'personal',
       machine: options.machine,
       outcome,
       lane: laneOf(caller),
