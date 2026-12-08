@@ -222,7 +222,7 @@ describe('writeEpisodeBrainNote', () => {
 
     expect(existsSync(result.path)).toBe(true)
     expect(result.path.endsWith('2026-09-06 Test Episode.md')).toBe(true)
-    const folderNotePath = join(vault, 'Areas', 'Podcasts', 'Podcasts.md')
+    const folderNotePath = join(vault, 'Records', 'Podcasts', 'Podcasts.md')
     expect(readFileSync(folderNotePath, 'utf8')).toContain('2026-09-06 Test Episode|Test Episode')
     expect(result.committed).toBe(true)
     expect(result.pushed).toBe(true)
