@@ -1,0 +1,10 @@
+{
+  "route": "factory.throughput",
+  "permissions": {
+    "shell": true,
+    "rules": [
+      { "action": "hdx_tools", "resource": "*", "effect": "allow" },
+      { "action": "hdx_query", "resource": "*", "effect": "allow" }
+    ]
+  }
+}

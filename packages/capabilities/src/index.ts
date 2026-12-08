@@ -143,6 +143,7 @@ export {
   JSON_ANSWER,
   untrustedPreamble,
 } from './capabilities/prose-prompts.ts'
+export { checkoutPath } from './capabilities/checkout-path.ts'
 export {
   clipLine,
   clipReason,

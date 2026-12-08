@@ -152,7 +152,7 @@ turn's tokens; the gateway's usage rows do.
   `AGW_GATEWAY_URL` and `AGW_GATEWAY_TOOL_TOKEN` (`gatewayFromEnv`, both required, the start fails naming the variable; on the
   mini `.env.tpl` sets the URL and `scripts/launch.sh` reads the token from the `agw-opencode` line of `data/door-tokens`), and
   `OTEL_SDK_DISABLED=true`, and `FACTORY_READ_TOKEN` and `FACTORY_URL` when the host holds them, so a shell agent (the plan
-  and stall stewards and the Errand screen, `agents/factory-plan`, `agents/factory-steward` and `agents/factory-errand`) runs the factory's read verbs; the factory refuses that token every write. Nothing else: no
+  and stall stewards and the Errand screen, `agents/factory-plan`, `agents/factory-steward`, `agents/factory-throughput` and `agents/factory-errand`) runs the factory's read verbs; the factory refuses that token every write. Nothing else: no
   provider key, no `AGW_API_SECRET`, no `CLAUDE_*`, no database URL, never the owner's `FACTORY_TOKEN`. The change restarts the
   server once on the next deploy (the launch fingerprint covers the env).
 - **Config** (`buildServerConfig`, built once per server spawn from the route table): three providers with a model row
@@ -213,7 +213,7 @@ tool runs under the sandbox of its session") proves the first on the pinned buil
 
 An agent names its profile in `agent.json` (`permissions.sandbox`); unnamed is `read`.
 
-| | `read` (`factory-plan`, `factory-steward`) | `read-secrets` (`factory-errand`) | `check` (`check`) |
+| | `read` (`factory-plan`, `factory-steward`, `factory-throughput`) | `read-secrets` (`factory-errand`) | `check` (`check`) |
 |-|-|-|-|
 | File writes | its session's temp directory | the same | that, the step's `allowDirectories` (the checked tree, without its `.git`) and the factory's host-local test slots |
 | Network | the factory reads port only | the same | any loopback port but the OpenCode server's and the two Chrome debuggers'; unix sockets in its temp and the tree |
