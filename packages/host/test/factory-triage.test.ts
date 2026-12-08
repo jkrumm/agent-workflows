@@ -14,6 +14,8 @@ const tokens = { input_tokens: 700, output_tokens: 60 }
 
 const promptOf = (request: { body: Record<string, unknown> } | undefined) =>
   String(((request?.body.messages ?? []) as Body[])[0]?.content)
+const rulesOf = (request: { body: Record<string, unknown> } | undefined) =>
+  String(((request?.body.system ?? []) as Body[])[0]?.text)
 
 let t: TestHost
 let broken: Error | null = null
@@ -81,13 +83,13 @@ describe('factory-triage workflow', () => {
     answers({ ...settleOutput, after: [], size: 'medium', checkpoint: 'spec' })
     const { body } = await run(settleInput)
     expect(body.output).toMatchObject({ checkpoint: 'spec', size: 'medium' })
-    const prompt = promptOf(t.iu.requests.at(-1))
-    expect(prompt).toContain('checkpoint: "spec" only for work of a session or more')
-    expect(prompt).toContain('At most 3.')
-    expect(prompt).not.toMatch(/per 100 Issues/)
-    expect(prompt).toContain('"checkpoint": null | "spec"')
-    expect(prompt).toMatch(/a UI screen the\s+owner has not seen/)
-    expect(prompt).toContain('"size" must be "medium" or "large"')
+    const rules = rulesOf(t.iu.requests.at(-1))
+    expect(rules).toContain('checkpoint: "spec" only for work of a session or more')
+    expect(rules).toContain('At most 3.')
+    expect(rules).not.toMatch(/per 100 Issues/)
+    expect(rules).toContain('"checkpoint": null | "spec"')
+    expect(rules).toMatch(/a UI screen the\s+owner has not seen/)
+    expect(rules).toContain('"size" must be "medium" or "large"')
     answers(amendOutput)
   })
 
@@ -243,7 +245,7 @@ describe('amend: restated open Issue and settled closed Issue', () => {
     const { body } = await run(ciRedInput)
     expect(body.output).toMatchObject({ amend: 'issue_316', settled: null })
     const prompt = promptOf(t.iu.requests.at(-1))
-    expect(prompt).toContain('even with little title overlap')
+    expect(rulesOf(t.iu.requests.at(-1))).toContain('even with little title overlap')
     expect(prompt).not.toContain('Recently closed:')
     answers(amendOutput)
   })
@@ -258,7 +260,7 @@ describe('amend: restated open Issue and settled closed Issue', () => {
     expect(open).not.toContain('issue_329')
     expect(closed).toContain('issue_329 [dropped]: Disk filling fast on the mini | reason: false alarm')
     expect(closed).toContain('issue_327 [done]: Rotate the host logs | reason: (none)')
-    expect(prompt).toContain('A regression, a new symptom or a changed fact is NOT settled')
+    expect(rulesOf(t.iu.requests.at(-1))).toContain('A regression, a new symptom or a changed fact is NOT settled')
     answers(amendOutput)
   })
 

@@ -4,7 +4,7 @@ import { buildFactoryErrandPrompt, factoryErrandInput } from './factory-errand.t
 import { caseChars, factoryCase, factoryStewardCase, MAX_CASE_CHARS } from './factory-case.ts'
 import { buildFactoryScreenPrompt, factoryScreenInput } from './factory-screen.ts'
 import { buildFactoryStewardPrompt, factoryStewardInput } from './factory-steward.ts'
-import { buildFactoryTriagePrompt, factoryTriageInput } from './factory-triage.ts'
+import { buildFactoryTriagePrompt, FACTORY_TRIAGE_SYSTEM, factoryTriageInput } from './factory-triage.ts'
 import { messageResponse, startFakeGateway } from '@agent-workflows/testing/gateway'
 import { createRegistry } from '../registry.ts'
 import { gatewayTransports } from '../transports/index.ts'
@@ -78,7 +78,9 @@ const judges = [
       candidates: [{ id: 'issue_40', title: 'Rework the export', kind: 'feature', state: 'queued' }],
       issue: { id: 'issue_12', title: 'Export', text: '', kind: 'bug', origin: 'you' },
     },
-    build: (input: never) => buildFactoryTriagePrompt(input, NONCE),
+    build: (input: never) => buildFactoryTriagePrompt(input, NONCE).prompt,
+    // Its repo and open parts lead the prompt in blocks of their own (the triage tests below).
+    split: true,
   },
   {
     name: 'screen',
@@ -136,7 +138,8 @@ const fenced = (prompt: string) => {
 }
 
 describe('the case file on every judge', () => {
-  for (const judge of judges) {
+  // A split judge orders the case its own way and has its own tests below.
+  for (const judge of judges.filter((j) => !j.split)) {
     test(`${judge.name}: a case puts each part into the prompt inside the CASE fence, and adds nothing else`, () => {
       const withCase = {
         ...judge.request,
@@ -153,7 +156,9 @@ describe('the case file on every judge', () => {
       const without = judge.build(judge.schema.parse(judge.request) as never)
       expect(prompt.replace(/\n\n## The case file[\s\S]*?<<<CASE_[0-9a-f]{32}_END>>>\n/, '')).toBe(without)
     })
+  }
 
+  for (const judge of judges) {
     test(`${judge.name}: a request without a case has no case section`, () => {
       const prompt = judge.build(judge.schema.parse(judge.request) as never)
       expect(prompt).not.toContain('CASE_')
@@ -203,9 +208,90 @@ interface MessagesBody {
   messages: { content: unknown }[]
 }
 
+describe('factory.triage: the case file ordered stable first', () => {
+  const OTHER_NONCE = 'fedcba9876543210fedcba9876543210'
+  const { request } = judges[1]!
+  const build = (extra: Record<string, unknown>, nonce = NONCE) =>
+    buildFactoryTriagePrompt(factoryTriageInput.parse({ ...request, ...extra }), nonce)
+  const stableNonceOf = (prompt: string) => /<<<CASE_([0-9a-f]{32})_BEGIN>>>/.exec(prompt)?.[1] ?? ''
+
+  test('every part is in a CASE fence: repo and open ahead of the request, the rest after it', () => {
+    const { prompt, cacheBreaks } = build({ case: fullCase })
+    expect(cacheBreaks).toHaveLength(2)
+    const [first, second] = cacheBreaks as [number, number]
+    const repo = prompt.slice(0, first)
+    const open = prompt.slice(first, second)
+    const rest = prompt.slice(second)
+    const stable = stableNonceOf(prompt)
+    expect(stable).not.toBe(NONCE)
+    for (const [part, chunk, texts] of [
+      ['repo', repo, ['PROJECT-YAML', 'AGENTS-HEAD']],
+      ['open', open, ['OPEN-TITLE', 'OPEN-SUMMARY', 'after issue_39; before issue_41']],
+    ] as const) {
+      const begin = chunk.indexOf(`\n<<<CASE_${stable}_BEGIN>>>\n`)
+      expect(chunk.slice(0, begin)).toContain(`\n- ${part}: `)
+      expect(chunk).toEndWith(`\n<<<CASE_${stable}_END>>>\n`)
+      for (const text of texts) expect(chunk.slice(begin)).toContain(text)
+    }
+    expect(repo).toStartWith('## Routing\n\nRepo: example-app\n\n')
+    expect(repo).not.toContain('Mode:')
+    expect(rest).toStartWith('\n\nMode: settle\n\n## The request')
+    for (const marker of ['FILED-TEXT', 'FILED-FACTS', 'OWNER-NOTE', 'PLAN-ROWS', 'PRECEDENT-SUBJECT'])
+      expect(fenced(prompt)).toContain(marker)
+    expect(rest).not.toContain('PROJECT-YAML')
+    expect(rest).not.toContain('OPEN-TITLE')
+  })
+
+  test('two Issues of one repo share the prompt up to the second breakpoint, byte for byte', () => {
+    const one = build({ case: fullCase })
+    const two = build(
+      {
+        candidates: [{ id: 'issue_77', title: 'Another one', kind: 'bug', state: 'working' }],
+        issue: { id: 'issue_13', title: 'Import', text: 'fails', kind: 'feature', origin: 'agent' },
+        case: { ...fullCase, issue: { text: 'other' }, ownerNotes: [{ at: '', text: 'another note' }] },
+      },
+      OTHER_NONCE,
+    )
+    expect(two.cacheBreaks).toEqual(one.cacheBreaks)
+    expect(two.prompt.slice(0, two.cacheBreaks[1])).toBe(one.prompt.slice(0, one.cacheBreaks[1]))
+    expect(two.prompt).not.toBe(one.prompt)
+  })
+
+  test('a different open part changes the prompt after the first breakpoint only', () => {
+    const one = build({ case: fullCase })
+    const two = build({ case: { ...fullCase, open: [{ id: 'issue_41', title: 'New', state: 'queued' }] } })
+    expect(two.cacheBreaks[0]).toBe(one.cacheBreaks[0])
+    expect(two.prompt.slice(0, two.cacheBreaks[0])).toBe(one.prompt.slice(0, one.cacheBreaks[0]))
+    expect(two.prompt.slice(0, two.cacheBreaks[1])).not.toBe(one.prompt.slice(0, one.cacheBreaks[1]))
+  })
+
+  test('a request that holds the process nonce gets a fresh one for that call alone', () => {
+    const stable = stableNonceOf(build({ case: fullCase }).prompt)
+    const hostile = build({ case: { ...fullCase, plan: `echo ${stable}` } })
+    expect(stableNonceOf(hostile.prompt)).toMatch(/^[0-9a-f]{32}$/)
+    expect(stableNonceOf(hostile.prompt)).not.toBe(stable)
+    expect(stableNonceOf(build({ case: fullCase }).prompt)).toBe(stable)
+  })
+
+  test('a case without repo and open parts, or no case, has no breakpoint and keeps the Routing lines', () => {
+    for (const extra of [{}, { case: { plan: 'PLAN' } }]) {
+      const { prompt, cacheBreaks } = build(extra)
+      expect(cacheBreaks).toEqual([])
+      expect(prompt).toStartWith('## Routing\n\nMode: settle\nRepo: example-app\n\n## The request\n\n')
+      expect(prompt).toContain(
+        `<<<REQUEST_${NONCE}_BEGIN>>>\nIssue issue_12 [bug, from you]: Export\nIts words:\n(none)\n\nOpen Issues:\n- issue_40 [feature, queued]: Rework the export\n<<<REQUEST_${NONCE}_END>>>`,
+      )
+    }
+  })
+})
+
 describe('the instructions go to system on the Messages wire', () => {
   /** The Messages body the route sends for the request; the gateway answers with the answer. */
-  const sentBody = async (id: 'factory.screen' | 'factory.errandneeded', request: unknown, answer: unknown) => {
+  const sentBody = async (
+    id: 'factory.screen' | 'factory.errandneeded' | 'factory.triage',
+    request: unknown,
+    answer: unknown,
+  ) => {
     const iu = startFakeGateway({ messages: () => messageResponse(JSON.stringify(answer), null) })
     try {
       const transports = gatewayTransports({
@@ -231,6 +317,35 @@ describe('the instructions go to system on the Messages wire', () => {
   }
   const DISMISS = { verdict: 'dismiss', reason: 'a probe', repo: null, duplicateOf: null, recommendation: null }
   const NEEDED = { verdict: 'needed', reason: 'nothing shows it is done' }
+
+  const NEW = { amend: null, after: [], kind: null, size: null, reason: 'new' }
+
+  test('factory.triage: the rules are the one system block; the user message is three text blocks without them', async () => {
+    const body = await sentBody('factory.triage', { ...judges[1]!.request, case: fullCase }, NEW)
+    expect(body.system).toHaveLength(1)
+    expect(body.system[0]).toMatchObject({ type: 'text', cache_control: { type: 'ephemeral' } })
+    expect(body.system[0]?.text).toBe(FACTORY_TRIAGE_SYSTEM)
+    expect(body.system[0]?.text).toContain('You triage for a software factory')
+    const blocks = body.messages[0]?.content as { type: string; text: string; cache_control?: unknown }[]
+    expect(blocks.map((b) => [b.type, b.cache_control !== undefined])).toEqual([
+      ['text', true],
+      ['text', true],
+      ['text', false],
+    ])
+    for (const { text } of blocks) {
+      expect(text).not.toContain('You triage for a software factory')
+      expect(text).not.toContain('## Mode settle')
+      expect(text).not.toContain('{"amend": null')
+    }
+  })
+
+  test('factory.triage: a request without a case still sends the system block, and one plain user string', async () => {
+    const body = await sentBody('factory.triage', judges[1]!.request, NEW)
+    expect(body.system[0]?.text).toBe(FACTORY_TRIAGE_SYSTEM)
+    const user = body.messages[0]?.content
+    expect(typeof user).toBe('string')
+    expect(user).toStartWith('## Routing\n\nMode: settle\nRepo: example-app')
+  })
 
   test('factory.screen: the rules are the one system block; the user message has the routing, the fence and the case, never the rules', async () => {
     const body = await sentBody('factory.screen', judges[2]!.request, LEAVE)
