@@ -43,8 +43,8 @@ may raise the tier (`--min`), never lower it:
 | ≤ 40 code lines in ≤ 3 files | light |
 | otherwise | standard |
 
-Seats (owner decision 2026-11-04): `light` and `standard` Sonnet medium (one seat until the tier set is collapsed), `deep`
-Sonnet high with ONE verifier per `important` finding.
+Seats (owner decision 2026-11-04): `standard` Sonnet medium, `deep` Sonnet high with ONE verifier per `important` finding.
+`light` is the Haiku trial at high effort (owner, 2026-12-08; keep or revert on the 7-day read, docs/evals/2026-12-review-light-haiku.md).
 Opus high is not a tier; it stays an owner option for `deep` on the `sensitive` paths if Wave 11 shows Sonnet missing
 there. The thresholds are starting values; Wave 11 tunes them on the ledger (a tier's findings that the author fixed,
 per tier and rule).

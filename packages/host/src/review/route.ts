@@ -4,14 +4,14 @@ import { defaultExec } from '../process.ts'
 export const TIERS = ['none', 'light', 'standard', 'deep'] as const
 export type Tier = (typeof TIERS)[number]
 export interface Seat {
-  model: 'sonnet'
+  model: 'sonnet' | 'haiku'
   effort: 'low' | 'medium' | 'high'
   vote?: number
 }
 export const SEATS: Record<Tier, Seat | null> = {
   none: null,
-  light: { model: 'sonnet', effort: 'medium' },
-  // standard and light share a seat until the tier set is collapsed
+  // light is the Haiku trial (docs/evals/2026-12-review-light-haiku.md); keep or revert on its 7-day read
+  light: { model: 'haiku', effort: 'high' },
   standard: { model: 'sonnet', effort: 'medium' },
   deep: { model: 'sonnet', effort: 'high', vote: 1 },
 }
