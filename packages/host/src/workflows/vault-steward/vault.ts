@@ -16,9 +16,14 @@ export interface VaultPorts {
   /** The vault's lint with `content` in place of the page, run on a scratch copy. */
   lint(page: string, content: string): Promise<{ errors: string[]; checks: string[] }>
   diff(page: string, before: string, after: string): Promise<string>
+  /** How long until last week's patches leave the port's 7-day cap window, when that is within a few hours; else 0. */
+  patchWindowWaitMs(now: number): Promise<number>
 }
 
 const HELPER_TIMEOUT_MS = 5 * 60_000
+const WEEK_MS = 7 * 24 * 60 * 60_000
+/** The weekly run fires 7 days after the last one, give or take the minutes its model calls take. */
+const MAX_WINDOW_WAIT_MS = 2 * 60 * 60_000
 const VERDICT = /^vault-audit: (ok - no drift finding|FAIL - \d+ drift finding)/
 
 /** git's blob sha of the text, so the hash the port checks is the hash of exactly the bytes the writer read. */
@@ -86,6 +91,27 @@ export function vaultPorts(env: Env = process.env, exec: Exec = createExec(env))
         }
       })
     },
+    async patchWindowWaitMs(now) {
+      const { root } = await open()
+      const out = await run(
+        [
+          'git',
+          'log',
+          `--since=${new Date(now - WEEK_MS).toISOString()}`,
+          '--format=%ct%x09%(trailers:key=Vault-Port,valueonly,separator=%x2C)',
+          'HEAD',
+        ],
+        root,
+      )
+      const leaving = out.stdout.split('\n').flatMap((line) => {
+        const [ct, trailers = ''] = line.split('\t')
+        const left = Number(ct) * 1000 + WEEK_MS - now
+        const patch = trailers.split(',').some((v) => v.trim().toLowerCase() === 'patch')
+        return patch && left > 0 && left <= MAX_WINDOW_WAIT_MS ? [left] : []
+      })
+      // A second past the boundary: commit times have no finer grain.
+      return leaving.length ? Math.max(...leaving) + 1000 : 0
+    },
     async diff(page, before, after) {
       return scratch(async (dir) => {
         for (const [side, text] of [
@@ -117,5 +143,6 @@ export function fixturePorts(fixture: { findings: VaultFindingValue[]; pages: Re
     },
     lint: async () => ({ errors: [], checks: [] }),
     diff: async (page, before, after) => `--- ${page}\n${before}\n+++ ${page}\n${after}`,
+    patchWindowWaitMs: async () => 0,
   }
 }

@@ -68,6 +68,7 @@ function makeVault(pages: Record<string, string>, audit: [string, string][]) {
 interface Fakes {
   patch?: (page: string, content: string) => string | VaultPatchOutput
   polishFails?: boolean
+  windowWaitMs?: () => Promise<number>
 }
 
 async function run(vault: ReturnType<typeof makeVault>, fakes: Fakes = {}, write = true) {
@@ -96,7 +97,11 @@ async function run(vault: ReturnType<typeof makeVault>, fakes: Fakes = {}, write
       throw new Error(`unexpected ${id}`)
     },
   }
-  const [entry] = createVaultSteward({ registry: registry as never, env, ports: vaultPorts(env) })
+  const [entry] = createVaultSteward({
+    registry: registry as never,
+    env,
+    ports: { ...vaultPorts(env), ...(fakes.windowWaitMs ? { patchWindowWaitMs: fakes.windowWaitMs } : {}) },
+  })
   const signal = new AbortController().signal
   type Child = { input: { parse(value: unknown): unknown }; run(ctx: unknown, input: unknown): Promise<unknown> }
   type Body = (scope: unknown) => unknown
@@ -104,7 +109,7 @@ async function run(vault: ReturnType<typeof makeVault>, fakes: Fakes = {}, write
     runId: 'run-1',
     signal,
     step: async (id: string, body: Body) =>
-      body({ callContext: { signal, addUsage: () => {} }, key: `run-1:${id}`, signal }),
+      body({ callContext: { signal, addUsage: () => {} }, key: `run-1:${id}`, signal, progress: () => {} }),
     workflow: async (_id: string, child: Child, inputs: unknown[]) =>
       Promise.all(inputs.map((input) => child.run(ctx, child.input.parse(input)))),
   }
@@ -122,6 +127,20 @@ describe('vault-steward', () => {
     expect(vault.read(PAGE)).toBe(AFTER)
     expect(vault.git('log', '-1', '--format=%s').trim()).toBe(`vault: patch ${PAGE} (history)`)
     expect(digestOf(out)).toBe('vault-steward: patched 1, dropped 0, port-refused 0')
+  })
+
+  test('the write waits out the cap window first, and a dry run never asks', async () => {
+    const asked: string[] = []
+    const vault = makeVault({ [PAGE]: BEFORE }, [[PAGE, 'history']])
+    const windowWaitMs = async () => {
+      asked.push(vault.read(PAGE))
+      return 5
+    }
+    await run(vault, { windowWaitMs }, false)
+    expect(asked).toEqual([])
+    await run(vault, { windowWaitMs })
+    expect(asked).toEqual([BEFORE])
+    expect(vault.read(PAGE)).toBe(AFTER)
   })
 
   test('a dry run prints the diff and writes nothing', async () => {
@@ -213,10 +232,36 @@ describe('parts', () => {
     expect(plan).toHaveLength(MAX_PAGES)
   })
 
-  test('the page gate refuses an appended note, a lost link and a new drift-ok', () => {
-    const page = '---\ntype: x\n---\n\nSee [the docs](https://example.com) for the long story about this router.\n'
-    expect(refusePatch(page, `${page}\nUpdate: more text appended to the end of the page here.\n`)).toContain('appends')
-    expect(refusePatch(page, page.replace('(https://example.com)', '(the admin page)  '))).toContain('lost')
-    expect(refusePatch(page, page.replace('type: x', 'type: x\ndrift-ok: [length]'))).not.toBeNull()
+  test('the page gate refuses an appended note, a changed key and a lost or retargeted link', () => {
+    const page =
+      '---\ntype: x\n---\n\nSee [the docs](https://example.com) and [the plan](Plan.md) for the long story of this router, which sits in the hallway cupboard and serves both floors.\nThe guest network has its own password, printed on the card that hangs next to the front door.\n'
+    const refused = (candidate: string, checks = ['history']) => refusePatch(page, candidate, checks)
+    expect(refused(`${page}\nUpdate: more text appended to the end of the page here.\n`)).toContain('appends')
+    expect(refused(page.replace('(https://example.com)', '(the-admin-page)  '))).not.toBeNull()
+    expect(refused(page.replace('(Plan.md)', '(Other.md)'))).toContain('link target')
+    const spaced = page.replace('(Plan.md)', '(<Home/My Plan.md>)')
+    expect(refusePatch(spaced, spaced.replace('My Plan', 'My Notes'), [])).toContain('link target')
+    expect(refused(page.replace('type: x', 'type: y'))).toContain('frontmatter')
+    expect(refused(page.replace('type: x', 'type: y'), ['tree'])).toBeNull()
+    expect(refused(page.replace('---\ntype: x\n---\n\n', ''), ['tree'])).toContain('lost the frontmatter')
+    expect(refused(page.replace('type: x', 'type: x\ndrift-ok: [length]'), ['tree'])).toContain('drift-ok')
+  })
+
+  test('a patch of nearly a week ago is waited out of the cap window, an older or newer one is not', async () => {
+    const vault = makeVault({ [PAGE]: BEFORE }, [])
+    const ports = vaultPorts({ ...process.env, AGW_BRAIN_DIR: vault.root })
+    const now = Date.now()
+    const week = 7 * 24 * 60 * 60_000
+    const commit = (at: number) =>
+      execFileSync('git', ['commit', '-q', '--allow-empty', '-m', 'vault: patch', '-m', 'Vault-Port: patch'], {
+        cwd: vault.root,
+        env: { ...process.env, GIT_COMMITTER_DATE: new Date(at).toISOString() },
+      })
+    commit(now - week + 30 * 60_000)
+    const waited = await ports.patchWindowWaitMs(now)
+    expect(waited).toBeGreaterThan(29 * 60_000)
+    expect(waited).toBeLessThanOrEqual(30 * 60_000 + 1000)
+    expect(await ports.patchWindowWaitMs(now + 60 * 60_000)).toBe(0)
+    expect(await ports.patchWindowWaitMs(now - 3 * 24 * 60 * 60_000)).toBe(0)
   })
 })

@@ -12,11 +12,12 @@ run that prints each page's diff; `agw vault-steward --commit` writes through th
    finding come first, so pages a single rewrite cannot settle (`length`, `tree`) never starve them. At most 10 pages.
 3. Per page, `steward.patch` (route `prose.write`) returns the whole corrected page; the blob sha of the page as read is kept.
 4. The gates. A page that fails one is dropped and named:
-   - the page gate (`gate.ts`): 75 to 110 % of the original's size, frontmatter and `drift-ok` kept, no fence, URL or
-     wikilink lost or added;
+   - the page gate (`gate.ts`): 75 to 110 % of the original's size, no fence, URL, link target or wikilink lost or
+     added, frontmatter kept byte for byte (a `tree` finding may change it, never `drift-ok`);
    - the vault's lint on a scratch copy of the vault: no error, at least one of the page's findings gone, no new one;
    - the `prose-polish` child run (medium vault) accepts the text, with the same headings; its text is what is written.
-5. `brain.write` with `--expect-hash` and the message `vault: patch <page> (<checks>)`. A refusal (changed page, weekly
+5. Before writing, a run waits (at most 2 h) for last week's patches to leave the port's 7-day cap window.
+6. `brain.write` with `--expect-hash` and the message `vault: patch <page> (<checks>)`. A refusal (changed page, weekly
    patch cap, lock, lint) counts as `port-refused`.
 
 Each page is a child run (`vault-steward-page`, three at a time), so a failed model call drops that page only; the writes

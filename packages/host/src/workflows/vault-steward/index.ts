@@ -82,6 +82,18 @@ interface PagePlan {
   findings: VaultFindingValue[]
 }
 
+const WAIT_TICK_MS = 30_000
+
+/** Sleeps `ms` in ticks that keep the step's idle timer fresh; an abort ends it. */
+async function wait(ms: number, signal: AbortSignal, progress: () => void): Promise<void> {
+  for (let left = ms; left > 0; left -= WAIT_TICK_MS) {
+    signal.throwIfAborted()
+    progress()
+    await new Promise((resolve) => setTimeout(resolve, Math.min(left, WAIT_TICK_MS)))
+  }
+  signal.throwIfAborted()
+}
+
 /** The model orders the pages; the pages and their findings are the audit's, never the model's. */
 export function planPages(findings: VaultFindingValue[], clusters: VaultClusterOutput['pages']): PagePlan[] {
   const byPage = new Map<string, VaultFindingValue[]>()
@@ -152,7 +164,7 @@ export function createVaultSteward(deps: VaultStewardDeps): HostWorkflow[] {
           {
             page,
             content: original,
-            findings: findings.slice(0, 20).map(({ check, message }) => ({ check, message })),
+            findings: findings.slice(0, 20).map(({ check, message }) => ({ check, message: message.slice(0, 2_000) })),
           },
           callContext,
         ),
@@ -163,11 +175,11 @@ export function createVaultSteward(deps: VaultStewardDeps): HostWorkflow[] {
       /** The page gate, then the vault's lint with this content in place. */
       const judge = (content: string, linted: { errors: string[]; checks: string[] }): string | null => {
         if (linted.errors.length > 0) return `vault-lint: ${linted.errors[0]?.slice(0, 200)}`
-        const added = linted.checks.find((check) => !checks.includes(check))
+        const added = linted.checks.find((check) => !checks.includes(check) && !SKIPPED_CHECKS.has(check))
         if (added) return `the rewrite brings a new \`${added}\` finding`
         return checks.some((check) => !linted.checks.includes(check)) ? null : 'the finding is still there'
       }
-      const cut = refusePatch(original, draft)
+      const cut = refusePatch(original, draft, checks)
       if (cut) return refuse(cut)
       const refused = judge(draft, await ctx.step('lint', () => ports.lint(page, draft)))
       if (refused) return refuse(refused)
@@ -194,7 +206,7 @@ export function createVaultSteward(deps: VaultStewardDeps): HostWorkflow[] {
       // What is written is the polished text, so it passes the same gates again.
       const content = `${frontmatter}${/^\s*/.exec(body)?.[0] ?? ''}${polished.text.trim()}\n`
       if (content !== draft) {
-        const lost = refusePatch(original, content)
+        const lost = refusePatch(original, content, checks)
         if (lost) return refuse(lost)
         const again = judge(content, await ctx.step('relint', () => ports.lint(page, content)))
         if (again) return refuse(again)
@@ -247,7 +259,9 @@ export function createVaultSteward(deps: VaultStewardDeps): HostWorkflow[] {
 
       // One step, in order: the port counts its weekly cap from the commits before it.
       const refusals = write
-        ? await ctx.step('write', async ({ callContext, key }) => {
+        ? await ctx.step('write', async ({ callContext, key, signal, progress }) => {
+            // Last week's run committed about this time: wait the minutes until the port's cap no longer counts it.
+            if (gated.length) await wait(await ports.patchWindowWaitMs(Date.now()), signal, progress)
             const refused: { page: string; reason: string }[] = []
             for (const { page, checks, content, hash } of gated) {
               try {
