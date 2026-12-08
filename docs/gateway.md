@@ -149,7 +149,8 @@ requested model (`routeRate`, `@agent-workflows/routes/rates`), the figure agw's
 (GPT Terra and Luna). A Responses-API block is priced as its chat equivalent, its `input_tokens` holding the cached
 reads. No route rate, or a cache count the rate has no price for, leaves the cost null. When IU echoes the requested model
 behind a provider prefix (`openai.<id>`, `vertex_ai_eu/<id>`), the row's `model` is the requested id and `model_raw` the
-echo.
+echo. A Bedrock cross-region echo (`global.openai.<id>`, `global.anthropic.<id>`) is the row's `model` without its `global.`
+prefix and namespace.
 
 Spend made outside the gateway counts against the credit (`iu` spent $56.11 on 2026-10-31, before any gateway). No API
 returns the grant, the balance or the cycle, so the registry's `creditUsd` and `cycleDay` stay the source. For each pool

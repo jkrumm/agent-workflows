@@ -27,7 +27,7 @@ Every proxied response carries `x-agw-request-id` (the ledger `source_id`) and `
 `refused` on a 402 or an `eval` refusal).
 
 **Model.** A response that echoes the requested model behind a provider prefix (`openai.<id>`, `deepseek/<id>`) is
-recorded under the requested id, the echo in `model_raw`; any other echo is the row's `model` as it came.
+recorded under the requested id, the echo in `model_raw`; a `global.` cross-region echo (`global.openai.<id>`, `global.anthropic.<id>`) is the row's `model` without its `global.` prefix and vendor namespace; any other echo is the row's `model` as it came.
 
 **Forwarded:** the body's bytes, except on the `/anthropic` paths an exact alias (`haiku`, `sonnet`, `opus`) in `model`,
 which is re-serialised with the concrete id. **Not forwarded:** every credential carrier above, `host`,

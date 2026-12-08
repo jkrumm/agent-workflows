@@ -225,6 +225,17 @@ function modelFromPath(path: string): string | null {
 const PROVIDER_PREFIX = /^[A-Za-z0-9_-]+$/
 
 /**
+ * Bedrock's cross-region `global.`, with the vendor namespace it may carry (`global.openai.<model>`): the row and its
+ * price name the model, as usage-tracker's normalizeModel reads it. Only behind `global.`, so a bare `openai.` echo
+ * stays the model as IU gave it.
+ */
+const CROSS_REGION_PREFIX = /^global\.(?:(?:openai|anthropic)\.)?/
+
+function bareModel(model: string | null): string | null {
+  return model === null ? null : model.replace(CROSS_REGION_PREFIX, '')
+}
+
+/**
  * The row's `model` and `model_raw`. IU echoes some models behind a provider prefix (`openai.<model>`); when the
  * echo is the requested concrete model after `<prefix>/` or `<prefix>.`, the row names the requested id and `model_raw`
  * keeps the echo. Otherwise `model` is the echo, else the request, and `model_raw` the name the caller sent.
@@ -242,7 +253,7 @@ function rowModel(
     }
   }
   const model = echo ?? requested
-  return { model, model_raw: x.requestedModel ?? model }
+  return { model: echo === null ? model : bareModel(model), model_raw: x.requestedModel ?? model }
 }
 
 /** Every use of a session id (pick, binding, row, span) takes this form. */
