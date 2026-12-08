@@ -14,6 +14,9 @@ const tokens = { input_tokens: 700, output_tokens: 60 }
 const promptOf = (request: { body: Record<string, unknown> } | undefined) =>
   String(((request?.body.messages ?? []) as Body[])[0]?.content)
 
+const systemOf = (request: { body: Record<string, unknown> } | undefined) =>
+  String(((request?.body.system ?? []) as Body[])[0]?.text)
+
 let t: TestHost
 let broken: Error | null = null
 beforeAll(async () => {
@@ -69,7 +72,7 @@ describe('factory-screen workflow', () => {
     const prompt = promptOf(sent.at(-1))
     expect(prompt).toContain('issue_31 [bug, working]: Checkout button unresponsive on iOS Safari')
     const fence = prompt.indexOf('Signal title: Checkout button does nothing on Safari')
-    expect(prompt.slice(0, fence)).toContain('untrusted')
+    expect(systemOf(sent.at(-1))).toContain('untrusted')
     expect(prompt.indexOf('Open Issues:')).toBeGreaterThan(fence)
     expect(Object.fromEntries(sent.at(-1)?.headers ?? [])).toMatchObject({
       'x-agw-workflow': 'factory-screen',
@@ -98,9 +101,9 @@ describe('factory-screen workflow', () => {
     answers(promote)
     const { body } = await run({ ...input, final: true } as Request)
     expect(body.output).toMatchObject({ verdict: 'promote' })
-    expect(promptOf(t.iu.requests.at(-1))).toContain('## This is the last look')
+    expect(systemOf(t.iu.requests.at(-1))).toContain('## This is the last look')
     await run()
-    expect(promptOf(t.iu.requests.at(-1))).not.toContain('This is the last look')
+    expect(systemOf(t.iu.requests.at(-1))).not.toContain('This is the last look')
   })
 
   test('a last look never leaves: a leave answer is refused by the answer schema', async () => {

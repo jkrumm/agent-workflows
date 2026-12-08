@@ -31,6 +31,9 @@ const tokens = { input_tokens: 400, output_tokens: 40 }
 const promptOf = (request: { body: Record<string, unknown> } | undefined) =>
   String(((request?.body.messages ?? []) as Body[])[0]?.content)
 
+const systemOf = (request: { body: Record<string, unknown> } | undefined) =>
+  String(((request?.body.system ?? []) as Body[])[0]?.text)
+
 let t: TestHost
 let broken: Error | null = null
 beforeAll(async () => {
@@ -82,7 +85,7 @@ describe('factory-errand-needed workflow', () => {
     const prompt = promptOf(sent.at(-1))
     const fence = prompt.indexOf('Request summary: Approve the sign-in prompt on test device A')
     expect(fence).toBeGreaterThan(-1)
-    expect(prompt.slice(0, fence)).toContain('untrusted')
+    expect(systemOf(sent.at(-1))).toContain('untrusted')
     expect(prompt.slice(fence)).toContain('Evidence:\ne_41 (20 hours old, open)')
     expect(prompt).toContain('source: example-app; host: iphone; raised: 2026-11-05T09:00:00Z; age: 190 hours')
     expect(Object.fromEntries(sent.at(-1)?.headers ?? [])).toMatchObject({

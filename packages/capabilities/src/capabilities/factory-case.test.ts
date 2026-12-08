@@ -5,6 +5,10 @@ import { caseChars, factoryCase, factoryStewardCase, MAX_CASE_CHARS } from './fa
 import { buildFactoryScreenPrompt, factoryScreenInput } from './factory-screen.ts'
 import { buildFactoryStewardPrompt, factoryStewardInput } from './factory-steward.ts'
 import { buildFactoryTriagePrompt, factoryTriageInput } from './factory-triage.ts'
+import { messageResponse, startFakeGateway } from '@agent-workflows/testing/gateway'
+import { createRegistry } from '../registry.ts'
+import { gatewayTransports } from '../transports/index.ts'
+import { createCapabilities } from './index.ts'
 
 const NONCE = '0123456789abcdef0123456789abcdef'
 
@@ -190,5 +194,73 @@ describe('the case cap', () => {
   test('a pane reaches only the steward', () => {
     const parsed = factoryTriageInput.parse({ ...judges[1]!.request, case: { pane: 'PANE' } })
     expect(parsed.case).toEqual({})
+  })
+})
+
+/** The parts of the Messages body these tests read. */
+interface MessagesBody {
+  system: { type: string; text: string; cache_control: unknown }[]
+  messages: { content: unknown }[]
+}
+
+describe('the instructions go to system on the Messages wire', () => {
+  /** The Messages body the route sends for the request; the gateway answers with the answer. */
+  const sentBody = async (id: 'factory.screen' | 'factory.errandneeded', request: unknown, answer: unknown) => {
+    const iu = startFakeGateway({ messages: () => messageResponse(JSON.stringify(answer), null) })
+    try {
+      const transports = gatewayTransports({
+        env: { AGW_API_SECRET: 'test-key', AGW_GATEWAY_URL: iu.url },
+        backoffMs: 0,
+      })
+      await createRegistry(createCapabilities({ transports, env: {} })).call(id, { request } as never, {
+        addUsage: () => {},
+      })
+      const sent = iu.requests[0]
+      if (!sent) throw new Error('the route sent no Messages request')
+      return sent.body as unknown as MessagesBody
+    } finally {
+      iu.stop()
+    }
+  }
+  const LEAVE = {
+    verdict: 'leave',
+    reason: 'unclear',
+    repo: null,
+    duplicateOf: null,
+    recommendation: 'Ask the reporter.',
+  }
+  const DISMISS = { verdict: 'dismiss', reason: 'a probe', repo: null, duplicateOf: null, recommendation: null }
+  const NEEDED = { verdict: 'needed', reason: 'nothing shows it is done' }
+
+  test('factory.screen: the rules are the one system block; the user message has the routing, the fence and the case, never the rules', async () => {
+    const body = await sentBody('factory.screen', judges[2]!.request, LEAVE)
+    expect(body.system).toHaveLength(1)
+    expect(body.system[0]).toMatchObject({ type: 'text', cache_control: { type: 'ephemeral' } })
+    expect(body.system[0]?.text).toStartWith('You screen held signals for a software factory.')
+    expect(body.system[0]?.text).toContain('{"verdict": "promote" | "dismiss" | "leave"')
+    const user = String(body.messages[0]?.content)
+    expect(user).toStartWith('## Routing')
+    expect(user).toContain('Signal title: Export broken')
+    expect(user).not.toContain('You screen held signals')
+    expect(user).not.toContain('{"verdict": "promote"')
+  })
+
+  test('factory.screen: a last look puts its rule in the system block too', async () => {
+    const body = await sentBody('factory.screen', { ...judges[2]!.request, final: true }, DISMISS)
+    expect(body.system[0]?.text).toContain('## This is the last look')
+    expect(String(body.messages[0]?.content)).not.toContain('This is the last look')
+  })
+
+  test('factory.errandneeded: the rules are the one system block; the user message has the routing, the fence and the evidence, never the rules', async () => {
+    const body = await sentBody('factory.errandneeded', judges[4]!.request, NEEDED)
+    expect(body.system).toHaveLength(1)
+    expect(body.system[0]).toMatchObject({ type: 'text', cache_control: { type: 'ephemeral' } })
+    expect(body.system[0]?.text).toStartWith('You decide whether an open request for the owner')
+    expect(body.system[0]?.text).toContain('{"verdict": "needed" | "not_needed" | "unsure"')
+    const user = String(body.messages[0]?.content)
+    expect(user).toStartWith('## Routing')
+    expect(user).toContain('Request summary: Rotate the token')
+    expect(user).not.toContain('You decide whether')
+    expect(user).not.toContain('{"verdict": "needed"')
   })
 })
