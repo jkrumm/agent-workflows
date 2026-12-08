@@ -276,7 +276,7 @@ describe('the prep call on the route wire', () => {
     expect(h?.get('x-agw-step')).toBe('synth')
     expect(request?.body).toMatchObject({
       model: 'seat-model',
-      system: GEMINI_PREP_SYSTEM_PROMPT,
+      system: [{ type: 'text', text: GEMINI_PREP_SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: 'Hallo.' }],
       thinking: { type: 'adaptive' },
       output_config: { effort: 'low' },

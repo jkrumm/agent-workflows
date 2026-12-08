@@ -105,7 +105,7 @@ stripped, round N's prompt is a prefix of round N+1's, so round N+1 reads round 
 for the fallback's dialect from their chat fields (`tool_use` → `tool_calls` / `function_call`, results →
 `tool` / `function_call_output`), thinking blocks dropped, so no tool runs twice. It stays because the Claude route would otherwise be sent assistant turns it never wrote, without the thinking blocks and signatures Messages wants echoed back with tools; a fallback round is not retried on the primary. On the Anthropic wire: adaptive thinking with
 `output_config.effort`, `max_tokens` floored at 32k (thinking counts against it), the segment schema as
-`output_config.format`, and the episode-constant system prefix as an ephemeral cache block.
+`output_config.format`, and the system prompt as an ephemeral cache block (only the episode-constant prefix where a call names one).
 
 ### Token and cache effect
 

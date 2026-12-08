@@ -119,8 +119,14 @@ describe('buildSystem — prompt-cache prefix', () => {
     ])
   })
 
-  test('keeps a plain string without a prefix, or when the prefix does not lead the system prompt', () => {
-    expect(buildSystem('BASE TAIL')).toBe('BASE TAIL')
+  test('without a prefix the whole prompt is one cached block; an empty one stays a string', () => {
+    expect(buildSystem('BASE TAIL')).toEqual([
+      { type: 'text', text: 'BASE TAIL', cache_control: { type: 'ephemeral' } },
+    ])
+    expect(buildSystem('')).toBe('')
+  })
+
+  test('keeps a plain string when the prefix does not lead the system prompt', () => {
     expect(buildSystem('BASE TAIL', 'OTHER')).toBe('BASE TAIL')
   })
 
@@ -137,7 +143,7 @@ describe('anthropicBody', () => {
     expect(body).toEqual({
       model: 'fake-model',
       max_tokens: 32_000,
-      system: 'sys',
+      system: [{ type: 'text', text: 'sys', cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: 'user' }],
       stream: true,
     })

@@ -463,12 +463,14 @@ function anthropicRoundBody(call: RoundCall) {
 type SystemBlock = { type: 'text'; text: string; cache_control?: { type: 'ephemeral' } }
 
 /**
- * `system` as one string, or as the episode-constant prefix in its own block with an ephemeral `cache_control`
- * breakpoint plus the per-call remainder, so repeat calls read the prefix from the prompt cache. A prefix that does not
+ * `system` as one block with an ephemeral `cache_control` breakpoint; with an episode-constant prefix, that prefix in the
+ * marked block plus the per-call remainder, so repeat calls read the prefix from the prompt cache. A prefix that does not
  * lead the system prompt is sent uncached, with a warning (a prompt edit that drifts it costs money silently otherwise).
  */
 export function buildSystem(system: string, cacheablePrefix?: string): string | SystemBlock[] {
-  if (!cacheablePrefix) return system
+  if (!cacheablePrefix) {
+    return system.trim() ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] : system
+  }
   if (!system.startsWith(cacheablePrefix)) {
     console.warn(
       JSON.stringify({ level: 'warn', message: 'anthropic cacheable prefix does not lead the system prompt' }),
