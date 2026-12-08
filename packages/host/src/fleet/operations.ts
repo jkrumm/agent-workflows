@@ -47,7 +47,9 @@ const QUOTA_OUTPUT = z.object({
   data: POSTED.nullable().describe(`The last report for ${DEFAULT_ACCOUNT}, as it was posted`),
   accounts: z
     .record(z.string(), ACCOUNT_QUOTA)
-    .describe('Every known account; the CLI numbers, overridden per window by a newer report, stale after 6 h'),
+    .describe(
+      'Every known account; the CLI numbers, overridden per window by a newer report; freshness from claude-account (stale beyond 30 min)',
+    ),
 })
 
 const cliOf = (command: string[], extra: Partial<ResolvedCliSpec> = {}): ResolvedCliSpec => ({
