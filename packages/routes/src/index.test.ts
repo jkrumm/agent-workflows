@@ -468,7 +468,13 @@ describe('fallback', () => {
       effort: 'high',
     })
     expect(resolveRoute('image.enhance', {}).fallback).toMatchObject(terraLow)
-    for (const id of ['cheap.summarize', 'cheap.extract', 'overview.classify', 'factory.errandneeded'] as const) {
+    for (const id of [
+      'cheap.summarize',
+      'cheap.extract',
+      'overview.classify',
+      'factory.errandneeded',
+      'factory.triage',
+    ] as const) {
       expect(resolveRoute(id, {})).toMatchObject({ wire: 'anthropic', model: 'claude-haiku-5-5', effort: 'high' })
       expect(resolveRoute(id, {}).fallback).toMatchObject(terraLow)
     }
@@ -482,7 +488,6 @@ describe('fallback', () => {
     expect(resolveRoute('triage', {}).fallback).toMatchObject(terraLow)
     for (const id of [
       'narrative',
-      'factory.triage',
       'factory.screen',
       'prose.write',
       'podcast.research',
