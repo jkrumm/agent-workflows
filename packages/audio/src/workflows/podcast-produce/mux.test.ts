@@ -156,6 +156,9 @@ describe('buildFfmetadata', () => {
   })
 })
 
+// Real ffmpeg on a slow, shared host ran past the 15 s load-scaled default (one test took 16.3 s): a hang guard, not a budget.
+const FFMPEG_TEST_MS = 60_000
+
 describe('masterPodcastMp3 (real ffmpeg)', () => {
   const sampleRate = 24_000
   const pcm = sine(0.1, 2, sampleRate)
@@ -164,51 +167,68 @@ describe('masterPodcastMp3 (real ffmpeg)', () => {
     { title: 'Chapter 2', startMs: 1000 },
   ]
 
-  test('produces an MP3 with embedded chapters, title tag and an attached cover', async () => {
-    const mp3 = await masterPodcastMp3(pcm, sampleRate, { chapters, tags: BASE_TAGS, cover: TINY_PNG, bitrateKbps: 64 })
-    expect(mp3.byteLength).toBeGreaterThan(0)
-    // ID3v2 header: "ID3" then major version 3.
-    expect(Buffer.from(mp3.slice(0, 4)).toString('latin1', 0, 3)).toBe('ID3')
-    expect(mp3[3]).toBe(3)
-
-    const info = await probe(mp3)
-    expect(info.chapters).toHaveLength(2)
-    expect(info.chapters?.map((c) => c.tags?.title)).toEqual(['Chapter 1', 'Chapter 2'])
-    expect(Number(info.chapters?.[0]?.start_time)).toBeCloseTo(0, 2)
-    expect(Number(info.chapters?.[1]?.start_time)).toBeCloseTo(1, 2)
-    expect(tagOf(info, 'title')).toBe('Episode One')
-    expect(tagOf(info, 'artist')).toBe('Jonas & Lena')
-    expect(info.streams?.find((s) => s.codec_type === 'audio')?.codec_name).toBe('mp3')
-    const cover = info.streams?.find((s) => s.codec_type === 'video')
-    expect(cover?.codec_name).toBe('png')
-    expect(cover?.disposition?.attached_pic).toBe(1)
-  })
-
-  test('masters without a cover: no video stream', async () => {
-    const mp3 = await masterPodcastMp3(pcm, sampleRate, {
-      chapters: [{ title: 'Only', startMs: 0 }],
-      tags: BASE_TAGS,
-      bitrateKbps: 48,
-    })
-    expect(mp3.byteLength).toBeGreaterThan(0)
-    const info = await probe(mp3)
-    expect(info.chapters).toHaveLength(1)
-    expect(info.streams?.some((s) => s.codec_type === 'video')).toBe(false)
-  })
-
-  test('a failing ffmpeg run throws with its exit code', async () => {
-    // An undecodable cover is refused by every ffmpeg build at once. A bad sample rate is not a safe trigger: some
-    // builds fail on `-ar 0`, others spin on it until the hang guard kills them.
-    const error = await caught(
-      masterPodcastMp3(pcm, sampleRate, {
+  test(
+    'produces an MP3 with embedded chapters, title tag and an attached cover',
+    async () => {
+      const mp3 = await masterPodcastMp3(pcm, sampleRate, {
         chapters,
         tags: BASE_TAGS,
-        cover: new Uint8Array([1, 2, 3, 4]),
+        cover: TINY_PNG,
         bitrateKbps: 64,
-      }),
-    )
-    expect(error.message).toContain('ffmpeg podcast mastering failed')
-  })
+      })
+      expect(mp3.byteLength).toBeGreaterThan(0)
+      // ID3v2 header: "ID3" then major version 3.
+      expect(Buffer.from(mp3.slice(0, 4)).toString('latin1', 0, 3)).toBe('ID3')
+      expect(mp3[3]).toBe(3)
+
+      const info = await probe(mp3)
+      expect(info.chapters).toHaveLength(2)
+      expect(info.chapters?.map((c) => c.tags?.title)).toEqual(['Chapter 1', 'Chapter 2'])
+      expect(Number(info.chapters?.[0]?.start_time)).toBeCloseTo(0, 2)
+      expect(Number(info.chapters?.[1]?.start_time)).toBeCloseTo(1, 2)
+      expect(tagOf(info, 'title')).toBe('Episode One')
+      expect(tagOf(info, 'artist')).toBe('Jonas & Lena')
+      expect(info.streams?.find((s) => s.codec_type === 'audio')?.codec_name).toBe('mp3')
+      const cover = info.streams?.find((s) => s.codec_type === 'video')
+      expect(cover?.codec_name).toBe('png')
+      expect(cover?.disposition?.attached_pic).toBe(1)
+    },
+    FFMPEG_TEST_MS,
+  )
+
+  test(
+    'masters without a cover: no video stream',
+    async () => {
+      const mp3 = await masterPodcastMp3(pcm, sampleRate, {
+        chapters: [{ title: 'Only', startMs: 0 }],
+        tags: BASE_TAGS,
+        bitrateKbps: 48,
+      })
+      expect(mp3.byteLength).toBeGreaterThan(0)
+      const info = await probe(mp3)
+      expect(info.chapters).toHaveLength(1)
+      expect(info.streams?.some((s) => s.codec_type === 'video')).toBe(false)
+    },
+    FFMPEG_TEST_MS,
+  )
+
+  test(
+    'a failing ffmpeg run throws with its exit code',
+    async () => {
+      // An undecodable cover is refused by every ffmpeg build at once. A bad sample rate is not a safe trigger: some
+      // builds fail on `-ar 0`, others spin on it until the hang guard kills them.
+      const error = await caught(
+        masterPodcastMp3(pcm, sampleRate, {
+          chapters,
+          tags: BASE_TAGS,
+          cover: new Uint8Array([1, 2, 3, 4]),
+          bitrateKbps: 64,
+        }),
+      )
+      expect(error.message).toContain('ffmpeg podcast mastering failed')
+    },
+    FFMPEG_TEST_MS,
+  )
 })
 
 describe('host loudness matching', () => {
@@ -225,23 +245,31 @@ describe('host loudness matching', () => {
     expect(applyGainDb(quiet, 0)).toBe(quiet)
   })
 
-  test('measureLoudnessLufs reads a tone, and null for digital silence', async () => {
-    const lufs = await measureLoudnessLufs(sine(0.5, 2), 24_000)
-    expect(lufs).not.toBeNull()
-    expect(lufs ?? 0).toBeLessThan(0)
-    expect(lufs ?? -100).toBeGreaterThan(-30)
-    expect(await measureLoudnessLufs(new Uint8Array(24_000 * 2 * 2), 24_000)).toBeNull()
-  })
+  test(
+    'measureLoudnessLufs reads a tone, and null for digital silence',
+    async () => {
+      const lufs = await measureLoudnessLufs(sine(0.5, 2), 24_000)
+      expect(lufs).not.toBeNull()
+      expect(lufs ?? 0).toBeLessThan(0)
+      expect(lufs ?? -100).toBeGreaterThan(-30)
+      expect(await measureLoudnessLufs(new Uint8Array(24_000 * 2 * 2), 24_000)).toBeNull()
+    },
+    FFMPEG_TEST_MS,
+  )
 
-  test('measureLoudnessLufs throws when ffmpeg fails, instead of reporting silence', async () => {
-    const err = await caught(measureLoudnessLufs(sine(0.5, 1), 0))
-    expect(err.message).toContain('ffmpeg loudness measurement failed')
-    const aborted = new AbortController()
-    aborted.abort(new Error('cancelled'))
-    expect((await caught(measureLoudnessLufs(sine(0.5, 1), 24_000, { signal: aborted.signal }))).message).toBe(
-      'cancelled',
-    )
-  })
+  test(
+    'measureLoudnessLufs throws when ffmpeg fails, instead of reporting silence',
+    async () => {
+      const err = await caught(measureLoudnessLufs(sine(0.5, 1), 0))
+      expect(err.message).toContain('ffmpeg loudness measurement failed')
+      const aborted = new AbortController()
+      aborted.abort(new Error('cancelled'))
+      expect((await caught(measureLoudnessLufs(sine(0.5, 1), 24_000, { signal: aborted.signal }))).message).toBe(
+        'cancelled',
+      )
+    },
+    FFMPEG_TEST_MS,
+  )
 
   test('masterPodcastMp3 rejects on abort', async () => {
     const aborted = new AbortController()
@@ -250,21 +278,25 @@ describe('host loudness matching', () => {
     expect((await caught(masterPodcastMp3(sine(0.5, 1), 24_000, opts, aborted.signal))).message).toBe('cancelled')
   })
 
-  test('matchHostLoudness levels a loud and a quiet host onto the same target', async () => {
-    const turns = [
-      { speaker: 'A', pcm: sine(0.05, 2), sampleRate: 24_000 },
-      { speaker: 'B', pcm: sine(0.5, 2), sampleRate: 24_000 },
-    ]
-    const before = await Promise.all(turns.map((t) => measureLoudnessLufs(t.pcm, t.sampleRate)))
-    expect((before[1] ?? 0) - (before[0] ?? 0)).toBeGreaterThan(15)
+  test(
+    'matchHostLoudness levels a loud and a quiet host onto the same target',
+    async () => {
+      const turns = [
+        { speaker: 'A', pcm: sine(0.05, 2), sampleRate: 24_000 },
+        { speaker: 'B', pcm: sine(0.5, 2), sampleRate: 24_000 },
+      ]
+      const before = await Promise.all(turns.map((t) => measureLoudnessLufs(t.pcm, t.sampleRate)))
+      expect((before[1] ?? 0) - (before[0] ?? 0)).toBeGreaterThan(15)
 
-    const { turns: levelled, gainsDb } = await matchHostLoudness(turns, -20)
-    expect(gainsDb.A).toBeGreaterThan(0)
-    expect(gainsDb.B).toBeLessThan(0)
-    const after = await Promise.all(levelled.map((t) => measureLoudnessLufs(t.pcm, t.sampleRate)))
-    expect(Math.abs((after[0] ?? 0) - (after[1] ?? 0))).toBeLessThan(1.5)
-    expect(Math.abs((after[0] ?? 0) - -20)).toBeLessThan(1.5)
-  })
+      const { turns: levelled, gainsDb } = await matchHostLoudness(turns, -20)
+      expect(gainsDb.A).toBeGreaterThan(0)
+      expect(gainsDb.B).toBeLessThan(0)
+      const after = await Promise.all(levelled.map((t) => measureLoudnessLufs(t.pcm, t.sampleRate)))
+      expect(Math.abs((after[0] ?? 0) - (after[1] ?? 0))).toBeLessThan(1.5)
+      expect(Math.abs((after[0] ?? 0) - -20)).toBeLessThan(1.5)
+    },
+    FFMPEG_TEST_MS,
+  )
 
   test('matchHostLoudness rejects with the signal reason when already aborted', async () => {
     const aborted = new AbortController()
@@ -273,17 +305,21 @@ describe('host loudness matching', () => {
     expect((await caught(matchHostLoudness(turns, -20, { signal: aborted.signal }))).message).toBe('cancelled')
   })
 
-  test('the gain is capped at 12 dB either way', async () => {
-    const { gainsDb } = await matchHostLoudness(
-      [
-        { speaker: 'A', pcm: sine(0.005, 2), sampleRate: 24_000 },
-        { speaker: 'B', pcm: sine(0.9, 2), sampleRate: 24_000 },
-      ],
-      -20,
-    )
-    expect(gainsDb.A).toBe(12)
-    expect(gainsDb.B).toBe(-12)
-  })
+  test(
+    'the gain is capped at 12 dB either way',
+    async () => {
+      const { gainsDb } = await matchHostLoudness(
+        [
+          { speaker: 'A', pcm: sine(0.005, 2), sampleRate: 24_000 },
+          { speaker: 'B', pcm: sine(0.9, 2), sampleRate: 24_000 },
+        ],
+        -20,
+      )
+      expect(gainsDb.A).toBe(12)
+      expect(gainsDb.B).toBe(-12)
+    },
+    FFMPEG_TEST_MS,
+  )
 })
 
 describe('buildMuxTurns', () => {
