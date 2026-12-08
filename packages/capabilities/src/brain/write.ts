@@ -264,7 +264,9 @@ async function capGate(root: string, values: string[], now: number): Promise<voi
     '--format=%ct%x09%(trailers:key=Vault-Port,valueonly,separator=%x2C)',
     'HEAD',
   ])
-  // An unborn HEAD has no history to count.
+  // An unborn HEAD has no history to count; any other failed log fails closed.
+  if (!out.ok && (await git(root, ['rev-parse', '--verify', '-q', 'HEAD'])).ok)
+    throw new Error(`git log failed, the caps cannot be counted: ${redactSecrets(out.stderr.trim().slice(-300))}`)
   const commits = out.ok
     ? out.stdout
         .split('\n')
