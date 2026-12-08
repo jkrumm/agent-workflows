@@ -142,6 +142,18 @@ describePg(suite, () => {
     await s.close()
   })
 
+  test('a lead row lands with its lane and issue id', async () => {
+    const s = scene()
+    const id = fresh('lead')
+    s.ledger.writeRecord(
+      recordRow(id, { lane: 'lead', issue_id: '5257', lane_detail: { caller: 'oc', role: 'lead', pool: 'iu' } }),
+    )
+    await s.outbox.flush()
+    expect(s.outbox.lastError()).toBeNull()
+    expect(await record(id)).toMatchObject({ lane: 'lead', issue_id: '5257', lane_detail: { role: 'lead' } })
+    await s.close()
+  })
+
   test('a row an old ledger still owes flushes unattributed', async () => {
     const s = scene()
     const id = fresh('old-row')
@@ -164,7 +176,7 @@ describePg(suite, () => {
     expect(outbox.lastError()).toBeNull()
     expect(ledger.stats()).toMatchObject({ unsynced: 0, quarantined: 0 })
     expect(s.logger.lines.filter((line) => line.level !== 'info')).toEqual([])
-    expect(await record(id)).toMatchObject({ repo: null, project_raw: null, workspace: null })
+    expect(await record(id)).toMatchObject({ repo: null, project_raw: null, workspace: null, issue_id: null })
     ledger.close()
     dir.remove()
     await s.close()

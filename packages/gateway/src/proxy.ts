@@ -255,6 +255,13 @@ function boundedSession(session: string | null): string | null {
 const laneOf = (caller: string): RecordRow['lane'] =>
   caller === 'agw' || caller === 'agw-opencode' ? 'agw_workflow' : caller === 'hermes' ? 'hermes' : 'other'
 
+/** The session id a factory lead on OpenCode sends through the `oc` door: `lead-<issue>-<attempt>`. */
+const LEAD_SESSION = /^lead-(\d+)-\d+$/
+
+/** The Issue an `oc` lead session works on, else null. No other caller's session names one. */
+const leadIssueOf = (caller: string, session: string | null): string | null =>
+  caller === 'oc' && session !== null ? (LEAD_SESSION.exec(session)?.[1] ?? null) : null
+
 /** Who asked agw (`x-agw-origin`): a caller name, else no value. Attribution only; it never changes a pick. */
 function originOf(inbound: Headers): string | null {
   const value = inbound.get('x-agw-origin')
@@ -409,7 +416,8 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
     const chargeUsd = cost.reportedUsd ?? cost.estimateUsd
     const tokens = tee.tokens
     const durationMs = Date.now() - x.startedAtMs
-    const lane = laneOf(x.caller)
+    const leadIssue = leadIssueOf(x.caller, x.session)
+    const lane = leadIssue === null ? laneOf(x.caller) : 'lead'
     const origin = originOf(x.inbound)
     const routeFallback = routeFallbackOf(x.inbound)
     const call = callOf(x.inbound)
@@ -428,10 +436,12 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       effort: call.effort,
       outcome: ok && ended === 'complete' && !tee.streamError ? 'ok' : 'error',
       lane,
+      issue_id: leadIssue,
       lane_detail: {
         caller: x.caller,
         // Argo labels an `other` row from this key.
         ...(lane === 'other' ? { raw: x.caller } : {}),
+        ...(lane === 'lead' ? { role: 'lead' } : {}),
         session: x.session,
         run_id: x.inbound.get('x-agw-run-id'),
         workflow: x.inbound.get('x-agw-workflow'),

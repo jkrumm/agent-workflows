@@ -28,7 +28,9 @@ export interface RecordRow {
   api_key: 'personal' | null
   machine: string
   outcome: 'ok' | 'error'
-  lane: 'agw_workflow' | 'hermes' | 'other'
+  lane: 'agw_workflow' | 'hermes' | 'lead' | 'other'
+  /** The factory Issue of a `lead` row; absent from a row an older build wrote. */
+  issue_id?: string | null
   lane_detail: Record<string, unknown> & { pool: string }
   run_id: string | null
   input_tokens: number
