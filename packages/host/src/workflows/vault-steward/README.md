@@ -10,12 +10,17 @@ run that prints each page's diff; `agw vault-steward --commit` writes through th
    findings are skipped.
 2. `steward.cluster` (route `cheap.extract`) groups and orders the pages. Pages with a `history`, `status` or `repeat`
    finding come first, so pages a single rewrite cannot settle (`length`, `tree`) never starve them. At most 10 pages.
-3. Per page, `steward.patch` (route `prose.write`) returns the whole corrected page; the blob sha of the page as read is kept.
+3. Per page, `steward.patch` (route `prose.write`) returns the whole corrected page; the blob sha of the page as read is
+   kept. A page with `history`, `status` or `repeat` findings is asked for those only, so an unfixable `length` finding
+   beside them does not stop the fix.
 4. The gates. A page that fails one is dropped and named:
    - the page gate (`gate.ts`): 75 to 110 % of the original's size, no fence, URL, link target or wikilink lost or
      added, frontmatter kept byte for byte (a `tree` finding may change it, never `drift-ok`);
-   - the vault's lint on a scratch copy of the vault: no error, at least one of the page's findings gone, no new one;
-   - the `prose-polish` child run (medium vault) accepts the text, with the same headings; its text is what is written.
+     The prose keep gate (`prose/gate.ts`) closes it: format kept, no lint rule worse; and no number but a date is lost;
+   - the vault's lint on a scratch copy of the vault: no error, at least one of the asked findings gone, no new one.
+
+   The `prose-polish` workflow is not run: on the real vault it rewrote the whole page for a one-line fix and dropped
+   facts, and nobody reviews these commits. What is written is the writer's page.
 5. Before writing, a run waits (at most 2 h) for last week's patches to leave the port's 7-day cap window.
 6. `brain.write` with `--expect-hash` and the message `vault: patch <page> (<checks>)`. A refusal (changed page, weekly
    patch cap, lock, lint) counts as `port-refused`.
