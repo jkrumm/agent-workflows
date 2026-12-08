@@ -324,8 +324,9 @@ stay on the host's vault.
 
 **Trusted boundary.** Naming a checkout makes the host run that checkout's `.scripts/vault-lint.mjs`, git hooks and git
 config as the host's user. The boundary is the API secret: its holder is that user and can already run a checkout's code
-through `agw check`. Every session that runs `agw` on this machine holds it, Claude Code and Hermes included. Only the
-sandboxed agent steps of workflows are kept from it, and the tool gate never grants them a mutating capability. The checkout's processes inherit
+through `agw check`. Every session that runs `agw` on this machine holds it, Claude Code and Hermes included. The sandboxed
+agent steps of workflows cannot call the API with it, and the tool gate never grants them a mutating capability. The
+checkout's processes inherit
 `PATH`, `HOME`, the user, locale and `TMPDIR` only, none of the host's secrets. It is not a sandbox: name only a checkout
 you would run.
 
