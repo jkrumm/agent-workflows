@@ -1,4 +1,8 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
+import { existsSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { caught, hasFfmpeg, toneFile } from '../../test/support.ts'
 import {
   concatPcm,
@@ -164,5 +168,63 @@ describe.skipIf(!hasFfmpeg)('ffmpeg boundary', () => {
     const ranges = await media.detectSilence(new Uint8Array(silent.bytes), { noiseDb: -30, minDurationSec: 0.2 })
     expect(ranges).toHaveLength(1)
     expect(Math.abs((ranges[0]?.end ?? 0) - 1)).toBeLessThan(0.05)
+  })
+})
+
+// Characterization of today's cut paths: a rewrite of the process runner passes these unchanged. `Bun.spawn` is kept,
+// only the program is swapped for a sleeper that reports its pid, so no ffmpeg is needed and the kill is observable.
+describe('cut paths: the process dies with the signal', () => {
+  const media = ffmpegMedia({ mp3BitrateKbps: 48, opusBitrateKbps: 32 })
+  const input = new Uint8Array(64)
+
+  const alive = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** Runs `start` with every spawn replaced by the sleeper, cuts it once the process runs, and reports what is left. */
+  async function cutMidRun(start: (signal: AbortSignal) => Promise<unknown>) {
+    const pidFile = join(tmpdir(), `agw-audio-test-${crypto.randomUUID()}`)
+    const real = Bun.spawn
+    const commands: string[][] = []
+    const spy = spyOn(Bun, 'spawn').mockImplementation(((cmd: string[], opts: object) => {
+      commands.push(cmd)
+      return real(['sh', '-c', `echo $$ > '${pidFile}.part' && mv '${pidFile}.part' '${pidFile}'; exec sleep 60`], opts)
+    }) as unknown as typeof Bun.spawn)
+    try {
+      const ctrl = new AbortController()
+      const run = caught(start(ctrl.signal))
+      while (!existsSync(pidFile)) await Bun.sleep(5)
+      const pid = Number(await Bun.file(pidFile).text())
+      expect(alive(pid)).toBe(true)
+      ctrl.abort(new Error('cut'))
+      const error = await run
+      return { error, pid, commands }
+    } finally {
+      spy.mockRestore()
+      await rm(pidFile, { force: true })
+    }
+  }
+
+  const cases: [string, string, (signal: AbortSignal) => Promise<unknown>][] = [
+    ['runGuarded', 'ffmpeg', (signal) => runGuarded(['ffmpeg'], { inputBytes: 0, signal })],
+    ['transcode', 'ffmpeg', (signal) => media.transcode(input, { kind: 'auto' }, 'mp3', { signal })],
+    ['duration', 'ffprobe', (signal) => media.duration(input, { signal })],
+    ['compressForStt', 'ffmpeg', (signal) => media.compressForStt(input, { bitrateKbps: 32, signal })],
+    ['slice', 'ffmpeg', (signal) => media.slice(input, 0, 1, { bitrateKbps: 32, signal })],
+    ['detectSilence', 'ffmpeg', (signal) => media.detectSilence(input, { noiseDb: -30, minDurationSec: 0.2, signal })],
+  ]
+
+  test.each(cases)('%s: %s is killed, the call rejects with the reason, no temp file stays', async (_n, bin, start) => {
+    const { error, pid, commands } = await cutMidRun(start)
+    expect(error.message).toBe('cut')
+    expect(alive(pid)).toBe(false)
+    expect(commands.map((c) => c[0])).toEqual([bin])
+    const temps = commands.flat().filter((arg) => arg.startsWith(join(tmpdir(), 'agw-audio-')))
+    expect(temps.filter((path) => existsSync(path))).toEqual([])
   })
 })

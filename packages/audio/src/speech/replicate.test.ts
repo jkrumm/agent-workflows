@@ -297,6 +297,97 @@ describe.skipIf(!hasFfmpeg)('replicate lane', () => {
       expect(cancels().map((r) => r.path)).toEqual(['/replicate/v1/predictions/flaky/cancel'])
     })
 
+    // Characterization of today's cut paths: a rewrite of the poll passes these unchanged.
+    describe('cut paths', () => {
+      const polls = () => iu.requests.filter((r) => r.route === 'replicatePoll')
+      const processing = (id: string) => () => Response.json({ id, status: 'processing' })
+      const billed = (events: UsageEvent[]) => calls(events).map((e) => [e.status, e.costSource])
+
+      test('a step cut between two polls cancels the prediction and creates no second', async () => {
+        const { deps } = setup({ replicateCreate: processing('cut'), replicatePoll: processing('cut') })
+        const ctrl = new AbortController()
+        const reason = new Error('step cut')
+        let sleeps = 0
+        const sleep = async () => {
+          if (++sleeps === 2) ctrl.abort(reason)
+        }
+        const clock = { now: () => Date.now(), sleep }
+        const scope = createAudioScope({ ...deps, clock }, { requestId: 'r', caller: 'podcast', signal: ctrl.signal })
+        expect(await caught(synthReplicateChunk(scope, params))).toBe(reason)
+        expect(polls()).toHaveLength(1)
+        expect(creates()).toHaveLength(1)
+        expect(cancels().map((r) => r.path)).toEqual(['/replicate/v1/predictions/cut/cancel'])
+        expect(billed(deps.usage.events)).toEqual([[502, 'not-billed']])
+      })
+
+      test('a step cut with a poll in flight rejects as an abort, cancels once and creates no second', async () => {
+        const ctrl = new AbortController()
+        const { deps } = setup({
+          replicateCreate: processing('held'),
+          replicatePoll: async () => {
+            ctrl.abort(new Error('step cut'))
+            await Bun.sleep(50)
+            return processing('held')()
+          },
+        })
+        const scope = createAudioScope(deps, { requestId: 'r', caller: 'podcast', signal: ctrl.signal })
+        expect((await caught(synthReplicateChunk(scope, params))).name).toBe('AbortError')
+        expect(polls()).toHaveLength(1)
+        expect(creates()).toHaveLength(1)
+        expect(cancels().map((r) => r.path)).toEqual(['/replicate/v1/predictions/held/cancel'])
+      })
+
+      test('a poll answered 502 once gives up at once: one poll, one cancel, not retryable', async () => {
+        const { deps } = setup({
+          replicateCreate: processing('once'),
+          replicatePoll: (_r, attempt) =>
+            attempt < 1 ? new Response('bad gateway', { status: 502 }) : succeeded('once'),
+        })
+        const scope = createAudioScope(deps, { requestId: 'r', caller: 'podcast' })
+        const error = await caught(synthReplicateChunk(scope, params))
+        expect(error).toMatchObject({ status: 502, retryable: false })
+        expect(polls()).toHaveLength(1)
+        expect(creates()).toHaveLength(1)
+        expect(cancels()).toHaveLength(1)
+      })
+
+      test('a poll answered 503 once is asked again about the same prediction', async () => {
+        const { deps } = setup({
+          replicateCreate: processing('busy'),
+          replicatePoll: (_r, attempt) =>
+            attempt < 1 ? new Response('unavailable', { status: 503 }) : succeeded('busy'),
+        })
+        const scope = createAudioScope(deps, { requestId: 'r', caller: 'podcast' })
+        expect((await synthReplicateChunk(scope, params)).mp3).toEqual(mp3)
+        expect(polls()).toHaveLength(2)
+        expect(creates()).toHaveLength(1)
+        expect(cancels()).toHaveLength(0)
+      })
+
+      const wall = () => Response.json({ title: 'Insufficient credit' }, { status: 402 })
+
+      test('a 402 balance wall on create is final: one create, nothing to poll or cancel, not billed', async () => {
+        const { deps, speak } = setup({ replicateCreate: wall })
+        const scope = createAudioScope(deps, { requestId: 'r', caller: 'podcast' })
+        const error = await caught(synthReplicateChunk(scope, params))
+        expect(error).toMatchObject({ status: 402, retryable: false })
+        expect(iu.requests.map((r) => r.route)).toEqual(['replicateCreate'])
+        expect(billed(deps.usage.events)).toEqual([[502, 'not-billed']])
+        const res = await speak(post({ model: FLASH, input: 'Hallo.' }))
+        expect(res.status).toBe(502)
+        expect(((await res.json()) as { error: { message: string } }).error.message).toContain('HTTP 402')
+        expect(creates()).toHaveLength(2)
+      })
+
+      test('a 402 on a poll cancels the prediction and creates no second', async () => {
+        const { deps } = setup({ replicateCreate: processing('broke'), replicatePoll: wall })
+        const scope = createAudioScope(deps, { requestId: 'r', caller: 'podcast' })
+        expect(await caught(synthReplicateChunk(scope, params))).toMatchObject({ status: 402, retryable: false })
+        expect(creates()).toHaveLength(1)
+        expect(cancels()).toHaveLength(1)
+      })
+    })
+
     test('a prediction that finishes in the second poll window is used', async () => {
       const clock = steppedClock()
       const { deps } = setup({

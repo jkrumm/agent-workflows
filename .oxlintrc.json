@@ -2,7 +2,8 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "extends": ["./node_modules/basalt-config/oxlint.json"],
   // ignorePatterns are not inherited through extends. docs/spikes carry their own package.json and config and are never linted from here.
-  "ignorePatterns": ["docs/spikes/**", "node_modules/**"],
+  // The Effect fixture is wrong on purpose: only effect-boundary.test.ts lints it.
+  "ignorePatterns": ["docs/spikes/**", "node_modules/**", "packages/audio/test/fixtures/effect/**"],
   "rules": {
     // The repo's own rule list on top of the base: its explicit set from before the base, all at error (--deny-warnings leaves no warn).
     "typescript/no-misused-promises": "error",
