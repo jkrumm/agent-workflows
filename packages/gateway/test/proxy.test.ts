@@ -438,6 +438,25 @@ describe('door auth', () => {
     expect(records.map(({ row }) => row.lane)).toEqual(['other', 'hermes', 'agw_workflow'])
   })
 
+  test('only an oc lead session is the lead lane, with its issue id and role', async () => {
+    const gw = start()
+    for (const [token, session] of [
+      [DOOR_TOKEN, 'lead-5257-2'],
+      [DOOR_TOKEN, 'ses_abc'],
+      [API_SECRET, 'lead-5257-2'],
+    ] as const) {
+      const init = jsonBody(request())
+      await (await gw.call(MESSAGES, { ...init, token, headers: { ...init.headers, 'x-agw-session': session } })).text()
+    }
+    const [lead, other, agw] = gw.rows().records.map(({ row }) => row)
+    expect(lead).toMatchObject({ lane: 'lead', issue_id: '5257', lane_detail: { caller: 'oc', role: 'lead' } })
+    expect(lead?.lane_detail.raw).toBeUndefined()
+    expect(other).toMatchObject({ lane: 'other', issue_id: null, lane_detail: { raw: 'oc' } })
+    expect(other?.lane_detail.role).toBeUndefined()
+    expect(agw).toMatchObject({ lane: 'agw_workflow', issue_id: null, lane_detail: { caller: 'agw' } })
+    expect(agw?.lane_detail.role).toBeUndefined()
+  })
+
   test('agw-opencode is the agw_workflow lane; only an other row names its caller in raw', async () => {
     const gw = start()
     for (const token of [OPENCODE_TOKEN, API_SECRET, HERMES_TOKEN, DOOR_TOKEN]) {

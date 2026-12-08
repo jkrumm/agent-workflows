@@ -293,7 +293,9 @@ when it is a request id as the gateway mints them (a UUIDv7) or `unknown`, else 
 changes a pick.
 
 The caller sets the lane: `agw` and `agw-opencode` are `agw_workflow`, `hermes` is `hermes`, any other is `other` with the
-caller's name in `lane_detail.raw`, the key Argo labels an `other` row from. `x-agw-project` is the row's `project_raw`
+caller's name in `lane_detail.raw`, the key Argo labels an `other` row from. One session overrides it: caller `oc` with a
+session `lead-<issue>-<attempt>` (a factory lead on OpenCode) is lane `lead`, with the number in the `issue_id` column and
+`lane_detail.role` `lead`. `x-agw-project` is the row's `project_raw`
 and, as a plain slug outside workspace `work`, its `repo`; `x-agw-workspace` is `workspace` when it says `work` or
 `private`. The same rule as agw's own rows (`repoOf`, `packages/middleware/src/usage.ts`), copied because the gateway may
 not import middleware. A value over 200 characters is dropped.
@@ -318,8 +320,8 @@ through a small plugin on the `model.request` hook, reading the step's `Attribut
 Schema changes in usage-tracker (`migrations/pg`, it owns the `usage` schema):
 
 - `records.billing` gains `api_credit`; `account` (`iu|me|me2`) is set on those rows. Gateway rows: `source='gateway'`,
-  `repo`, `project_raw`, `workspace` from the caller's headers, `lane_detail {caller, raw, session, run_id, workflow, step,
-  purpose, route, origin, routeFallback, pool, fallback}` (`raw` on lane `other` only; `origin` and `routeFallback` only when the
+  `repo`, `project_raw`, `workspace` from the caller's headers, `issue_id` (lane `lead` only), `lane_detail {caller, raw, role, session, run_id, workflow, step,
+  purpose, route, origin, routeFallback, pool, fallback}` (`raw` on lane `other` only, `role` on lane `lead` only; `origin` and `routeFallback` only when the
   caller sent a valid `x-agw-origin` / `x-agw-route-fallback`; `route` only when it sent `x-agw-route`) and the `effort`
   column from `x-agw-effort`. Spend per route is `select lane_detail->>'route', sum(cost_usd) from usage.records where
   source = 'gateway' group by 1`; a row with a null route is a caller that sends none (OpenCode steps, Hermes, Claude Code).
