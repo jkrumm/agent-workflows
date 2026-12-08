@@ -224,6 +224,15 @@ describe('factory-throughput workflow', () => {
     expect(whys(small)).toEqual(['the idle sessions of the packet would admit no lead'])
   })
 
+  test('a long title or reason is clipped, never a rejected answer', async () => {
+    const { result } = await run(
+      answering({ items: [item({ title: 'word '.repeat(60) })], reason: 'why '.repeat(600) }),
+    )
+    const out = result.output as FactoryThroughputOutput
+    expect(out.items[0]?.title.length).toBeLessThanOrEqual(160)
+    expect(out.reason.length).toBeLessThan(2400)
+  })
+
   test('invalid output is retried once, then the run fails', async () => {
     const host = answering({ items: [item({ kind: 'delete' })], reason: 'r' })
     const { result } = await run(host)

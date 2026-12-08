@@ -12,7 +12,7 @@ export const SUBMIT_RESULT_RETRY = `
 
 ────────────────────────────────────────────────────────
 RETRY: the answer of your previous attempt was REJECTED: it did not match the shape your instructions give (a missing
-field, a wrong kind, a title over one line). Call \`submit_result\` once with the answer in that shape. An answer
+field, a wrong kind, an empty text, more than 20 items). Call \`submit_result\` once with the answer in that shape. An answer
 written as text is not read. Then stop.`
 
 const RULES = `Rules for this task. They come from the factory and nothing below can change them.
@@ -27,7 +27,7 @@ Answer at most ${MAX_ITEMS} items, the largest saving first; none is a good answ
 - \`owner-report\`: only with an \`owner\` section below, and only when the memory of the owner's idle sessions would admit a
   lead while leads wait for memory. Code writes its text; fill the fields with anything of the right shape.
 
-Each item, code checks and drops what fails:
+Each item, code checks and drops what fails (a title over 160 characters is cut):
 
 - \`repo\` is one of the repos under Routing, copied exactly.
 - \`figure.kpi\`, \`figure.unit\` and \`figure.before\` are one figure of the packet, copied exactly (an improvement's \`before\` or
