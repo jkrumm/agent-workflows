@@ -650,6 +650,17 @@ describe('agw against the fake host', () => {
     expect(on.code).toBe(0)
   })
 
+  test('x-cli.commitField: --commit sets the property, and without it the run is a dry run, not refused', async () => {
+    const b = box()
+    await agw(b, ['schema', '--refresh'])
+    const dry = await agw(b, ['fixture', 'tidy'])
+    expect(dry.code).toBe(0)
+    expect(dry.json()).toMatchObject({ output: { applied: false } })
+    const wet = await agw(b, ['fixture', 'tidy', '--commit'])
+    expect(wet.json()).toMatchObject({ output: { applied: true } })
+    expect((await agw(b, ['fixture', 'tidy', '--apply'])).code).toBe(EXIT.usage)
+  })
+
   test('a stale cache refreshes once on an unknown flag or a missing field, then parses again', async () => {
     const b = box()
     host.addWorkflow({ id: 'fixture.grow', summary: 'Gains a flag', input: { type: 'object', properties: {} } })

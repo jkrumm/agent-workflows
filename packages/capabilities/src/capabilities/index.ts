@@ -8,6 +8,7 @@ import { createEvalJudge } from './eval-judge.ts'
 import { createEvalLabel } from './eval-label.ts'
 import { createLlmCapabilities } from './llm.ts'
 import { createShopCapabilities, type ShopDeps } from './shop-capabilities.ts'
+import { createVaultCluster, createVaultPatch } from './vault-steward.ts'
 import { createWebRead } from './web-read.ts'
 
 /**
@@ -29,6 +30,8 @@ export function createCapabilities(
     ...createLlmCapabilities(deps),
     createEvalLabel(deps),
     createEvalJudge(deps),
+    createVaultCluster(deps),
+    createVaultPatch(deps),
     ...webCapabilities,
     // The page extraction shares the fetch capability, and so its read cache, with `web.fetch`.
     createWebRead(deps, webCapabilities[1]),

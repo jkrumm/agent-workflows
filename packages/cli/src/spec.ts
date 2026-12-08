@@ -25,6 +25,8 @@ export interface XCli {
   stdinOnly?: boolean
   /** A boolean property: given as true, the `stdin` property is read from stdin. */
   stdinFlag?: string
+  /** A boolean input property the CLI sets from `--commit`; without it the command is a dry run, not refused. */
+  commitField?: string
   plainField?: string
   kind: 'capability' | 'workflow' | 'run'
   resume?: { command: string[]; positional: string[] }
@@ -171,6 +173,7 @@ function readXCli(raw: Partial<XCli>): XCli | string {
     ...(typeof raw.stdin === 'string' ? { stdin: raw.stdin } : {}),
     ...(raw.stdinOnly === true ? { stdinOnly: true } : {}),
     ...(typeof raw.stdinFlag === 'string' ? { stdinFlag: raw.stdinFlag } : {}),
+    ...(typeof raw.commitField === 'string' ? { commitField: raw.commitField } : {}),
     ...(typeof raw.plainField === 'string' ? { plainField: raw.plainField } : {}),
     kind,
     ...(raw.serverOnly === true ? { serverOnly: true } : {}),

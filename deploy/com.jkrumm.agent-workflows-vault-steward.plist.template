@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.jkrumm.agent-workflows-vault-steward</string>
+
+  <!-- The weekly vault steward (packages/host/src/workflows/vault-steward/README.md): `agw vault-steward` turns the drift
+       findings of the vault's audit into at most one gated patch per page and writes them through the vault write port.
+       The model calls, the vault reads and the commits are the host's (com.jkrumm.agent-workflows-host); this job only
+       asks and keeps the digest in its log.
+
+       A schedule, not a daemon: Sunday 05:00, no KeepAlive, no RunAtLoad (`make vault-steward-setup` makes a dry run
+       itself). jobrun records each run and `jobs-grade` grades it; the wait and the deadline are hang guards far above a
+       run's length. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>__HOME__/.local/bin/jobrun</string>
+    <string>com.jkrumm.agent-workflows-vault-steward</string>
+    <string>--owner</string><string>agent-workflows</string>
+    <string>--every</string><string>604800</string>
+    <string>--timeout</string><string>14400</string>
+    <string>--</string>
+    <string>__HOME__/.local/bin/agw</string>
+    <string>vault-steward</string>
+    <!-- Without --commit the run is a dry run that writes nothing. -->
+    <string>--commit</string>
+    <string>--wait</string><string>14400</string>
+    <string>--format</string><string>plain</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key>
+    <integer>0</integer>
+    <key>Hour</key>
+    <integer>5</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- launchd starts this with no shell profile: jobrun and agw are bun scripts. -->
+    <key>PATH</key>
+    <string>__HOME__/.bun/bin:__HOME__/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>AGW_CALLER</key>
+    <string>vault-steward</string>
+  </dict>
+
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/agent-workflows-vault-steward.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/agent-workflows-vault-steward.log</string>
+</dict>
+</plist>

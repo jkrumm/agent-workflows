@@ -26,6 +26,8 @@ export interface Workflow {
   stdin?: string
   stdinOnly?: boolean
   stdinFlag?: string
+  /** Emits `x-cli.commitField`. */
+  commitField?: string
   positional?: string[]
   /** Overrides `x-cli.kind`, to serve one the CLI does not know. */
   kind?: string
@@ -234,6 +236,14 @@ export const FIXTURE_WORKFLOWS: Workflow[] = [
     outcome: (input) => ({ output: { deployed: input.target } }),
   },
   {
+    id: 'fixture.tidy',
+    summary: 'A mutating workflow whose run without --commit is a dry run',
+    input: { type: 'object', properties: { apply: { type: 'boolean' } } },
+    mutating: true,
+    commitField: 'apply',
+    outcome: (input) => ({ output: { applied: input.apply } }),
+  },
+  {
     id: 'fixture.limited',
     summary: 'Always rate limited',
     input: { type: 'object', properties: {} },
@@ -281,6 +291,7 @@ function workflowOperation(w: Workflow) {
       ...(w.stdin ? { stdin: w.stdin } : {}),
       ...(w.stdinOnly ? { stdinOnly: true } : {}),
       ...(w.stdinFlag ? { stdinFlag: w.stdinFlag } : {}),
+      ...(w.commitField ? { commitField: w.commitField } : {}),
       ...(w.plainField ? { plainField: w.plainField } : {}),
       kind: w.kind ?? 'workflow',
       ...(w.serverOnly ? { serverOnly: true } : {}),
