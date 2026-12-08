@@ -48,6 +48,7 @@ test('every shell agent names its sandbox; a reading one gets the strict default
     ['factory-errand', 'read-secrets'],
     ['factory-plan', 'read'],
     ['factory-steward', 'read'],
+    ['factory-throughput', 'read'],
   ])
   for (const { kind } of shellAgents) expect(SANDBOX_KINDS).toContain(kind)
 })

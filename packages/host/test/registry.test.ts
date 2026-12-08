@@ -56,6 +56,7 @@ describe('workflow discovery', () => {
       'factory-plan',
       'factory-screen',
       'factory-steward',
+      'factory-throughput',
       'factory-triage',
       'image-icon',
       'image-sheet',

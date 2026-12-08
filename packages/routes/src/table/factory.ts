@@ -39,6 +39,11 @@ const routes = {
   // reads). It runs weekly and after a ship, and a wrong finding costs a lead hours, so HARD at effort high like factory.plan
   // (the plan's, from the lens run's "Sonnet high"; guard.test.ts names the override). Eval: row ag-tr-agw-eval.
   'factory.telemetry': { wire: 'opencode', ...HARD.agent, effort: 'high' },
+  // Software-factory's throughput judge (agents/factory-throughput): an agent step with a shell over the packet's checkouts,
+  // the factory's read verbs and the telemetry reads, finding the one code path behind several costs. It runs nightly and
+  // after a rollout and a wrong item costs a lead hours, so HARD at effort high like factory.plan (the plan's;
+  // guard.test.ts names the override). No eval suite until a month of answers exists.
+  'factory.throughput': { wire: 'opencode', ...HARD.agent, effort: 'high' },
 } satisfies Record<string, RouteEntry>
 
 export default routes
