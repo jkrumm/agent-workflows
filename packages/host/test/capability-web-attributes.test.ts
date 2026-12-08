@@ -94,6 +94,11 @@ describe('cap.web.fetch span attributes', () => {
     ['web.search', 'UPSTREAM_ERROR', 'web.fetch: HTTP 404 · gone', { status: 404 }, false],
     ['shop.offers', 'NOT_FOUND', 'idealo has no product with that part number', {}, true],
     ['hdx.query', 'NOT_RUNNING', 'the local ClickStack is not running', {}, true],
+    ['brain.write', 'VAULT_CLASS_REFUSED', 'x.md is in no class', {}, true],
+    ['brain.write', 'INVALID_INPUT', 'x.md is neither on disk nor in HEAD', {}, true],
+    ['brain.write', 'VAULT_LOCKED', 'the brain-sync lock is held', {}, false],
+    ['brain.write', 'VAULT_LINT_FAILED', 'the lint failed', {}, false],
+    ['shop.watch', 'INVALID_INPUT', 'the watch list does not exist', {}, false],
   ] as const)('%s failing %s (%s) is marked as the answer: %#', async (id, code, message, data, answer) => {
     const failing = defineCapability({
       id,

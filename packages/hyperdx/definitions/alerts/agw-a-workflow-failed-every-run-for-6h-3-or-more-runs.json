@@ -5,7 +5,7 @@
   "interval": "1h",
   "threshold": 1,
   "thresholdType": "above",
-  "message": "At least one workflow ran 3 or more times in the last 6 hours and every root run failed (verify and eval excluded). The dashboard's \"Workflows by runs and failures\" table names it. Definition: packages/hyperdx/README.md.",
+  "message": "At least one workflow ran 3 or more times in the last 6 hours and every root run failed (verify and eval excluded, and a request the vault write port refused). The dashboard's \"Workflows by runs and failures\" table names it. Definition: packages/hyperdx/README.md.",
   "tags": ["agw"],
   "channels": [{ "type": "webhook", "webhook": "Factory door" }]
 }
