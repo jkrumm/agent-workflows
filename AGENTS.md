@@ -75,6 +75,17 @@ Bun workspaces (`packages/*`). `docs/spikes/**` is excluded from every tool. Lin
 | `make test-timings` | Re-records test timings. Run it on an idle machine and commit the result. |
 | `make version` | The deployed sha, one line, read-only. |
 
+## Caching
+
+A model call's caching is its caller's to arrange.
+
+- Fixed instructions go in `system`, per-request data in the prompt.
+- Stable parts first, cut with `cacheBreaks`; no per-call random value or timestamp ahead of a break.
+- Minimum cacheable prefix: 512 tokens on Claude, 1,024 on OpenAI.
+- Enforced by `packages/capabilities/src/cache-shape.test.ts` (every `anthropic` route) and usage-tracker's health check
+  (calls with long prompts and zero cache reads).
+- An unavoidable exception goes in that test's `EXEMPT` table with its reason.
+
 ## Gotchas
 
 Full text with the mechanisms behind each: `docs/gotchas.md`. Read it before you change the deploy, the gateway, the doors, the secrets handling or a CLI verb's shape.

@@ -94,7 +94,8 @@ function prepRequest(
       body: {
         model: route.model,
         max_tokens: maxTokens,
-        system: opts.systemPrompt,
+        // The instructions are fixed per lane: marked, so a repeat call reads them from the prompt cache.
+        system: [{ type: 'text', text: opts.systemPrompt, cache_control: { type: 'ephemeral' } }],
         messages: [{ role: 'user', content: opts.userContent }],
         // `none` is the route saying no thinking: the Messages wire omits it, where chat completions send `none`.
         ...(effort && effort !== 'none' && { thinking: { type: 'adaptive' }, output_config: { effort } }),
