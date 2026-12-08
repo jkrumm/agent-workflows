@@ -1,6 +1,7 @@
 import { unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { ffmpegTimeoutMs, runProcess as runGuarded } from '../run/index.ts'
 
 // The ffmpeg/ffprobe process boundary. Gemini emits raw s16le PCM, ElevenLabs MP3, and clients ask for one of four
 // OpenAI-compatible formats: framing, concatenation and transcoding happen here and nowhere else. STT compression,
@@ -123,53 +124,8 @@ export interface MediaPort {
   ): Promise<SilenceRange[]>
 }
 
-const FFMPEG_TIMEOUT_BASE_MS = 60_000
-const FFMPEG_TIMEOUT_MAX_MS = 30 * 60_000
-const FFMPEG_BYTES_PER_SEC = 1_000_000
-
-/** Hang guard, never a budget: 60 s + input bytes at 1 MB/s, capped at 30 min. */
-export const ffmpegTimeoutMs = (inputBytes: number): number =>
-  Math.min(FFMPEG_TIMEOUT_MAX_MS, FFMPEG_TIMEOUT_BASE_MS + Math.ceil((inputBytes / FFMPEG_BYTES_PER_SEC) * 1000))
-
-/**
- * Spawn a process under the hang guard (SIGKILL on timeout or abort) and collect stdout/stderr. `stdin` is written
- * and closed here; a write failure (EPIPE: the process exited early) is swallowed because the exit code and stderr
- * are the real error. An abort rejects with the signal's reason; a non-zero exit is returned, not thrown.
- */
-export async function runGuarded(
-  cmd: string[],
-  o: { stdin?: Uint8Array; stdout?: 'pipe' | 'ignore'; inputBytes: number; signal?: AbortSignal },
-): Promise<{ stdout: ArrayBuffer; stderr: string; exitCode: number }> {
-  o.signal?.throwIfAborted()
-  const proc = Bun.spawn(cmd, {
-    stdin: o.stdin ? 'pipe' : 'ignore',
-    stdout: o.stdout ?? 'pipe',
-    stderr: 'pipe',
-    timeout: ffmpegTimeoutMs(o.inputBytes),
-    killSignal: 'SIGKILL',
-    signal: o.signal,
-  })
-  // Read stdout and stderr while writing, so the output pipe never deadlocks.
-  const stdout =
-    proc.stdout instanceof ReadableStream
-      ? new Response(proc.stdout).arrayBuffer()
-      : Promise.resolve(new ArrayBuffer(0))
-  const stderr = new Response(proc.stderr).text()
-  const stdin = o.stdin
-  const sink = proc.stdin
-  const written = (async () => {
-    if (!stdin || !sink) return
-    try {
-      await sink.write(stdin)
-      await sink.end()
-    } catch {
-      // ffmpeg died before reading everything.
-    }
-  })()
-  const [out, errText, exitCode] = await Promise.all([stdout, stderr, proc.exited, written])
-  o.signal?.throwIfAborted()
-  return { stdout: out, stderr: errText, exitCode }
-}
+/** The process boundary's one runner (run/ffmpeg.ts): `MediaPort` and the podcast's mux both go through it. */
+export { ffmpegTimeoutMs, runGuarded }
 
 /** 16 kHz mono mp3: the one shape every STT-bound re-encode uses. */
 const sttEncodeArgs = (bitrateKbps: number): string[] => [

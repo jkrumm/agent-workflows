@@ -1,7 +1,9 @@
 // The port of the audio step runner: plain TypeScript, promises and an AbortSignal. The lanes see only this; Effect
-// stays behind it, its tagged errors (errors.ts) included (.claude/rules/effect.md). No logic here: today's runners are `runGuarded` (media/audio.ts) and
-// `awaitPrediction` (speech/replicate.ts).
+// stays behind it, its tagged errors (errors.ts) included (.claude/rules/effect.md). No logic here: the process runner
+// is ffmpeg.ts; today's poll is `awaitPrediction` (speech/replicate.ts).
 import type { AudioScope } from '../scope.ts'
+
+export { ffmpegTimeoutMs, runProcess } from './ffmpeg.ts'
 
 export interface ProcessOptions {
   stdin?: Uint8Array
