@@ -31,14 +31,16 @@ const messageSchema = z.object({
  * A request with a `jsonSchema` adds `output_config.format` (`json_schema`), next to the effort when there is one.
  * Every request carries `x-agw-fallback: none`: with no credit left the gateway answers 402 (balance), so the call
  * moves to the route's own fallback, never onto IU's Claude.
+ * Prompt caching: a `system` goes out as one block marked `ephemeral`, and `cacheBreaks` cuts the prompt into text
+ * blocks, each block that ends at an offset marked as a cache breakpoint (`textBlocks`).
  */
 export function anthropicWire(options: HttpOptions & { env?: Env } = {}): ChatPort {
   const doFetch = options.fetch ?? fetch
   return {
     complete: async (request, signal, onUsage) => {
       const { token, anthropicBase } = gatewayConfig(options.env ?? process.env)
+      const payload = JSON.stringify(body(request))
       return withRetries(options, signal, async () => {
-        const payload = JSON.stringify(body(request))
         let res: Response
         try {
           res = await doFetch(`${anthropicBase}/v1/messages`, {
@@ -72,21 +74,8 @@ function body(request: ChatRequest) {
   return {
     model: request.model,
     max_tokens: request.maxOutputTokens,
-    messages: [
-      {
-        role: 'user',
-        content: request.images?.length
-          ? [
-              ...request.images.map((image) => ({
-                type: 'image',
-                source: { type: 'base64', media_type: image.mime, data: image.base64 },
-              })),
-              { type: 'text', text: request.prompt },
-            ]
-          : request.prompt,
-      },
-    ],
-    ...(request.system ? { system: request.system } : {}),
+    messages: [{ role: 'user', content: userContent(request) }],
+    ...(request.system ? { system: [{ type: 'text', text: request.system, cache_control: EPHEMERAL }] } : {}),
     ...(thinking ? { thinking } : {}),
     ...(effort || request.jsonSchema
       ? {
@@ -97,6 +86,44 @@ function body(request: ChatRequest) {
         }
       : {}),
   }
+}
+
+const EPHEMERAL = { type: 'ephemeral' } as const
+const MAX_CACHE_BREAKS = 2
+
+function userContent(request: ChatRequest) {
+  if (request.images?.length) {
+    return [
+      ...request.images.map((image) => ({
+        type: 'image',
+        source: { type: 'base64', media_type: image.mime, data: image.base64 },
+      })),
+      { type: 'text', text: request.prompt },
+    ]
+  }
+  return request.cacheBreaks?.length ? textBlocks(request.prompt, request.cacheBreaks) : request.prompt
+}
+
+function textBlocks(prompt: string, breaks: number[]) {
+  if (breaks.length > MAX_CACHE_BREAKS) {
+    throw new Error(`cacheBreaks takes at most ${MAX_CACHE_BREAKS} offsets, got ${breaks.length}`)
+  }
+  breaks.forEach((offset, i) => {
+    const previous = breaks[i - 1] ?? 0
+    if (!Number.isInteger(offset) || offset <= previous || offset >= prompt.length) {
+      throw new Error(
+        `cacheBreaks must ascend strictly inside the prompt (0 < offset < ${prompt.length}), got ${offset}`,
+      )
+    }
+  })
+  const blocks: { type: 'text'; text: string; cache_control?: typeof EPHEMERAL }[] = []
+  let start = 0
+  for (const offset of breaks) {
+    blocks.push({ type: 'text', text: prompt.slice(start, offset), cache_control: EPHEMERAL })
+    start = offset
+  }
+  blocks.push({ type: 'text', text: prompt.slice(start) })
+  return blocks
 }
 
 function toUsage(usage: z.output<typeof usageSchema>, model: string): AttemptUsage {
