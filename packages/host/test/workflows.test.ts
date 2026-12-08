@@ -358,7 +358,9 @@ describe('run ops', () => {
   })
 
   test('cancel validates Prefer before it cancels: a 400 changes nothing', async () => {
+    const enteredBefore = t.gate.entered
     const started = await t.json(await t.call('/workflows/hold/open', { body: {}, headers: { prefer: 'wait=0.2' } }))
+    await until(() => t.gate.entered > enteredBefore, 'hold step waiting on the gate')
     const bad = await t.call(`/runs/${started.body.runId}/cancel`, { method: 'POST', headers: { prefer: 'wait=soon' } })
     expect(bad.status).toBe(400)
     expect((await run(started.body.runId)).cancel_requested_at).toBeNull()
