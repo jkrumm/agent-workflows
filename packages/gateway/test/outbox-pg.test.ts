@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { usageMigrations } from '@agent-workflows/testing/usage-migrations'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { Pool } from 'pg'
 import { Ledger } from '../src/ledger.ts'
 import { Outbox, pgUsageSink } from '../src/outbox.ts'
@@ -25,16 +26,7 @@ import {
 // they are (the pattern of packages/middleware/test/usage-pg.test.ts). Either input absent skips, with the reason in the name.
 
 const ADMIN_URL = process.env.USAGE_TEST_PG_URL
-const MIGRATIONS_DIR = resolve(
-  process.env.USAGE_MIGRATIONS_DIR ??
-    join(import.meta.dir, '..', '..', '..', '..', 'usage-tracker', 'migrations', 'pg'),
-)
-
-const skipReason = !ADMIN_URL
-  ? 'USAGE_TEST_PG_URL unset: no admin connection to create a scratch database'
-  : !existsSync(MIGRATIONS_DIR)
-    ? `usage migrations not found at ${MIGRATIONS_DIR} (set USAGE_MIGRATIONS_DIR)`
-    : null
+const { dir: MIGRATIONS_DIR, skipReason } = usageMigrations()
 if (skipReason) console.warn(`gateway postgres tests skipped: ${skipReason}`)
 
 const describePg = skipReason ? describe.skip : describe

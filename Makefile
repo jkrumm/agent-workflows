@@ -39,7 +39,7 @@ TEST_WORKERS ?= 3
 HEAVY_WORKERS ?= 1
 HEAVY_TESTS := $(shell sed -e 's/\#.*//' .heavy-tests)
 # The suites that apply the usage-tracker checkout's migrations (a sibling repository only the mini has; they skip visibly without it,
-# as on CI). `make usage` runs them on the mini, so the step host's `make test` leaves them out.
+# as on CI; where it is there, `make usage` fails rather than skip). `make usage` runs them on the mini, so the step host's `make test` leaves them out.
 USAGE_TESTS := packages/middleware/test/usage-pg.test.ts packages/gateway/test/outbox-pg.test.ts
 # The tests that read the repo's files rather than import them, so `bun test --changed` never selects them for what they check
 # (a model id in a README under src, a hand-built call context, an AGENTS.md over its budget). Seconds together; no Postgres.
@@ -134,7 +134,7 @@ scan-steps:
 # Home, and no slot: two light files on one worker (a slot would queue it behind a guessed 3.5 GiB first), and the suites need the usage-tracker checkout.
 usage:
 	@echo "==> usage (the suites that need the usage-tracker checkout's migrations)"
-	@sh scripts/test-env.sh bun test --parallel=1 $(USAGE_TESTS)
+	@USAGE_REQUIRED=1 sh scripts/test-env.sh bun test --parallel=1 $(USAGE_TESTS)
 
 test-steps:
 	@echo "==> test (bun test --parallel=$(TEST_WORKERS), slowest files first, load-scaled timeout per test file; then the files of .heavy-tests with --parallel=$(HEAVY_WORKERS))"

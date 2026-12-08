@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { defineWorkflow } from '@agent-workflows/runtime'
 import { Pool } from 'pg'
 import { z } from 'zod'
@@ -13,24 +13,16 @@ import {
   usageRowsForStep,
 } from '../src/index.ts'
 import { testPlatform } from '@agent-workflows/testing/platform'
+import { usageMigrations } from '@agent-workflows/testing/usage-migrations'
 import { captureLogger, freshSchema, inspector, PG_URL, testRuntime, until } from './support.ts'
 
 // The real `usage` schema in a scratch database: usage-tracker owns the DDL, so its migrations are applied as they are
-// (`USAGE_MIGRATIONS_DIR`, default the sibling checkout). Creating a database needs an admin connection
+// (`usageMigrations` finds them). Creating a database needs an admin connection
 // (`USAGE_TEST_PG_URL`, as usage-tracker's own tests: `scripts/test-env.sh` sets it on its private cluster).
 // Either one absent skips the suite, with the reason in its name and on stderr.
 
 const ADMIN_URL = process.env.USAGE_TEST_PG_URL
-const MIGRATIONS_DIR = resolve(
-  process.env.USAGE_MIGRATIONS_DIR ??
-    join(import.meta.dir, '..', '..', '..', '..', 'usage-tracker', 'migrations', 'pg'),
-)
-
-const skipReason = !ADMIN_URL
-  ? 'USAGE_TEST_PG_URL unset: no admin connection to create a scratch database'
-  : !existsSync(MIGRATIONS_DIR)
-    ? `usage migrations not found at ${MIGRATIONS_DIR} (set USAGE_MIGRATIONS_DIR)`
-    : null
+const { dir: MIGRATIONS_DIR, skipReason } = usageMigrations()
 if (skipReason) console.warn(`usage postgres tests skipped: ${skipReason}`)
 
 const describePg = skipReason ? describe.skip : describe

@@ -178,5 +178,5 @@ bun test packages/gateway
 
 No test makes a real LLM or Admin API call: fake upstreams on port 0, fake keys, a temp SQLite file. The outbox suite
 (`test/outbox-pg.test.ts`) needs `USAGE_TEST_PG_URL` and usage-tracker's migrations, a scratch database per run, and
-skips with the reason in its name otherwise. `make check` supplies the URL; from a linked worktree also set
-`USAGE_MIGRATIONS_DIR` to `~/SourceRoot/usage-tracker/migrations/pg`.
+skips with the reason in its name otherwise. `make check` supplies the URL; the migrations are found as
+`packages/middleware/README.md` §Tests says.
