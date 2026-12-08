@@ -13,6 +13,7 @@
     "./pg": "./src/pg.ts",
     "./platform": "./src/platform.ts",
     "./transports": "./src/transports.ts",
+    "./usage-migrations": "./src/usage-migrations.ts",
     "./zsh": "./src/zsh.ts"
   },
   "scripts": {
