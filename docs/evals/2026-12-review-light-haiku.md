@@ -22,4 +22,4 @@ Fix-follow from `factory read fix-follow --days 7` for agent-workflows (the pack
 - Change: `SEATS.light = { model: 'haiku', effort: 'high' }` (`packages/host/src/review/route.ts`), the seat schema
   widened to `sonnet` or `haiku` (`packages/host/src/review/schema.ts`).
 - Comparison: the 7 days after the trial start against the baseline above, every light job switched (no job-hash split).
-- Trial start: (written after the deploy is live and `make verify` is green)
+- Trial start: 2026-12-08T16:53:04Z (release c2220e6a08cc live; `make verify` PASS). Light jobs from this time run on Haiku at high effort.
