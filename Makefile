@@ -5,7 +5,7 @@ help:
 	@echo "make check   install, mini-registry lint (when the dotfiles checkout is present), then make static and make test (the merge gate; TEST_WORKERS=n sets the workers; the files of .heavy-tests run after, HEAVY_WORKERS=n)"
 	@echo "make check-fast  the lead tier: install, registry lint, make static, make test-fast, make usage; CI runs make check (the full gate) on the pull request head"
 	@echo "make test-fast  the tests the branch touches (bun test --changed against the merge base with origin/master, plus the repo scans; the whole suite when a change is outside the import graph): one test slot, which the factory may place on its step host"
-	@echo "make static  basalt-config pin compare, oxfmt check, oxlint type-aware (zero warnings), tsc: one test slot, which the factory may place on its step host"
+	@echo "make static  basalt-config pin compare, oxfmt check, oxlint type-aware (zero warnings), the Effect lint, tsc: one test slot, which the factory may place on its step host"
 	@echo "make test    bun test --parallel against a private Postgres cluster (CI: its service): one test slot, which the factory may place on its step host"
 	@echo "make usage   the suites that need the usage-tracker checkout's migrations (USAGE_TESTS); they run where this target runs, never on the step host"
 	@echo "make test-timings  re-record .bun-test-timings.json (how long each test file takes, so the slowest start first); run it on an idle machine and commit the result"
@@ -47,7 +47,8 @@ USAGE_TESTS := packages/middleware/test/usage-pg.test.ts packages/gateway/test/o
 SCAN_TESTS := packages/routes/src/guard.test.ts packages/testing/src/context-budget.test.ts \
 	packages/testing/test/loopback-bind.test.ts packages/testing/test/schema-drop.test.ts \
 	packages/runtime/test/step-id-literal.test.ts packages/runtime/test/call-context.test.ts \
-	packages/capabilities/src/structured-output.test.ts packages/routes/src/rates.test.ts
+	packages/capabilities/src/structured-output.test.ts packages/routes/src/rates.test.ts \
+	packages/audio/test/effect-boundary.test.ts
 BUN_TEST_BASE ?= --timings=.bun-test-timings.json
 # The factory sets FACTORY_JUNIT_DIR for the command its slot runs and posts the *.xml files left there (a project's flake rate reads them).
 # Each bun test run writes its own file, named for the run; unset (CI, a bare local run) it writes none and prints what it printed before.
@@ -90,6 +91,8 @@ static-steps:
 	@bunx --no-install oxfmt --check .
 	@echo "==> lint (oxlint --type-aware --deny-warnings)"
 	@bunx --no-install oxlint -c .oxlintrc.json --type-aware --deny-warnings packages
+	@echo "==> effect lint (effect-tsgo oxlint over packages/audio/src/run, --deny-warnings)"
+	@bunx --no-install effect-tsgo oxlint --type-aware -c .oxlintrc.effect.json --deny-warnings packages/audio/src/run
 	@echo "==> typecheck (tsc --noEmit)"
 	@bunx --no-install tsc --noEmit
 

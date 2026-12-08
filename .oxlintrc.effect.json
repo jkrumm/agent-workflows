@@ -1,0 +1,9 @@
+{
+  // Effect's type-aware rules (effecttsgo/*), run only through `effect-tsgo oxlint` over the folder where Effect lives
+  // (Makefile `static`; .claude/rules/effect.md). The base lint stays .oxlintrc.json; oxlint's own categories are off here.
+  "$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
+  "extends": ["./node_modules/@effect/tsgo/oxlint-presets/recommended.json"],
+  "categories": {
+    "correctness": "off"
+  }
+}
