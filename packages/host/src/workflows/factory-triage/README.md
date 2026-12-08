@@ -18,7 +18,7 @@ echo '{"mode":"settle","repo":"app","issue":{"id":"issue_20","title":"…","text
 
 - **The call is a capability.** `factory.triage` builds the prompt, so nothing reachable over HTTP is a free prompt on the
   route; it is `internal`.
-- **Data is fenced** under a per-call nonce; the mode, the repo and the Issue ids are the factory's, outside the fence.
+- **Data is fenced** under a per-call nonce (the two cached case blocks under their own, below); the mode, the repo and the Issue ids are the factory's, outside the fence.
 - **Cached prefix.** The rules are the call's `system`. The case's `repo` and `open` parts come right after the Repo line,
   ahead of everything per request, with a cache breakpoint after each; their two blocks are fenced under one nonce per
   process (a request that holds it gets a fresh one), so the bytes repeat across the calls of one repo.
