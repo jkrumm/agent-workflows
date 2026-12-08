@@ -10,7 +10,7 @@ import type { VaultStewardOutputValue } from './schema.ts'
 import { blobHash, parseAudit, vaultPorts } from './vault.ts'
 
 /** What the fake registry and context read of an input; the workflow's own types are checked by tsc. */
-type Loose = { page: string; content: string; text: string }
+type Loose = { page: string; content: string; text: string; findings?: { check: string }[] }
 
 const base = mkdtempSync(join(tmpdir(), 'agw-vault-steward-test-'))
 afterAll(() => rmSync(base, { recursive: true, force: true }))
@@ -55,7 +55,6 @@ function makeVault(pages: Record<string, string>, audit: [string, string][]) {
     ].join('\n'),
   )
   put('Makefile', 'vault-audit:\n\t@cat .audit; exit 1\n')
-  put('voice.md', 'Write plainly.\n')
   for (const [rel, text] of Object.entries(pages)) put(rel, text)
   git('init', '-q')
   git('config', 'user.email', 'test@example.com')
@@ -67,12 +66,13 @@ function makeVault(pages: Record<string, string>, audit: [string, string][]) {
 
 interface Fakes {
   patch?: (page: string, content: string) => string | VaultPatchOutput
-  polishFails?: boolean
+  /** Collects the checks the writer was asked for. */
+  asked?: string[]
   windowWaitMs?: () => Promise<number>
 }
 
 async function run(vault: ReturnType<typeof makeVault>, fakes: Fakes = {}, write = true) {
-  const env = { ...process.env, AGW_BRAIN_DIR: vault.root, AGW_VOICE_PATH: join(vault.root, 'voice.md') }
+  const env = { ...process.env, AGW_BRAIN_DIR: vault.root }
   const port = createCapabilities(
     undefined,
     {},
@@ -86,14 +86,10 @@ async function run(vault: ReturnType<typeof makeVault>, fakes: Fakes = {}, write
       if (id === 'steward.cluster') return { pages: [] }
       if (id === 'steward.patch') {
         patched.push(input.page)
+        fakes.asked?.push(...(input.findings?.map((f) => f.check) ?? []))
         const out = fakes.patch?.(input.page, input.content) ?? AFTER
         return typeof out === 'string' ? { text: out, model: 'fake' } : out
       }
-      if (id === 'prose.critique') return { scores: {}, notes: [], visualSuggestions: [], model: 'fake' }
-      if (id === 'prose.write')
-        return fakes.polishFails
-          ? { text: '', model: 'fake', failure: 'writer returned empty text' }
-          : { text: input.text, model: 'fake' }
       throw new Error(`unexpected ${id}`)
     },
   }
@@ -181,7 +177,7 @@ describe('vault-steward', () => {
   test.each([
     ['a lint error', { patch: () => AFTER.replace('switched on', 'BROKEN') }, 'vault-lint'],
     ['a finding the rewrite leaves', { patch: () => BEFORE.replace('is on.', 'is up.') }, 'still there'],
-    ['a failed prose gate', { polishFails: true }, 'prose gate'],
+    ['a failed prose gate', { patch: () => AFTER.replace('is switched on', 'is a seamless one') }, 'prose gate'],
     ['a rewrite that drops the page', { patch: () => '# Router\n' }, 'drops too much'],
     [
       'a writer that cannot',
@@ -196,6 +192,17 @@ describe('vault-steward', () => {
     expect(out.dropped[0]?.reason).toContain(reason)
     expect(out.text).toContain(`dropped ${PAGE}`)
     expect(digestOf(out)).toBe('vault-steward: patched 0, dropped 1, port-refused 0')
+  })
+
+  test('the writer gets only what a rewrite can settle; the finding it leaves does not refuse the page', async () => {
+    const vault = makeVault({ [PAGE]: BEFORE }, [
+      [PAGE, 'length'],
+      [PAGE, 'history'],
+    ])
+    const asked: string[] = []
+    const { out } = await run(vault, { asked })
+    expect(asked).toEqual(['history'])
+    expect(out.patched[0]?.checks).toEqual(['history'])
   })
 
   test('a finding on a missing page creates no note', async () => {
@@ -245,6 +252,14 @@ describe('parts', () => {
     expect(refused(page.replace('type: x', 'type: y'), ['tree'])).toBeNull()
     expect(refused(page.replace('---\ntype: x\n---\n\n', ''), ['tree'])).toContain('lost the frontmatter')
     expect(refused(page.replace('type: x', 'type: x\ndrift-ok: [length]'), ['tree'])).toContain('drift-ok')
+  })
+
+  test('the page gate keeps every number but a date', () => {
+    const page =
+      'Stand 2026-08-01: the box costs 285 euro, it sits in the hallway cupboard, it serves both floors of the house, and the guest network of August 2026 stays on all week for every visitor who asks for the card by the door.\n'
+    const fixed = page.replace('Stand 2026-08-01: ', '').replace(' of August 2026', '')
+    expect(refusePatch(page, fixed, ['history'])).toBeNull()
+    expect(refusePatch(page, fixed.replace('285', 'some'), ['history'])).toContain('the number 285')
   })
 
   test('a patch of nearly a week ago is waited out of the cap window, an older or newer one is not', async () => {

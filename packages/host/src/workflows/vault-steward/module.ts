@@ -8,6 +8,6 @@ export const CASES_PATH = join(import.meta.dir, 'eval', 'cases.jsonl')
 
 export default defineWorkflowModule({
   id: 'vault-steward',
-  create: (deps) => createVaultSteward({ registry: deps.registry, logger: deps.logger }),
+  create: (deps) => createVaultSteward({ registry: deps.registry }),
   suite: { read: () => plainSuite.read(CASES_PATH) },
 })

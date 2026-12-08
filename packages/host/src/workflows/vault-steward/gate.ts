@@ -1,5 +1,5 @@
-import { addedContent, lostContent } from '../prose/lint.ts'
 import { splitFrontmatter } from '../narrative/sections.ts'
+import { keepGate } from '../prose/gate.ts'
 
 /** A rewrite keeps the page's size inside this band: below it information went, above it something was appended. */
 export const MIN_KEPT = 0.75
@@ -18,6 +18,22 @@ const targets = (text: string) =>
   TARGETS.flatMap((re) => [...text.matchAll(re)].map((m) => m[1] as string))
     .sort()
     .join('\n')
+/** Dates are what a history or status fix removes; every other number is a fact the page keeps. */
+const numbers = (text: string): string[] =>
+  text
+    // Whole dates first: "Stand 2026-08-01" must not lose "Stand 2026" alone.
+    .replace(/\d{4}-\d{2}(?:-\d{2})?/g, '')
+    .replace(/\p{Lu}\p{Ll}+ 20\d{2}/gu, '')
+    .match(/\d+(?:[.,]\d+)*/g) ?? []
+const lostNumber = (original: string, candidate: string): string | undefined => {
+  const left = numbers(candidate)
+  return numbers(original).find((n) => {
+    const at = left.indexOf(n)
+    if (at < 0) return true
+    left.splice(at, 1)
+    return false
+  })
+}
 /** The one check about the frontmatter itself; for every other the frontmatter stays byte for byte. */
 const FRONTMATTER_CHECK = 'tree'
 
@@ -32,8 +48,9 @@ export function refusePatch(original: string, candidate: string, checks: readonl
   if (was !== is && !checks.includes(FRONTMATTER_CHECK)) return 'the rewrite changes the frontmatter'
   if (driftOk(original) !== driftOk(candidate)) return 'the rewrite changes drift-ok'
   if (targets(original) !== targets(candidate)) return 'the rewrite lost or added a link target'
-  const lost = lostContent(original, candidate)
-  if (lost) return `the rewrite lost ${lost}`
-  const added = addedContent(original, candidate)
-  return added ? `the rewrite added ${added}` : null
+  const gone = lostNumber(original, candidate)
+  if (gone) return `the rewrite lost the number ${gone}`
+  // The prose keep gate: format, fences, URLs and wikilinks kept and none added, no lint rule worse.
+  const verdict = keepGate({ original, rewrite: candidate, language: 'auto' })
+  return verdict.reason ? `prose gate: ${verdict.reason}` : null
 }

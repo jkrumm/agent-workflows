@@ -8,13 +8,9 @@ import {
   type VaultPatchInput,
   type VaultPatchOutput,
 } from '@agent-workflows/capabilities'
-import { Cancelled, defineWorkflow, InfraError, type Logger, StepFailed } from '@agent-workflows/runtime'
-import { z } from 'zod'
+import { defineWorkflow } from '@agent-workflows/runtime'
 import type { HostWorkflow } from '../../operations.ts'
 import { requireEvalPurpose } from '../eval-fixture.ts'
-import { headingLines, splitFrontmatter } from '../narrative/sections.ts'
-import { PROSE_POLISH_VERSION, type PolishCaller, polishDraft } from '../prose-polish/index.ts'
-import { ProsePolishInput, ProsePolishOutput } from '../prose-polish/schema.ts'
 import { refusePatch } from './gate.ts'
 import {
   PageInput,
@@ -29,9 +25,8 @@ import { vaultStewardScorer } from './scorer.ts'
 import { fixturePorts, type VaultPorts, vaultPorts } from './vault.ts'
 
 const VAULT_STEWARD_ID = 'vault-steward'
-const VAULT_STEWARD_VERSION = '2026-12-08.1'
+const VAULT_STEWARD_VERSION = '2026-12-08.2'
 const VAULT_STEWARD_PAGE_ID = 'vault-steward-page'
-const VAULT_STEWARD_POLISH_ID = 'vault-steward-polish'
 const PAGE_CONCURRENCY = 3
 
 /** Pages a run rewrites at most; the port's weekly patch cap binds first. */
@@ -68,14 +63,11 @@ export type VaultStewardCaller = {
 }
 
 export interface VaultStewardDeps {
-  registry: VaultStewardCaller & PolishCaller
+  registry: VaultStewardCaller
   ports?: VaultPorts
-  logger?: Logger
-  /** Where `AGW_BRAIN_DIR` and `AGW_VOICE_PATH` are read from. Default `process.env`. */
+  /** Where `AGW_BRAIN_DIR` is read from. Default `process.env`. */
   env?: Record<string, string | undefined>
 }
-
-const PolishAttempt = z.object({ output: ProsePolishOutput.optional(), error: z.string().optional() })
 
 interface PagePlan {
   page: string
@@ -108,8 +100,7 @@ export function planPages(findings: VaultFindingValue[], clusters: VaultClusterO
 
 /**
  * `vault-steward`: the vault audit's drift findings turned into at most one gated patch per page. Per page one rewrite
- * (`steward.patch`), the deterministic page gate, the vault's lint on a scratch copy, the `prose-polish` child (medium
- * vault) and then `brain.write` with the hash of the page as read. A page that fails a gate is dropped and named. No
+ * (`steward.patch`), the deterministic page gate with the prose keep gate, the vault's lint on a scratch copy and then `brain.write` with the hash of the page as read. A page that fails a gate is dropped and named. No
  * page is ever created. Without `write` nothing is written and the report carries each diff.
  */
 export function createVaultSteward(deps: VaultStewardDeps): HostWorkflow[] {
@@ -117,37 +108,19 @@ export function createVaultSteward(deps: VaultStewardDeps): HostWorkflow[] {
   const env = deps.env ?? process.env
   const livePorts = deps.ports ?? vaultPorts(env)
 
-  // A child run, so its spend and journal are its own; a failed polish drops the page, never the run.
-  const polishChild = defineWorkflow({
-    id: VAULT_STEWARD_POLISH_ID,
-    version: `${VAULT_STEWARD_VERSION}+${PROSE_POLISH_VERSION}`,
-    input: ProsePolishInput,
-    output: PolishAttempt,
-    async run(ctx, input) {
-      try {
-        return { output: await polishDraft(ctx, input, { registry, env }) }
-      } catch (error) {
-        if (error instanceof Cancelled || error instanceof InfraError || ctx.signal.aborted) throw error
-        const reason = error instanceof StepFailed ? `${error.stepId} ${error.stepKind}` : 'error'
-        deps.logger?.warn('vault-steward polish failed', {
-          runId: ctx.runId,
-          reason,
-          error: error instanceof Error ? error.message : String(error),
-        })
-        return { error: reason }
-      }
-    },
-  })
-
   /** One page: read, rewrite, every gate. A child run per page, so a failed call costs that page only. */
   const pageChild = defineWorkflow({
     id: VAULT_STEWARD_PAGE_ID,
-    version: `${VAULT_STEWARD_VERSION}+${PROSE_POLISH_VERSION}`,
+    version: VAULT_STEWARD_VERSION,
     input: PageInput,
     output: PageResult,
     async run(ctx, { page, findings, fixture }): Promise<PageResultValue> {
       const ports = fixture ? fixturePorts(fixture) : livePorts
-      const checks = [...new Set(findings.map((f) => f.check))]
+      // What a rewrite of this page alone can settle; a page with none of those is still offered whole.
+      const rewritable = findings.filter((f) => REWRITABLE.has(f.check))
+      const targeted = rewritable.length ? rewritable : findings
+      const checks = [...new Set(targeted.map((f) => f.check))]
+      const known = new Set(findings.map((f) => f.check))
       const refuse = (reason: string): PageResultValue => ({ ok: false, page, reason })
 
       const read = await ctx.step('read', ({ callContext }) => {
@@ -164,7 +137,7 @@ export function createVaultSteward(deps: VaultStewardDeps): HostWorkflow[] {
           {
             page,
             content: original,
-            findings: findings.slice(0, 20).map(({ check, message }) => ({ check, message: message.slice(0, 2_000) })),
+            findings: targeted.slice(0, 20).map(({ check, message }) => ({ check, message: message.slice(0, 2_000) })),
           },
           callContext,
         ),
@@ -175,7 +148,7 @@ export function createVaultSteward(deps: VaultStewardDeps): HostWorkflow[] {
       /** The page gate, then the vault's lint with this content in place. */
       const judge = (content: string, linted: { errors: string[]; checks: string[] }): string | null => {
         if (linted.errors.length > 0) return `vault-lint: ${linted.errors[0]?.slice(0, 200)}`
-        const added = linted.checks.find((check) => !checks.includes(check) && !SKIPPED_CHECKS.has(check))
+        const added = linted.checks.find((check) => !known.has(check) && !SKIPPED_CHECKS.has(check))
         if (added) return `the rewrite brings a new \`${added}\` finding`
         return checks.some((check) => !linted.checks.includes(check)) ? null : 'the finding is still there'
       }
@@ -184,35 +157,8 @@ export function createVaultSteward(deps: VaultStewardDeps): HostWorkflow[] {
       const refused = judge(draft, await ctx.step('lint', () => ports.lint(page, draft)))
       if (refused) return refuse(refused)
 
-      const { frontmatter, body } = splitFrontmatter(draft)
-      const headings = headingLines(body.trim())
-      const [attempt] = await ctx.workflow('polish', polishChild, [
-        {
-          text: body.trim(),
-          medium: 'vault' as const,
-          verdictFirst: false,
-          ...(headings.length > 0
-            ? { brief: `Keep the page's headings verbatim and in this order:\n${headings.join('\n')}`.slice(0, 2_000) }
-            : {}),
-        },
-      ])
-      ctx.signal.throwIfAborted()
-      const polished = attempt?.output
-      if (!polished) return refuse(`prose gate failed: ${attempt?.error ?? 'the polish run did not finish'}`)
-      if (polished.kept !== 'rewrite') return refuse(`prose gate: ${polished.reason ?? 'the text was not accepted'}`)
-      if (headingLines(polished.text).join('\n') !== headings.join('\n'))
-        return refuse('prose gate: the polish changed the headings')
-
-      // What is written is the polished text, so it passes the same gates again.
-      const content = `${frontmatter}${/^\s*/.exec(body)?.[0] ?? ''}${polished.text.trim()}\n`
-      if (content !== draft) {
-        const lost = refusePatch(original, content, checks)
-        if (lost) return refuse(lost)
-        const again = judge(content, await ctx.step('relint', () => ports.lint(page, content)))
-        if (again) return refuse(again)
-      }
-      const diff = await ctx.step('diff', () => ports.diff(page, original, content))
-      return { ok: true, page, checks, content, hash: read.hash, diff }
+      const diff = await ctx.step('diff', () => ports.diff(page, original, draft))
+      return { ok: true, page, checks, content: draft, hash: read.hash, diff }
     },
   })
 
@@ -310,6 +256,5 @@ export function createVaultSteward(deps: VaultStewardDeps): HostWorkflow[] {
       cli: { mutating: true, commitField: 'write', defaultFormat: 'plain', plainField: 'text' },
     },
     { workflow: pageChild, internal: true },
-    { workflow: polishChild, internal: true },
   ]
 }
