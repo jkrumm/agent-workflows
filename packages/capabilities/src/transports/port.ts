@@ -21,6 +21,12 @@ export interface ChatRequest {
   /** Pictures that go with the prompt (PNG, JPEG, WebP, GIF), base64 without a `data:` prefix. Both wires send them ahead of the prompt's text. */
   images?: { mime: string; base64: string }[]
   maxOutputTokens: number
+  /**
+   * Ascending character offsets into `prompt` (each above 0 and below its length, at most two). The Messages wire
+   * cuts the prompt into text blocks there and marks the block that ends at each offset `ephemeral` for the prompt
+   * cache. Ignored with `images` and by every other wire, which send the prompt whole.
+   */
+  cacheBreaks?: number[]
   effort?: Effort
   /** The route id the call dispatches on; the gateway stores it as `lane_detail.route`. */
   route?: string

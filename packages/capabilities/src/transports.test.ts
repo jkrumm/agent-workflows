@@ -266,6 +266,53 @@ describe('pictures', () => {
 })
 
 describe('messages wire details', () => {
+  test('a system prompt goes out as one ephemeral cache block; without one there is no system key', async () => {
+    iu.on('messages', () => messageResponse('ok', null))
+    const port = anthropicWire({ env: env() })
+    await port.complete({ ...chatRequest, system: 'be brief' }, never())
+    await port.complete(chatRequest, never())
+    expect(iu.requests[0]?.body.system).toEqual([
+      { type: 'text', text: 'be brief', cache_control: { type: 'ephemeral' } },
+    ])
+    expect(iu.requests[1]?.body).not.toHaveProperty('system')
+  })
+
+  test('cacheBreaks cut the prompt into text blocks that join to it, each breakpoint marked', async () => {
+    iu.on('messages', () => messageResponse('ok', null))
+    const port = anthropicWire({ env: env() })
+    const prompt = `0123456789abcdefghijklmno${'#'.repeat(15)}`
+    await port.complete({ ...chatRequest, prompt, system: 'be brief', cacheBreaks: [10, 25] }, never())
+    expect(iu.requests[0]?.body.messages).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: '0123456789', cache_control: { type: 'ephemeral' } },
+          { type: 'text', text: 'abcdefghijklmno', cache_control: { type: 'ephemeral' } },
+          { type: 'text', text: '#'.repeat(15) },
+        ],
+      },
+    ])
+    expect(iu.requests[0]?.body.system).toEqual([
+      { type: 'text', text: 'be brief', cache_control: { type: 'ephemeral' } },
+    ])
+  })
+
+  test('a cacheBreaks list that does not ascend inside the prompt rejects before anything is sent', async () => {
+    iu.on('messages', () => messageResponse('ok', null))
+    const port = anthropicWire({ env: env() })
+    const prompt = 'x'.repeat(40)
+    await expect(port.complete({ ...chatRequest, prompt, cacheBreaks: [25, 10] }, never())).rejects.toThrow('ascend')
+    await expect(port.complete({ ...chatRequest, prompt, cacheBreaks: [40] }, never())).rejects.toThrow('ascend')
+    expect(iu.requests).toHaveLength(0)
+  })
+
+  test('the iu-openai wire ignores cacheBreaks and sends the whole prompt as one user message', async () => {
+    iu.on('chat', () => chatStream('ok', null))
+    const prompt = `0123456789abcdefghijklmno${'#'.repeat(15)}`
+    await iuOpenai({ env: env() }).complete({ ...chatRequest, prompt, cacheBreaks: [10, 25] }, never())
+    expect(iu.requests[0]?.body.messages).toEqual([{ role: 'user', content: prompt }])
+  })
+
   test('effort turns adaptive thinking on and rides in output_config; max_tokens is the request ceiling', async () => {
     iu.on('messages', () => messageResponse('ok', null))
     const port = anthropicWire({ env: env() })
@@ -274,7 +321,7 @@ describe('messages wire details', () => {
     expect(iu.requests[0]?.path).toBe('/anthropic/v1/messages')
     expect(iu.requests[0]?.headers.get('anthropic-version')).toBe('2023-06-01')
     expect(iu.requests[0]?.body).toMatchObject({
-      system: 'be brief',
+      system: [{ type: 'text', text: 'be brief', cache_control: { type: 'ephemeral' } }],
       thinking: { type: 'adaptive' },
       output_config: { effort: 'high' },
       max_tokens: 32_000,
