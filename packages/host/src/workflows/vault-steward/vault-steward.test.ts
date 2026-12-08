@@ -262,6 +262,18 @@ describe('parts', () => {
     expect(refusePatch(page, fixed.replace('285', 'some'), ['history'])).toContain('the number 285')
   })
 
+  test('a port or a range is no date, and a repeat fix may drop a second copy of a number', () => {
+    const page =
+      'The service listens on Port 2049 and the range 8000-8099, as the long note about the router in the cupboard says. It costs 285 euro, and again: it costs 285 euro. Seen on 01.08.2026 and 8. August 2026.\n'
+    const refused = (candidate: string, check = 'history') => refusePatch(page, candidate, [check])
+    expect(refused(page.replace('Port 2049', 'the port'))).toContain('the number 2049')
+    expect(refused(page.replace('8000-8099', '9000-9099'))).toContain('the number 8000')
+    expect(refused(page.replace(' Seen on 01.08.2026 and 8. August 2026.', ' Seen twice.'))).toBeNull()
+    const once = page.replace(' and again: it costs 285 euro', ' as said')
+    expect(refused(once)).toContain('the number 285')
+    expect(refused(once, 'repeat')).toBeNull()
+  })
+
   test('a patch of nearly a week ago is waited out of the cap window, an older or newer one is not', async () => {
     const vault = makeVault({ [PAGE]: BEFORE }, [])
     const ports = vaultPorts({ ...process.env, AGW_BRAIN_DIR: vault.root })
