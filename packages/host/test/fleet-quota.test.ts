@@ -202,6 +202,22 @@ describe('createQuota (fake CLI, fake clock)', () => {
     expect((await quota.accounts()).iu?.five_hour_pct).toBe(20)
   })
 
+  test('a failed refresh serves the last good rows as stale: their freshness was true at their sample', async () => {
+    const { state, cli } = fakeCli()
+    state.usage = JSON.stringify({
+      accounts: [{ id: 'iu', five_hour: 10, five_hour_age_s: 0, age_s: 0, freshness: 'fresh' }],
+    })
+    const quota = createQuota({ cli, now })
+    expect((await quota.accounts()).iu?.freshness).toBe('fresh')
+    state.usage = null
+    clock += 16_000
+    await quota.accounts()
+    await quota.settled()
+    const iu = (await quota.accounts()).iu
+    expect(iu?.freshness).toBe('stale')
+    expect(iu?.five_hour_pct).toBe(10)
+  })
+
   test('CLI down: a reported figure still produces an account', async () => {
     const { state, cli } = fakeCli()
     state.usage = null
