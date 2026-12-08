@@ -22,6 +22,12 @@ export interface CliSpec {
    * <path> --stdin`), as it would for `-`. HTTP and in-process calls are as for any property.
    */
   stdinFlag?: string
+  /**
+   * Input properties holding a directory of the caller's, each with the environment variable the CLI takes it from when
+   * no flag gives it; the CLI sends it as an absolute path (the host's working directory and environment are not the
+   * caller's). HTTP and in-process calls are as for any property.
+   */
+  envPaths?: Record<string, string>
   /** Default: false. */
   mutating?: boolean
   /**
@@ -67,6 +73,7 @@ export type ResolvedCliSpec = Required<
     | 'hidden'
     | 'serverOnly'
     | 'typedFlags'
+    | 'envPaths'
   >
 
 export interface RouteSpec {
@@ -129,6 +136,7 @@ export function resolveDefinition<I extends z.ZodObject, O extends z.ZodType>(
     ...(def.cli?.positional ?? []),
     ...(def.cli?.stdin ? [def.cli.stdin] : []),
     ...(def.cli?.stdinFlag ? [def.cli.stdinFlag] : []),
+    ...Object.keys(def.cli?.envPaths ?? {}),
   ]
   for (const name of named) {
     if (!properties.includes(name))
@@ -149,6 +157,7 @@ export function resolveDefinition<I extends z.ZodObject, O extends z.ZodType>(
       ...(def.cli?.stdin ? { stdin: def.cli.stdin } : {}),
       ...(def.cli?.stdinOnly ? { stdinOnly: true } : {}),
       ...(def.cli?.stdinFlag ? { stdinFlag: def.cli.stdinFlag } : {}),
+      ...(def.cli?.envPaths ? { envPaths: def.cli.envPaths } : {}),
       ...(def.cli?.plainField ? { plainField: def.cli.plainField } : {}),
       ...(def.cli?.hidden ? { hidden: true } : {}),
       ...(def.cli?.serverOnly ? { serverOnly: true } : {}),

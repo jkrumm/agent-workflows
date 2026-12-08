@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { resolve } from 'node:path'
 import {
   assertValues,
   BIN,
@@ -259,6 +260,10 @@ class Runner {
         if (text !== '') values[stdinField.name] = coerceStdin(command, text)
         else if (explicit) delete values[stdinField.name]
       }
+    }
+    for (const [name, variable] of Object.entries(command.x.envPaths ?? {})) {
+      const given = values[name] ?? this.io.env[variable]?.trim()
+      if (typeof given === 'string' && given !== '') values[name] = resolve(given)
     }
     assertValues(command, values)
     return { command, parsed, values }

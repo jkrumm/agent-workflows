@@ -69,7 +69,7 @@ export const ERRORS = {
   VAULT_LOCKED: { status: 423, message: 'Vault lock is held' },
   /** `brain.write`: the write would pass a commit cap counted from the vault's git trailers. Nothing was written. */
   VAULT_CAP_REACHED: { status: 429, message: 'Vault commit cap reached' },
-  /** `brain.write`: the vault's lint failed after the write; the pages were restored. Nothing was committed. */
+  /** `brain.write`: the vault's lint failed. Nothing was committed; the disk and the index are as the caller left them. */
   VAULT_LINT_FAILED: { status: 422, message: 'Vault lint failed' },
   /** The caller's signal aborted the call. */
   CANCELLED: { status: 499, message: 'Cancelled' },
