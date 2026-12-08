@@ -18,19 +18,26 @@ const targets = (text: string) =>
   TARGETS.flatMap((re) => [...text.matchAll(re)].map((m) => m[1] as string))
     .sort()
     .join('\n')
+const MONTH =
+  '(?:January|February|March|April|May|June|July|August|September|October|November|December|Januar|Februar|März|Mai|Juni|Juli|Oktober|Dezember)'
+/** Real dates only: `2026-08-01`, `2026-08`, `01.08.2026`, `8. August 2026`, `August 8, 2026`. A port or a range is none. */
+const DATE = new RegExp(
+  [
+    '(?<![\\d-])(?:19|20)\\d{2}-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\\d|3[01]))?(?![\\d-])',
+    '(?<![\\d.])(?:0?[1-9]|[12]\\d|3[01])\\.(?:0?[1-9]|1[0-2])\\.(?:19|20)\\d{2}(?!\\d)',
+    `(?:(?<![\\d.,])\\d{1,2}\\.? )?\\b${MONTH}(?: \\d{1,2},)? (?:19|20)\\d{2}(?!\\d)`,
+  ].join('|'),
+  'g',
+)
 /** Dates are what a history or status fix removes; every other number is a fact the page keeps. */
-const numbers = (text: string): string[] =>
-  text
-    // Whole dates first: "Stand 2026-08-01" must not lose "Stand 2026" alone.
-    .replace(/\d{4}-\d{2}(?:-\d{2})?/g, '')
-    .replace(/\p{Lu}\p{Ll}+ 20\d{2}/gu, '')
-    .match(/\d+(?:[.,]\d+)*/g) ?? []
-const lostNumber = (original: string, candidate: string): string | undefined => {
+const numbers = (text: string): string[] => text.replace(DATE, '').match(/\d+(?:[.,]\d+)*/g) ?? []
+/** A number the candidate has fewer of. A `repeat` fix may drop a second copy, never the last one. */
+const lostNumber = (original: string, candidate: string, repeat: boolean): string | undefined => {
   const left = numbers(candidate)
   return numbers(original).find((n) => {
     const at = left.indexOf(n)
     if (at < 0) return true
-    left.splice(at, 1)
+    if (!repeat) left.splice(at, 1)
     return false
   })
 }
@@ -48,7 +55,7 @@ export function refusePatch(original: string, candidate: string, checks: readonl
   if (was !== is && !checks.includes(FRONTMATTER_CHECK)) return 'the rewrite changes the frontmatter'
   if (driftOk(original) !== driftOk(candidate)) return 'the rewrite changes drift-ok'
   if (targets(original) !== targets(candidate)) return 'the rewrite lost or added a link target'
-  const gone = lostNumber(original, candidate)
+  const gone = lostNumber(original, candidate, checks.includes('repeat'))
   if (gone) return `the rewrite lost the number ${gone}`
   // The prose keep gate: format, fences, URLs and wikilinks kept and none added, no lint rule worse.
   const verdict = keepGate({ original, rewrite: candidate, language: 'auto' })
