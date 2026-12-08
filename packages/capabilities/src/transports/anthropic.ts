@@ -75,7 +75,7 @@ function body(request: ChatRequest) {
     model: request.model,
     max_tokens: request.maxOutputTokens,
     messages: [{ role: 'user', content: userContent(request) }],
-    ...(request.system ? { system: [{ type: 'text', text: request.system, cache_control: EPHEMERAL }] } : {}),
+    ...(request.system?.trim() ? { system: [{ type: 'text', text: request.system, cache_control: EPHEMERAL }] } : {}),
     ...(thinking ? { thinking } : {}),
     ...(effort || request.jsonSchema
       ? {

@@ -275,6 +275,8 @@ describe('messages wire details', () => {
       { type: 'text', text: 'be brief', cache_control: { type: 'ephemeral' } },
     ])
     expect(iu.requests[1]?.body).not.toHaveProperty('system')
+    await port.complete({ ...chatRequest, system: '   ' }, never())
+    expect(iu.requests[2]?.body).not.toHaveProperty('system')
   })
 
   test('cacheBreaks cut the prompt into text blocks that join to it, each breakpoint marked', async () => {

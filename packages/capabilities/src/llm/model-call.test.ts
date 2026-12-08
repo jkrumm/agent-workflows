@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { canonicalModel, DEFAULT_ROUTES, resolveRoute } from '@agent-workflows/routes'
 import type { Usage } from '../context.ts'
-import type { AttemptUsage, ChatPort, ChatResult, GatewayTransports } from '../transports/port.ts'
+import type { AttemptUsage, ChatPort, ChatRequest, ChatResult, GatewayTransports } from '../transports/port.ts'
 import { complete, parseJsonLoose, toUsage } from './model-call.ts'
 
 describe('parseJsonLoose', () => {
@@ -77,6 +77,30 @@ describe('toUsage', () => {
     expect(toUsage(route, route.model, undefined).route).toBe('cheap.title')
     const fallback = { ...textRoute, isFallback: true as const }
     expect(toUsage(fallback, fallback.model, undefined).route).toBe(textRoute.id)
+  })
+})
+
+describe('complete: cache breaks reach the wire', () => {
+  const routeId = Object.keys(DEFAULT_ROUTES).find((id) => {
+    const route = DEFAULT_ROUTES[id as keyof typeof DEFAULT_ROUTES]
+    return route.wire === 'anthropic' && !('fallback' in route && route.fallback)
+  }) as never
+  const answer: ChatResult = { text: 'ok', stop: 'complete', model: 'm' }
+
+  test('CompleteArgs.cacheBreaks is passed on to the request; without it the request has none', async () => {
+    const seen: ChatRequest[] = []
+    const port: ChatPort = {
+      complete: async (request) => {
+        seen.push(request)
+        return answer
+      },
+    }
+    const deps = { transports: { openai: port, anthropic: port } as unknown as GatewayTransports, warn: () => {} }
+    const ctx = { signal: new AbortController().signal, addUsage: () => {} }
+    await complete(deps, { routeId, prompt: 'abcdef', cacheBreaks: [3], ctx })
+    await complete(deps, { routeId, prompt: 'abcdef', ctx })
+    expect(seen[0]?.cacheBreaks).toEqual([3])
+    expect(seen[1]).not.toHaveProperty('cacheBreaks')
   })
 })
 
