@@ -24,6 +24,11 @@ export interface CliSpec {
   stdinFlag?: string
   /** Default: false. */
   mutating?: boolean
+  /**
+   * A boolean input property of a mutating command that the CLI sets from `--commit`. Such a command is never refused for a
+   * missing `--commit`: without it the property is false and the operation is a dry run that changes nothing. Workflows only.
+   */
+  commitField?: string
   /** Default: `plain`. */
   defaultFormat?: 'plain' | 'json'
   /** Dotted path into the output printed in `plain` format. */
@@ -51,7 +56,18 @@ export interface CliResume {
 export type ResolvedCliSpec = Required<
   Pick<CliSpec, 'command' | 'positional' | 'mutating' | 'defaultFormat' | 'kind'>
 > &
-  Pick<CliSpec, 'stdin' | 'stdinOnly' | 'stdinFlag' | 'plainField' | 'resume' | 'hidden' | 'serverOnly' | 'typedFlags'>
+  Pick<
+    CliSpec,
+    | 'stdin'
+    | 'stdinOnly'
+    | 'stdinFlag'
+    | 'commitField'
+    | 'plainField'
+    | 'resume'
+    | 'hidden'
+    | 'serverOnly'
+    | 'typedFlags'
+  >
 
 export interface RouteSpec {
   /** Default: `POST`. */

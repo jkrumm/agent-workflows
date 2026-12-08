@@ -332,7 +332,8 @@ class Runner {
 
   private async execute({ command, parsed, values }: Call): Promise<number> {
     const { io } = this
-    if (command.x.mutating && !parsed.globals.commit && !io.stdinIsTTY) {
+    const { commitField } = command.x
+    if (command.x.mutating && !commitField && !parsed.globals.commit && !io.stdinIsTTY) {
       throw new AgwError('confirmation_required', `${command.words.join(' ')} changes state; nothing was sent`, {
         hint: `re-run with --commit: ${usageLine(command)}`,
       })
@@ -354,7 +355,8 @@ class Runner {
     // The process that answered the start: the wait loop stays on it, so a run is followed where it was started.
     let owner: Host
     try {
-      ;({ reply, host: owner } = await this.platform.call(command, values, {
+      const input = commitField ? { ...values, [commitField]: parsed.globals.commit } : values
+      ;({ reply, host: owner } = await this.platform.call(command, input, {
         ...(startsWork ? { idempotencyKey: this.#key } : {}),
         ...(plan ? { waitS: Math.floor(budgetS) } : {}),
       }))

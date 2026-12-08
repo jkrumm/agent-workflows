@@ -177,6 +177,15 @@ export {
   writerInstructions,
 } from './capabilities/prose-write.ts'
 export { MAX_PROSE_BRIEF_CHARS, MAX_PROSE_CONTEXT_CHARS, MAX_PROSE_TEXT_CHARS } from './capabilities/prose-review.ts'
+export {
+  MAX_STEWARD_FINDINGS,
+  type VaultClusterInput,
+  type VaultClusterOutput,
+  type VaultPatchInput,
+  type VaultPatchOutput,
+} from './capabilities/vault-steward.ts'
+export { classOf, loadClasses } from './brain/classes.ts'
+export { openVault, readNote } from './brain/vault.ts'
 export type { Attribution, Ctx, Usage } from './context.ts'
 export { usageSchema } from './context.ts'
 export type {

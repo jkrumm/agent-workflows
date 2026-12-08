@@ -102,7 +102,7 @@ export interface HostWorkflow {
   summary?: string
   cli?: Pick<
     CliSpec,
-    'positional' | 'stdin' | 'mutating' | 'defaultFormat' | 'plainField' | 'serverOnly' | 'typedFlags'
+    'positional' | 'stdin' | 'mutating' | 'commitField' | 'defaultFormat' | 'plainField' | 'serverOnly' | 'typedFlags'
   >
   /** The agents the workflow's steps run, with their routes: they feed the run fingerprint (concept §5). */
   agents?: AgentRef[]
@@ -609,6 +609,7 @@ export function workflowOperation(entry: HostWorkflow, deps: OperationDeps): Hos
     ...(entry.cli?.positional ?? []),
     ...(entry.cli?.stdin ? [entry.cli.stdin] : []),
     ...(entry.cli?.typedFlags ?? []),
+    ...(entry.cli?.commitField ? [entry.cli.commitField] : []),
   ]) {
     if (!properties.includes(name))
       throw new Error(`workflow ${workflow.id}: cli names "${name}", not a property of its input`)
@@ -624,6 +625,7 @@ export function workflowOperation(entry: HostWorkflow, deps: OperationDeps): Hos
     ...(entry.cli?.plainField ? { plainField: entry.cli.plainField } : {}),
     ...(entry.cli?.serverOnly ? { serverOnly: true } : {}),
     ...(entry.cli?.typedFlags?.length ? { typedFlags: entry.cli.typedFlags } : {}),
+    ...(entry.cli?.commitField ? { commitField: entry.cli.commitField } : {}),
   }
   const path = `/workflows/${workflow.id.split('.').join('/')}`
   return {

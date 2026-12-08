@@ -152,7 +152,9 @@ function globalFlags(command: Command): string[] {
   ]
 }
 
-const flagFields = (command: Command) => command.fields.filter((f) => !command.x.positional.includes(f.name))
+/** `x-cli.commitField` is no flag of its own: `--commit` is the one way to set it. */
+const flagFields = (command: Command) =>
+  command.fields.filter((f) => !command.x.positional.includes(f.name) && f.name !== command.x.commitField)
 
 function validFlags(command: Command): string[] {
   return [
@@ -242,7 +244,8 @@ export function helpText(command: Command, below: Command[] = []): string {
       ...flags.map((f) => describe(f, isBoolean(f) ? `--${f.flag}, --no-${f.flag}` : `--${f.flag}`)),
     )
   const notes = [
-    command.x.mutating ? 'mutating: needs --commit when stdin is not a TTY' : '',
+    command.x.mutating && !command.x.commitField ? 'mutating: needs --commit when stdin is not a TTY' : '',
+    command.x.commitField ? 'mutating: without --commit it is a dry run that changes nothing' : '',
     waitFlag(command)
       ? `waits up to --${waitFlag(command)} <seconds> (else AGW_WAIT_BUDGET_S, default 110 s), then exits 10 with one resume command sized to the workflow's typical wall time`
       : '',

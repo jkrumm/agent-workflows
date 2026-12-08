@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help eval-mine-iris check check-fast static static-steps test test-fast test-fast-steps test-steps scan-steps usage test-timings fmt deploy verify version live-routes install-opencode research-chrome shop-watch-setup shop-watch-teardown hyperdx-apply hyperdx-export
+.PHONY: help eval-mine-iris check check-fast static static-steps test test-fast test-fast-steps test-steps scan-steps usage test-timings fmt deploy verify version live-routes install-opencode research-chrome shop-watch-setup shop-watch-teardown vault-steward-setup vault-steward-teardown hyperdx-apply hyperdx-export
 
 help:
 	@echo "make check   install, mini-registry lint (when the dotfiles checkout is present), then make static and make test (the merge gate; TEST_WORKERS=n sets the workers; the files of .heavy-tests run after, HEAVY_WORKERS=n)"
@@ -14,6 +14,7 @@ help:
 	@echo "make install-opencode  install the pinned OpenCode build, link opencode and opencode-safe into ~/.local/bin from the main checkout (never restarts the host)"
 	@echo "make research-chrome  install and start the headed Chrome (LaunchAgent, DevTools on loopback) web.fetch reads bot-walled pages with"
 	@echo "make shop-watch-setup  install the price watch LaunchAgent (every 6 h, under jobrun) and run it once now; shop-watch-teardown removes it"
+	@echo "make vault-steward-setup  install the weekly vault steward LaunchAgent (Sunday 05:00, under jobrun) and make a dry run now; vault-steward-teardown removes it"
 	@echo "make live-routes one real call per route (anthropic, opencode, iu-openai text; ROUTES='a b' narrows), proved by its gateway usage row and run row; costs cents"
 	@echo "make hyperdx-apply  upsert the HyperDX dashboard agw and its alerts from packages/hyperdx/definitions (ARGS='--dry-run' prints the plan); hyperdx-export writes the live ones back"
 	@echo "make eval-mine-iris  write the cases of the iris-triage and iris-gist eval suites from the journal's recorded Iris calls into $$AGW_EVAL_DIR (private, never committed)"
@@ -233,3 +234,24 @@ shop-watch-setup:
 
 shop-watch-teardown:
 	@launchctl bootout "gui/$$(id -u)/$(SHOP_WATCH_LABEL)" 2>/dev/null; rm -f "$$HOME/Library/LaunchAgents/$(SHOP_WATCH_LABEL).plist" "$$HOME/.local/state/jobs/$(SHOP_WATCH_LABEL).json"; echo "shop-watch: removed $(SHOP_WATCH_LABEL)"
+
+# The weekly vault steward (packages/host/src/workflows/vault-steward/README.md): `agw vault-steward --commit` on Sundays
+# 05:00 under jobrun. Installed once per machine like shop-watch. Idempotent. The run made here is a dry run (no --commit):
+# it prints each page's diff and writes nothing, where someone is present to read it.
+VAULT_STEWARD_LABEL := com.jkrumm.agent-workflows-vault-steward
+vault-steward-setup:
+	@plist="$$HOME/Library/LaunchAgents/$(VAULT_STEWARD_LABEL).plist"; tmp="$$plist.tmp.$$$$"; target="gui/$$(id -u)/$(VAULT_STEWARD_LABEL)"; \
+		mkdir -p "$$HOME/Library/LaunchAgents" "$$HOME/Library/Logs"; \
+		/usr/bin/sed -e "s|__HOME__|$$HOME|g" deploy/$(VAULT_STEWARD_LABEL).plist.template > "$$tmp" \
+			&& plutil -lint "$$tmp" >/dev/null || { rm -f "$$tmp"; echo "vault-steward: rendering the plist failed" >&2; exit 1; }; \
+		if launchctl print "$$target" >/dev/null 2>&1 && cmp -s "$$tmp" "$$plist"; then rm -f "$$tmp"; \
+		else \
+			mv -f "$$tmp" "$$plist"; launchctl bootout "$$target" 2>/dev/null; \
+			for i in 1 2 3 4 5 6 7 8 9 10; do launchctl print "$$target" >/dev/null 2>&1 || break; sleep 1; done; \
+			launchctl bootstrap "gui/$$(id -u)" "$$plist" || exit 1; \
+		fi; \
+		echo "vault-steward: loaded $(VAULT_STEWARD_LABEL); dry run:"; \
+		AGW_CALLER=vault-steward "$$HOME/.local/bin/agw" vault-steward --wait 14400 --format plain
+
+vault-steward-teardown:
+	@launchctl bootout "gui/$$(id -u)/$(VAULT_STEWARD_LABEL)" 2>/dev/null; rm -f "$$HOME/Library/LaunchAgents/$(VAULT_STEWARD_LABEL).plist" "$$HOME/.local/state/jobs/$(VAULT_STEWARD_LABEL).json"; echo "vault-steward: removed $(VAULT_STEWARD_LABEL)"

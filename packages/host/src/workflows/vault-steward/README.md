@@ -1,0 +1,39 @@
+# vault-steward
+
+The vault audit's drift findings turned into patches, weekly, with no question to anyone. `agw vault-steward` is a dry
+run that prints each page's diff; `agw vault-steward --commit` writes through the vault write port (`brain.write`).
+`--commit` reaches the workflow as its `write` input (`x-cli.commitField`), so the command is not refused without it.
+
+## A run
+
+1. `make vault-audit` in the vault (`AGW_BRAIN_DIR`). Findings on pages outside the `knowledge` class and `retire-due`
+   findings are skipped.
+2. `steward.cluster` (route `cheap.extract`) groups and orders the pages. Pages with a `history`, `status` or `repeat`
+   finding come first, so pages a single rewrite cannot settle (`length`, `tree`) never starve them. At most 10 pages.
+3. Per page, `steward.patch` (route `prose.write`) returns the whole corrected page; the blob sha of the page as read is kept.
+4. The gates. A page that fails one is dropped and named:
+   - the page gate (`gate.ts`): 75 to 110 % of the original's size, frontmatter and `drift-ok` kept, no fence, URL or
+     wikilink lost or added;
+   - the vault's lint on a scratch copy of the vault: no error, at least one of the page's findings gone, no new one;
+   - the `prose-polish` child run (medium vault) accepts the text, with the same headings; its text is what is written.
+5. `brain.write` with `--expect-hash` and the message `vault: patch <page> (<checks>)`. A refusal (changed page, weekly
+   patch cap, lock, lint) counts as `port-refused`.
+
+Each page is a child run (`vault-steward-page`, three at a time), so a failed model call drops that page only; the writes
+are one step after them, in order.
+
+No page is created: a finding on a path with no readable page is dropped.
+
+The report ends with one digest line: `vault-steward: patched N, dropped M, port-refused K`, with
+` (dry run, nothing written)` on a dry run, where `patched` counts the pages that passed every gate.
+
+## Schedule
+
+`make vault-steward-setup` installs `com.jkrumm.agent-workflows-vault-steward` (Sunday 05:00, under `jobrun`, with
+`--commit`) and makes a dry run; `make vault-steward-teardown` removes it. Log: `~/Library/Logs/agent-workflows-vault-steward.log`.
+A wrong patch is one `git revert` in the vault.
+
+## Eval
+
+`eval/cases.jsonl` holds 4 cases of synthetic pages (`agw eval run vault-steward`). The eval-only `fixture` input
+replaces the vault and is never written; its lint passes everything, so the score is the writer's and the page gate's.
