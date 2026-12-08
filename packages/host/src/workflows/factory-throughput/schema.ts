@@ -1,4 +1,4 @@
-import { checkoutPath, collapseLine } from '@agent-workflows/capabilities'
+import { checkoutPath } from '@agent-workflows/capabilities'
 import { z } from 'zod'
 
 /** The most items one answer carries; the guard cuts the rest. */
@@ -92,24 +92,38 @@ export const FactoryThroughputInput = z.object({
 
 const itemFigure = z.object({ kpi: name, before: z.number(), target: z.number(), unit: name, direction })
 
-const line = (max: number) => z.string().transform(collapseLine).pipe(z.string().min(1).max(max))
+/** What the guard clips an item's texts and the reason to. */
+export const TITLE_MAX = 160
+export const FACTS_MAX = 4000
 
-/** One item as the agent answers it and as the factory gets it. No field is optional to `submit_result`. */
-const item = z.object({
-  kind: z.enum(ITEM_KINDS),
-  repo: name,
-  title: line(160),
-  facts: z.string().min(1).max(4000),
-  figure: itemFigure,
-  cites: z
-    .array(line(300))
-    .max(20)
-    .describe("Each a path of the item's repo checkout (`path` or `path:line`) or a factory read command"),
+const words = (max: number) => z.string().trim().min(1).max(max)
+
+/**
+ * One item. No field is optional to `submit_result`, and no transform: its JSON Schema is what the agent sees, so a cap
+ * it cannot keep must not reject the whole answer.
+ */
+const itemWith = (max: { title: number; facts: number }) =>
+  z.object({
+    kind: z.enum(ITEM_KINDS),
+    repo: name,
+    title: words(max.title),
+    facts: words(max.facts),
+    figure: itemFigure,
+    cites: z
+      .array(words(1000))
+      .max(50)
+      .describe("Each a path of the item's repo checkout (`path` or `path:line`) or a factory read command"),
+  })
+
+/** The agent's answer: text caps far above what is kept, the guard clips. */
+export const ThroughputDraft = z.object({
+  items: z.array(itemWith({ title: 2000, facts: 40_000 })).max(20),
+  reason: words(8000),
 })
-export type Item = z.output<typeof item>
-
-export const ThroughputDraft = z.object({ items: z.array(item).max(20), reason: line(1000) })
 export type ThroughputDraft = z.output<typeof ThroughputDraft>
+
+const item = itemWith({ title: TITLE_MAX, facts: FACTS_MAX })
+export type Item = z.output<typeof item>
 
 /** The answer: at most five items, what the guard dropped and why, and one line of reason. */
 export const FactoryThroughputOutput = z.object({

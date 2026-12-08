@@ -1,9 +1,17 @@
-import { clipReason, type PathLooks } from '@agent-workflows/capabilities'
-import { type FactoryThroughputOutput, type Item, MAX_ITEMS, type Packet, type ThroughputDraft } from './schema.ts'
+import { clipLine, clipReason, type PathLooks } from '@agent-workflows/capabilities'
+import {
+  type FactoryThroughputOutput,
+  FACTS_MAX,
+  type Item,
+  MAX_ITEMS,
+  type Packet,
+  type ThroughputDraft,
+  TITLE_MAX,
+} from './schema.ts'
 
 /** The factory's read commands a cite may name. The string is stored as words: nothing runs it. */
 const READ_VERB =
-  /^factory (read [a-z][a-z-]*|issue (show|list)|plan show|project (show|plan)|signal list|loop list|capacity get|artifact show)( [A-Za-z0-9._@:=/-]+)*$/
+  /^factory (read [a-z][a-z-]*|issue (show|list)|plan show|project show|signal list|loop list|capacity get|artifact show)( [A-Za-z0-9._@:=/-]+)*$/
 
 const isRead = (cite: string) => cite.startsWith('factory ')
 
@@ -104,7 +112,9 @@ export function guardThroughput(draft: ThroughputDraft, packet: Packet, looks: R
   const items: Item[] = []
   const dropped: FactoryThroughputOutput['dropped'] = []
   let reported = false
-  for (const item of draft.items) {
+  for (const answered of draft.items) {
+    const facts = answered.facts.length > FACTS_MAX ? `${answered.facts.slice(0, FACTS_MAX - 1)}…` : answered.facts
+    const item = { ...answered, title: clipLine(answered.title, TITLE_MAX), facts }
     const drop = (why: string) => dropped.push({ kind: item.kind, repo: item.repo, title: item.title, why })
     if (!repos.has(item.repo)) {
       drop('its repo is not one the packet lists')
