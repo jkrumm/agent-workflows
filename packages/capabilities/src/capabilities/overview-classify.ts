@@ -40,7 +40,7 @@ const overviewClassifyOutput = z.object({
   model: z.string(),
 })
 
-const INSTRUCTIONS = `You are triaging a fleet of Claude Code agents on one Mac mini — one recommendation per agent,
+export const OVERVIEW_INSTRUCTIONS = `You are triaging a fleet of Claude Code agents on one Mac mini — one recommendation per agent,
 so a human scanning a herdr pane or a Hermes message knows which agent to look at next.
 
 You are given, below, a fenced DATA block with facts about every project and agent currently
@@ -124,10 +124,9 @@ call:
 }
 \`\`\``
 
-/** The fenced prompt: the instructions, the facts as data under a per-call fence, and a re-assertion after the data. */
+/** The facts as data under a per-call fence, and a re-assertion after the data. */
 export function buildOverviewPrompt(facts: string, nonce: string): string {
   return (
-    INSTRUCTIONS +
     fencePreamble({
       heading: '## Agent and project facts',
       label: 'AGENTS',
@@ -157,6 +156,7 @@ export const createOverviewClassify = (deps: LlmDeps) =>
       const safe = neutralizeFenceMarkers(facts)
       const { data, route } = await completeJson(deps, {
         routeId: 'overview.classify',
+        system: OVERVIEW_INSTRUCTIONS,
         prompt: buildOverviewPrompt(safe, fenceNonce([safe])),
         schema: overviewClassifyOutput.omit({ model: true }),
         ctx,

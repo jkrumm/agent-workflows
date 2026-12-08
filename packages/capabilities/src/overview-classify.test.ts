@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { resolveRoute } from '@agent-workflows/routes'
-import { buildOverviewPrompt, overviewClassifyInput } from './capabilities/overview-classify.ts'
+import { buildOverviewPrompt, OVERVIEW_INSTRUCTIONS, overviewClassifyInput } from './capabilities/overview-classify.ts'
 import { createCapabilities } from './capabilities/index.ts'
 import type { Usage } from './context.ts'
 import { CapabilityCallError } from './errors.ts'
@@ -101,9 +101,21 @@ describe('overview.classify', () => {
     expect(r.served.map((c) => c.id)).not.toContain('overview.classify')
   })
 
-  test('the prompt carries the whole instruction set before the data', () => {
+  test('sends instructions in a cacheable system block, separate from the user data', async () => {
+    iu.on('messages', () => messageResponse(JSON.stringify({ agents: [verdict('a1')] }), tokens))
+    await call()
+    expect(iu.requests[0]?.body.system).toEqual([
+      { type: 'text', text: OVERVIEW_INSTRUCTIONS, cache_control: { type: 'ephemeral' } },
+    ])
+    expect(sentPrompt(0)).not.toContain(OVERVIEW_INSTRUCTIONS)
+    expect(sentPrompt(0)).not.toContain('### The recommendation enum')
+    expect(sentPrompt(0)).toContain(input.facts)
+  })
+
+  test('the instructions define the recommendations and the prompt closes with a reminder', () => {
     const prompt = buildOverviewPrompt('facts', 'n0nce')
-    expect(prompt.indexOf('`answer`')).toBeLessThan(prompt.indexOf('<<<AGENTS_n0nce_BEGIN>>>'))
+    expect(OVERVIEW_INSTRUCTIONS).toContain('`answer`')
+    expect(prompt).toContain('<<<AGENTS_n0nce_BEGIN>>>')
     expect(prompt).toContain('Every listed agent id must appear exactly once')
   })
 })

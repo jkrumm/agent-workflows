@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { buildDigestPrompt, checkAnswers, type DigestItem } from '@agent-workflows/capabilities'
+import { buildDigestPrompt, checkAnswers, DIGEST_INSTRUCTIONS, type DigestItem } from '@agent-workflows/capabilities'
 import { messageResponse, startFakeGateway } from '@agent-workflows/testing/gateway'
 import { PlainCase, readCases } from '@agent-workflows/eval'
 import { resolveRoute } from '@agent-workflows/routes'
@@ -64,6 +64,19 @@ describe('digest workflow', () => {
       'x-agw-workflow': 'digest',
       'x-agw-step': 'digest',
     })
+  })
+
+  test('sends instructions in a cacheable system block, separate from the user data', async () => {
+    const before = t.iu.requests.length
+    await run({ items })
+    const sent = t.iu.requests[before]?.body
+    expect(sent?.system).toEqual([{ type: 'text', text: DIGEST_INSTRUCTIONS, cache_control: { type: 'ephemeral' } }])
+    const messages = sent?.messages as { role: string; content: string }[]
+    expect(messages).toHaveLength(1)
+    expect(messages[0]?.role).toBe('user')
+    expect(messages[0]?.content).not.toContain(DIGEST_INSTRUCTIONS)
+    expect(messages[0]?.content).not.toContain('## Answers by kind')
+    expect(messages[0]?.content).toContain(items[0].text)
   })
 
   test('the journal row of the one step carries the call: tokens and a cost priced from the route rate', async () => {
@@ -146,9 +159,8 @@ describe('digest prompt', () => {
     expect(prompt.endsWith('one answer per item.\n')).toBe(true)
   })
 
-  test('the prompt names no caller: nothing of the software factory leaks into the rules', () => {
-    const rules = buildDigestPrompt(parsed, 'abcd').split('## The items')[0] ?? ''
-    expect(rules).not.toMatch(/factory|herdr|fleet|worker|wave/i)
+  test('the instructions name no caller: nothing of the software factory leaks into the rules', () => {
+    expect(DIGEST_INSTRUCTIONS).not.toMatch(/factory|herdr|fleet|worker|wave/i)
   })
 
   test('a duplicate or missing answer never shifts the others', () => {
