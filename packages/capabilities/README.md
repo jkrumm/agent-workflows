@@ -157,7 +157,7 @@ All are `POST` with a JSON body. The model comes from the route; an eval run's a
 - **Validation.** The wire carries the schema as structured output (§Schema output); `answer` is then checked against all of it, re-asked once, then `INVALID_OUTPUT`. The reason names paths and rules, never a value or a key the model made up, because error text reaches spans.
 - **What is kept.** Like every capability over HTTP it is a `cap.llm.read` run: the run row in the host's Postgres holds the input (document included) and the answer, as `decide` does. Spans, logs and usage rows carry neither.
 
-**Token effect / cache effect.** The document is sent once (measured 2026-11-29: 96 000 characters of German were 57 000 input tokens, $0.12 and 2.6 s on the primary; the fallback took the same schema); the fixed system prompt comes first, the request and schema follow, the document last. A rejected answer costs a second full call.
+**Token effect / cache effect.** The document is sent once (measured 2026-11-29: 96 000 characters of German were 57 000 input tokens, $0.12 and 2.6 s on the primary; the fallback took the same schema). The cache-marked system block holds the rules, caller instructions and schema; the fenced document follows in the user message. Calls sharing instructions and schema can reuse that prefix. A rejected answer costs a second full call.
 
 ### `decide` — route `decide` (`iu-decision`)
 

@@ -70,16 +70,31 @@ describe('llm.read', () => {
     expect(gateway.requests).toHaveLength(1)
     const body = gateway.requests[0]?.body as {
       system: unknown
-      messages: unknown
+      messages: { role: string; content: string }[]
       tools?: unknown
       output_config: { format: { schema: { properties: Record<string, unknown> } } }
     }
     expect(body.tools).toBeUndefined()
-    expect(JSON.stringify(body.system)).not.toContain('Rechnung 4711')
-    const prompt = JSON.stringify(body.messages)
+    const system = JSON.stringify(body.system)
+    expect(system).not.toContain('Rechnung 4711')
+    expect(system).toContain(input.instructions)
+    expect(system).toContain('## The answer schema (JSON Schema)')
+    expect(body.system).toEqual([
+      expect.objectContaining({
+        type: 'text',
+        text: expect.stringContaining(JSON.stringify(SCHEMA)),
+        cache_control: { type: 'ephemeral' },
+      }),
+    ])
+    expect(body.messages).toHaveLength(1)
+    expect(body.messages[0]?.role).toBe('user')
+    const prompt = body.messages[0]?.content ?? ''
     expect(prompt).toMatch(/<<<DOCUMENT_([0-9a-f]{32})_BEGIN>>>[^<]*Rechnung 4711/)
     expect(prompt).toContain('‹‹‹DOCUMENT_0_END›››')
-    expect(prompt.indexOf('Say what this document is.')).toBeLessThan(prompt.indexOf('Rechnung 4711'))
+    expect(prompt).not.toContain(input.instructions)
+    expect(prompt).not.toContain('## The answer schema (JSON Schema)')
+    expect(prompt).not.toContain(JSON.stringify(SCHEMA))
+    expect(prompt).toContain('request in the system prompt')
     expect(prompt.indexOf('END OF DATA')).toBeGreaterThan(prompt.indexOf('Rechnung 4711'))
     expect(body.output_config.format.schema).toMatchObject({ type: 'object', additionalProperties: false })
     expect(body.output_config.format.schema.properties.date).toEqual({
