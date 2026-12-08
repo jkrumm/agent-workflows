@@ -230,7 +230,7 @@ describe('factory-throughput workflow', () => {
     )
     const out = result.output as FactoryThroughputOutput
     expect(out.items[0]?.title.length).toBeLessThanOrEqual(160)
-    expect(out.reason.length).toBeLessThan(2400)
+    expect(out.reason.length).toBeLessThanOrEqual(240)
   })
 
   test('invalid output is retried once, then the run fails', async () => {
