@@ -186,6 +186,47 @@ describePg(suite, () => {
     }
   })
 
+  test('a later Tavily-only batch of a run leaves the session its IU key; its own record carries none', async () => {
+    const runId = crypto.randomUUID()
+    const row = (model: string, api_key: UsageRow['api_key']): UsageRow => ({
+      source: 'agent-workflows',
+      source_id: `${runId}:work:${model}`,
+      grain: 'session',
+      ts: new Date().toISOString(),
+      model_raw: model,
+      model,
+      repo: null,
+      project_raw: null,
+      workspace: null,
+      billing: 'api_key',
+      api_key,
+      machine: 'test-machine',
+      outcome: 'ok',
+      lane: 'agw_workflow',
+      lane_detail: { workflow: 'u.mixed', step: 'work', caller: 'host', purpose: 'build' },
+      run_id: runId,
+      input_tokens: 0,
+      output_tokens: 0,
+      cache_read_tokens: 0,
+      cache_write_5m_tokens: 0,
+      cache_write_1h_tokens: 0,
+      reasoning_tokens: 0,
+      duration_ms: null,
+      cost_reported_usd: 0.008,
+      raw: {},
+    })
+    const transport = pgUsageTransport({ connectionString: scratchUrl, logger })
+    try {
+      await transport.write([row('whisper', 'personal')])
+      await transport.write([row('tavily-search', null)])
+      expect((await record(`${runId}:work:tavily-search`))?.api_key).toBeNull()
+      const { rows } = await scratch.query('select api_key from usage.sessions where source_session_id = $1', [runId])
+      expect(rows).toEqual([{ api_key: 'personal' }])
+    } finally {
+      await transport.close?.()
+    }
+  })
+
   test('re-posting the same rows changes nothing: no new row, no new tuple version, one session', async () => {
     const [runId = ''] = await finished(reported, 1)
     const transport = pgUsageTransport({ connectionString: scratchUrl, logger })
