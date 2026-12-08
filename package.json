@@ -7,11 +7,11 @@
     "packages/*"
   ],
   "devDependencies": {
-    "@effect/tsgo": "0.74.1",
+    "@effect/tsgo": "0.74.4",
     "@types/bun": "1.4.5",
-    "basalt-config": "1.1.1",
-    "oxfmt": "0.80.0",
-    "oxlint": "1.95.0",
+    "basalt-config": "1.1.2",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",
     "typescript": "7.0.2"
   },
