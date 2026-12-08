@@ -184,6 +184,16 @@ describe('agw against the fake host', () => {
     expect(help.stdout).toContain('read from stdin only')
   })
 
+  test('an x-cli.stdinFlag set reads the stdin field; unset, an open pipe is never read', async () => {
+    const b = box()
+    const flagged = await agw(b, ['fixture', 'page', 'a.md', '--stdin'], { stdin: 'page body' })
+    expect(flagged.json()).toMatchObject({ status: 'done', output: { path: 'a.md', text: 'page body' } })
+    const unflagged = await agw(b, ['fixture', 'page', 'a.md'], { stdin: 'page body' })
+    expect(unflagged.json()).toMatchObject({ status: 'done', output: { path: 'a.md', text: null } })
+    const help = await agw(b, ['fixture', 'page', '--help'])
+    expect(help.stdout).toContain('read from stdin with --stdin')
+  })
+
   test('flag types: integer, boolean, enum, and JSON through a $ref', async () => {
     const b = box()
     const r = await agw(b, [

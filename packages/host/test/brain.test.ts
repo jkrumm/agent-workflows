@@ -418,6 +418,7 @@ describe('the command', () => {
     expect(commands.filter((c) => c[0] === 'vault')).toEqual([
       ['vault', 'search'],
       ['vault', 'read'],
+      ['vault', 'write'],
     ])
     expect(commands.filter((c) => c[0] === 'brain')).toEqual([])
   })

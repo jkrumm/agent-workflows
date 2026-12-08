@@ -240,7 +240,7 @@ class Runner {
     const values = { ...parsed.values }
     if (parsed.globals.help) return { command, parsed, values }
     // Only a required field is read implicitly: an inherited open pipe must not hang an optional one.
-    // An optional one is read when given as `-`, the Unix marker for "from stdin".
+    // An optional one is read when given as `-`, the Unix marker for "from stdin", or when x-cli.stdinFlag is set.
     const stdinField = command.fields.find((f) => f.name === command.x.stdin)
     if (stdinField) {
       const given = values[stdinField.name]
@@ -251,7 +251,8 @@ class Runner {
           `usage: ${usageLine(command)}`,
         )
       }
-      const explicit = values[stdinField.name] === '-'
+      const flagged = command.x.stdinFlag !== undefined && values[command.x.stdinFlag] === true
+      const explicit = values[stdinField.name] === '-' || (flagged && values[stdinField.name] === undefined)
       const implicit = stdinField.required && values[stdinField.name] === undefined && !this.io.stdinIsTTY
       if (explicit || implicit) {
         const text = await this.stdin()

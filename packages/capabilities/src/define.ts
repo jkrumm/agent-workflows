@@ -17,6 +17,11 @@ export interface CliSpec {
    * text, which argv would show in the process list. HTTP and in-process calls are as for any property.
    */
   stdinOnly?: boolean
+  /**
+   * A boolean input property: when the CLI gets it as true, it reads the `stdin` property from stdin (`agw vault write
+   * <path> --stdin`), as it would for `-`. HTTP and in-process calls are as for any property.
+   */
+  stdinFlag?: string
   /** Default: false. */
   mutating?: boolean
   /** Default: `plain`. */
@@ -46,7 +51,7 @@ export interface CliResume {
 export type ResolvedCliSpec = Required<
   Pick<CliSpec, 'command' | 'positional' | 'mutating' | 'defaultFormat' | 'kind'>
 > &
-  Pick<CliSpec, 'stdin' | 'stdinOnly' | 'plainField' | 'resume' | 'hidden' | 'serverOnly' | 'typedFlags'>
+  Pick<CliSpec, 'stdin' | 'stdinOnly' | 'stdinFlag' | 'plainField' | 'resume' | 'hidden' | 'serverOnly' | 'typedFlags'>
 
 export interface RouteSpec {
   /** Default: `POST`. */
@@ -104,12 +109,19 @@ export function resolveDefinition<I extends z.ZodObject, O extends z.ZodType>(
   if (!ID_PATTERN.test(def.id))
     throw new Error(`capability id "${def.id}" must be dotted lowercase, e.g. "llm.summarize"`)
   const properties = Object.keys(def.input.shape)
-  for (const name of [...(def.cli?.positional ?? []), ...(def.cli?.stdin ? [def.cli.stdin] : [])]) {
+  const named = [
+    ...(def.cli?.positional ?? []),
+    ...(def.cli?.stdin ? [def.cli.stdin] : []),
+    ...(def.cli?.stdinFlag ? [def.cli.stdinFlag] : []),
+  ]
+  for (const name of named) {
     if (!properties.includes(name))
       throw new Error(`capability ${def.id}: cli names "${name}", not a property of its input`)
   }
   if (def.cli?.stdinOnly && (!def.cli.stdin || def.cli.positional?.includes(def.cli.stdin)))
     throw new Error(`capability ${def.id}: stdinOnly needs a stdin property that is not positional`)
+  if (def.cli?.stdinFlag && (!def.cli.stdin || def.cli.positional?.includes(def.cli.stdinFlag)))
+    throw new Error(`capability ${def.id}: stdinFlag needs a stdin property and must not be positional`)
   return {
     cli: {
       command: def.cli?.command ?? def.id.split('.'),
@@ -120,6 +132,7 @@ export function resolveDefinition<I extends z.ZodObject, O extends z.ZodType>(
       ...(def.cli?.resume ? { resume: def.cli.resume } : {}),
       ...(def.cli?.stdin ? { stdin: def.cli.stdin } : {}),
       ...(def.cli?.stdinOnly ? { stdinOnly: true } : {}),
+      ...(def.cli?.stdinFlag ? { stdinFlag: def.cli.stdinFlag } : {}),
       ...(def.cli?.plainField ? { plainField: def.cli.plainField } : {}),
       ...(def.cli?.hidden ? { hidden: true } : {}),
       ...(def.cli?.serverOnly ? { serverOnly: true } : {}),
