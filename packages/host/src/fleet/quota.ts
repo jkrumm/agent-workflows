@@ -206,6 +206,8 @@ function swr<T>(options: { load: () => Promise<T | null>; empty: T | null; onFai
     },
     /** The last good value without refreshing. */
     peek: () => lastGood,
+    /** True while the last refresh failed: a read then serves a value that is no longer the CLI's current word. */
+    failing: () => failing,
     settled: async () => {
       await inflight
     },
@@ -286,12 +288,15 @@ export function createQuota(options: QuotaOptions): Quota {
     posted: (account) => posted.get(account) ?? null,
     async accounts() {
       const cli = await usage.read()
+      // A failed refresh serves the last good rows: their freshness was true at their sample, not now.
+      const unverified = usage.failing()
       const at = now()
       const ids = new Set<string>([...(cli?.accounts.map((a) => a.id) ?? []), ...posted.keys()])
       const out: Record<string, AccountQuota> = {}
       for (const id of ids) {
+        const row = cli?.accounts.find((a) => a.id === id)
         out[id] = mergeAccountQuota(
-          cli?.accounts.find((a) => a.id === id),
+          row && unverified ? { ...row, freshness: 'stale' as const } : row,
           cli?.fetchedAt ?? at,
           posted.get(id) ?? null,
           at,
