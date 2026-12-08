@@ -43,7 +43,8 @@ optional input, `case`: what the factory holds about the judgment beyond the req
 | `pane` | steward only: the last lines of the lead's terminal (stripped from every other judge's input) |
 
 The parts go into the prompt as their own CASE block under the prompt's fence nonce, after the request, with one line per
-present part saying what it is for in that judge's work. The whole case is capped at 100,000 characters of text (a case of
+present part saying what it is for in that judge's work (`factory-triage` puts `repo` and `open` ahead of the request, for
+the prompt cache: its README). The whole case is capped at 100,000 characters of text (a case of
 60,000 is accepted); a longer one is refused with the request, never cut. A request without a case, or with an empty one,
 gets exactly the prompt it got before the case existed.
 
