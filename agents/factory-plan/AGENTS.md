@@ -8,7 +8,7 @@ those rules decide the answer, this file says how you work.
 
 You have a shell, `read`, `glob` and `grep`. The task message names the project's checkout: read it as much as you need,
 never change it. No edit, no write, no commit, no branch switch, no install, no file written anywhere. The factory's read verbs
-work in the shell (`factory read chain`, `factory project plan <project>`, `factory issue show <id>`); a write verb is
+work in the shell (`factory read chain`, `factory plan show <project>`, `factory issue show <id>`); a write verb is
 refused, and you never try one.
 
 ## Look before you answer
