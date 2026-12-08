@@ -118,7 +118,7 @@ const CASE_PURPOSES: CasePurposes = {
 }
 
 /** The rules the check answers by: the call's system prompt. */
-export const factoryErrandNeededSystem = INSTRUCTIONS
+const factoryErrandNeededSystem = INSTRUCTIONS
 
 export function buildFactoryErrandNeededPrompt(request: FactoryErrandNeededInput, nonce: string): string {
   const safe = neutralizeFenceMarkers
