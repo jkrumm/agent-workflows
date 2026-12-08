@@ -25,7 +25,7 @@ holds their TTS requests to `TTS_CONCURRENCY`, as legacy's `synthConcurrent` did
 | `master` | code | fatal | per-host loudness to −20 LUFS (a multi-speaker unit levels as one `AB` group), gapped concat (380 ms, 160 ms before a ≤ 6-word interjection), one chapter per segment, `loudnorm I=-16:TP=-1.5:LRA=11`, ID3v2.3 with the cover, 44.1 kHz mono MP3 |
 | `publish` | effect | best-effort | Audiobookshelf upload → scan → poll → patch. Never fails the run: `publish {requested, ok, error}`, `abs` null on failure |
 | `notify` | effect | best-effort | the ntfy message (`POST <NTFY_URL>/updates`), only with `NTFY_URL` and `NTFY_TOKEN` set and never for purpose `eval` |
-| `brain-note` | effect | best-effort | `Areas/Podcasts/<date> <title>.md` and the regenerated `Podcasts.md`, `git add`/`commit`/`push` in `AGW_BRAIN_DIR` under the brain-sync lock; none for purpose `eval` (records null) |
+| `brain-note` | effect | best-effort | `Records/Podcasts/<date> <title>.md` and the regenerated `Podcasts.md`, `git add`/`commit`/`push` in `AGW_BRAIN_DIR` under the brain-sync lock; none for purpose `eval` (records null) |
 | `cost` | code | fatal | this run's spend (its steps and its unit children's) as the journal recorded it |
 
 Output: `{ mp3Path, coverPath, durationSeconds, turns, chapters [{title, startMs}], abs, publish, brainNote,

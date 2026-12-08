@@ -8,7 +8,7 @@ import { log, messageOf } from './log.ts'
 // Ports audio-gateway/src/brain-note.ts: the transcript note written back into the second brain after a podcast episode
 // finishes. Best-effort: a write or git-sync failure never throws — it is logged and reflected in the returned
 // `{ committed, pushed }` flags, since a finished episode must not fail the job just because the note couldn't be filed.
-// Follows ~/SourceRoot/brain/AGENTS.md's folder-note convention: the folder note lives at `Areas/Podcasts/Podcasts.md`,
+// Follows ~/SourceRoot/brain/AGENTS.md's folder-note convention: the folder note lives at `Records/Podcasts/Podcasts.md`,
 // same name as its folder. New against legacy: `effectKey` (second commit paragraph) and an idempotent resume (identical
 // content already committed → no second commit, push is retried).
 
@@ -285,7 +285,7 @@ async function alreadyCommitted(cwd: string, notePath: string, folderNotePath: s
  * committed with identical content (a resumed run) the add/commit is skipped and only the push runs again.
  */
 export async function writeEpisodeBrainNote(input: EpisodeNoteInput): Promise<BrainNoteResult> {
-  const folderDir = join(input.brainDir, 'Areas', 'Podcasts')
+  const folderDir = join(input.brainDir, 'Records', 'Podcasts')
   const notePath = join(folderDir, episodeNoteFilename(input.createdAt, input.title))
   const folderNotePath = join(folderDir, `${FOLDER_NOTE_TITLE}.md`)
 
