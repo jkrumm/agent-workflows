@@ -1,5 +1,6 @@
 import { errorMessage, gatewayMediaHeaders, rawFetch } from '../http.ts'
 import { type AudioOutputFormat, type ChunkAudio, concatPcm, SAMPLE_RATE_DEFAULT } from '../media/audio.ts'
+import { awaitPrediction } from '../run/index.ts'
 import type { AudioScope } from '../scope.ts'
 import {
   type ChunkLimits,
@@ -51,10 +52,6 @@ const V3_TAGS = ['[sighs]', '[laughs]', '[whispers]', '[curious]', '[excited]', 
 /** ISO-639-1/-3 with an optional region; anything else falls back to detection. */
 const LANGUAGE_CODE = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/
 
-const POLL_DEADLINE_MS = 60_000
-/** A prediction still running at the first deadline is polled for one more window before it is given up on and cancelled. */
-const POLL_WINDOWS = 2
-const POLL_INTERVAL_MS = 500
 /** The delivery fetch: a hang guard on a plain CDN download, and a cap far above any chunk (~1 MB per minute). */
 const DELIVERY_TIMEOUT_MS = 120_000
 const MAX_DELIVERY_BYTES = 50 * 1024 * 1024
@@ -198,29 +195,18 @@ function parsePrediction(body: string, stage: string): ReplicatePrediction {
   throw new ReplicateSynthError(`Replicate ${stage} answered an unreadable body: ${body.slice(0, 200)}`)
 }
 
-/** One poll window; null when the prediction is still running at its deadline. */
+/** One poll; null while the prediction is still running. */
 async function pollPrediction(scope: AudioScope, id: string): Promise<ReplicatePrediction | null> {
-  const { clock } = scope.deps
-  const deadline = clock.now() + POLL_DEADLINE_MS
-  while (clock.now() < deadline) {
-    await clock.sleep(POLL_INTERVAL_MS)
-    if (scope.signal?.aborted) throw scope.signal.reason
-    // Flat under the Replicate base, keyed by prediction id alone.
-    const res = await rawFetch(
-      scope,
-      `${scope.config.transports.replicateBase}/predictions/${encodeURIComponent(id)}`,
-      {
-        method: 'GET',
-        headers: gatewayMediaHeaders(scope),
-      },
-    )
-    if (res.status < 200 || res.status >= 300) {
-      throw httpError('Replicate poll failed', res.status, res.body)
-    }
-    const pred = parsePrediction(res.body, 'poll')
-    if (pred.status !== 'starting' && pred.status !== 'processing') return pred
+  // Flat under the Replicate base, keyed by prediction id alone.
+  const res = await rawFetch(scope, `${scope.config.transports.replicateBase}/predictions/${encodeURIComponent(id)}`, {
+    method: 'GET',
+    headers: gatewayMediaHeaders(scope),
+  })
+  if (res.status < 200 || res.status >= 300) {
+    throw httpError('Replicate poll failed', res.status, res.body)
   }
-  return null
+  const pred = parsePrediction(res.body, 'poll')
+  return pred.status === 'starting' || pred.status === 'processing' ? null : pred
 }
 
 /** Stop a prediction nobody waits for any more (best-effort: it stops billing the run time). Not bound to the step signal. */
@@ -236,25 +222,11 @@ async function cancelPrediction(scope: AudioScope, id: string): Promise<void> {
   }
 }
 
-/** The same prediction is polled to its end; a poll that gives up (deadline, abort, error) cancels it. */
-async function awaitPrediction(scope: AudioScope, id: string): Promise<ReplicatePrediction> {
-  try {
-    for (let window = 0; window < POLL_WINDOWS; window++) {
-      const pred = await pollPrediction(scope, id)
-      if (pred) return pred
-    }
-    throw new ReplicateSynthError(`Replicate prediction ${id} timed out after ${POLL_WINDOWS * POLL_DEADLINE_MS}ms`, {
-      retryable: false,
-    })
-  } catch (error) {
-    await cancelPrediction(scope, id)
-    // The prediction exists (and may be billed): a failure while waiting for it never justifies creating another.
-    if (error instanceof ReplicateSynthError && error.retryable) {
-      throw new ReplicateSynthError(error.message, { status: error.status, retryable: false })
-    }
-    throw error
-  }
-}
+/** A retryable error made final: the prediction exists (and may be billed), so another is never created for it. */
+const final = (error: unknown): unknown =>
+  error instanceof ReplicateSynthError && error.retryable
+    ? new ReplicateSynthError(error.message, { status: error.status, retryable: false })
+    : error
 
 async function runPrediction(
   scope: AudioScope,
@@ -264,7 +236,14 @@ async function runPrediction(
   let pred = await createPrediction(scope, model, input)
   if (pred.status === 'starting' || pred.status === 'processing') {
     if (!pred.id) throw new ReplicateSynthError('Replicate prediction missing id for polling')
-    pred = await awaitPrediction(scope, pred.id)
+    const { id } = pred
+    pred = await awaitPrediction(scope, id, {
+      ask: () => pollPrediction(scope, id),
+      cancel: () => cancelPrediction(scope, id),
+      timedOut: (afterMs) =>
+        new ReplicateSynthError(`Replicate prediction ${id} timed out after ${afterMs}ms`, { retryable: false }),
+      billed: final,
+    })
   }
   if (pred.status === 'failed' || pred.status === 'canceled') {
     throw new ReplicateSynthError(`Replicate prediction ${pred.status}: ${pred.error ?? 'unknown error'}`)
@@ -355,16 +334,13 @@ async function deliver(
       return { mp3, pcm: new Uint8Array(decoded.bytes), fetchedMs }
     } catch (error) {
       if (scope.signal?.aborted) throw scope.signal.reason
-      const final = attempt >= DELIVERY_ATTEMPTS || (error instanceof ReplicateSynthError && !error.retryable)
-      if (!final) {
+      const last = attempt >= DELIVERY_ATTEMPTS || (error instanceof ReplicateSynthError && !error.retryable)
+      if (!last) {
         scope.retried()
         await scope.deps.clock.sleep(500 * attempt)
         continue
       }
-      if (error instanceof ReplicateSynthError && error.retryable) {
-        throw new ReplicateSynthError(error.message, { status: error.status, retryable: false })
-      }
-      throw error
+      throw final(error)
     }
   }
 }
