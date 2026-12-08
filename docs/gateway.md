@@ -341,6 +341,22 @@ and no other token can opt out. The other requests without a row are a `count_to
 Every one of them but the 402 still sets the span's response model and usage attributes; `agw.cost.usd` comes only with a
 row.
 
+**Which key pays media calls.** The gateway's one IU key (`IU_API_KEY`, the personal key), for every image, speech and
+transcription route, so agw's rows say `api_key = 'personal'`. Traced in code for two calls:
+- **Image:** `capabilities/src/image/studio.ts` posts to `<AGW_GATEWAY_URL>/openai/v1/images/{generations,edits}` with the
+  caller token `AGW_API_SECRET`.
+- **Transcription:** `audio/src/transcriptions/dispatch.ts` posts to `<AGW_GATEWAY_URL>/openai/v1/audio/transcriptions`
+  with the same token.
+- **Gateway:** `gateway/src/proxy.ts` drops the caller's credential, adds the IU key (`upstreamHeaders`,
+  `servePassthrough`) and forwards to the same path under IU.
+
+The other media routes (cutout, upscale and vectorize on `/replicate/v1/`, TTS on `/gemini/v1beta/` and
+`/replicate/v1/`) take the same passthrough: no route in the image or audio tables has a base or credential of its own.
+Rows labelled `athena-team` date from before 2026-11-02, when agw held the IU key itself and an override could swap in the
+team key. A budget that must leave media calls out cannot do it by key: select on `source = 'agent-workflows'` and the
+model (one per route in `routes/src/table/`). `cost_source` is `reported` on TTS and Tavily rows too, so alone it
+separates nothing.
+
 One span per request, service `agw-gateway` (`gen_ai.*` attributes, pool, cache read/write tokens, time to the first
 body byte, `agw.gateway.route` and `agw.gateway.effort` when the caller sent them), parented by `traceparent`. Every
 response carries `x-agw-request-id`, the row's `source_id`, and `x-agw-pool`. The resource carries `service.name` and
