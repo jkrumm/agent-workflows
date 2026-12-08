@@ -151,7 +151,7 @@ describe('decide', () => {
 
   test('seats', () => {
     expect(SEATS.deep?.vote).toBe(1)
-    expect(SEATS.light?.effort).toBe('medium')
+    expect(SEATS.light).toEqual({ model: 'haiku', effort: 'high' })
   })
 
   test('facts', () => {

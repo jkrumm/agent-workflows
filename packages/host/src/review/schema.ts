@@ -64,7 +64,7 @@ export const ReviewerReply = z.object({
 export type ReviewerReplyValue = z.output<typeof ReviewerReply>
 
 const SEAT = z.object({
-  model: z.literal('sonnet'),
+  model: z.enum(['sonnet', 'haiku']),
   effort: z.enum(['low', 'medium', 'high']),
   vote: z.number().optional(),
 })
