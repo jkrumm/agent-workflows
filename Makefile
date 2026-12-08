@@ -61,8 +61,8 @@ BUN_TEST_FLAGS ?= --parallel=$(TEST_WORKERS) --bail=$(TEST_BAIL) $(BUN_TEST_BASE
 CHANGED :=
 TEST_CMD = bun test $(BUN_TEST_FLAGS) $(call junit,test) $(CHANGED) $(foreach f,$(HEAVY_TESTS) $(USAGE_TESTS),--path-ignore-patterns=$(f)) || { rc=$$?; echo "==> the heavy pass is skipped: the first pass failed"; exit $$rc; }; bun test --parallel=$(HEAVY_WORKERS) --bail=$(TEST_BAIL) $(BUN_TEST_BASE) $(call junit,test-heavy) $(CHANGED) $(HEAVY_TESTS)
 
-# The factory's step host (project.yaml `steps`, docs/architecture.md "Steps off the mini" in software-factory) may run `static` and
-# `test` off the mini when the mini's test line would make them wait. Install and the registry lint stay here: the host
+# The factory's step host (project.yaml `steps`, docs/architecture.md "Steps off the mini" in software-factory) may run `static`, `test` and
+# `test-fast` off the mini when the mini's test line would make them wait. Install and the registry lint stay here: the host
 # installs on its own, and the registry lint needs the dotfiles checkout only the mini has. Without `factory` (CI) the bare command.
 # The step is named after the project, never the worktree directory: the factory learns a step's peak by name.
 SLOT_PROJECT = agent-workflows
