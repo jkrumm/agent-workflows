@@ -19,7 +19,7 @@ function fake(load: number): LoadSource & { applied: number[]; setLoad: (n: numb
 
 test('scales 5000 ms by load per core, with floor and cap', () => {
   expect(loadScaledTimeoutMs(fake(0))).toBe(FLOOR_MS)
-  expect(loadScaledTimeoutMs(fake(CORES))).toBe(5000)
+  expect(loadScaledTimeoutMs(fake(CORES))).toBe(FLOOR_MS)
   expect(loadScaledTimeoutMs(fake(4 * CORES))).toBe(20000)
   expect(loadScaledTimeoutMs(fake(1_000_000))).toBe(CAP_MS)
 })
@@ -33,7 +33,7 @@ test('each application samples the load at that moment', () => {
   applyLoadScaledTimeout(source)
   source.setLoad(0)
   applyLoadScaledTimeout(source)
-  expect(source.applied).toEqual([5000, 20000, 30000, 5000])
+  expect(source.applied).toEqual([FLOOR_MS, 20000, CAP_MS, FLOOR_MS])
 })
 
 // Registered under a 5 ms default; the test only passes if its explicit timeout wins. Bun binds the timeout at registration,
