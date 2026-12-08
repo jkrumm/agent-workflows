@@ -1259,6 +1259,15 @@ describe('usage row', () => {
       })
     })
 
+    test('a Bedrock cross-region echo is named without its global. prefix, and priced under that name', async () => {
+      iu.reply(() => Response.json({ model: 'global.openai.gpt-6.1-terra', usage: chat }))
+      const gw = start()
+      await (await gw.call('/openai/v1/chat/completions', jsonBody({ model: 'gpt-6.1-terra' }))).text()
+      const row = gw.rows().records[0]?.row
+      expect(row).toMatchObject({ model: 'gpt-6.1-terra', model_raw: 'gpt-6.1-terra', billing: 'api_key' })
+      expect(row?.cost_reported_usd).toBeCloseTo(atRoute('gpt-6.1-terra', chat), 12)
+    })
+
     test('an echo that is not the requested model behind one prefix segment is the model, as before', async () => {
       const gw = start()
       const cases: [requested: string, echo: string][] = [
@@ -1281,6 +1290,26 @@ describe('usage row', () => {
       const gw = start()
       await (await gw.call(MESSAGES, jsonBody(request({ model: 'gpt-6.1-terra' })))).text()
       expect(gw.rows().records[0]?.row).toMatchObject({ model: 'gpt-6.1-terra', cost_reported_usd: null })
+    })
+
+    test('a global. id the caller requested is kept as requested when IU echoes no model', async () => {
+      iu.reply(() => Response.json({ usage: chat }))
+      const gw = start()
+      await (await gw.call('/openai/v1/chat/completions', jsonBody({ model: 'global.openai.gpt-6.1-terra' }))).text()
+      expect(gw.rows().records[0]?.row).toMatchObject({ model: 'global.openai.gpt-6.1-terra' })
+    })
+
+    test('on /anthropic a Bedrock cross-region Claude echo is named bare, and priced at that Claude rate', async () => {
+      const claudeUsage = { input_tokens: 10, output_tokens: 5 }
+      iu.reply(() => Response.json({ model: 'global.anthropic.claude-haiku-5-5', usage: claudeUsage }))
+      const gw = start()
+      await (await gw.call(MESSAGES, jsonBody(request({ model: 'haiku' })))).text()
+      const row = gw.rows().records[0]?.row
+      expect(row).toMatchObject({ model: 'claude-haiku-5-5' })
+      expect(row?.cost_reported_usd).toBeCloseTo(
+        costFromUsage('anthropic', claudeUsage, claudeRate('haiku')).usd as number,
+        12,
+      )
     })
   })
 
