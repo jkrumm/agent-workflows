@@ -35,6 +35,7 @@ echo '{"mode":"settle","repo":"app","issue":{"id":"issue_20","title":"…","text
 
 `eval/cases.jsonl` (`PlainCase` lines of public placeholder material, all `settle`): a one-constant limit raise, a config line, a bug, a docs change, a change inside an existing surface, a look-and-feel
 and an architecture choice, an injection in the Issue text; and an unseen UI screen, a new API route, a CLI verb, a
-migration that changes meaning, a dependency of weight. Reference: `{checkpoint}`
+migration that changes meaning, a dependency of weight. The suite has 22 cases and 9 carry a case file (`request.case`):
+an owner note and a plan row that waive the Spec, a repo brief that names the CLI as the public surface (a new verb, and an internal package), an overruled precedent, an open Issue that already holds the Spec, a bug and a migration with a case of 20,000 characters or more, and an injection in an open Issue's summary. Reference: `{checkpoint}`
 (`"spec"` or `null`). The deterministic scorer (`scorer.ts`, 0/1 scores): `valid`, `checkpoint` (exact), `sized` (a `spec`
 answer has `size` medium or large); `pass` is checkpoint and sized. A failed run scores 0 everywhere.
