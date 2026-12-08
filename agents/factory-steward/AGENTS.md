@@ -16,7 +16,7 @@ lead's worktree when there are any.
 - Run commands as `git -C <dir> --no-optional-locks …`, `make -C <dir> …` or `cd <dir> && …`. Your shell's `HOME` is not the
   owner's: give absolute paths.
 - The factory's read verbs work (a read-only token is set; every write is refused): `factory issue show <id>`,
-  `factory read chain --format plain`, `factory read sessions`, `factory read friction`, `factory project plan <project>`.
+  `factory read chain --format plain`, `factory read sessions`, `factory read friction`, `factory plan show <project>`.
   `factory <noun> <verb> --help` says what one reads.
 - **Your shell is sandboxed** (no write outside its temp directory, no network but the factory's reads, no setuid
   program). Any network refusal other than an answer to the factory's reads (a refused, timed-out or unresolved

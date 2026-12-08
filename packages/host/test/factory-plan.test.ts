@@ -121,7 +121,7 @@ describe('factory-plan workflow', () => {
     const block = prompt.slice(begin?.index ?? 0, prompt.indexOf(`\n<<<EVENT_${begin?.[1]}_END>>>\n`))
     expect(block).toContain('3. Add the CLI verb.')
     expect(block).toContain('Blocked: src/steward.ts does not exist.')
-    expect(prompt).toContain(`factory project plan example-app`)
+    expect(prompt).toContain(`factory plan show example-app`)
     expect(prompt).toContain("members (the project's open Issues and unfiled rows): issue_9, issue_12, issue_13, row-a")
     expect((await sql.steps(runId)).map((s) => s.step_id)).toEqual(['ops', 'paths'])
   })

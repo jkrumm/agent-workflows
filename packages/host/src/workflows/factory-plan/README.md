@@ -23,7 +23,7 @@ echo '{"project":"example-app","checkout":"/path/to/example-app","event":{"kind"
 
 - **Heavily enabled.** A shell and read, glob and grep, the checkout granted (`allowDirectories`), and the factory's read verbs:
   the OpenCode server passes `FACTORY_READ_TOKEN` to its tool shells (`packages/opencode-host` `serverEnv`), never the owner
-  token, so `factory read chain`, `factory project plan` and `factory issue show` answer and every write is refused. The
+  token, so `factory read chain`, `factory plan show` and `factory issue show` answer and every write is refused. The
   owner, 27 November 2026, on this agent: "fully enabled to work and query and find whatever they need". No turn or time limit;
   the idle watchdog is the one stop. The prompt tells it never to change the checkout, and its `read` sandbox refuses that
   (`packages/opencode-host/README.md` §Shell sandbox).

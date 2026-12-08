@@ -466,7 +466,7 @@ no commit, no checkout of another branch, no file written anywhere. Run commands
 \`cd ${input.checkout} && …\`. The factory's read verbs (a read-only token is set; any write is refused):
 
 - \`factory read chain --format plain\`: the open Issues and unfiled rows of every project, their \`after\` edges and what blocks each.
-- \`factory project plan ${input.project} --format plain\`: the project's plan rows with their state.
+- \`factory plan show ${input.project} --format plain\`: the project's plan rows with their state.
 - \`factory issue show <id> --format plain\`: one Issue, its facts, notes and timeline.
 - \`git -C ${input.checkout} log\`, \`grep\`, the code and the docs: whether a path exists, what a change touches, what the
   repo already decides.

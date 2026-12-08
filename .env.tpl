@@ -17,7 +17,7 @@ HYPERDX_DOMAIN=op://vps/config/DOMAIN
 # `factory read sessions --live`, which need this token in their environment (exit 3 without it).
 FACTORY_TOKEN=op://mini/software-factory/FACTORY_TOKEN
 # The factory's read-only token: the OpenCode server passes it to its tool shells (packages/opencode-host serverEnv), so the
-# plan steward (agents/factory-plan) runs `factory read chain`, `factory project plan` and `factory issue show`. Never the
+# plan steward (agents/factory-plan) runs `factory read chain`, `factory plan show` and `factory issue show`. Never the
 # owner token above: a shell agent can run any command.
 FACTORY_READ_TOKEN=op://mini/software-factory/FACTORY_READ_TOKEN
 # Host (scripts/launch.sh). The API secret is also what `make deploy` writes into the CLI's env file.
