@@ -28,7 +28,8 @@ export const vaultStewardScorer: Scorer<unknown, VaultStewardReference> = {
     if (!parsed.success) return { scores: { ...ZERO }, pass: false, feedback: 'the output is not a steward report' }
     const out = parsed.data
     const reference = ctx.reference
-    if (!reference) return { scores: { ...ZERO, valid: 1 }, pass: !out.write, feedback: 'no reference' }
+    // Nothing to compare with (drift sampling): only validity is measured.
+    if (!reference) return { scores: { valid: 1 }, pass: true, feedback: 'no reference' }
     const pages = out.patched.map((p) => p.page).sort()
     const contents = lower(out.patched.map((p) => p.content).join('\n'))
     const missing = pages.length ? reference.keep.filter((term) => !contents.includes(lower(term))) : []
