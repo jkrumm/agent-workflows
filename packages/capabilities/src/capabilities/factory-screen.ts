@@ -164,7 +164,7 @@ dismiss. When unsure, promote: a lead reads the Issue and can close it, whereas 
 spam, a probe that says it is one, or a duplicate of an open Issue.`
 
 /** The rules the screen answers by: the call's system prompt, with the last-look rule on a final request. */
-export function factoryScreenSystem(request: FactoryScreenInput): string {
+function factoryScreenSystem(request: FactoryScreenInput): string {
   return INSTRUCTIONS + (request.final ? FINAL_RULE : '')
 }
 
