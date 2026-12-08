@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# The test step's image on the factory's step host (project.yaml `steps.test.dockerfile`): Ubuntu 24.04 as CI's
+# The image of `test` and `test-fast` on the factory's step host (project.yaml `steps.<name>.dockerfile`): Ubuntu 24.04 as CI's
 # `ubuntu-latest`, with what the suite runs that the factory's own image lacks: ffmpeg and ffprobe (packages/audio exercises
 # the real boundary) and zsh (the script tests run the real interpreter; with `CI` set, which a step has, a missing zsh fails
 # the file). Plus what the factory's image carries and a repo's own image must: git, jq, make, the pinned bun and the

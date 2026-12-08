@@ -12,7 +12,7 @@ ship:
 # it, so the full suite runs once per Issue instead of once per change (packages/testing/src/fast-tier.ts decides what the fast tier runs).
 checks: { fast: make check-fast, full: make check, ci: true }
 # The static checks, the test suite and the lead tier's `test-fast` may run on the factory's step host when the mini's test line would make them wait (Makefile
-# `static` and `test`, `$(call slot,<step>)`; `factory slot run` places them). Neither needs a secret or a mini service on the host:
+# `static`, `test` and `test-fast`, `$(call slot,<step>)`; `factory slot run` places them). None needs a secret or a mini service on the host:
 # `test` starts a private Postgres cluster from the image's server binaries (scripts/test-env.sh), as it does on the mini. `test` and `test-fast` name their own image because the suite also runs zsh scripts and the real ffmpeg
 # (tools/step-image/Dockerfile; CI installs both, and a step has CI set, so a missing one fails). The install and the mini-registry lint stay in
 # `make check` on the mini, and so does `usage` (the two suites that apply the usage-tracker checkout's migrations: a sibling repository
