@@ -40,14 +40,30 @@ jobs:
       # packages/audio exercises the real ffmpeg/ffprobe boundary (transcode, STT slicing, silence detection); without
       # the binaries those tests skip, and a skip on CI is coverage the gate never had. scripts/launch.sh is zsh (the
       # mini's /bin/zsh), and its tests run the real interpreter.
-      # A stuck or trickling mirror holds this step: once for over an hour, once for the full 10 minutes (Acquire timeouts
-      # only catch a stalled connection, not a slow one). Bound each network phase and retry it; the install itself runs
-      # from the local cache, unbounded, so a timeout never kills dpkg mid-unpack.
+      # The Ubuntu mirror stalls often enough to redden master, so the .deb files are cached per runner image and only the
+      # first run on a new image touches the network. Same image, same installed set: the cached files are the whole
+      # dependency closure and dpkg installs them offline.
+      - id: image
+        run: echo "id=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-debs
+          key: apt-${{ steps.image.outputs.id }}-ffmpeg-zsh
+      # On a miss: a stuck or trickling mirror held this step once for over an hour, once for the full 10 minutes (Acquire
+      # timeouts only catch a stalled connection, not a slow one). Bound each network phase and retry it; -q (not -qq)
+      # names the source that stalls. The install runs from local files, unbounded, so a timeout never kills dpkg mid-unpack.
       - run: |
+          if compgen -G "$HOME/apt-debs/*.deb" > /dev/null; then
+            sudo dpkg -i "$HOME"/apt-debs/*.deb
+            exit 0
+          fi
           apt_opts="-o Acquire::Retries=3 -o Acquire::http::Timeout=30"
+          sudo apt-get clean
           for attempt in 1 2 3; do
-            if sudo timeout 60 apt-get $apt_opts update -qq \
-              && sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get $apt_opts install -y -qq --download-only --no-install-recommends ffmpeg zsh; then
+            if sudo timeout 60 apt-get $apt_opts update -q \
+              && sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get $apt_opts install -y -q --download-only --no-install-recommends ffmpeg zsh; then
+              mkdir -p "$HOME/apt-debs"
+              cp /var/cache/apt/archives/*.deb "$HOME/apt-debs/"
               sudo DEBIAN_FRONTEND=noninteractive apt-get $apt_opts install -y -qq --no-install-recommends ffmpeg zsh
               exit 0
             fi
