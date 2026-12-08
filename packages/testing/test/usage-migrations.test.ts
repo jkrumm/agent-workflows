@@ -9,7 +9,8 @@ const root = realpathSync(mkdtempSync(join(tmpdir(), 'agw-usage-mig-')))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 function git(cwd: string, ...args: string[]) {
-  const proc = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd })
+  const config = ['user.name=t', 'user.email=t@example.com', 'commit.gpgsign=false'].flatMap((c) => ['-c', c])
+  const proc = spawnSync('git', [...config, ...args], { cwd })
   expect(proc.status).toBe(0)
 }
 
