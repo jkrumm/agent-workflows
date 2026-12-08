@@ -156,7 +156,7 @@
             "aggFn": "count",
             "alias": "Failed runs",
             "valueExpression": "",
-            "where": "ServiceName IN ('agw', 'agw-audio') AND SpanName LIKE 'agw.run %' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval') AND SpanAttributes['agw.run.status'] = 'failed' AND SpanAttributes['agw.workflow.id'] NOT LIKE 'cap.web.%' AND SpanAttributes['agw.error.message'] NOT LIKE '%\"code\":\"NOT_FOUND\"%' AND SpanAttributes['agw.error.message'] NOT LIKE '%\"code\":\"NOT_RUNNING\"%'",
+            "where": "ServiceName IN ('agw', 'agw-audio') AND SpanName LIKE 'agw.run %' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval') AND SpanAttributes['agw.run.status'] = 'failed' AND SpanAttributes['agw.workflow.id'] NOT LIKE 'cap.web.%' AND SpanAttributes['agw.error.message'] NOT LIKE '%\"code\":\"NOT_FOUND\"%' AND SpanAttributes['agw.error.message'] NOT LIKE '%\"code\":\"NOT_RUNNING\"%' AND NOT (SpanAttributes['agw.workflow.id'] = 'cap.brain.write' AND (SpanAttributes['agw.error.message'] LIKE '%\"code\":\"INVALID_INPUT\"%' OR SpanAttributes['agw.error.message'] LIKE '%\"code\":\"VAULT_CLASS_REFUSED\"%' OR SpanAttributes['agw.error.message'] LIKE '%\"code\":\"VAULT_HASH_MISMATCH\"%' OR SpanAttributes['agw.error.message'] LIKE '%\"code\":\"VAULT_CAP_REACHED\"%'))",
             "whereLanguage": "sql"
           }
         ],
@@ -237,7 +237,7 @@
         "displayType": "number",
         "connection": "Local ClickHouse",
         "source": "Traces",
-        "sqlTemplate": "SELECT count() AS dead_workflows FROM (SELECT SpanAttributes['agw.workflow.id'] AS w, count() AS runs, countIf(SpanAttributes['agw.run.status'] = 'failed') AS failed FROM $__sourceTable WHERE Timestamp > fromUnixTimestamp64Milli({endDateMilliseconds:Int64}) - INTERVAL 6 HOUR AND Timestamp <= fromUnixTimestamp64Milli({endDateMilliseconds:Int64}) AND ServiceName IN ('agw', 'agw-audio') AND SpanName LIKE 'agw.run %' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval') GROUP BY w HAVING runs >= 3 AND failed = runs)",
+        "sqlTemplate": "SELECT count() AS dead_workflows FROM (SELECT SpanAttributes['agw.workflow.id'] AS w, count() AS runs, countIf(SpanAttributes['agw.run.status'] = 'failed') AS failed FROM $__sourceTable WHERE Timestamp > fromUnixTimestamp64Milli({endDateMilliseconds:Int64}) - INTERVAL 6 HOUR AND Timestamp <= fromUnixTimestamp64Milli({endDateMilliseconds:Int64}) AND ServiceName IN ('agw', 'agw-audio') AND SpanName LIKE 'agw.run %' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval') AND NOT (SpanAttributes['agw.workflow.id'] = 'cap.brain.write' AND (SpanAttributes['agw.error.message'] LIKE '%\"code\":\"INVALID_INPUT\"%' OR SpanAttributes['agw.error.message'] LIKE '%\"code\":\"VAULT_CLASS_REFUSED\"%' OR SpanAttributes['agw.error.message'] LIKE '%\"code\":\"VAULT_HASH_MISMATCH\"%' OR SpanAttributes['agw.error.message'] LIKE '%\"code\":\"VAULT_CAP_REACHED\"%')) GROUP BY w HAVING runs >= 3 AND failed = runs)",
         "numberFormat": { "output": "number", "mantissa": 0 },
         "color": "chart-green",
         "colorRules": [{ "operator": "gte", "value": 1, "color": "chart-error", "label": "dead workflow" }]

@@ -93,12 +93,25 @@ function fetchAttributes(url: unknown, outcome: Parameters<typeof fetchFacts>[1]
 }
 
 /**
+ * The refusals of `brain.write` that judge the request. A held lock and a failed lint are not here: either can be the
+ * port or the vault being broken. The two HyperDX tiles that count failed runs name the same codes
+ * (packages/hyperdx/definitions/dashboard.json).
+ */
+const VAULT_WRITE_REFUSALS = new Set([
+  'INVALID_INPUT',
+  'VAULT_CLASS_REFUSED',
+  'VAULT_HASH_MISMATCH',
+  'VAULT_CAP_REACHED',
+])
+
+/**
  * A failure that is the answer, not a breakage: nothing is listed under the name, an on-demand local dependency is not
- * up, or a page a read asked for is gone or turned the read away. Its run fails all the same, but no span of it is an
- * error span (packages/hyperdx/README.md).
+ * up, a page a read asked for is gone or turned the read away, or a gate of the vault write port refused the request.
+ * Its run fails all the same, but no span of it is an error span (packages/hyperdx/README.md).
  */
 function isAnswer(capability: string, error: CapabilityCallError): boolean {
   if (error.code === 'NOT_FOUND' || error.code === 'NOT_RUNNING') return true
+  if (capability === 'brain.write') return VAULT_WRITE_REFUSALS.has(error.code)
   return (capability === 'web.fetch' || capability === 'web.read') && sourceRefused(error.message, error.data)
 }
 

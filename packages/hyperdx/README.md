@@ -26,25 +26,27 @@ The `agw` objects there are a copy; this directory is the one that gets applied.
 | Alert | Tile | Interval | Fires when |
 |-|-|-|-|
 | gateway silent | Gateway spans / 1 h | 1h | fewer than 1 `agw-gateway` span |
-| failed runs | Failed root runs per workflow | 1h | a workflow (not `cap.web.*`) has >= 3 failed root runs, a `NOT_FOUND` or `NOT_RUNNING` answer not counted |
+| failed runs | Failed root runs per workflow | 1h | a workflow (not `cap.web.*`) has >= 3 failed root runs, a `NOT_FOUND` or `NOT_RUNNING` answer and a refused vault write not counted |
 | failed web runs | Failed root runs per web capability | 1h | a `cap.web.*` capability has >= 20 failed root runs |
 | gateway errors | Gateway error spans | 15m | >= 5 error spans, caller `modelpick` excluded; a pool refusal (402, eval 403) is no error span |
 | error logs | Error logs / 15 min | 15m | >= 3 error-level logs of `agw`, `agw-gateway`, `agw-audio` |
 | cost | Cost, rolling 24 h | 1h | root-run `agw.cost.usd` of the last 24 h, purpose `eval` left out, above 30 USD |
-| dead workflow | Workflows with every run failed in 6 h | 1h | a workflow with >= 3 root runs in 6 h failed every one |
+| dead workflow | Workflows with every run failed in 6 h | 1h | a workflow with >= 3 root runs in 6 h failed every one, refused vault writes left out of the count |
 
 The gateway marks no refusal of its own pick as an Error (`docs/gateway.md` §Usage and telemetry): on 2026-11-30, with every
 pool out, the 402 handoff to the callers' route fallback was all 129 non-probe error spans from 09:00 to 14:55 UTC.
 
 A failed root run is `agw.run` span with `agw.run.id = agw.run.root_id`, `agw.run.status = 'failed'`, purpose not `verify`
-or `eval` (the deploy's probes fail on purpose: 136 of the 14 days' failures are `door.speech` probes). A run that ends in a capability's `NOT_FOUND` (`"code":"NOT_FOUND"` in `agw.error.message`) is not a failed run of the per-workflow tile either: asking for a part number or package nobody lists is the lookup's answer, not a breakage (2026-11-17: 23 `cap.shop.offers` runs in four minutes, every one "idealo has no product with part number …"). `NOT_RUNNING` is not counted there either: the local ClickStack is on demand, so `agw hdx query --env local` while it is down is the caller's missing step, answered with the command that starts it (2026-11-29: three such calls from two sessions fired the alert). The reason table (`Web capability failures by reason`) covers `cap.web.*` only. For any workflow, read the reasons with `agw hdx query clickstack_search` on the Traces source (its id from `clickstack_list_sources`), `whereLanguage` `sql`, `where` `SpanAttributes['agw.workflow.id'] = '<workflow>' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.run.status'] = 'failed' AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval')`, `columns` `SpanAttributes['agw.error.message'] AS error`, and a `startTime` an hour back; it lists `NOT_FOUND` and `NOT_RUNNING` too. The dead-workflow alert still fires when every run of a workflow fails, whatever the reason, so a parser that stopped finding anything is not hidden. The cost and
+or `eval` (the deploy's probes fail on purpose: 136 of the 14 days' failures are `door.speech` probes). A run that ends in a capability's `NOT_FOUND` (`"code":"NOT_FOUND"` in `agw.error.message`) is not a failed run of the per-workflow tile either: asking for a part number or package nobody lists is the lookup's answer, not a breakage (2026-11-17: 23 `cap.shop.offers` runs in four minutes, every one "idealo has no product with part number …"). `NOT_RUNNING` is not counted there either: the local ClickStack is on demand, so `agw hdx query --env local` while it is down is the caller's missing step, answered with the command that starts it (2026-11-29: three such calls from two sessions fired the alert). The reason table (`Web capability failures by reason`) covers `cap.web.*` only. For any workflow, read the reasons with `agw hdx query clickstack_search` on the Traces source (its id from `clickstack_list_sources`), `whereLanguage` `sql`, `where` `SpanAttributes['agw.workflow.id'] = '<workflow>' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.run.status'] = 'failed' AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval')`, `columns` `SpanAttributes['agw.error.message'] AS error`, and a `startTime` an hour back; it lists `NOT_FOUND` and `NOT_RUNNING` too. The dead-workflow alert still fires when every run of a workflow fails with `NOT_FOUND` or `NOT_RUNNING`, so a parser that stopped finding anything is not hidden.
+
+A request the vault write port refused (`cap.brain.write` ending in `INVALID_INPUT`, `VAULT_CLASS_REFUSED`, `VAULT_HASH_MISMATCH` or `VAULT_CAP_REACHED`) is counted by neither alert, as a run or as a failure: the gate judged the request and the port works (2026-12-08: four such refusals were the port's only runs and fired the dead-workflow alert). `VAULT_LOCKED` and `VAULT_LINT_FAILED` count. The cost and
 dead-workflow tiles are raw SQL with a fixed window anchored at `{endDateMilliseconds}`, so they hold the same number
 on the dashboard and in the alert. To silence one: `agw hdx write clickstack_save_alert` with its id and a changed
 threshold, or delete the file and the live alert; `agw hdx query clickstack_get_alert '{}'` finds the id.
 
 The tiles read the run's status, not the span's, because a failure that is the answer is a failed run and no error
 span: a capability's `NOT_FOUND` or `NOT_RUNNING`, and a `web.fetch` or `web.read` of a page that is gone (404, 410) or
-turned the read away (every `blocked (<reason>)` but `no-text` and `unsupported-type`). Its spans carry
+turned the read away (every `blocked (<reason>)` but `no-text` and `unsupported-type`), or a refused vault write. Its spans carry
 `agw.error.answer` and `agw.error.kind`, and no `error.type`, so the fleet's error-class query (in vps,
 another repo: `docs/observability.md`) counts breakages only. A `StatusCode = 'Error'` search does not list them.
 
