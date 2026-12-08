@@ -15,6 +15,7 @@ export {
   buildDigestPrompt,
   checkAnswers,
   DIGEST_ANSWERS,
+  DIGEST_INSTRUCTIONS,
   DIGEST_KINDS,
   DIGEST_TEXT_LIMITS,
   digestInput,
