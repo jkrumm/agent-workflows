@@ -92,6 +92,18 @@ describe('clips', () => {
   })
 })
 
+describe('addClip, run again', () => {
+  test('the same bytes are not stored twice', async () => {
+    await library.addClip('Anna', wav('same'))
+    expect(await library.addClip('Anna', wav('same'))).toEqual({ name: 'Anna', clips: 1 })
+    expect(
+      files()
+        .map((e) => e.name)
+        .sort(),
+    ).toEqual(['clip-1.wav', 'index.json'])
+  })
+})
+
 describe('forget', () => {
   test('leaves nothing of the person on disk, and keeps the others', async () => {
     await library.addClip('Anna', wav('a'))

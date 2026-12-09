@@ -138,6 +138,11 @@ export function createVoiceLibrary(stateDir: string): VoiceLibrary {
           lastMatch: null,
           recent: [],
         }
+        // A step run again after a crash cuts the same audio: a clip already stored is not stored twice.
+        for (const stored of person.clips) {
+          const bytes = await readFile(join(folder, stored))
+          if (Buffer.compare(bytes, wav) === 0) return { name: key, clips: person.clips.length }
+        }
         const last = Math.max(0, ...person.clips.map((c) => Number.parseInt(c.slice(5), 10)))
         const clip = `clip-${last + 1}.wav`
         await writeAtomic(join(folder, clip), wav)
