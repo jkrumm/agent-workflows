@@ -23,7 +23,8 @@ describe('podcast-produce module', () => {
       journal,
       audio: { config: testConfig('https://gateway.example.com'), env: {} },
     }
-    const built = buildWorkflows(modules, deps, () => true)
+    // The whole tree is built, so the voices module's `stateDir` is passed too (the library opens nothing at build).
+    const built = buildWorkflows(modules, { ...deps, stateDir: '/nonexistent/agw-produce-module' }, () => true)
     const byId = new Map(built.map((entry) => [entry.workflow.id, entry]))
     expect(byId.get('podcast.produce')?.internal).toBe(true)
     expect(byId.get('podcast-publish')?.internal).toBeUndefined()
