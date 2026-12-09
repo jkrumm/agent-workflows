@@ -8,6 +8,7 @@ import { createAudioScope } from '../../audio/src/scope.ts'
 import { callPrepLlm, GEMINI_PREP_SYSTEM_PROMPT } from '../../audio/src/speech/prep.ts'
 import { testDeps } from '../../audio/test/support.ts'
 import { createCapabilities } from './capabilities/index.ts'
+import type { WebDeps } from './web/index.ts'
 import { createRegistry } from './registry.ts'
 import { anthropicWire } from './transports/anthropic.ts'
 import { gatewayTransports } from './transports/index.ts'
@@ -38,8 +39,6 @@ const EXEMPT: readonly { route: RouteId; reason: string }[] = [
   { route: 'podcast.write', reason: OWN_WIRE },
   { route: 'podcast.metadata', reason: OWN_WIRE },
   { route: 'audio.tts.summary', reason: underMinimum(1_661, 'SUMMARY_SYSTEM_PROMPT') },
-  { route: 'cheap.summarize', reason: underMinimum(482, "shop.item's summary system; llm.summarize sends 302") },
-  { route: 'cheap.extract', reason: underMinimum(1_334, "steward.cluster's rules; web.read's system is 984") },
   { route: 'cheap.title', reason: underMinimum(114, "llm.title's system") },
   { route: 'eval.label.a', reason: underMinimum(2_034, "eval.label's system and prompt template") },
   { route: 'eval.judge', reason: underMinimum(1_738, "eval.judge's system, template and task line") },
@@ -50,10 +49,14 @@ const EXEMPT: readonly { route: RouteId; reason: string }[] = [
 
 interface MessagesBody {
   system?: { type: string; text: string; cache_control?: unknown }[] | string
-  messages: { content: string | { type: string; text?: string }[] }[]
+  messages: { content: string | { type: string; text?: string; cache_control?: unknown }[] }[]
 }
 
-/** What keeps a sent Messages body from caching its instructions; empty when nothing does. */
+/**
+ * What keeps a sent Messages body from caching its instructions; empty when nothing does. The cached prefix is the system
+ * blocks up to the last `cache_control` and then the user blocks up to theirs (`cacheBreaks`): a route whose fixed text is
+ * short caches the document that leads its prompt, the per-call request following it.
+ */
 function cacheProblems(body: MessagesBody): string[] {
   const blocks = Array.isArray(body.system) ? body.system : []
   const last = blocks.findLastIndex((block) => block.cache_control !== undefined)
@@ -62,9 +65,15 @@ function cacheProblems(body: MessagesBody): string[] {
     .slice(0, last + 1)
     .map((block) => block.text)
     .join('')
+  const userBlocks = body.messages.flatMap(({ content }) => (typeof content === 'string' ? [] : content))
+  const lastUser = userBlocks.findLastIndex((block) => block.cache_control !== undefined)
+  const cachedUser = userBlocks
+    .slice(0, lastUser + 1)
+    .map((block) => block.text ?? '')
+    .join('')
   const problems: string[] = []
-  if (cached.length < MIN_CHARS) {
-    problems.push(`the cached system text has ${cached.length} characters, under ${MIN_CHARS}`)
+  if (cached.length + cachedUser.length < MIN_CHARS) {
+    problems.push(`the cached text has ${cached.length + cachedUser.length} characters, under ${MIN_CHARS}`)
   }
   const user = body.messages
     .flatMap(({ content }) => (typeof content === 'string' ? [content] : content.map((block) => block.text ?? '')))
@@ -96,9 +105,9 @@ const env = () => ({
   AGW_GATEWAY_URL: gateway.url,
   AGW_VOICE_PATH: join(dir, 'voice.md'),
 })
-const registry = () => {
+const registry = (web: WebDeps = {}) => {
   const deps = { transports: gatewayTransports({ env: env(), backoffMs: 0 }), env: env() }
-  return createRegistry(createCapabilities(deps))
+  return createRegistry(createCapabilities(deps, web))
 }
 const noop = { addUsage() {} }
 
@@ -113,6 +122,19 @@ const DRIVEN: Partial<Record<RouteId, () => Promise<unknown>>> = {
       summarize: false,
     })
   },
+  // The fixed instructions are short: the text that leads the prompt is what reaches the cache.
+  'cheap.summarize': () =>
+    registry().call('llm.summarize', { text: 'A long report. '.repeat(200), maxWords: 100, style: 'paragraph' }, noop),
+  // A page past the short-page limit goes through the model; the page leads the prompt and the request follows it.
+  'cheap.extract': () =>
+    registry({
+      retry: { backoffMs: 0 },
+      resolve: async () => ['93.184.216.34'],
+      fetch: async () =>
+        new Response(`<html><body><p>${'The price is 549 euros. '.repeat(200)}</p></body></html>`, {
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        }),
+    }).call('web.read', { url: 'https://shop.example.com/page', ask: 'What is the price?' }, noop),
   'digest.items': () => registry().call('digest.items', { items: [{ id: '1', kind: 'heading', text: 'x' }] }, noop),
   // An ordinary screen's system is 1,889 characters, under the minimum; the last look adds the rule that crosses it.
   'factory.screen': () =>
@@ -229,7 +251,23 @@ describe('the checker', () => {
 
   test('fails a system under the minimum', async () => {
     const body = await send({ system: 'Answer briefly.', prompt: 'data' })
-    expect(cacheProblems(body)).toEqual([`the cached system text has 15 characters, under ${MIN_CHARS}`])
+    expect(cacheProblems(body)).toEqual([`the cached text has 15 characters, under ${MIN_CHARS}`])
+  })
+
+  test('passes a short system when the document that leads the prompt is cached', async () => {
+    const document = `<text>\n${instructions}\n</text>`
+    await anthropicWire({ env: env() }).complete(
+      {
+        model: 'fake',
+        route: 'fake.route',
+        maxOutputTokens: 100,
+        system: 'Answer briefly.',
+        prompt: `${document}\n\nSummarize it.`,
+        cacheBreaks: [document.length],
+      },
+      new AbortController().signal,
+    )
+    expect(cacheProblems(gateway.requests[0]?.body as unknown as MessagesBody)).toEqual([])
   })
 
   test('fails a user message that repeats the system text', async () => {

@@ -24,10 +24,14 @@ export const createSummarize = (deps: LlmDeps) =>
     cli: { positional: ['text'], stdin: 'text', plainField: 'summary' },
     async handler({ text, maxWords, style }, ctx) {
       const shape = style === 'bullets' ? 'a short bullet list' : 'one paragraph'
+      // The text leads and ends the cached prefix; the per-call shape and length follow it, so a second summary of the same
+      // text reads the first one's cache.
+      const document = `<text>\n${text}\n</text>`
       const { text: summary } = await complete(deps, {
         routeId: 'cheap.summarize',
         system: SYSTEM,
-        prompt: `Summarize the text below as ${shape} of at most ${maxWords} words, in the language of the text.\n\n<text>\n${text}\n</text>`,
+        prompt: `${document}\n\nSummarize the text above as ${shape} of at most ${maxWords} words, in the language of the text.`,
+        cacheBreaks: [document.length],
         ctx,
       })
       return { summary }
