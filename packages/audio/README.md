@@ -189,12 +189,54 @@ then the name; `recordMatches` keeps those counters.
 |-|-|
 | `agw audio voices list` | `{people: [{name, clips, matches, lastMatch}]}`; no clip path or byte |
 | `agw audio voices add <name> --from <audio> --at <s> [--len 12]` | cuts `len` s (1 to 30) at `at` and adds the clip |
-| `agw audio voices name <meeting> <speaker> <name>` | `meeting` is the JSON file `agw audio meeting` prints (its row comes after this one); cuts `min(12, run length)` s from the start of the speaker's longest clean run (at least 10 s, gaps under 0.8 s, no one else speaking over it) |
+| `agw audio voices name <meeting> <speaker> <name>` | `meeting` is the JSON file `agw audio meeting` prints; cuts `min(12, run length)` s from the start of the speaker's longest clean run (at least 10 s, gaps under 0.8 s, no one else speaking over it) |
 | `agw audio voices forget <name>` | deletes the person's folder and index entry |
 
-Clips never leave the mini: no export, sync or backup. `selectReferences` and `recordMatches` have no caller yet: the
-meeting flow's transcription call, which will send the clips as `speaker_references`, is a later row. A clip the person
-still holds is not stored twice, so a step run again after a crash adds nothing.
+Clips never leave the mini: no export, sync or backup. The meeting flow (below) is the one caller of `selectReferences`
+(it sends the clips to the transcription model as `speaker_references`) and of `recordMatches`. A clip the person still
+holds is not stored twice, so a step run again after a crash adds nothing. One library instance per state dir serves
+every workflow, so the voices verbs and a meeting run queue their index writes behind the same lock.
+
+## Meeting transcription
+
+`agw audio meeting --mic <path> --app <path> [--owner <name>]` turns a meeting recorded as two tracks (the owner's
+microphone, the call app's audio) into named speaker turns. The door's transcription path cannot serve it: it answers
+`{text}` only and cuts every upload into 240 s parts, and diarization cannot span parts. The workflow therefore calls the
+door's dispatch helpers itself, on `audio.stt.voxtral-small` (priced per minute), with three journaled steps so a resumed
+run never pays a track twice:
+
+1. `mic`: the microphone track, not diarized; every segment carries the owner's label (`--owner`, else
+   `MEETING_OWNER_NAME` of the process env, else `Me`).
+2. `app`: the attendee track, `diarize=true` with up to 8 reference clips from the voice library (`speaker_references`,
+   a JSON object of name to base64 WAV; most meetings matched in the last 30 days first). The same clips go on every chunk.
+3. `matches`: counts a match for each enrolled name heard in the app track.
+
+Each track is compressed to 32 kbps mono, then sent whole when it is up to 55 minutes (Voxtral v3 takes 60 per request),
+else cut into equal shares at the silence nearest each mark. Chunks and retries run one request at a time. Every HTTP call
+is one priced usage event, a failed one included. A chunk is retried once on a network error, 429, 404 or 5xx; any other
+failure, or the second one, sends that chunk to the OpenAI route (`audio.stt.openai`, through the door's part splitting),
+which gives one segment spanning the chunk: `Unknown` on the app track, the owner on the mic track. A chunk whose bytes
+plus references exceed the upload limit goes straight there. A chunk that fails there too fails the step.
+
+Speaker labels on the app track: an enrolled name is kept; each distinct (chunk, `speaker_<n>`) pair becomes
+`Speaker <k>`, counted from 1 across the meeting. Anonymous ids restart in every chunk, so they are never merged across
+chunks: a long meeting can show one voice as several `Speaker <k>`.
+
+Turns: all segments of both tracks sorted by start (ties by end, then the mic first). A segment joins the open turn when it
+has the same speaker, starts at most 10 s after the turn's end and no other speaker's segment intersects the span from the
+turn's start to the segment's end. The two tracks are not aligned or de-echoed: a voice that leaks from the app audio into
+the microphone appears on both.
+
+```text
+{turns: [{speaker, start, end, text}],                 seconds from the start of the recording, 2 decimals
+ speakers: [{speaker, seconds}],                       summed segment seconds, longest first
+ chunks: [{track, index, start, end, attempts, fallback, segments}],   attempts = Voxtral requests; segments = a count
+ appTrack: {path, segments: [{speaker, start, end}]},  what `agw audio voices name` cuts a clip from
+ costUsd}                                              null when any call was unpriced
+```
+
+Limits: Voxtral small and the OpenAI fallback only; no parallel chunk requests; no echo removal between the tracks; the
+tracks are read from absolute paths on the mini.
 
 ## Eval
 

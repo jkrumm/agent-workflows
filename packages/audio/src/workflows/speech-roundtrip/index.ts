@@ -44,7 +44,7 @@ type Spoken = { path: string; audioBytes: number; leg: Leg }
 type Heard = { text: string; leg: Leg }
 
 /** The step's usage port that also keeps what the legs report: calls, calls without a price, the price. */
-function tally(addUsage: (usage: Usage) => void) {
+export function tally(addUsage: (usage: Usage) => void) {
   const port = stepUsage(addUsage)
   const totals = { calls: 0, unpricedCalls: 0, costUsd: 0 }
   const usage: UsagePort = {

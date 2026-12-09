@@ -74,8 +74,22 @@ const recentOf = (person: Person, now: Date): string[] => {
   return person.recent.filter((at) => Date.parse(at) >= since)
 }
 
+const shared = new Map<string, VoiceLibrary>()
+
+/**
+ * The library below `stateDir`: one instance per directory, so the voices workflows and the meeting workflow, which
+ * both change the index, queue their writes behind the same lock.
+ */
 export function createVoiceLibrary(stateDir: string): VoiceLibrary {
   const root = join(stateDir, 'voices')
+  const existing = shared.get(root)
+  if (existing) return existing
+  const library = buildVoiceLibrary(root)
+  shared.set(root, library)
+  return library
+}
+
+function buildVoiceLibrary(root: string): VoiceLibrary {
   const indexPath = join(root, 'index.json')
   // One writer at a time: every method that changes the index reads it, edits it and writes it inside the queue.
   let queue: Promise<unknown> = Promise.resolve()
