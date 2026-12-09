@@ -41,6 +41,8 @@ export type AudioWorkflowDeps = HostDeps & {
   journal: { db: Pick<Pool, 'query'>; schema: string }
   /** The lanes' config, media port and env, shared with the door: the podcast's production synthesizes on them. */
   audio: Omit<AudioDeps, 'usage'>
+  /** The process's state dir: the voice library lives below it. */
+  stateDir: string
 }
 
 export interface AudioProcessOptions {
@@ -94,6 +96,7 @@ function audioProcess(options: AudioProcessOptions): ProcessDefinition {
         logger,
         journal: { db: readPool, schema: base.schema },
         audio: options.audio,
+        stateDir: config.stateDir,
       }
       return [...(await createWorkflows(deps, modules)), ...door.workflows]
     },

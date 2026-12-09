@@ -166,6 +166,35 @@ the provider's automatic prefix cache. The summary prompt is under the cacheable
 TTS and STT calls are not token-cached. Streamed Gemini usage is wrong upstream (1 token), so streamed audio is billed
 from its duration.
 
+## Voice library
+
+Reference clips of the people whose voices the meeting flow names, kept by the audio process below its state dir
+(`AGW_AUDIO_STATE_DIR`, default `~/.local/state/agent-workflows-audio`). The clips are voice samples of colleagues who
+agreed on the condition that they stay on the mini: the library is private by construction, never in git, a vault, a log
+or a run record, and the OpenCode sandbox denies the folder to agent shells.
+
+```text
+<stateDir>/voices/            mode 0700
+  index.json                  {"version":1,"people":{"<Name>":{clips,addedAt,matches,lastMatch,recent}}}
+  <lower-cased name>/         mode 0700, one per person
+    clip-<n>.wav              16 kHz mono WAV, mode 0600; at most 5 per person, a sixth deletes the oldest
+```
+
+Every write goes through a temp file and a rename. A name is a letter, then up to 39 letters, digits, `_` or `-`, unique
+ignoring case, and never `speaker_<n>` (the label of an unknown voice). `selectReferences` picks the newest clip of up to
+8 people for a transcription call, ordered by their matches in the last 30 days (`recent`), then the later `lastMatch`,
+then the name; `recordMatches` keeps those counters.
+
+| Command | Does |
+|-|-|
+| `agw audio voices list` | `{people: [{name, clips, matches, lastMatch}]}`; no clip path or byte |
+| `agw audio voices add <name> --from <audio> --at <s> [--len 12]` | cuts `len` s (1 to 30) at `at` and adds the clip |
+| `agw audio voices name <meeting> <speaker> <name>` | `meeting` is the JSON file `agw audio meeting` printed; cuts `min(12, run length)` s from the start of the speaker's longest clean run (at least 10 s, gaps under 0.8 s, no one else speaking over it) |
+| `agw audio voices forget <name>` | deletes the person's folder and index entry |
+
+Clips never leave the mini: no export, sync or backup. The only reader is the transcription call that sends them as
+`speaker_references`.
+
 ## Eval
 
 The speech and transcriptions suites were run against both arms and scored per
