@@ -10,7 +10,7 @@ import { writeAtomic } from '../workflows/podcast-produce/files.ts'
 
 const NAME_RE = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/
 /** The labels of unknown voices in a transcript: never a person's name. */
-const UNKNOWN_LABEL_RE = /^speaker[_-]?[0-9]+$/i
+export const UNKNOWN_LABEL_RE = /^speaker[_-]?[0-9]+$/i
 const MAX_CLIPS = 5
 const RECENT_DAYS = 30
 const DAY_MS = 86_400_000

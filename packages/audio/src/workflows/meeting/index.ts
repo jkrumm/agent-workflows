@@ -11,7 +11,7 @@ import { tally } from '../speech-roundtrip/index.ts'
 
 // `agw audio meeting`: a meeting recorded as two tracks (the owner's microphone, the call app's audio) becomes named
 // speaker turns. One transcription per track on Voxtral small; the attendee track is diarized with the enrolled
-// people's reference clips. Steps `mic`, `app` and `matches` are journaled, so a resumed run never pays a track twice.
+// people's reference clips. Steps `mic`, `app` and `matches` are journaled, so a resumed run never pays a finished track twice.
 
 const MEETING_VERSION = '2026-12-09.1'
 const CALLER = 'meeting'
