@@ -99,10 +99,14 @@ export const createWebRead = (deps: LlmDeps, fetchPage: ReturnType<typeof create
       const request = ask
         ? `Request: ${ask}`
         : "Request: the page's substantive content, complete, with only the page furniture removed."
+      // The page leads and ends the cached prefix; the request follows it, so a second question on the same page reads the
+      // first one's cache.
+      const document = `<page url="${page.finalUrl}"${page.title ? ` title="${page.title.replaceAll('"', "'")}"` : ''}>\n${page.text}\n</page>`
       const { text } = await complete(deps, {
         routeId: 'cheap.extract',
         system: SYSTEM,
-        prompt: `${request}\n\n<page url="${page.finalUrl}"${page.title ? ` title="${page.title.replaceAll('"', "'")}"` : ''}>\n${page.text}\n</page>`,
+        prompt: `${document}\n\n${request}`,
+        cacheBreaks: [document.length],
         ctx,
       })
       return { ...base, extract: text.trim(), condensed: true }
