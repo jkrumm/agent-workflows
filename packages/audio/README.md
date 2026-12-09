@@ -192,8 +192,9 @@ then the name; `recordMatches` keeps those counters.
 | `agw audio voices name <meeting> <speaker> <name>` | `meeting` is the JSON file `agw audio meeting` printed; cuts `min(12, run length)` s from the start of the speaker's longest clean run (at least 10 s, gaps under 0.8 s, no one else speaking over it) |
 | `agw audio voices forget <name>` | deletes the person's folder and index entry |
 
-Clips never leave the mini: no export, sync or backup. The only reader is the transcription call that sends them as
-`speaker_references`.
+Clips never leave the mini: no export, sync or backup. `selectReferences` and `recordMatches` have no caller yet: the
+meeting flow's transcription call, which will send the clips as `speaker_references`, is a later row. The same bytes are
+never stored twice, so a step run again after a crash adds nothing.
 
 ## Eval
 
