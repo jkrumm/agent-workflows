@@ -6,6 +6,9 @@
   "workspaces": [
     "packages/*"
   ],
+  "dependencies": {
+    "effect": "4.2.0"
+  },
   "devDependencies": {
     "@effect/tsgo": "0.74.4",
     "@types/bun": "1.4.5",
