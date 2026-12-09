@@ -193,8 +193,8 @@ then the name; `recordMatches` keeps those counters.
 | `agw audio voices forget <name>` | deletes the person's folder and index entry |
 
 Clips never leave the mini: no export, sync or backup. `selectReferences` and `recordMatches` have no caller yet: the
-meeting flow's transcription call, which will send the clips as `speaker_references`, is a later row. The same bytes are
-never stored twice, so a step run again after a crash adds nothing.
+meeting flow's transcription call, which will send the clips as `speaker_references`, is a later row. A clip the person
+still holds is not stored twice, so a step run again after a crash adds nothing.
 
 ## Eval
 
