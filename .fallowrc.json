@@ -6,7 +6,8 @@
     "packages/opencode-host/plugin/*/server.js",
     "packages/hyperdx/src/cli.ts",
     "packages/runtime/test/kill/worker.ts",
-    "packages/host/test/fixtures/**/*.ts"
+    "packages/host/test/fixtures/**/*.ts",
+    "packages/audio/test/fixtures/**/*.ts"
   ],
   "ignorePatterns": ["docs/spikes/**", "packages/host/src/workflows/*/eval/fixture/**"]
 }
