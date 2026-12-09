@@ -7,6 +7,7 @@ import {
   type UpstreamReply,
 } from '../transcriptions/dispatch.ts'
 import { prepareSttInput, snapBoundaries } from '../transcriptions/input.ts'
+import { UNKNOWN_LABEL_RE } from '../voices/library.ts'
 
 // One meeting track through Voxtral: compressed once, cut at silence into requests of at most 55 minutes (Voxtral v3
 // takes 60), each chunk sent on its own with the reply's segments kept. The door's transcription path cannot serve
@@ -20,8 +21,6 @@ export const MAX_CHUNK_SECONDS = 3300
 const TAIL_OVERSHOOT_SEC = 2
 const RETRY_DELAY_MS = 2000
 const UNKNOWN_SPEAKER = 'Unknown'
-/** The label of a voice Voxtral did not match: never a person's name. */
-const ANONYMOUS_LABEL = /^speaker[_-]?[0-9]+$/i
 
 export type VoiceReference = {
   name: string
@@ -223,7 +222,7 @@ export async function transcribeTrack(scope: AudioScope, options: TranscribeTrac
   const anonymous = new Map<string, number>()
   const labelOf = (chunk: number, speakerId: string | null): string => {
     if (!options.diarize) return options.label
-    if (speakerId !== null && !ANONYMOUS_LABEL.test(speakerId)) return speakerId
+    if (speakerId !== null && !UNKNOWN_LABEL_RE.test(speakerId)) return speakerId
     const key = `${chunk}:${speakerId ?? ''}`
     let k = anonymous.get(key)
     if (k === undefined) {

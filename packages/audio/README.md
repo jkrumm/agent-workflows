@@ -192,8 +192,8 @@ then the name; `recordMatches` keeps those counters.
 | `agw audio voices name <meeting> <speaker> <name>` | `meeting` is the JSON file `agw audio meeting` prints; cuts `min(12, run length)` s from the start of the speaker's longest clean run (at least 10 s, gaps under 0.8 s, no one else speaking over it) |
 | `agw audio voices forget <name>` | deletes the person's folder and index entry |
 
-Clips never leave the mini: no export, sync or backup. The meeting flow (below) is the one caller of `selectReferences`
-(it sends the clips to the transcription model as `speaker_references`) and of `recordMatches`. A clip the person still
+Clips are never exported, synced or backed up. They leave the mini only as `speaker_references` in the meeting flow's
+transcription call (below), which is the one caller of `selectReferences`, and of `recordMatches`. A clip the person still
 holds is not stored twice, so a step run again after a crash adds nothing. One library instance per state dir serves
 every workflow, so the voices verbs and a meeting run queue their index writes behind the same lock.
 
@@ -202,8 +202,8 @@ every workflow, so the voices verbs and a meeting run queue their index writes b
 `agw audio meeting --mic <path> --app <path> [--owner <name>]` turns a meeting recorded as two tracks (the owner's
 microphone, the call app's audio) into named speaker turns. The door's transcription path cannot serve it: it answers
 `{text}` only and cuts every upload into 240 s parts, and diarization cannot span parts. The workflow therefore calls the
-door's dispatch helpers itself, on `audio.stt.voxtral-small` (priced per minute), with three journaled steps so a resumed
-run never pays a track twice:
+door's dispatch helpers itself, on `audio.stt.voxtral-small` (priced per minute), with three journaled steps, so a resumed
+run never pays a finished track twice (a track that failed midway is sent again from its first chunk):
 
 1. `mic`: the microphone track, not diarized; every segment carries the owner's label (`--owner`, else
    `MEETING_OWNER_NAME` of the process env, else `Me`).
