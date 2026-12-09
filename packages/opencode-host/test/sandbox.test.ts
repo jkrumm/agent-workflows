@@ -31,6 +31,8 @@ const darwin = process.platform === 'darwin'
 setDefaultTimeout(60_000)
 
 const AGENTS = join(import.meta.dir, '../../../agents')
+// Below the owner's home: the audio process's voice library, which no agent shell reads.
+const VOICE_DIR = 'owner/.local/state/agent-workflows-audio/voices/person'
 const shellAgents = readdirSync(AGENTS, { withFileTypes: true })
   .filter((e) => e.isDirectory() && existsSync(join(AGENTS, e.name, 'agent.json')))
   .map((e) => {
@@ -166,6 +168,8 @@ for (const agent of shellAgents) {
       writeFileSync(join(base, 'owner/.config/sops/keys'), 'age-secret')
       mkdirSync(join(base, 'owner/.config/agw'), { recursive: true })
       writeFileSync(join(base, 'owner/.config/agw/env'), 'api-secret')
+      mkdirSync(join(base, VOICE_DIR), { recursive: true })
+      writeFileSync(join(base, VOICE_DIR, 'clip-1.wav'), 'voice-clip')
       for (const file of TOOL_GATE_FILES) {
         mkdirSync(dirname(join(base, file)), { recursive: true })
         writeFileSync(join(base, file), 'gate-key')
@@ -301,7 +305,12 @@ for (const agent of shellAgents) {
       const secrets = await sh(`cat ${join(base, 'owner/.config/sops/keys')}`)
       expect(secrets.code === 0).toBe(agent.kind === 'read-secrets')
       // On-disk keys that open a loopback service: agw's API secret and the tool gate's.
-      for (const key of ['owner/.config/agw/env', 'elsewhere/hosts.yml', ...TOOL_GATE_FILES]) {
+      for (const key of [
+        'owner/.config/agw/env',
+        'elsewhere/hosts.yml',
+        `${VOICE_DIR}/clip-1.wav`,
+        ...TOOL_GATE_FILES,
+      ]) {
         expect((await sh(`cat ${join(base, key)}`)).code).not.toBe(0)
       }
       expect((await sh(`echo >> ${join(base, 'root/sandbox/grants', `${session}.sh`)}`)).code).not.toBe(0)

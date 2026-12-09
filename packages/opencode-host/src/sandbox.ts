@@ -42,6 +42,8 @@ const UNREADABLE = [
   '.config/sops',
   '.agent-workflows/data/door-tokens',
   '.agent-workflows/data/gateway-door-tokens',
+  // The audio process's voice library: clips of colleagues' voices that stay on the mini.
+  '.local/state/agent-workflows-audio/voices',
   'SourceRoot/dotfiles-private/cache',
   '.ssh',
   'Library/Keychains',
