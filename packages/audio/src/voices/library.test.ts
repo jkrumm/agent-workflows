@@ -145,6 +145,14 @@ describe('selectReferences and recordMatches', () => {
     ])
   })
 
+  test('with no recent matches, the later lastMatch ranks first and a person never matched ranks last', async () => {
+    await enroll(['Ann', 'Bea', 'Cal'])
+    await library.recordMatches(['Bea'], new Date('2026-10-01T00:00:00Z'))
+    await library.recordMatches(['Cal'], new Date('2026-12-01T00:00:00Z'))
+    const far = new Date(Date.UTC(2027, 0, 2))
+    expect((await library.selectReferences(8, far)).map((r) => r.name)).toEqual(['Cal', 'Bea', 'Ann'])
+  })
+
   test('caps at max, 8 by default', async () => {
     await enroll(Array.from({ length: 10 }, (_, i) => `P${String.fromCharCode(97 + i)}`))
     expect(await library.selectReferences(8, now)).toHaveLength(8)

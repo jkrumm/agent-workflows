@@ -1,6 +1,7 @@
-import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { writeAtomic } from '../workflows/podcast-produce/files.ts'
 
 // The voice library: per-person reference clips for the meeting flow's speaker naming. Private by construction: the
 // folder is mode 0700 and every file 0600, below the audio process's state dir, which no repo, vault, log or run
@@ -65,21 +66,12 @@ function keyOf(index: Index, name: string): string | undefined {
   return Object.keys(index.people).find((key) => folderOf(key) === folder)
 }
 
+/** A person never matched ranks below everyone ever matched. */
+const lastMatchMs = (person: Person): number => (person.lastMatch === null ? -Infinity : Date.parse(person.lastMatch))
+
 const recentOf = (person: Person, now: Date): string[] => {
   const since = now.getTime() - RECENT_DAYS * DAY_MS
   return person.recent.filter((at) => Date.parse(at) >= since)
-}
-
-/** Atomic write: a temp file in the same folder (0600), then a rename. */
-async function writeAtomic(path: string, data: Uint8Array | string): Promise<void> {
-  const tmp = `${path}.tmp-${crypto.randomUUID()}`
-  try {
-    await writeFile(tmp, data, { mode: 0o600 })
-    await rename(tmp, path)
-  } catch (error) {
-    await rm(tmp, { force: true })
-    throw error
-  }
 }
 
 export function createVoiceLibrary(stateDir: string): VoiceLibrary {
@@ -173,7 +165,7 @@ export function createVoiceLibrary(stateDir: string): VoiceLibrary {
           .sort(
             (a, b) =>
               b.heard - a.heard ||
-              Date.parse(b.p.lastMatch ?? '') - Date.parse(a.p.lastMatch ?? '') ||
+              lastMatchMs(b.p) - lastMatchMs(a.p) ||
               folderOf(a.name).localeCompare(folderOf(b.name)),
           )
           .slice(0, Math.max(0, max))

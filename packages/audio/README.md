@@ -189,7 +189,7 @@ then the name; `recordMatches` keeps those counters.
 |-|-|
 | `agw audio voices list` | `{people: [{name, clips, matches, lastMatch}]}`; no clip path or byte |
 | `agw audio voices add <name> --from <audio> --at <s> [--len 12]` | cuts `len` s (1 to 30) at `at` and adds the clip |
-| `agw audio voices name <meeting> <speaker> <name>` | `meeting` is the JSON file `agw audio meeting` printed; cuts `min(12, run length)` s from the start of the speaker's longest clean run (at least 10 s, gaps under 0.8 s, no one else speaking over it) |
+| `agw audio voices name <meeting> <speaker> <name>` | `meeting` is the JSON file `agw audio meeting` prints (its row comes after this one); cuts `min(12, run length)` s from the start of the speaker's longest clean run (at least 10 s, gaps under 0.8 s, no one else speaking over it) |
 | `agw audio voices forget <name>` | deletes the person's folder and index entry |
 
 Clips never leave the mini: no export, sync or backup. `selectReferences` and `recordMatches` have no caller yet: the
