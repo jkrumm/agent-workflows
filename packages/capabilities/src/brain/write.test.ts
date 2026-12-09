@@ -86,11 +86,11 @@ const page = (path: string, content: string, extra: Record<string, unknown> = {}
   ...extra,
 })
 
-async function refusal(call: Promise<unknown>): Promise<{ code: string }> {
+async function refusal(call: Promise<unknown>): Promise<{ code: string; message: string }> {
   try {
     await call
   } catch (error) {
-    return error as { code: string }
+    return error as { code: string; message: string }
   }
   throw new Error('the write was not refused')
 }
@@ -273,11 +273,30 @@ describe('brain.write gates', () => {
         const out = await write.call(page(`Areas/Documents/d${i}.md`, `doc ${i}\n`))
         expect(out.committed).toBe(true)
       }
-      const error = await refusal(write.call(page('Records/r.md', 'record\n')))
+      const error = await refusal(write.call(page('Areas/Documents/d4.md', 'doc 4\n')))
       expect(error.code).toBe('VAULT_CAP_REACHED')
-      expect(existsSync(join(vault, 'Records'))).toBe(false)
-      // A knowledge page is not capped.
+      expect(error.message).toContain('derived')
+      expect(existsSync(join(vault, 'Areas/Documents/d4.md'))).toBe(false)
+      // A records page has a cap of its own; a knowledge page is not capped.
+      expect((await write.call(page('Records/r.md', 'record\n'))).committed).toBe(true)
       expect((await write.call(page('wiki/page.md', 'still open\n'))).committed).toBe(true)
+    },
+    SLOW,
+  )
+
+  test(
+    'the 11th records commit in 24 hours is refused',
+    async () => {
+      const { vault, write } = makeVault()
+      for (let i = 1; i <= 10; i++) {
+        const out = await write.call(page(`Records/r${i}.md`, `record ${i}\n`))
+        expect(out.committed).toBe(true)
+      }
+      const error = await refusal(write.call(page('Records/r11.md', 'record 11\n')))
+      expect(error.code).toBe('VAULT_CAP_REACHED')
+      expect(error.message).toContain('records')
+      expect(existsSync(join(vault, 'Records/r11.md'))).toBe(false)
+      expect((await write.call(page('Areas/Documents/d.md', 'doc\n'))).committed).toBe(true)
     },
     SLOW,
   )
@@ -302,10 +321,24 @@ describe('brain.write gates', () => {
     'the caps count from the trailers of commits made outside the port too',
     async () => {
       const { vault, write } = makeVault()
-      for (let i = 0; i < 3; i++)
+      for (let i = 0; i < 10; i++)
         git(vault, 'commit', '-q', '--allow-empty', '-m', 'steward', '-m', 'Vault-Port: records')
+      const error = await refusal(write.call(page('Records/r.md', 'record\n')))
+      expect(error.code).toBe('VAULT_CAP_REACHED')
+      expect((await write.call(page('Areas/Documents/d.md', 'doc\n'))).committed).toBe(true)
+    },
+    SLOW,
+  )
+
+  test(
+    'derived trailers of commits made outside the port count against the derived cap only',
+    async () => {
+      const { vault, write } = makeVault()
+      for (let i = 0; i < 3; i++)
+        git(vault, 'commit', '-q', '--allow-empty', '-m', 'steward', '-m', 'Vault-Port: derived')
       const error = await refusal(write.call(page('Areas/Documents/d.md', 'doc\n')))
       expect(error.code).toBe('VAULT_CAP_REACHED')
+      expect((await write.call(page('Records/r.md', 'record\n'))).committed).toBe(true)
     },
     SLOW,
   )

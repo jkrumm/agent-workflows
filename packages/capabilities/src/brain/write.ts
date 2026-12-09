@@ -48,11 +48,14 @@ const LOCK_TTL_MS = 10 * 60_000
 /** brain-sync's own rule: a lock without a pid file younger than this is a run still claiming it. */
 const PIDLESS_GRACE_MS = 60_000
 const DAY_MS = 24 * 60 * 60_000
-/** At most this many `derived` or `records` commits in the last 24 hours. */
+/** At most this many `derived` commits in the last 24 hours. */
 export const DERIVED_CAP = 3
+/** At most this many `records` commits in the last 24 hours, counted apart from `derived`. */
+export const RECORDS_CAP = 10
 /** At most this many patches (a write with `--expect-hash`) in the last 7 days. */
 export const PATCH_CAP = 5
-const CAPPED_CLASSES = new Set(['derived', 'records'])
+const CLASS_CAPS = { derived: DERIVED_CAP, records: RECORDS_CAP } as const
+const CAPPED_CLASSES = Object.keys(CLASS_CAPS) as (keyof typeof CLASS_CAPS)[]
 const GIT_TIMEOUT_MS = 60_000
 const LINT_TIMEOUT_MS = 120_000
 const MAX_CONTENT_CHARS = 2_000_000
@@ -285,9 +288,9 @@ function portValues(classes: VaultClass[], patch: boolean): string[] {
 
 /** Gate 4: the caps, counted from the trailers of HEAD's history in the last 7 days. */
 async function capGate(repo: Repo, values: string[], now: number): Promise<void> {
-  const capped = values.some((v) => CAPPED_CLASSES.has(v))
+  const capped = CAPPED_CLASSES.filter((c) => values.includes(c))
   const patch = values.includes('patch')
-  if (!capped && !patch) return
+  if (capped.length === 0 && !patch) return
   const since = new Date(now - 7 * DAY_MS).toISOString()
   const out = await git(repo, [
     'log',
@@ -307,10 +310,10 @@ async function capGate(repo: Repo, values: string[], now: number): Promise<void>
           return { at: Number(ct) * 1000, values: trailers.split(',').map((v) => v.trim().toLowerCase()) }
         })
     : []
-  if (capped) {
-    const n = commits.filter((c) => c.at > now - DAY_MS && c.values.some((v) => CAPPED_CLASSES.has(v))).length
-    if (n >= DERIVED_CAP)
-      throw fail('VAULT_CAP_REACHED', `${n} derived or records commits in the last 24 hours: the cap is ${DERIVED_CAP}`)
+  for (const cls of capped) {
+    const n = commits.filter((c) => c.at > now - DAY_MS && c.values.includes(cls)).length
+    if (n >= CLASS_CAPS[cls])
+      throw fail('VAULT_CAP_REACHED', `${n} ${cls} commits in the last 24 hours: the cap is ${CLASS_CAPS[cls]}`)
   }
   if (patch) {
     const n = commits.filter((c) => c.at > now - 7 * DAY_MS && c.values.includes('patch')).length
