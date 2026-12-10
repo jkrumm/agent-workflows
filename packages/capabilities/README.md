@@ -330,10 +330,10 @@ checkout's processes inherit
 `PATH`, `HOME`, the user, locale and `TMPDIR` only, none of the host's secrets. It is not a sandbox: name only a checkout
 you would run.
 
-**What is readable.** The vault's class map is the gate (`vault.ts`, `readable`): a `.md` file whose most-specific class has `agentRead: true`, with no dotdir, dotfile or `node_modules` segment, for search and for read alike. A path in no class is refused, so a class the map does not allow stays out, and `logs` (`Logs/**`, `**/*.log`) never gets out. Every comparison is case-insensitive (the vault lives on a case-insensitive file system: `INBOX`, `NODE_MODULES` and `.MD` are the same names). A vault without the map keeps the fallback positive list: a `.md` under `wiki/`, `Areas/` or `Projects/`, or the root `index.md`.
+**What is readable.** The vault's class map is the gate (`vault.ts`, `readable`): a `.md` file whose most-specific class has `agentRead: true`, with no dotdir, dotfile or `node_modules` segment, for search and for read alike. A path in no class is refused, so a class the map does not allow stays out, and `logs` (`Logs/**`, `**/*.log`) stays out only because the map sets it `agentRead: false`. Every comparison is case-insensitive (the vault lives on a case-insensitive file system: `INBOX`, `NODE_MODULES` and `.MD` are the same names). A vault without the map keeps the fallback positive list: a `.md` under `wiki/`, `Areas/` or `Projects/`, or the root `index.md`.
 
 The class map, `.scripts/vault-classes.json`, is loaded on each call. A missing file keeps the fallback positive list; a
-malformed or unreadable file fails with `NOT_CONFIGURED`.
+malformed or unreadable file, or one that declares no classes, fails with `NOT_CONFIGURED`.
 
 **What cannot get out.** A request path is refused when it is empty, holds a NUL or a backslash, is absolute, has a `..`
 segment, is not `.md`, or is not in the readable set; percent escapes are not decoded (`%2e%2e` is a file name, which does
