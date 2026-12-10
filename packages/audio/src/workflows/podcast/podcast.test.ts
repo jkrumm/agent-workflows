@@ -462,7 +462,7 @@ describe('podcast workflow', () => {
 
 describe('podcast input', () => {
   test('clamps minutes, defaults the flags and the series, as legacy did', () => {
-    const parsed = PodcastInput.parse({ source: 'x', minutes: 500, series: '  ' })
+    const parsed = PodcastInput.parse({ source: 'Ein kurzer Text.', minutes: 500, series: '  ' })
     expect(parsed).toMatchObject({
       minutes: MAX_MINUTES,
       series: 'Brain Sonderausgabe',
@@ -474,8 +474,8 @@ describe('podcast input', () => {
       brainNote: true,
       sourcePaths: [],
     })
-    expect(PodcastInput.parse({ source: 'x', minutes: 1 }).minutes).toBe(MIN_MINUTES)
-    expect(PodcastInput.parse({ source: 'x' }).minutes).toBe(20)
+    expect(PodcastInput.parse({ source: 'Ein kurzer Text.', minutes: 1 }).minutes).toBe(MIN_MINUTES)
+    expect(PodcastInput.parse({ source: 'Ein kurzer Text.' }).minutes).toBe(20)
   })
 
   test('refuses what legacy refused: no source, more than 20 paths, a blank path, an unknown language, a long source', () => {
@@ -484,9 +484,15 @@ describe('podcast input', () => {
       false,
     )
     expect(PodcastInput.safeParse({ sourcePaths: [' '] }).success).toBe(false)
-    expect(PodcastInput.safeParse({ source: 'x', language: 'fr' }).success).toBe(false)
-    expect(PodcastInput.safeParse({ source: 'x'.repeat(200_001) }).success).toBe(false)
-    expect(PodcastInput.safeParse({ source: 'x', unknown: 1 }).success).toBe(false)
+    expect(PodcastInput.safeParse({ source: 'Ein kurzer Text.', language: 'fr' }).success).toBe(false)
+    expect(PodcastInput.safeParse({ source: 'x '.repeat(100_001) }).success).toBe(false)
+    expect(PodcastInput.safeParse({ source: 'Ein kurzer Text.', unknown: 1 }).success).toBe(false)
     expect(PodcastInput.safeParse({ sourcePaths: ['Areas/a.md'] }).success).toBe(true)
+  })
+
+  test('refuses a one-word source with no notes named, so a stray subcommand word starts no run', () => {
+    expect(PodcastInput.safeParse({ source: 'list' }).success).toBe(false)
+    expect(PodcastInput.safeParse({ source: 'list', sourcePaths: ['Areas/a.md'] }).success).toBe(true)
+    expect(PodcastInput.safeParse({ source: 'Notizen zum Kompost' }).success).toBe(true)
   })
 })

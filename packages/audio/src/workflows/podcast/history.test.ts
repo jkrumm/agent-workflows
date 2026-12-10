@@ -71,7 +71,7 @@ describe('postgresHistory', () => {
     await rt.open()
     let prodRun: string
     try {
-      const input = { source: 'Notizen.', series: 'Show', research: false }
+      const input = { source: 'Notizen zum Kompost im Balkonkasten.', series: 'Show', research: false }
       prodRun = (await rt.start(podcast, input, { purpose: 'prod' })).runId
       expect((await rt.wait(prodRun)).status).toBe('done')
       // An eval run of the same series is not part of the show.
