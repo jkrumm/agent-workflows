@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 // included), symlink-safe. Deliberately wider than the vault capability the research agent's tools use (`wiki/`,
 // `Areas/`, `Projects/` only): the source is the caller's own choice of notes (an `Inbox/` draft included), the agent's
 // reads are the model's. A symlinked note may also resolve to a markdown note in a sibling repo under the vault's
-// parent (`~/SourceRoot`); anywhere else a symlink is refused. A note is never cut: one above the source limit fails
+// parent directory (`~/SourceRoot` by default); anywhere else a symlink is refused. A note is never cut: one above the source limit fails
 // the run with a clear error.
 
 /** Legacy's limit on the whole source; a single note above it can never fit. */
