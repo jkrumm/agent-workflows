@@ -48,6 +48,8 @@ export interface EditorialInput {
   /** Requested length — a hint unless `pinMinutes`. */
   minutes: number
   pinMinutes: boolean
+  /** Above 1 the request is a series: one brief for all parts, `minutes` per part. */
+  parts?: number
   bounds: { minMinutes: number; maxMinutes: number }
   series: string
   hosts: [PodcastHost, PodcastHost]
@@ -247,6 +249,11 @@ export function parseEpisodeBrief(
 // Prompt
 // ---------------------------------------------------------------------------
 
+function seriesRule(parts: number): string {
+  if (parts <= 1) return ''
+  return `\n\nThis request is a SERIES of ${parts} parts, each its own episode, planned by you in ONE brief. "minutes" and "segments" are PER PART; format, roles, tone, humor and rhythm hold for all parts; "opening" is how part 1 starts and "closing" how part ${parts} ends (the hand-overs between parts are the writers' room's). List the asks of the whole series.`
+}
+
 export function editorialSystemPrompt(input: EditorialInput): string {
   const [hostA, hostB] = input.hosts
   const languageLabel = LANGUAGE_LABEL[input.language]
@@ -268,7 +275,7 @@ Do not invent drama. Do not invent a hook. Do not schedule jokes. Do not reach f
 
 Hosts: A = ${hostA.name}, B = ${hostB.name}. Their personalities are in the show bible; what each of them IS in this episode is your call.
 
-${lengthRule}
+${lengthRule}${seriesRule(input.parts ?? 1)}
 
 Decide, and return as JSON:
 - format: a free name for this episode's form, in ${languageLabel} ("Erklärstück", "Streitgespräch", "Kurzbriefing", "Interview", whatever fits). Not from a menu.

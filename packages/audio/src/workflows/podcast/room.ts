@@ -28,6 +28,7 @@ import {
   segmentNotesFor,
   withAssignedAsks,
 } from './script.ts'
+import { dropRepeatedFacts, parseSeriesOutline, seriesOutlineInstruction } from './series.ts'
 
 // The writers' room stages as the workflow's steps call them, one unit of work each (legacy `writePodcastScript`,
 // `reviewEpisode`, `reviseSegments`, split so every segment, review and revision is its own journaled step).
@@ -71,6 +72,53 @@ export function planOutline(
         ),
         req.episodeBrief.asks ?? [],
       ),
+  )
+}
+
+/** The series outline: one call for every part, then each part treated as `planOutline` treats the one it plans. */
+export function planSeriesOutline(
+  llm: Llm,
+  params: {
+    req: PodcastScriptRequest
+    house: House
+    parts: number
+    segmentCount: number
+    /** Per part. */
+    targetWords: number
+    maxSegments: number
+  },
+): Promise<Outline[]> {
+  const { req, house, parts, segmentCount, targetWords, maxSegments } = params
+  return callAndParse(
+    'outline',
+    (attempt) =>
+      llm.call({
+        route: 'podcast.outline',
+        systemPrompt:
+          outlinePrompt(req, segmentCount, targetWords, house.showBible, house.voice) +
+          seriesOutlineInstruction(parts, segmentCount, targetWords),
+        userContent: buildOutlineUserContent(req),
+        maxCompletionTokens: writerBudget(8000 * parts, attempt),
+        stage: 'outline',
+        retryOnTruncation: true,
+      }),
+    (raw) => {
+      const outlines = dropRepeatedFacts(
+        parseSeriesOutline(raw, parts).map((outline) =>
+          normalizeOutlineTargets(
+            pruneUnrequestedDevices(capSegments(outline, maxSegments), req.episodeBrief),
+            targetWords,
+          ),
+        ),
+      )
+      // Every ask is owed once in the series, not once per part: assigned over all segments, then split again.
+      const all = withAssignedAsks(
+        { ...(outlines[0] as Outline), segments: outlines.flatMap((o) => o.segments) },
+        req.episodeBrief.asks ?? [],
+      ).segments
+      let from = 0
+      return outlines.map((o) => ({ ...o, segments: all.slice(from, (from += o.segments.length)) }))
+    },
   )
 }
 

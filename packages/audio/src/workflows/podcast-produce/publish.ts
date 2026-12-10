@@ -25,7 +25,10 @@ import { setProduceLogger } from './log.ts'
 const PUBLISH_VERSION = '2026-10-29.1'
 
 const PublishInput = z
-  .object({ runId: z.string().min(1).describe('The podcast run (or its podcast.produce child) to publish') })
+  .object({
+    runId: z.string().min(1).describe('The podcast run (or its podcast.produce child) to publish'),
+    part: z.number().int().min(1).optional().describe('The part of a series run to publish'),
+  })
   .strict()
 
 const PublishOutput = z.object({
@@ -57,11 +60,18 @@ export function createPublishWorkflow(deps: PublishDeps) {
   const config: ProduceConfig = { ...produceConfigFromEnv(), ...deps.config }
   if (deps.logger) setProduceLogger(deps.logger)
 
-  async function run(ctx: Ctx, { runId }: z.output<typeof PublishInput>) {
+  async function run(ctx: Ctx, { runId, part }: z.output<typeof PublishInput>) {
     const loaded = (await ctx.step('load', async () => {
-      const produced = await deps.journal.producedRun(runId)
-      if (!produced) throw new WorkflowError('invalid_input', `no finished podcast.produce run for "${runId}"`)
+      const produced = await deps.journal.producedRun(runId, part)
+      if (!produced) {
+        const which = part === undefined ? '' : ` part ${part}`
+        throw new WorkflowError('invalid_input', `no finished podcast.produce run for "${runId}"${which}`)
+      }
       const input = ProduceInput.safeParse(produced.input)
+      // A series run holds several episodes: the newest one is not the one the caller means.
+      if (part === undefined && produced.id !== runId && input.success && input.data.part) {
+        throw new WorkflowError('invalid_input', `"${runId}" is a series of ${input.data.part.total}: name --part`)
+      }
       const plan = produced.steps.plan as Loaded['plan'] | undefined
       const master = produced.steps.master as Loaded['master'] | undefined
       if (!input.success || !plan?.filename || !master?.mp3) {

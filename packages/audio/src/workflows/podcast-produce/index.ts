@@ -329,7 +329,8 @@ export function createProduceWorkflows(deps: ProduceDeps) {
         return json({
           lane,
           ...planned,
-          track: (await deps.journal.episodesInSeries(input.request.series)) + 1,
+          // The series' run is not done yet, so its earlier parts are not in the count: the part number adds them.
+          track: (await deps.journal.episodesInSeries(input.request.series)) + (input.part?.number ?? 1),
           date,
           filename: episodeFilename(date, input.metadata.title, input.episode.id),
         } satisfies Plan)

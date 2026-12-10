@@ -38,6 +38,20 @@ export interface PodcastScriptRequest {
   dossier: Dossier
   /** The editor's decision for THIS episode: shape, roles, tone, humor, rhythm, length. Binding. */
   episodeBrief: EpisodeBrief
+  /** Set when this episode is one part of a series. */
+  part?: SeriesPart
+}
+
+export interface SeriesPart {
+  /** 1-based. */
+  number: number
+  total: number
+  /** What the earlier parts told, one line per segment. */
+  covered: string[]
+  /** What the later parts will tell, one line per segment. */
+  ahead: string[]
+  /** The last spoken lines of the previous part; empty in part 1. */
+  previousEnding: string
 }
 
 export interface ScriptTurn {
@@ -582,7 +596,23 @@ function renderEpisodeBrief(req: PodcastScriptRequest): string {
   if (brief.avoid.length > 0)
     lines.push(`- Avoid (patterns from recent episodes, do not repeat them): ${brief.avoid.join('; ')}`)
   if (brief.glossaryPolicy.trim()) lines.push(`- Unfamiliar names and terms: ${brief.glossaryPolicy}`)
+  if (req.part) lines.push(...seriesLines(req.part))
   return lines.join('\n')
+}
+
+/** Where this part sits in its series: what not to tell again, what to leave alone, where to pick up. */
+function seriesLines(part: SeriesPart): string[] {
+  const list = (items: string[]) => items.map((item) => `  • ${item}`).join('\n')
+  const lines = [`- Series: this episode is PART ${part.number} OF ${part.total} of one series.`]
+  if (part.covered.length > 0)
+    lines.push(
+      `- Already told in earlier parts (do not tell it again; a half-sentence reference at most):\n${list(part.covered)}`,
+    )
+  if (part.ahead.length > 0)
+    lines.push(`- Told in later parts (do not tell it here; name it at the hand-over at most):\n${list(part.ahead)}`)
+  if (part.previousEnding)
+    lines.push(`- How part ${part.number - 1} ended (pick it up, never repeat it):\n${part.previousEnding}`)
+  return lines
 }
 
 /** The shared, non-negotiable rules — identical for the outline and every segment call. */
@@ -1023,7 +1053,7 @@ function metadataPrompt(req: PodcastScriptRequest): string {
 - genres: 1 to 3 short English genre labels.
 - chapters: exactly one entry per segment, in order, each a short chapter title (max 6 words) in ${languageLabel} that reflects what actually happens in that segment.
 - topics: 3 to 6 short labels (one to three words each) naming what this episode is actually about. These go into the archive, so a later episode can see what has already been covered — not marketing copy.
-You never rewrite the script — you only produce metadata about it.
+You never rewrite the script — you only produce metadata about it.${req.part ? `\nThis is part ${req.part.number} of ${req.part.total} of a series: title, description and cover are about THIS part's content. The title carries no part number or "Teil"/"Part" label — it is added in code.` : ''}
 
 Return STRICT JSON only, no markdown, no commentary:
 {"title":"<episode title>","description":"<2-4 sentence show-notes description in ${languageLabel}>","cover_prompt":"<English image brief>","genres":["..."],"topics":["<short label>"],"chapters":[{"segment":<0-based segment index>,"title":"<chapter title, max 6 words>"}]}`

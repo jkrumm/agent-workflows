@@ -14,6 +14,8 @@ export const ProduceInput = z.object({
     /** ISO timestamp of the run's start. */
     createdAt: z.string(),
   }),
+  /** Set when the episode is one part of a series (1-based). */
+  part: z.object({ number: z.number(), total: z.number() }).optional(),
   /** The locked script (legacy `script.json` minus the metadata fields, which travel in `metadata`). */
   script: z.object({
     language: Language,

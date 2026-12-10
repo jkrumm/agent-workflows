@@ -14,7 +14,7 @@ export interface ProducedRun {
 }
 
 export interface ProduceJournal {
-  /** Finished episodes of `series` so far: done root `podcast` runs of purpose `prod` plus the imported legacy ones. */
+  /** Finished episodes of `series` so far: the parts of done root `prod` `podcast` runs plus the imported legacy ones. */
   episodesInSeries(series: string): Promise<number>
   /** The spend recorded on this run's steps and its children's (the per-unit synth runs). */
   runCost(runId: string): Promise<Spent>
@@ -23,8 +23,11 @@ export interface ProduceJournal {
    * room's `produceUsd` reads it. Research runs are roots of their own and not in it, as legacy's `costUsd` was not.
    */
   episodeCost(runId: string): Promise<Spent>
-  /** The newest done `podcast.produce` run that is `runId` itself or a child of the `podcast` run `runId`; else null. */
-  producedRun(runId: string): Promise<ProducedRun | null>
+  /**
+   * The newest done `podcast.produce` run that is `runId` itself or a child of the `podcast` run `runId`, of series part
+   * `part` when given (a single episode is part 1); else null.
+   */
+  producedRun(runId: string, part?: number): Promise<ProducedRun | null>
 }
 
 const PRODUCE_WORKFLOW_ID = 'podcast.produce'
@@ -35,7 +38,7 @@ export function postgresProduceJournal(db: Queryable, schema: string): ProduceJo
   return {
     async episodesInSeries(series) {
       const { rows } = await db.query<{ n: number | string }>(
-        `select (select count(*) from ${s}.runs r
+        `select (select coalesce(sum(coalesce(jsonb_array_length(r.output->'parts'), 1)), 0) from ${s}.runs r
                   where r.workflow = 'podcast' and r.status = 'done' and r.parent_id is null and r.purpose = 'prod'
                     and r.input->>'series' = $1)
               + (select count(*) from ${s}.podcast_episodes e where e.series = $1) as n`,
@@ -61,12 +64,13 @@ export function postgresProduceJournal(db: Queryable, schema: string): ProduceJo
       )
       return { usd: Number(rows[0]?.usd ?? 0), unpriced: Number(rows[0]?.unpriced ?? 0) }
     },
-    async producedRun(runId) {
+    async producedRun(runId, part) {
       const runs = await db.query<{ id: string; input: unknown }>(
         `select id, input from ${s}.runs
           where workflow = $1 and status = 'done' and (id = $2 or parent_id = $2)
+            and ($3::int is null or coalesce((input->'part'->>'number')::int, 1) = $3::int)
           order by created_at desc limit 1`,
-        [PRODUCE_WORKFLOW_ID, runId],
+        [PRODUCE_WORKFLOW_ID, runId, part ?? null],
       )
       const run = runs.rows[0]
       if (!run) return null

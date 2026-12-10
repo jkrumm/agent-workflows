@@ -6,7 +6,8 @@ import { z } from 'zod'
 /** audio-gateway `podcasts.ts`: MAX_SOURCE_CHARS, MIN_MINUTES, MAX_MINUTES; `config.ts`: the defaults. */
 export const MAX_SOURCE_CHARS = 200_000
 export const MIN_MINUTES = 3
-export const MAX_MINUTES = 60
+export const MAX_MINUTES = 120
+export const MAX_PARTS = 6
 const DEFAULT_MINUTES = 20
 const MAX_SOURCE_PATHS = 20
 const DEFAULT_SERIES = 'Brain Sonderausgabe'
@@ -32,7 +33,14 @@ export const PodcastInput = z
       .number()
       .default(DEFAULT_MINUTES)
       .transform((m) => Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, m)))
-      .describe(`Requested length, clamped to ${MIN_MINUTES}..${MAX_MINUTES}`),
+      .describe(`Requested length per episode, clamped to ${MIN_MINUTES}..${MAX_MINUTES}`),
+    parts: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_PARTS)
+      .default(1)
+      .describe(`Episodes of one series (1..${MAX_PARTS}) from one outline, each \`minutes\` long`),
     series: z
       .string()
       .default('')
@@ -119,7 +127,20 @@ export const ProduceResult = z.looseObject({
   chapters: z.array(z.object({ title: z.string(), startMs: z.number() })).optional(),
 })
 
+/** One episode of the run: the run's only one, or part k of a series. */
+const Part = z.object({
+  part: z.number(),
+  title: z.string(),
+  description: z.string(),
+  chapters: z.array(Chapter),
+  profile: Profile,
+  produce: ProduceResult.nullable(),
+})
+export type PodcastPart = z.output<typeof Part>
+
 export const PodcastOutput = z.object({
+  /** `title` down to `profile`, and `produce`, are the first part's; `parts` lists every one. */
+  parts: z.array(Part),
   title: z.string(),
   description: z.string(),
   /** With start times when the produce stage ran, else the chapter titles alone. */

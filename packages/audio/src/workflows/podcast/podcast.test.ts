@@ -185,6 +185,63 @@ describe('podcast workflow', () => {
     }
   })
 
+  test('a series: one editorial pass and outline, three scripts and three produced episodes', async () => {
+    const room = fakeRoom({ segments: 2 })
+    const produced: ProduceInputValue[] = []
+    const podcast = createPodcastWorkflow({
+      journal,
+      history: fakeHistory(),
+      models: room,
+      produce: stubProduce(produced),
+      config: config({ agentic: false }),
+    })
+    const rt = testRuntime({ schema: db.schema, workflows: [podcast] })
+    await rt.open()
+    try {
+      const { runId } = await rt.start(podcast, { ...REQUEST, research: false, parts: 3 }, { purpose: 'build' })
+      const result = await rt.wait(runId)
+      expect(result.status).toBe('done')
+
+      expect(room.count('editorial')).toBe(1)
+      expect(room.count('outline')).toBe(1)
+      const steps = (await sql.steps(runId)).map((s) => s.step_id)
+      for (const id of ['outline:series', 'p1:script', 'p2:script', 'p3:script', 'p3:segment:1', 'p3:produce']) {
+        expect(steps).toContain(id)
+      }
+
+      expect(produced.map((p) => p.episode.id)).toEqual([runId, `${runId}-p2`, `${runId}-p3`])
+      expect(produced.map((p) => p.part)).toEqual([1, 2, 3].map((number) => ({ number, total: 3 })))
+      expect(produced.map((p) => p.metadata.title)).toEqual([1, 2, 3].map((n) => `Teil ${n}/3: Final title`))
+      expect(new Set(produced.map((p) => p.request.series)).size).toBe(1)
+      for (const [i, input] of produced.entries()) {
+        const spoken = input.script.segments.flatMap((s) => s.turns.map((turn) => turn.text)).join(' ')
+        expect(spoken).toContain(`of part ${i + 1}`)
+      }
+
+      // Part 2's writers know what part 1 told and how it ended; only the last part keeps the research's close.
+      const second = room.systems.find((s) => s.includes('ONE SEGMENT (1 of 2)') && s.includes('PART 2 OF 3')) ?? ''
+      expect(second).toContain('A short pick-up of part 1')
+      expect(second).toContain('Fact of part 1')
+      expect(second).toContain('How part 1 ended')
+      const closing = room.systems.find((s) => s.includes('ONE SEGMENT (2 of 2)') && s.includes('PART 2 OF 3')) ?? ''
+      expect(closing).toContain('Hand over to part 3 ("Outline title 3")')
+
+      // A fact two parts claimed stays with the first.
+      const outlines = (await sql.step(runId, 'outline:series'))?.output as {
+        segments: { keyFacts: string[] }[]
+      }[]
+      expect(
+        outlines.flatMap((o) => o.segments.flatMap((s) => s.keyFacts)).filter((f) => f === 'A shared fact'),
+      ).toEqual(['A shared fact'])
+
+      const output = result.output as { title: string; parts: { part: number; title: string }[] }
+      expect(output.title).toBe('Teil 1/3: Final title')
+      expect(output.parts.map((p) => p.part)).toEqual([1, 2, 3])
+    } finally {
+      await rt.close()
+    }
+  })
+
   test('resume after a kill between segments re-runs no finished segment', async () => {
     let release: () => void = () => {}
     const gate = new Promise<void>((resolve) => {
@@ -461,6 +518,13 @@ describe('podcast workflow', () => {
 })
 
 describe('podcast input', () => {
+  test('takes 90 minutes as asked, and 1 to 6 parts', () => {
+    expect(PodcastInput.parse({ source: 'x', minutes: 90 })).toMatchObject({ minutes: 90, parts: 1 })
+    expect(MAX_MINUTES).toBe(120)
+    expect(PodcastInput.parse({ source: 'x', parts: 6 }).parts).toBe(6)
+    for (const parts of [0, 7, 1.5]) expect(PodcastInput.safeParse({ source: 'x', parts }).success).toBe(false)
+  })
+
   test('clamps minutes, defaults the flags and the series, as legacy did', () => {
     const parsed = PodcastInput.parse({ source: 'Ein kurzer Text.', minutes: 500, series: '  ' })
     expect(parsed).toMatchObject({

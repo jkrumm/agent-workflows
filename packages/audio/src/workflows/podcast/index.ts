@@ -34,6 +34,7 @@ import {
 import {
   type House,
   planOutline,
+  planSeriesOutline,
   reviewDraft,
   reviseSegment,
   type WriterOptions,
@@ -47,6 +48,7 @@ import {
   MIN_MINUTES,
   PodcastInput,
   PodcastOutput,
+  type PodcastPart,
   type PodcastRequest,
   type PodcastResult,
   ProduceResult,
@@ -70,12 +72,13 @@ import {
   writeEpisodeMetadata,
 } from './script.ts'
 import { podcastScorer } from './scorer.ts'
+import { type PartCtx, partContext, partRequest, partTitle } from './series.ts'
 import { type SourceReader, vaultSourceReader } from './source.ts'
 import type { Dossier, EpisodeBrief, EpisodeProfile, EpisodeSummary } from './types.ts'
 import { EMPTY_DOSSIER } from './types.ts'
 import { mapConcurrent } from './vocab.ts'
 
-const PODCAST_VERSION = '2026-11-03.1'
+const PODCAST_VERSION = '2026-12-10.1'
 
 /** What the workflow is apart from its body: the host process holds it to start and score eval runs (`foreignOf`). */
 export const PODCAST_SHELL = {
@@ -123,7 +126,7 @@ export interface PodcastDeps {
 // ---------------------------------------------------------------------------
 
 type Body = (scope: StepScope) => Promise<Json>
-type StepAt = (ctx: Ctx, body: Body) => Promise<Json>
+type StepAt = (ctx: PartCtx, body: Body) => Promise<Json>
 
 const SEGMENT_STEPS: StepAt[] = [
   (ctx, body) => ctx.step('segment:0', body),
@@ -207,6 +210,20 @@ interface ScriptStep {
   script: PodcastScript & { hosts: [HostValue, HostValue] }
   profile: EpisodeProfile
 }
+
+interface PartParams {
+  request: PodcastRequest
+  /** This part's writing request (`series.ts`); a single episode's is the run's. */
+  req: PodcastScriptRequest
+  house: HouseStep
+  episodeId: string
+  outline: Outline
+  number: number
+  total: number
+}
+
+/** A finished part, and its script for the next part to pick up from. */
+type WrittenPart = PodcastPart & { segments: ScriptSegment[] }
 
 const SHOW_BIBLE = new URL('./show-bible.md', import.meta.url)
 
@@ -363,6 +380,7 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
       language: request.language,
       minutes: request.minutes,
       pinMinutes: request.pinMinutes,
+      parts: request.parts,
       bounds: { minMinutes: MIN_MINUTES, maxMinutes: MAX_MINUTES },
       series: request.series,
       hosts,
@@ -425,17 +443,81 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
       ...(request.title ? { title: request.title } : {}),
     }
 
-    // 4. Outline: required. The editor's segment count, clamped defensively; at most one step per segment.
+    // 4. Outline: required. The editor's segment count, clamped defensively; at most one step per segment. A series
+    // has one outline for all its parts.
     const segmentCount = Math.min(MAX_SEGMENTS, Math.max(1, Math.round(brief.segments)))
     const targetWords = Math.round(brief.minutes * WORDS_PER_MINUTE)
-    const outline = await as<Outline>(
-      ctx.step(
-        'outline',
-        withLlm(models, (llm) =>
-          planOutline(llm, { req, house, segmentCount, targetWords, maxSegments: SEGMENT_STEPS.length }),
-        ),
-      ),
+    const planned = { req, house, segmentCount, targetWords, maxSegments: SEGMENT_STEPS.length }
+    const outlines =
+      request.parts === 1
+        ? [
+            await as<Outline>(
+              ctx.step(
+                'outline',
+                withLlm(models, (llm) => planOutline(llm, planned)),
+              ),
+            ),
+          ]
+        : await as<Outline[]>(
+            ctx.step(
+              'outline:series',
+              withLlm(models, (llm) => planSeriesOutline(llm, { ...planned, parts: request.parts })),
+            ),
+          )
+
+    // 5 to 11, once per part and in order: a part is written knowing how the one before it ended.
+    const written: WrittenPart[] = []
+    for (const [index, outline] of outlines.entries()) {
+      const previous = written.at(-1)?.segments
+      written.push(
+        // oxlint-disable-next-line no-await-in-loop -- sequential by design
+        await writePart(partContext(ctx, index + 1, outlines.length), {
+          request,
+          house,
+          episodeId,
+          outline,
+          number: index + 1,
+          total: outlines.length,
+          req: outlines.length === 1 ? req : partRequest({ req, outlines, index, ...(previous ? { previous } : {}) }),
+        }),
+      )
+    }
+
+    // 12. Cost: the journal's record of every call this episode made (retries, failed attempts, resumes included).
+    const recorded = await as<EpisodeCost>(
+      ctx.step('cost', async () => json(await deps.journal.episodeCost(ctx.runId))),
     )
+    const all = total(recorded.script, recorded.research, recorded.produce)
+    const parts = written.map(({ segments: _segments, ...part }) => part)
+    const first = parts[0] as PodcastPart
+    return {
+      parts,
+      title: first.title,
+      description: first.description,
+      chapters: first.chapters,
+      profile: first.profile,
+      cost: {
+        scriptUsd: usd(recorded.script.usd),
+        scriptUnpriced: recorded.script.unpriced,
+        researchUsd: usd(recorded.research.usd),
+        researchUnpriced: recorded.research.unpriced,
+        researchRuns: recorded.research.runs,
+        researchPending: recorded.research.pending,
+        produceUsd: usd(recorded.produce.usd),
+        produceUnpriced: recorded.produce.unpriced,
+        totalUsd: all.usd,
+        unpriced: all.unpriced,
+        // Exact only when every call was priced and every research run had ended; otherwise a lower bound.
+        complete: all.unpriced === 0 && recorded.research.pending === 0,
+      },
+      produce: first.produce,
+    }
+  }
+
+  /** One episode from its outline to its published audio: the run's only one, or one part of a series. */
+  async function writePart(ctx: PartCtx, params: PartParams): Promise<WrittenPart> {
+    const { request, req, house, episodeId, outline, number, total } = params
+    const { hosts, dossier, episodeBrief: brief } = req
     const indexes = outline.segments.map((_, i) => i)
 
     // 5. Segments: required, three at a time; the agentic writer, the single-shot call as its fallback.
@@ -458,7 +540,7 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
         const report = lintSegments(segments, {
           glossaryTerms: dossier.glossary.map((g) => g.term),
           hostNames: hosts.map((h) => h.name),
-          source,
+          source: req.source,
           asks: outlineAsks(outline),
           openingFrame: openingFrameOf(brief, outline),
         })
@@ -541,7 +623,13 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
     )
     const locked = await as<ScriptStep>(
       ctx.step('script', async () => {
-        const script = assembleScript({ outline, segments: finalSegments, metadata, request, brief })
+        const assembled = assembleScript({ outline, segments: finalSegments, metadata, request, brief })
+        const script = req.part
+          ? {
+              ...assembled,
+              title: partTitle({ language: request.language, part: number, total, title: assembled.title }),
+            }
+          : assembled
         const recorded = await deps.journal.episodeCost(ctx.runId)
         const profile = buildEpisodeProfile({
           brief,
@@ -552,7 +640,8 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
         })
         if (agentRuns.length > 0) profile.agent = agentProfile(agentRuns)
         // The research spend as recorded: with how many calls had no price, and null while a run has not ended.
-        if (recorded.research.runs > 0) {
+        // The research is the series', counted on its first part only.
+        if (number === 1 && recorded.research.runs > 0) {
           profile.researchUsd = recorded.research.pending > 0 ? null : usd(recorded.research.usd)
           profile.researchUnpriced = recorded.research.unpriced
         }
@@ -566,7 +655,9 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
     let produced: Produced | null = null
     if (deps.produce) {
       const input: ProduceInputValue = {
-        episode: { id: episodeId, createdAt: house.createdAt },
+        // Part 1 keeps the run's id; the others derive theirs, so each has its own audio files and upload.
+        episode: { id: number === 1 ? episodeId : `${episodeId}-p${number}`, createdAt: house.createdAt },
+        ...(total > 1 ? { part: { number, total } } : {}),
         script: {
           language: script.language,
           segments: script.segments,
@@ -594,38 +685,22 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
       }
       const [result] = await ctx.workflow('produce', deps.produce, [input])
       if (result === null || result === undefined) {
-        throw new WorkflowError('step_failed', 'podcast.produce failed; its run record holds the error')
+        const which = total > 1 ? ` for part ${number} of ${total}` : ''
+        throw new WorkflowError('step_failed', `podcast.produce failed${which}; its run record holds the error`)
       }
       produced = ProduceResult.parse(result)
     } else {
       log.warn('podcast.produce is not wired: the run ends with the script', { runId: ctx.runId })
     }
 
-    // 12. Cost: the journal's record of every call this episode made (retries, failed attempts, resumes included).
-    const recorded = await as<EpisodeCost>(
-      ctx.step('cost', async () => json(await deps.journal.episodeCost(ctx.runId))),
-    )
-    const all = total(recorded.script, recorded.research, recorded.produce)
     return {
+      part: number,
       title: script.title,
       description: script.description,
       chapters: produced?.chapters ?? chapterTitles,
       profile: { ...profile, durationSeconds: produced?.durationSeconds ?? profile.durationSeconds },
-      cost: {
-        scriptUsd: usd(recorded.script.usd),
-        scriptUnpriced: recorded.script.unpriced,
-        researchUsd: usd(recorded.research.usd),
-        researchUnpriced: recorded.research.unpriced,
-        researchRuns: recorded.research.runs,
-        researchPending: recorded.research.pending,
-        produceUsd: usd(recorded.produce.usd),
-        produceUnpriced: recorded.produce.unpriced,
-        totalUsd: all.usd,
-        unpriced: all.unpriced,
-        // Exact only when every call was priced and every research run had ended; otherwise a lower bound.
-        complete: all.unpriced === 0 && recorded.research.pending === 0,
-      },
       produce: produced,
+      segments: finalSegments,
     }
   }
 

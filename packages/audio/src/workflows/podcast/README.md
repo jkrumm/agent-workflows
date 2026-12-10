@@ -10,11 +10,26 @@ input type is `produce-input.ts`. Legacy: `~/SourceRoot/audio-gateway` (`src/pod
 
 Input is legacy's `POST /v1/podcasts` body with the same clamps (`schema.ts`): `source` (≤ 200k chars, may be blank
 when `sourcePaths` name notes; without them it needs at least two words, so a one-word source is refused), `sourcePaths` (≤ 20 vault paths), `brief`, `title`, `language` (`de`|`en`), `minutes`
-(clamped to 3..60, default 20), `series` (blank → the default show), `publish`, `cover`, `research`, `pinMinutes`,
+(clamped to 3..120, default 20; per episode), `parts` (1..6, default 1), `series` (blank → the default show), `publish`, `cover`, `research`, `pinMinutes`,
 `brainNote`. Legacy coerced a wrong-typed flag to its default; here it is an `invalid_input`.
 
 Output: `title`, `description`, `chapters` (with start times from the produce result), `profile` (legacy
-`EpisodeProfile`, `durationSeconds` from the produce result), `cost` and `produce` (the child's output).
+`EpisodeProfile`, `durationSeconds` from the produce result), `cost` and `produce` (the child's output). `parts` lists
+every episode of the run (`part`, `title`, `description`, `chapters`, `profile`, `produce`); the fields of the same name
+beside it are the first part's, `cost` is the whole run's.
+
+## Series (`parts` > 1)
+
+One research, one editorial brief and one outline call (`series.ts`) for all parts; `minutes` and the segments are per
+part. Every fact and listener ask belongs to one part (a key fact two parts claim stays with the first). The parts are
+then written and produced one after another, each told what the others cover and how the one before it ended: it opens
+with a short pick-up, ends on the hand-over (the last part keeps the brief's closing and the open question), and is
+published as its own episode of the series, titled `Teil k/N: …` or `Part k/N: …`.
+
+- Steps: `outline:series` instead of `outline`; `lint` to `produce` below run once per part under `p<k>:` (`p2:script`).
+- Episode ids: part 1 is the run's, part k is `<run>-p<k>` (audio files, upload); in the show's memory part k is
+  `<run>#k`. A series enters the memory when the whole run is done; a failed one is continued with `agw run retry`.
+- Republishing one part: `agw podcast-publish <runId> --part k`.
 
 **Decision: cost has one source, the journal.** The `cost` step reads the step records of this run (`steps.cost`,
 `steps.unpriced_calls`), of the host `research` runs it started (found by their idempotency-key prefix

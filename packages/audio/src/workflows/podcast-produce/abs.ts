@@ -1,3 +1,4 @@
+import { fileSafePartLabel } from '../podcast/series.ts'
 import { log } from './log.ts'
 
 // Ports audio-gateway/src/audiobookshelf.ts (+ slugifyFilename and episodeFilename from podcasts.ts): the Audiobookshelf
@@ -127,7 +128,7 @@ export function episodeToken(jobId: string): string {
  * Spain briefing). The job id makes the name unique per job while a re-publish of the SAME job still overwrites its own file.
  */
 export function episodeFilename(date: string, title: string, jobId: string): string {
-  return `${date} ${slugifyFilename(title)} [${episodeToken(jobId)}].mp3`
+  return `${date} ${slugifyFilename(fileSafePartLabel(title))} [${episodeToken(jobId)}].mp3`
 }
 
 /** What ABS's sanitizer may change in a name: runs of whitespace, Unicode normalisation form. */

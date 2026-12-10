@@ -25,6 +25,7 @@ const profile: PodcastResult['profile'] = {
 /** A finished 3-minute German episode as the room returns it. */
 function episode(over: Partial<PodcastResult> = {}): PodcastResult {
   return {
+    parts: [],
     title: 'Kompost auf dem Balkon',
     description: DE_TEXT,
     chapters: [
