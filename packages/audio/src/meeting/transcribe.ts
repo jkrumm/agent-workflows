@@ -21,6 +21,8 @@ export const MAX_CHUNK_SECONDS = 3300
 const TAIL_OVERSHOOT_SEC = 2
 const RETRY_DELAY_MS = 2000
 const UNKNOWN_SPEAKER = 'Unknown'
+/** This many segments with the same words in a row are the model looping, not speech. */
+const LOOP_RUN = 20
 
 export type VoiceReference = {
   name: string
@@ -74,7 +76,8 @@ interface VoxtralSegment {
   speakerId: string | null
 }
 
-type Attempt = { ok: true; segments: VoxtralSegment[] } | { ok: false; retryable: boolean }
+/** `salvage`: what a looping reply held besides its loop, kept when no attempt does better. */
+type Attempt = { ok: true; segments: VoxtralSegment[] } | { ok: false; retryable: boolean; salvage?: VoxtralSegment[] }
 
 const round2 = (n: number): number => Math.round(n * 100) / 100
 
@@ -113,9 +116,38 @@ function readVoxtral(body: string): { segments: VoxtralSegment[]; usage: unknown
   return { segments, usage: json.usage ?? null }
 }
 
+const wordsOf = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+
+/**
+ * A reply without what a looping decode made up. Voxtral can fall into repeating one word for the rest of a request,
+ * with times running past the audio: a run of 20 or more segments with the same words keeps its first one, and nothing
+ * starts after the chunk's end. `loop` is the length of the longest such run, 0 when there is none.
+ */
+function cutLoops(segments: readonly VoxtralSegment[], chunkSeconds: number | null) {
+  const spoken = segments.filter((s) => s.text.trim() !== '')
+  const kept: VoxtralSegment[] = []
+  let loop = 0
+  for (let i = 0; i < spoken.length;) {
+    const words = wordsOf((spoken[i] as VoxtralSegment).text)
+    let next = i + 1
+    while (next < spoken.length && wordsOf((spoken[next] as VoxtralSegment).text) === words) next++
+    const run = spoken.slice(i, next)
+    if (run.length >= LOOP_RUN) loop = Math.max(loop, run.length)
+    kept.push(...(run.length >= LOOP_RUN ? run.slice(0, 1) : run))
+    i = next
+  }
+  const limit = chunkSeconds === null ? Infinity : chunkSeconds + TAIL_OVERSHOOT_SEC
+  return { segments: kept.filter((s) => s.start <= limit), loop }
+}
+
 /**
  * One HTTP request, recorded as one usage event whatever came back (a network error as a call that was not billed).
- * A 2xx whose body does not parse is recorded first, then counts as a failed attempt that is not retried.
+ * A 2xx whose body does not parse is recorded first, then counts as a failed attempt that is not retried. A 2xx that
+ * looped (`cutLoops`) is billed, recorded as failed and worth one more try.
  */
 async function attempt(scope: AudioScope, form: FormData, chunkSeconds: number | null): Promise<Attempt> {
   let reply: UpstreamReply
@@ -124,7 +156,8 @@ async function attempt(scope: AudioScope, form: FormData, chunkSeconds: number |
   } catch (error) {
     if (isAbort(scope, error)) throw error
     const message = error instanceof Error ? error.message : String(error)
-    record(scope, MEETING_STT_ROUTE, { status: 0, body: '', contentType: '', latencyMs: 0 }, null, null, null, message)
+    const none = { status: 0, body: '', contentType: '', latencyMs: 0 }
+    record(scope, MEETING_STT_ROUTE, none, null, null, chunkSeconds, message)
     return { ok: false, retryable: true }
   }
   if (reply.status < 200 || reply.status >= 300) {
@@ -133,8 +166,11 @@ async function attempt(scope: AudioScope, form: FormData, chunkSeconds: number |
   }
   try {
     const { segments, usage } = readVoxtral(reply.body)
-    record(scope, MEETING_STT_ROUTE, reply, usage, null, chunkSeconds)
-    return { ok: true, segments }
+    const cut = cutLoops(segments, chunkSeconds)
+    const looped = cut.loop > 0 ? `the reply repeated one segment ${cut.loop} times in a row` : null
+    record(scope, MEETING_STT_ROUTE, reply, usage, null, chunkSeconds, looped)
+    if (looped !== null) return { ok: false, retryable: true, salvage: cut.segments }
+    return { ok: true, segments: cut.segments }
   } catch (error) {
     const message = `upstream ${scope.route(MEETING_STT_ROUTE).model} answered ${reply.status} with an unreadable body`
     const detail = error instanceof Error ? error.message : String(error)
@@ -195,9 +231,9 @@ async function cutPoints(scope: AudioScope, compressed: Uint8Array, total: numbe
 
 /**
  * Transcribes one track on `audio.stt.voxtral-small`, one request at a time, in order. Each request is one priced usage
- * event. A chunk is retried once on a network error, 429, 404 or 5xx; any other failure, or the second one, sends that
- * chunk to the OpenAI route, which returns one segment spanning the chunk (the owner's label, or `Unknown` on a
- * diarized track). A chunk that fails there too throws.
+ * event. A chunk is retried once on a network error, 429, 404, 5xx or a looping reply. When no attempt succeeds, the
+ * fullest looping reply is used without its loop; without one, the chunk goes to the OpenAI route, which returns one
+ * segment spanning the chunk (the owner's label, or `Unknown` on a diarized track). A chunk that fails there too throws.
  *
  * Diarized labels: a `speaker_id` that is not `speaker_<n>` is an enrolled name and is kept; each distinct (chunk,
  * `speaker_<n>`) pair becomes `Speaker <k>`, `k` counting from 1 in order of first appearance across the chunks. The
@@ -265,6 +301,7 @@ export async function transcribeTrack(scope: AudioScope, options: TranscribeTrac
 
     let attempts = 0
     let heard: VoxtralSegment[] | null = null
+    let salvage: VoxtralSegment[] | null = null
     // IU's body limit: a chunk with its references over it would fail the same way every time.
     const fits = file.size + (references?.length ?? 0) <= config.sttMaxUploadBytes
     while (fits) {
@@ -275,8 +312,14 @@ export async function transcribeTrack(scope: AudioScope, options: TranscribeTrac
         heard = result.segments
         break
       }
+      if (result.salvage && result.salvage.length > (salvage?.length ?? 0)) salvage = result.salvage
       if (!result.retryable || attempts >= 2) break
       await scope.deps.clock.sleep(RETRY_DELAY_MS)
+    }
+
+    if (heard === null && salvage !== null) {
+      scope.log.warn('meeting chunk keeps a looping reply without its loop', { chunk: index, caller: scope.caller })
+      heard = salvage
     }
 
     const found: TrackSegment[] = []

@@ -38,7 +38,8 @@ let gw: FakeGateway
 let n = 0
 afterEach(() => gw.stop())
 
-async function setup(env: Record<string, string> = {}, people: string[] = []) {
+/** `adaSeconds`: how long Ada's one segment on the app track is; under 3 s the name does not count. */
+async function setup(env: Record<string, string> = {}, people: string[] = [], adaSeconds = 3) {
   const stateDir = join(dir, `state-${++n}`)
   const library = createVoiceLibrary(stateDir)
   for (const name of people) await library.addClip(name, new Uint8Array([name.length]))
@@ -51,7 +52,7 @@ async function setup(env: Record<string, string> = {}, people: string[] = []) {
         text: 'x',
         usage: { prompt_audio_seconds: 60 },
         segments: app
-          ? [seg('from the app', i, i + 1, i === 1 ? 'Ada' : 'speaker_0')]
+          ? [seg('from the app', i, i + (i === 1 ? adaSeconds : 1), i === 1 ? 'Ada' : 'speaker_0')]
           : [seg('from the mic', i + 0.5, i + 1.5)],
       })
     },
@@ -116,6 +117,14 @@ describe('audio.meeting', () => {
       ['Ada', 1],
       ['Bob', 0],
     ])
+  })
+
+  test('a name heard for under 3 s is no match and no label', async () => {
+    const { run, library } = await setup({}, ['Ada'], 1)
+    const out = await run({ mic: micPath, app: appPath })
+    expect(out.appTrack.segments.map((s) => s.speaker)).toEqual(['Speaker 1', 'Speaker 1', 'Speaker 2'])
+    expect(out.speakers.map((s) => s.speaker)).not.toContain('Ada')
+    expect((await library.list())[0]?.matches).toBe(0)
   })
 
   test('at most 8 references, in the library order, the same on every chunk of the app track only', async () => {

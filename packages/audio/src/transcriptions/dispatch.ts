@@ -105,7 +105,20 @@ export async function transcribeParts(
   let usedFallback = false
   const texts = await synthConcurrent(scope.config.sttChunkConcurrency, opts.parts, async (part, index) => {
     let routeId = opts.routeId
-    let reply = await postTranscription(scope, opts.buildUpstream(routeId, part))
+    const seconds = opts.partSeconds?.(index) ?? null
+    // A request that never got an answer is a failed attempt too: recorded, then thrown on.
+    const send = async (): Promise<UpstreamReply> => {
+      try {
+        return await postTranscription(scope, opts.buildUpstream(routeId, part))
+      } catch (error) {
+        if (!scope.signal?.aborted) {
+          const none = { status: 0, body: '', contentType: '', latencyMs: 0 }
+          record(scope, routeId, none, null, null, seconds, error instanceof Error ? error.message : String(error))
+        }
+        throw error
+      }
+    }
+    let reply = await send()
     const failed = (r: UpstreamReply) => r.status < 200 || r.status >= 300
     if (failed(reply) && opts.isModelUnavailable(reply.status) && opts.fallbackRouteId) {
       scope.log.warn('stt chunk upstream unavailable; retrying this part on fallback', {
@@ -114,16 +127,16 @@ export async function transcribeParts(
         status: reply.status,
         caller: scope.caller,
       })
-      record(scope, routeId, reply, null)
+      record(scope, routeId, reply, null, null, seconds)
       routeId = opts.fallbackRouteId
       usedFallback = true
-      reply = await postTranscription(scope, opts.buildUpstream(routeId, part))
+      reply = await send()
     }
     if (failed(reply)) {
-      record(scope, routeId, reply, null)
+      record(scope, routeId, reply, null, null, seconds)
       throw new PartFailure(reply.status, reply.body, reply.contentType)
     }
-    const read = readReply(scope, routeId, reply, null, opts.partSeconds?.(index) ?? null)
+    const read = readReply(scope, routeId, reply, null, seconds)
     if ('failure' in read) throw new PartFailure(502, JSON.stringify(read.failure), 'application/json')
     return read.text
   })

@@ -29,13 +29,24 @@ export type Usage = {
   cost?: number | null
   costSource?: 'provider' | 'rate' | 'unknown'
   toolCalls?: number
+  /** Set when this call failed or its reply was thrown away; its tokens and cost still count as reported. */
+  failed?: FailedCall
 }
+
+/** One failed call: the usage projection writes an `error` row for each. */
+export type FailedCall = { route: string | null; status: number; audioSeconds: number | null; latencyMs: number }
 
 /**
  * `cost` sums the priced reports only; `unpricedCalls > 0` marks it as a lower bound. null: unknown (every report
  * was a call nobody priced); a step with no report at all is 0 (known free).
  */
-export type ModelUsage = { tokens: TokenCounts; cost: number | null; toolCalls: number; unpricedCalls: number }
+export type ModelUsage = {
+  tokens: TokenCounts
+  cost: number | null
+  toolCalls: number
+  unpricedCalls: number
+  failed?: FailedCall[]
+}
 
 /**
  * The per-step sum of every `addUsage`, with a per-model split for the usage projection. `route` is the one route named by the reports

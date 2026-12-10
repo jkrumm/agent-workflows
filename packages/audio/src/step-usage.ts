@@ -3,7 +3,8 @@ import type { UsagePort } from './usage.ts'
 
 /**
  * The audio scope's call events as a run step's usage: the journal records the cost (and projects it to Argo). Shared by
- * every workflow that calls the lanes in-process (`podcast.produce`, `speech-roundtrip`).
+ * every workflow that calls the lanes in-process (`podcast.produce`, `speech-roundtrip`, `audio.meeting`). A call with
+ * an error text is marked as failed, so the usage projection writes it a row of its own.
  */
 export function stepUsage(addUsage: (usage: Usage) => void): UsagePort {
   return {
@@ -20,6 +21,14 @@ export function stepUsage(addUsage: (usage: Usage) => void): UsagePort {
         },
         cost: notBilled ? 0 : event.costUsd,
         costSource: event.costSource === 'provider' || event.costSource === 'unknown' ? event.costSource : 'rate',
+        ...(event.errorText !== null && {
+          failed: {
+            route: event.routeId,
+            status: event.status,
+            audioSeconds: event.audioSeconds ?? null,
+            latencyMs: event.latencyMs,
+          },
+        }),
       })
     },
   }
