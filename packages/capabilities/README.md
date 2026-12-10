@@ -330,14 +330,10 @@ checkout's processes inherit
 `PATH`, `HOME`, the user, locale and `TMPDIR` only, none of the host's secrets. It is not a sandbox: name only a checkout
 you would run.
 
-**What is readable.** A positive list (`vault.ts`, `readable`): a `.md` file under `wiki/`, `Areas/` or `Projects/`, or the
-root `index.md`. `Inbox/`, `docs/`, `log.md`, every other root file, every dotdir and dotfile, `node_modules` and anything
-not `.md` are outside, for search and for read alike. Every comparison is case-insensitive (the vault lives on a case-insensitive file system: `INBOX`, `NODE_MODULES` and `.MD` are the same names). A new top-level directory in the vault stays unreadable until it is
-added to the list.
+**What is readable.** The vault's class map is the gate (`vault.ts`, `readable`): a `.md` file whose most-specific class has `agentRead: true`, with no dotdir, dotfile or `node_modules` segment, for search and for read alike. A path in no class is refused, so a class the map does not allow stays out, and `logs` (`Logs/**`, `**/*.log`) never gets out. Every comparison is case-insensitive (the vault lives on a case-insensitive file system: `INBOX`, `NODE_MODULES` and `.MD` are the same names). A vault without the map keeps the fallback positive list: a `.md` under `wiki/`, `Areas/` or `Projects/`, or the root `index.md`.
 
-The optional `.scripts/vault-classes.json` further restricts that list: a path whose most-specific matching class has
-`agentRead: false` is excluded from search and read. A missing file keeps the positive-list behavior; a malformed or
-unreadable file fails with `NOT_CONFIGURED`.
+The class map, `.scripts/vault-classes.json`, is loaded on each call. A missing file keeps the fallback positive list; a
+malformed or unreadable file fails with `NOT_CONFIGURED`.
 
 **What cannot get out.** A request path is refused when it is empty, holds a NUL or a backslash, is absolute, has a `..`
 segment, is not `.md`, or is not in the readable set; percent escapes are not decoded (`%2e%2e` is a file name, which does

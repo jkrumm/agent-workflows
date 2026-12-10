@@ -12,7 +12,7 @@ import type { Dossier, LoadBearingFact, ToolCallRecord } from './types.ts'
 // missing. Best-effort: the workflow decides what a throw means (write from the source alone).
 //
 // Privacy: the brain notes the tools read go to the research model, as they did on legacy; they are the episode's
-// source. The vault capabilities keep the agent's reads inside `wiki/`, `Areas/` and `Projects/`, and every tool result
+// source. The vault capabilities keep the agent's reads to the notes the vault's class map allows (`agentRead`, Records/ included), and every tool result
 // reaches the model fenced as untrusted data (`fence.ts`), so a note cannot steer the loop into reading other notes
 // and sending them out in a research query.
 

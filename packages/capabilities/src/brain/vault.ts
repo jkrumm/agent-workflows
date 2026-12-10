@@ -15,7 +15,7 @@ export interface BrainDeps {
   write?: VaultWriteDeps
 }
 
-/** The directories of the vault an agent may search and read, lower case: names are compared case-insensitively. */
+/** The fallback read set of a vault without a class map, lower case: names are compared case-insensitively. */
 const ROOT_DIRS = ['wiki', 'areas', 'projects'] as const
 /** The listing stops here: a runaway tree must not hold a call. */
 export const MAX_NOTES = 20_000
@@ -60,17 +60,19 @@ const inside = (root: string, real: string) => real === root || real.startsWith(
 const posix = (path: string) => path.split(sep).join('/')
 
 /**
- * Whether a vault-relative path (posix separators) may be searched and read: a `.md` file under `wiki/`, `Areas/` or
- * `Projects/`, or the root `index.md`; no dotdir or dotfile and no `node_modules` anywhere in it. A positive list, so
- * `Inbox/` and everything the vault adds later stay out until someone allows it here. Every comparison is
- * case-insensitive: the vault lives on a case-insensitive file system, where `INBOX` is `Inbox`, and `NODE_MODULES`
- * and `.MD` must not slip past a lower-case rule.
+ * Whether a vault-relative path (posix separators) may be searched and read: a `.md` file, no dotdir or dotfile and no
+ * `node_modules` anywhere in it, and, when the vault has a class map (`.scripts/vault-classes.json`), a path whose most
+ * specific class has `agentRead: true`. The class map is the only gate: a path in no class is refused. A vault without
+ * the map keeps the fallback positive list: a `.md` under `wiki/`, `Areas/` or `Projects/`, or the root `index.md`.
+ * Every comparison is case-insensitive: the vault lives on a case-insensitive file system, where `INBOX` is `Inbox`,
+ * and `NODE_MODULES` and `.MD` must not slip past a lower-case rule.
  */
-export function readable(rel: string): boolean {
+export function readable(rel: string, classes: VaultClass[] = []): boolean {
   const parts = rel.split('/')
   if (parts.some((p) => p === '' || p.startsWith('.') || p.toLowerCase() === 'node_modules')) return false
   const lower = rel.toLowerCase()
   if (!lower.endsWith('.md')) return false
+  if (classes.length > 0) return classOf(classes, rel)?.agentRead === true
   if (parts.length === 1) return lower === 'index.md'
   return (ROOT_DIRS as readonly string[]).includes((parts[0] as string).toLowerCase())
 }
@@ -85,7 +87,7 @@ export function cleanPath(raw: string, classes: VaultClass[] = []): string | nul
   const parts = raw.split('/').filter((p) => p !== '.')
   if (parts.includes('..')) return null
   const rel = parts.join('/')
-  return readable(rel) && classOf(classes, rel)?.agentRead !== false ? rel : null
+  return readable(rel, classes) ? rel : null
 }
 
 export interface NoteFile {
@@ -157,7 +159,6 @@ export async function listNotes(vault: Vault): Promise<Listing> {
       if (entry.name.startsWith('.') || entry.name.toLowerCase() === 'node_modules') continue
       const child = rel ? `${rel}/${entry.name}` : entry.name
       if (entry.isDirectory()) {
-        if (rel === '' && !(ROOT_DIRS as readonly string[]).includes(entry.name.toLowerCase())) continue
         await visit(child)
       } else if (entry.isFile() && cleanPath(child, vault.classes)) {
         if (notes.length >= MAX_NOTES) {

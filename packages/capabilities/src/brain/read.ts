@@ -26,7 +26,9 @@ const readInput = z.object({
     .string()
     .min(1)
     .max(500)
-    .describe('A vault-relative path to a .md note (wiki/health/index.md), or a wikilink name ([[model-routing]])'),
+    .describe(
+      "A vault-relative path to a .md note an agent may read by the vault's class map (wiki/health/index.md), or a wikilink name ([[model-routing]])",
+    ),
   maxChars: z
     .int()
     .min(1)
@@ -104,7 +106,7 @@ export function linksOf(body: string): string[] {
 
 type Located = { rel: string } | { ambiguous: string[] } | { none: true }
 
-const REFUSED = 'not a readable vault note (a .md file under wiki/, Areas/ or Projects/, or index.md)'
+const REFUSED = "not a readable vault note (any .md note an agent may read by the vault's class map)"
 
 /**
  * The one note among `notes` that `wanted` names, comparing NFC and case-folded on both sides. `byName`: the name may
