@@ -235,7 +235,8 @@ call; only the `usage.records` projection is filtered.
 - **Close.** `outbox.close()` refuses new flushes and stops the drain after the batch in flight; `platform.close()` calls it
   before closing the pools, and closes the usage pool it created from `USAGE_PG_URL`.
 - **Crash after the write.** The rows are written again; the upsert absorbs it.
-- **No usage, no row.** Only steps with tokens or a positive cost (`cost > 0`; a free step records 0) are outbox candidates (the `steps_usage_outbox` index); of
+- **No usage, no row.** Only steps with tokens, a positive cost (`cost > 0`; a free step records 0) or a failed call
+  (`usage_by_model` with a `failed` list) are outbox candidates (the `steps_usage_outbox_failed` index); of
   those, a model the gateway records is no row (above).
 - **Scores ride in `raw.scores`** (`runs.scores`: the inline gate verdicts, and `final` once the run is scored),
   never as top-level fields. `raw.scorePass` and `raw.scoreError` make the final score explicit: a scorer error is
