@@ -119,8 +119,6 @@ export interface ProduceDeps extends EffectDeps {
   logger?: Logger
   /** Test seam: called after a billed file (a unit, the cover) is stored, before its step ends: a kill there. */
   onStored?: (file: StoredFile) => Promise<void>
-  /** The clock for the episode's date (tests). */
-  now?: () => Date
 }
 
 /** What the `plan` step journals: everything later steps read, fixed for the run (a resume after a deploy keeps it). */
@@ -131,7 +129,7 @@ export interface Plan {
   segmentation: SegmentationReport | null
   /** The episode's MP3 track number in its series. */
   track: number
-  /** YYYY-MM-DD: the MP3 date tag and the Audiobookshelf file name. */
+  /** YYYY-MM-DD the episode started: the MP3 date tag and the Audiobookshelf file name. */
   date: string
   /** The file name in the show folder; its `[xxxxxxxx]` episode token is how a resumed publish finds its upload. */
   filename: string
@@ -308,7 +306,6 @@ export async function fileBrainNote(params: {
 export function createProduceWorkflows(deps: ProduceDeps) {
   const config: ProduceConfig = { ...produceConfigFromEnv(deps.audio.env ?? process.env), ...deps.config }
   if (deps.logger) setProduceLogger(deps.logger)
-  const now = deps.now ?? (() => new Date())
 
   const unitWorkflow = createUnitWorkflow({
     audio: deps.audio,
@@ -327,7 +324,8 @@ export function createProduceWorkflows(deps: ProduceDeps) {
         const planned = planSynthesis(input, lane, config)
         if (planned.segmentation)
           log.info('podcast segmentation', { episode: input.episode.id, ...planned.segmentation })
-        const date = now().toISOString().slice(0, 10)
+        // The episode's day, not today's: a continued run names the same file and finds its own upload.
+        const date = input.episode.createdAt.slice(0, 10)
         return json({
           lane,
           ...planned,

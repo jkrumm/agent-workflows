@@ -35,7 +35,7 @@ had them (`abs.libraryItemId`, `publish.ok/error`, `brainNote.committed/pushed`,
 ## Durability
 
 - **Audio lives in the artifact store, the journal holds paths and hashes.** `<state dir>/artifacts/podcast/<episode
-  id>/` (`packages/host/src/artifacts.ts`; the episode id is the `podcast` run id): `units/<n>-<request hash>.pcm` plus
+  id>/` (`packages/host/src/artifacts.ts`; the episode id is the `podcast` run id, kept by a run continued with `agw run retry`): `units/<n>-<request hash>.pcm` plus
   a `.json` sidecar per unit, `cover.png`, `episode.mp3`. A file is written to a temp name and renamed; a unit's sidecar
   is written after its PCM, so a sidecar means whole audio.
 - **A restart mid-synth resumes at the first unfinished unit.** Done unit children replay from the journal (no
