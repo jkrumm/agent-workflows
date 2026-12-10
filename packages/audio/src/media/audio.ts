@@ -146,6 +146,10 @@ const sttEncodeArgs = (bitrateKbps: number): string[] => [
  * `-t` is NOT optional, even for a final chunk that runs to the end: a slice cut without it is decoded as
  * near-silence by IU's 4o transcribe backend (HTTP 200, one sentence for eight minutes; measured 2026-09-10,
  * 99/99 sentences with `-t`, 0 without). Callers overshoot the end instead of omitting it.
+ *
+ * `asetnsamples` re-frames the audio: ffmpeg 9.1 can hand libmp3lame a trimmed frame it refuses ("inadequate AVFrame
+ * plane padding", exit 234) when the input is already 16 kHz mono mp3. It depends on the cut point and the audio
+ * (measured on a 33-minute recording: 4 of 96 nearby cut points failed without the filter, none with it).
  */
 const sliceArgs = (tmp: string, startSec: number, durationSec: number, bitrateKbps: number): string[] => [
   '-ss',
@@ -154,6 +158,8 @@ const sliceArgs = (tmp: string, startSec: number, durationSec: number, bitrateKb
   String(durationSec),
   '-i',
   tmp,
+  '-af',
+  'asetnsamples=n=576:p=0',
   ...sttEncodeArgs(bitrateKbps),
 ]
 
