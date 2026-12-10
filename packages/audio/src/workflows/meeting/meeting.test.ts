@@ -15,14 +15,14 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 const micPath = join(dir, 'mic.wav')
 const appPath = join(dir, 'app.wav')
-await Bun.write(micPath, new Uint8Array(1000))
+await Bun.write(micPath, new Uint8Array(900))
 await Bun.write(appPath, new Uint8Array(1000))
 
-/** Both tracks probe as 7000 s (three chunks each). */
+/** Three chunks each: the microphone track (900 bytes) probes as 1800 s, cut every 600; the app track as 7000 s. */
 const media: MediaPort = {
   ...fakeMedia,
-  compressForStt: async () => new Uint8Array(1000).buffer,
-  duration: async () => 7000,
+  compressForStt: async (input) => new Uint8Array(input.byteLength).buffer,
+  duration: async (data) => (('byteLength' in data ? data.byteLength : data.size) === 900 ? 1800 : 7000),
   slice: async () => new Uint8Array(10).buffer,
 }
 
@@ -100,10 +100,10 @@ describe('audio.meeting', () => {
     expect(out.turns.map((t) => [t.speaker, t.text])).toEqual([
       ['Speaker 1', 'from the app'],
       ['Me', 'from the mic'],
+      ['Me', 'from the mic'],
+      ['Me', 'from the mic'],
       ['Ada', 'from the app'],
-      ['Me', 'from the mic'],
       ['Speaker 2', 'from the app'],
-      ['Me', 'from the mic'],
     ])
     expect(out.speakers.map((s) => s.speaker).sort()).toEqual(['Ada', 'Me', 'Speaker 1', 'Speaker 2'])
     expect(out.speakers[0]?.speaker).toBe('Me')

@@ -211,8 +211,10 @@ run never pays a finished track twice (a track that failed midway is sent again 
    a JSON object of name to base64 WAV; most meetings matched in the last 30 days first). The same clips go on every chunk.
 3. `matches`: counts a match for each enrolled name heard in the app track.
 
-Each track is compressed to 32 kbps mono, then sent whole when it is up to 55 minutes (Voxtral v3 takes 60 per request),
-else cut into equal shares at the silence nearest each mark. Chunks and retries run one request at a time. Every HTTP call
+Each track is compressed to 32 kbps mono. The app track is sent whole when it is up to 55 minutes (Voxtral v3 takes 60
+per request), the microphone track in chunks of at most 10 minutes: nothing in it has to span a request, and long, mostly
+silent audio sent as one made the model loop and the upstream time out. A track over its limit is cut into equal shares at
+the silence nearest each mark. Chunks and retries run one request at a time. Every HTTP call
 is one priced usage event, a failed one included, and each failed call is also a `usage.records` row of its own with
 `outcome` `error` (middleware README §Usage outbox). A chunk is retried once on a network error, 429, 404, 5xx or a
 looping reply (below); any other failure, or the second one, sends that chunk to the OpenAI route (`audio.stt.openai`,
