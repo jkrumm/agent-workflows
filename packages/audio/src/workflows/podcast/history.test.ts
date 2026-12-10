@@ -121,7 +121,7 @@ describe('postgresHistory', () => {
     await rt.open()
     let runId: string
     try {
-      const input = { source: 'Notizen.', series: 'Parts', research: false, parts: 2 }
+      const input = { source: 'Notizen zur Woche.', series: 'Parts', research: false, parts: 2 }
       runId = (await rt.start(podcast, input, { purpose: 'prod' })).runId
       expect((await rt.wait(runId)).status).toBe('done')
     } finally {

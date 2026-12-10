@@ -521,10 +521,10 @@ describe('podcast workflow', () => {
 
 describe('podcast input', () => {
   test('takes 90 minutes as asked, and 1 to 6 parts', () => {
-    expect(PodcastInput.parse({ source: 'x', minutes: 90 })).toMatchObject({ minutes: 90, parts: 1 })
+    expect(PodcastInput.parse({ source: 'two words', minutes: 90 })).toMatchObject({ minutes: 90, parts: 1 })
     expect(MAX_MINUTES).toBe(120)
-    expect(PodcastInput.parse({ source: 'x', parts: 6 }).parts).toBe(6)
-    for (const parts of [0, 7, 1.5]) expect(PodcastInput.safeParse({ source: 'x', parts }).success).toBe(false)
+    expect(PodcastInput.parse({ source: 'two words', parts: 6 }).parts).toBe(6)
+    for (const parts of [0, 7, 1.5]) expect(PodcastInput.safeParse({ source: 'two words', parts }).success).toBe(false)
   })
 
   test('clamps minutes, defaults the flags and the series, as legacy did', () => {
