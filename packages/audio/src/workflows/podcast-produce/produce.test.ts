@@ -131,7 +131,6 @@ function produceWith(
     config: { multiSpeakerMaxChars: 60, abs: ABS, brainDir: vault(), notify: null, ...opts.config },
     abs: { fetch: (opts.abs ?? fakeAudiobookshelf()).impl, sleep: async () => {}, pollIntervalMs: 1 },
     brainLock: { lockDir, lockRetryAttempts: 0 },
-    now: () => new Date('2026-10-29T09:00:00.000Z'),
   }
   return createProduceWorkflow(deps)
 }

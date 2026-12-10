@@ -56,7 +56,7 @@ fallback (so a resume never retries it), unless the step was aborted (cancel, le
 `agw run wait <newRunId>`. The new run has the same input and starts with the old run's finished steps, so a paid
 script (about 90 % of an episode's cost) is not written again: only what is missing runs. A run that died in produce
 makes no room call; one that died at metadata asks metadata alone. It keeps the old run's episode id, so stored synth
-audio is reused. Its output's `cost` is what the new run spent; the earlier spend stays on the old run. A run is
+audio is reused (a run started before this existed gets a new id, and synthesizes again). Its output's `cost` is what the new run spent; the earlier spend stays on the old run. A run is
 continued once (a repeat answers with that run): when the continuation fails too, retry that one.
 
 A kill or deploy between segments resumes at the first unfinished step: finished segments replay from the journal and
