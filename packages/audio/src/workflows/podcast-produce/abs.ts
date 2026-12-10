@@ -115,7 +115,8 @@ export function slugifyFilename(title: string): string {
 }
 
 /**
- * The episode token in a file name: 8 hex of the id's random tail. Legacy took the first 8 of a random UUIDv4; a run id is
+ * The episode token in a file name: the last 8 characters of the id without its dashes, from the id's random tail (hex,
+ * ending in `p<k>` for series part k > 1). Legacy took the first 8 of a random UUIDv4; a run id is
  * a UUIDv7, whose first 8 hex are the timestamp's top bits and repeat for about a minute, so the tail it is.
  */
 export function episodeToken(jobId: string): string {

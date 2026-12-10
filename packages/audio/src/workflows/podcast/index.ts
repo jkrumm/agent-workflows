@@ -296,7 +296,9 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
     }
   }
 
-  async function run(ctx: Ctx, request: PodcastRequest): Promise<PodcastResult> {
+  async function run(ctx: Ctx, stored: PodcastRequest): Promise<PodcastResult> {
+    // A resumed run gets its input as stored, not parsed again: one started before `parts` existed has none.
+    const request: PodcastRequest = Object.assign({ parts: 1 }, stored)
     // 0. The house texts and hosts, fixed for the run (a resume after a deploy writes with the same ones).
     const house = await as<HouseStep>(
       ctx.step('house', async () =>

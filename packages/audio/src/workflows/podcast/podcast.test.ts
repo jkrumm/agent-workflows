@@ -274,6 +274,8 @@ describe('podcast workflow', () => {
     await first.close() // a deploy mid-run: the row stays running
     expect((await sql.run(runId))?.status).toBe('running')
     release()
+    // The deploy brought `parts`: the stored input of a run started before it has none.
+    await sql.pool.query(`update "${db.schema}".runs set input = input - 'parts' where id = $1`, [runId])
 
     const second = testRuntime({ schema: db.schema, workflows: [podcast] })
     await second.open()
