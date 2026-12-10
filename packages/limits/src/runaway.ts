@@ -24,9 +24,16 @@ import {
 
 /**
  * Below the sample minimum. Sized from agent-gateway's and research-gateway's runs (README §Where the numbers
- * come from): roughly 10× the worst per-tool p95 and above every maximum seen.
+ * come from): roughly 10× the worst per-tool p95 and above every maximum seen. No cost limit by default: what a run
+ * costs follows what it was asked to do, and a static price stopped working runs. A workflow gets one through
+ * `ceilings`, its learned cap, or its own input's `maxCostUsd`.
  */
-export const DEFAULT_CEILING: Metrics = { cost: 5, tokens: 50_000_000, wallMs: 3 * 60 * 60 * 1000, steps: 500 }
+export const DEFAULT_CEILING: Metrics = {
+  cost: Number.POSITIVE_INFINITY,
+  tokens: 50_000_000,
+  wallMs: 3 * 60 * 60 * 1000,
+  steps: 500,
+}
 
 /** A learned cap never drops below this, so a workflow whose p95 is tiny (a 30 ms code run) keeps headroom. */
 export const DEFAULT_FLOOR: Metrics = { cost: 0.05, tokens: 100_000, wallMs: 60_000, steps: 20 }

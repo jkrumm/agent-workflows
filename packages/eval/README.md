@@ -37,8 +37,8 @@ agw eval mine review --auto --yes              # the workflow sizes the run itse
 Measured 2026-11-02 on 150 candidates: $0.068 a candidate ($0.051 Sonnet on the credit, $0.018 Terra on the IU key),
 23 % accepted (35 of 150; rejected: both no 76, `b` no 28, no overlap 8, `a` no 3). **Label in batches of at most 60**
 until `eval.mine` has 20 done runs: below that the runaway cap applies a static ceiling per run, $30 for `eval.mine`
-(`STATIC_CEILINGS` in `boot.ts`; the $5 default stopped a 147-candidate run in its final `cases` step at $10.12, every
-label already appended, and a mine-only run rebuilt the cases). Size a batch to the gateway's `evalAvailableUsd` first.
+(`STATIC_CEILINGS` in `boot.ts`; a $5 ceiling once stopped a 147-candidate run in its final `cases` step at $10.12,
+every label already appended, and a mine-only run rebuilt the cases). Size a batch to the gateway's `evalAvailableUsd` first.
 
 | Flag | Default | Does |
 |-|-|-|

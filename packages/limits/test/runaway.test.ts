@@ -215,6 +215,62 @@ describe('runaway cap', () => {
     expect((await sql.step(result.runId, 's4'))?.status).toBe('failed')
   })
 
+  test('below the sample minimum the default ceiling stops no run for its cost', async () => {
+    const wf = threeSteps('cap.no-cost-ceiling')
+    await seedRuns(sql.pool, db.schema, wf.id, history.slice(0, 19))
+    const { cap, spied, decisions, thrown } = capWithSpy()
+    expect((await cap.caps(wf.id)).basis.tree).toMatchObject({ kind: 'static', sample: 19 })
+    const rt = await started(testRuntime({ schema: db.schema, workflows: [wf], middleware: [spied] }))
+    const result = await rt.wait((await rt.start(wf, { cost: 100 }, { purpose: 'test' })).runId)
+    expect(result.status).toBe('done')
+    expect(thrown).toHaveLength(0)
+    const last = decisions.findLast((d): d is CapDecision => d.rule === 'runaway-cap')
+    expect(last).toMatchObject({ allowed: true, observed: { cost: 100 }, basis: { tree: { kind: 'static' } } })
+  })
+
+  test('the default ceiling still stops a run past 500 steps or 3 hours', async () => {
+    const cap = runawayCap({ connectionString: PG_URL, schema: db.schema, logger: captureLogger() })
+    open.push(cap)
+    const info = (runId: string) => ({
+      runId,
+      workflowId: 'cap.defaults',
+      version: 'v1',
+      purpose: 'test',
+      parentId: null,
+      rootId: runId,
+      input: {},
+      traceparent: null,
+      resume: false,
+    })
+    const step = (runId: string, stepId: string) => ({
+      runId,
+      workflowId: 'cap.defaults',
+      version: 'v1',
+      stepId,
+      kind: 'code' as const,
+      attempt: 1,
+      startedAt: new Date(),
+      status: 'running' as const,
+      replay: false,
+    })
+    await cap.runPre?.(info('defaults-steps'))
+    for (let i = 1; i <= 500; i++) await cap.stepPre?.(step('defaults-steps', `s${i}`))
+    expect(() => cap.stepPre?.(step('defaults-steps', 's501'))).toThrow(
+      expect.objectContaining({ name: 'RunawayCapExceeded', metric: 'steps', cap: 500 }),
+    )
+    const start = Date.now()
+    try {
+      setSystemTime(new Date(start))
+      await cap.runPre?.(info('defaults-wall'))
+      setSystemTime(new Date(start + 3 * 60 * 60 * 1000 + 1000))
+      expect(() => cap.stepPre?.(step('defaults-wall', 'a'))).toThrow(
+        expect.objectContaining({ name: 'RunawayCapExceeded', metric: 'wallMs', cap: 3 * 60 * 60 * 1000 }),
+      )
+    } finally {
+      setSystemTime()
+    }
+  })
+
   test('a resumed run counts what it already spent', async () => {
     let block = true
     const resumable = defineWorkflow({
@@ -895,7 +951,7 @@ describe("runaway cap, the run input's own cost bound", () => {
       expect((ran.thrown[0] as RunawayCapExceeded).basis.kind).toBe('static')
       expect(ran.logger.lines.filter((l) => l.message.includes('maxCostUsd'))).toHaveLength(1)
     }
-    // Ignored, not a limit: 0.6 dollars passes under the default 5 dollar ceiling.
+    // Ignored, not a limit: 0.6 dollars passes under the default ceiling.
     const passes = await runWith('cap.ask-pass', { cost: 0.6, maxCostUsd: 'x' })
     expect(passes.result.status).toBe('done')
   })

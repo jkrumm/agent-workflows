@@ -186,13 +186,14 @@ describe('the runaway cap', () => {
         expect(caps.basis.tree).toMatchObject({ kind: 'learned', sample: 200 })
         expect(caps.values.wallMs).toBeGreaterThan(tenMinutes)
         expect(caps.values.tokens).toBeGreaterThanOrEqual(10_000_000)
+        expect(caps.values.cost).toBe(Number.POSITIVE_INFINITY)
       } finally {
         await judged.close()
         await learned.close()
       }
     })
 
-  test('podcast: an episode of a working size runs under its own ceiling, not the 5 dollar default', async () => {
+  test('podcast: an episode of a working size runs under its own ceiling', async () => {
     const judged = hostRunawayCap({ connectionString: PG_URL, schema: db.schema })
     try {
       expect((await judged.caps('podcast')).values.cost).toBe(20)
@@ -211,7 +212,7 @@ describe('the runaway cap', () => {
     const judged = hostRunawayCap({ connectionString: PG_URL, schema: db.schema })
     try {
       expect((await judged.caps('telemetry-review')).values.cost).toBe(2)
-      expect((await judged.caps('telemetry-review.unknown')).values.cost).toBe(5)
+      expect((await judged.caps('telemetry-review.unknown')).values.cost).toBe(Number.POSITIVE_INFINITY)
     } finally {
       await judged.close()
     }
