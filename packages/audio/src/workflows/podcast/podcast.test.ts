@@ -185,6 +185,32 @@ describe('podcast workflow', () => {
     }
   })
 
+  test('a pinned length the writers fall short of is lengthened once, and the profile says why it is still short', async () => {
+    const room = fakeRoom({ segments: 2 })
+    const podcast = createPodcastWorkflow({
+      journal,
+      history: fakeHistory(),
+      models: room,
+      config: config({ agentic: false }),
+    })
+    const rt = testRuntime({ schema: db.schema, workflows: [podcast] })
+    await rt.open()
+    try {
+      const { runId } = await rt.start(podcast, { ...REQUEST, pinMinutes: true, research: false }, { purpose: 'build' })
+      const result = await rt.wait(runId)
+      expect(result.status).toBe('done')
+      const steps = (await sql.steps(runId)).map((s) => s.step_id)
+      expect(steps).toContain('extend:0')
+      expect(steps).toContain('extend:1')
+      expect(room.systems.filter((s) => s.includes('This revision LENGTHENS the segment'))).toHaveLength(2)
+      const { profile } = result.output as { profile: { lengthReason?: string } }
+      expect(profile.lengthReason).toContain('Pinned at 5 minutes (about 725 words)')
+      expect(profile.lengthReason).toContain('too few to fill that length')
+    } finally {
+      await rt.close()
+    }
+  })
+
   test('a series: one editorial pass and outline, three scripts and three produced episodes', async () => {
     const room = fakeRoom({ segments: 2 })
     const produced: ProduceInputValue[] = []

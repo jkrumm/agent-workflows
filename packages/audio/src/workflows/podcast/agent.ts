@@ -12,6 +12,7 @@ import {
   sanitizeTurns,
   segmentPrompt,
   type Outline,
+  PINNED_TOLERANCE,
   type PodcastScriptRequest,
   type ReviewNote,
   type ScriptSegment,
@@ -42,6 +43,7 @@ const BLOCKING_RULES = new Set<LintFinding['rule']>([
 ])
 /** A segment more than this over its target is blocking (the length governor's tolerance); under is advisory. */
 const OVER_LENGTH = 0.2
+const UNDER_LENGTH = 0.3
 const MIN_REASON_CHARS = 12
 
 /** The segment writer's interface as the room's `writeSegment` and `reviseSegment` (room.ts) see it. */
@@ -63,6 +65,7 @@ export interface SegmentAgent {
     notes: ReviewNote[]
     showBible: string
     voice: string
+    extend?: boolean
   }): Promise<ScriptTurn[]>
 }
 
@@ -183,10 +186,14 @@ function measure(params: {
     const message = `LENGTH: ${words} words against a target of ${target} (+${Math.round(over * 100)}%) — cut restatements, second examples and warm-up lines; keep every key fact.`
     extra.push(message)
     lengthFindings.push({ segmentIndex: 0, turnIndex: null, rule: 'monologue', message })
-  } else if (over < -0.3)
+  } else if (over < -(params.req.pinMinutes ? PINNED_TOLERANCE : UNDER_LENGTH))
     advisory.push({
       rule: 'length-under',
-      text: `${words} words against a target of ${target} (${Math.round(over * 100)}%) — fine only if every key fact is spoken.`,
+      text: `${words} words against a target of ${target} (${Math.round(over * 100)}%) — ${
+        params.req.pinMinutes
+          ? 'the length is pinned: add more of the SOURCE that belongs here; accept this only when it has nothing more.'
+          : 'fine only if every key fact is spoken.'
+      }`,
     })
   for (const f of seg.findings) advisory.push({ rule: 'segmentation', text: f })
 
@@ -400,7 +407,7 @@ export function createSegmentAgent(llm: Llm, opts: SegmentAgentOptions): Segment
         userContent: buildSegmentUserContent({ req, outline, index }),
       })
     },
-    revise: async ({ req, outline, segments, index, total, notes, showBible, voice }) => {
+    revise: async ({ req, outline, segments, index, total, notes, showBible, voice, extend }) => {
       const spec = outline.segments[index]
       if (!spec) throw new Error(`outline segment ${index} out of range`)
       return runAgent(llm, opts, {
@@ -409,7 +416,16 @@ export function createSegmentAgent(llm: Llm, opts: SegmentAgentOptions): Segment
         outline,
         index,
         total,
-        systemPrompt: revisionPrompt({ req, outline, segment: spec, index, total, showBible, voice }),
+        systemPrompt: revisionPrompt({
+          req,
+          outline,
+          segment: spec,
+          index,
+          total,
+          showBible,
+          voice,
+          ...(extend ? { extend } : {}),
+        }),
         userContent: buildRevisionUserContent({ req, outline, segments, index, notes }),
       })
     },

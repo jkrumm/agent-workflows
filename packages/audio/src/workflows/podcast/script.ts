@@ -31,6 +31,8 @@ export interface PodcastScriptRequest {
   language: 'de' | 'en'
   /** Target length as REQUESTED; the episode is actually planned against `episodeBrief.minutes`. */
   minutes: number
+  /** The caller pinned the length: short is a defect the writers have to fix, not a taste call. */
+  pinMinutes?: boolean
   hosts: [PodcastHost, PodcastHost]
   /** Show name, for the intro. */
   series: string
@@ -684,6 +686,11 @@ Return STRICT JSON only, no markdown, no commentary:
 {"title":"<episode title>","description":"<2-4 sentence show-notes description in ${languageLabel}>","cover_prompt":"<English image brief>","genres":["..."],"motif":"<motif, or \\"\\" when the brief did not ask for one>","through_line":"<the one question the episode answers, or \\"\\">","hook":"<the opening beat, or \\"\\" when the brief did not ask for one>","reveals":[{"text":"<what gets revealed>","segment":<0-based segment index>}],"digressions":[{"beat":"<the side-trip>","segment":<0-based segment index>,"return_hook":"<the line that returns to the thread>"}],"segments":[{"title":"<segment title>","goal":"<what this segment accomplishes>","key_facts":["<verbatim fact from the source>"],"target_words":<number>,"tension":"<what pulls the listener through this segment: the open question, the curiosity, or the reveal it is heading for — a conflict only if the material is genuinely contested>","answers":["<listener ask this segment answers, verbatim, or none>"]}]}`
 }
 
+function segmentBudget(targetWords: number, pinned: boolean | undefined): string {
+  if (!pinned) return `Target about ${targetWords} words — a soft budget for the whole segment, not a per-turn quota.`
+  return `The listener PINNED the episode's length, so deliver about ${targetWords} words (a total for the segment, not a per-turn quota). The key facts are the minimum, not the whole segment: reach the length with more of the SOURCE that belongs here — reasons, consequences, examples, details — never with invention, repetition or small talk.`
+}
+
 export function segmentPrompt(params: {
   req: PodcastScriptRequest
   outline: Outline
@@ -713,7 +720,7 @@ export function segmentPrompt(params: {
   return `${baseSystemPrompt(req, showBible, voice)}
 
 You are writing ONE SEGMENT (${index + 1} of ${total}) of the episode "${outline.title}".
-Write ONLY this segment: "${segment.title}". Target about ${segment.targetWords} words — a soft budget for the whole segment, not a per-turn quota.
+Write ONLY this segment: "${segment.title}". ${segmentBudget(segment.targetWords, req.pinMinutes)}
 Segment goal: ${segment.goal}
 What pulls the listener through this segment: ${segment.tension}
 Roles here — ${hostA.name} (A): ${brief.roles.A}; ${hostB.name} (B): ${brief.roles.B}. Tone: ${brief.tone}. Humor: ${HUMOR_INSTRUCTION[brief.humor]} Rhythm: ${brief.rhythm}${brief.glossaryPolicy.trim() ? `\nUnfamiliar names and terms: ${brief.glossaryPolicy}` : ''}
@@ -918,12 +925,20 @@ export function revisionPrompt(params: {
   total: number
   showBible: string
   voice?: string
+  /** The pass that lengthens an under-filled segment of a pinned episode. */
+  extend?: boolean
 }): string {
-  const { req, outline, segment, index, total, showBible, voice = '' } = params
+  const { req, outline, segment, index, total, showBible, voice = '', extend = false } = params
+  const lengthRule = extend
+    ? `This revision LENGTHENS the segment: the listener pinned the episode's length and it is short.`
+    : `a revision never grows the segment, and if a note asks for a cut, the cut is the priority.`
+  const keepRule = extend
+    ? 'Keep the current turns that work and add new ones between and around them.'
+    : 'Do not shorten the segment just to hit a word target; keep its texture.'
   return `${baseSystemPrompt(req, showBible, voice)}
 
-You are REVISING ONE SEGMENT (${index + 1} of ${total}) of the episode "${outline.title}" — "${segment.title}" — based on editorial notes from a review pass. The segment's target is ${segment.targetWords} words; a revision never grows the segment, and if a note asks for a cut, the cut is the priority. You get the segment's CURRENT turns, the notes that apply to it, and a few turns from the neighbouring segments for the seams.
-Apply every note that is valid. Where a note is wrong (it contradicts the source, or the segment's own goal/pull), use your judgement and keep what already works — you are not obligated to change something just because a note mentions it. Do not shorten the segment just to hit a word target; keep its texture. Keep each turn's inline tags and "delivery" exactly as they are unless a note is about them — a delivery marks a real change of moment, so it stays on the turn it belongs to.
+You are REVISING ONE SEGMENT (${index + 1} of ${total}) of the episode "${outline.title}" — "${segment.title}" — based on editorial notes from a review pass. The segment's target is ${segment.targetWords} words; ${lengthRule} You get the segment's CURRENT turns, the notes that apply to it, and a few turns from the neighbouring segments for the seams.
+Apply every note that is valid. Where a note is wrong (it contradicts the source, or the segment's own goal/pull), use your judgement and keep what already works — you are not obligated to change something just because a note mentions it. ${keepRule} Keep each turn's inline tags and "delivery" exactly as they are unless a note is about them — a delivery marks a real change of moment, so it stays on the turn it belongs to.
 Segment goal: ${segment.goal}
 What pulls the listener through this segment: ${segment.tension}
 Key facts this segment MUST speak, verbatim where possible:
@@ -1013,6 +1028,36 @@ export function lengthNotes(segments: ScriptSegment[], outline: Outline): Review
       turnIndex: null,
       reviewer: 'length-governor',
       note: `This segment runs ${words} words against a target of ${target}. Cut it to about ${target} words: remove restatements, second examples and warm-up lines; keep every key fact, the strongest exchange and the bridge. Do not add anything.`,
+    })
+  })
+  return notes
+}
+
+/** How far a pinned episode, and each of its segments, may fall short before it is lengthened or reported. */
+export const PINNED_TOLERANCE = 0.1
+
+/** Aim above the lower bound: the length is met on spoken minutes, and the voices' pace varies by a few percent. */
+const EXTEND_BELOW = 0.95
+
+/**
+ * Length governor for a pinned episode: one note per under-filled segment when the whole script is short. Empty when
+ * the total is near enough, so a segment that is short only because another ran long is left alone.
+ */
+export function extendNotes(segments: ScriptSegment[], outline: Outline): ReviewNote[] {
+  const target = outline.segments.reduce((n, seg) => n + seg.targetWords, 0)
+  const total = segments.reduce((n, seg) => n + segmentWords(seg), 0)
+  if (total >= target * EXTEND_BELOW) return []
+  const notes: ReviewNote[] = []
+  segments.forEach((seg, index) => {
+    const own = outline.segments[index]?.targetWords
+    if (!own) return
+    const words = segmentWords(seg)
+    if (words >= own * EXTEND_BELOW) return
+    notes.push({
+      segmentIndex: index,
+      turnIndex: null,
+      reviewer: 'length-extender',
+      note: `This segment runs ${words} words against a target of ${own}, and the listener pinned the episode's length. Lengthen it to about ${own} words with material from the SOURCE and ADDITIONS that is not spoken yet and belongs to this segment's goal: the reason behind a fact, its consequence, a concrete example, the listener's follow-up question and its answer. Never invent, never repeat, never take what the outline gives another segment. Where the material really has nothing more, stay shorter.`,
     })
   })
   return notes
@@ -1151,8 +1196,10 @@ export function buildEpisodeProfile(params: {
   dossier: Dossier
   hosts?: PodcastHost[]
   requestedMinutes?: number
+  /** Set for a pinned episode: the text it was written from, to say why a missed length was missed. */
+  pinned?: { source: string }
 }): EpisodeProfile {
-  const { brief, script, dossier, hosts = [], requestedMinutes } = params
+  const { brief, script, dossier, hosts = [], requestedMinutes, pinned } = params
   const words = { A: 0, B: 0 }
   for (const segment of script.segments) {
     for (const turn of segment.turns) words[turn.speaker] += countWords(turn.text)
@@ -1174,18 +1221,46 @@ export function buildEpisodeProfile(params: {
     toolCalls: dossier.toolCalls.length,
     researchCalls: dossier.toolCalls.filter((c) => c.tool === 'research').length,
     expression: expressionSummary(lintSegments(script.segments, { hostNames: hosts.map((h) => h.name) })),
-    ...lengthProfile({ requestedMinutes, words: total }),
+    ...lengthProfile({
+      requestedMinutes,
+      words: total,
+      ...(pinned ? { material: [pinned.source, ...dossier.additions.map((a) => a.text)] } : {}),
+    }),
     ...asksProfile({ brief, script, hostNames: hosts.map((h) => h.name) }),
   }
 }
 
-function lengthProfile(params: { requestedMinutes?: number; words: number }): Partial<EpisodeProfile> {
-  const { requestedMinutes, words } = params
+function lengthProfile(params: {
+  requestedMinutes?: number
+  words: number
+  /** Present only for a pinned length. */
+  material?: string[]
+}): Partial<EpisodeProfile> {
+  const { requestedMinutes, words, material } = params
   if (!requestedMinutes) return { words }
   const ratio = Math.round((words / (requestedMinutes * WORDS_PER_MINUTE)) * 100) / 100
   const lengthShort = ratio < SHORT_SHARE
   if (lengthShort) log.warn('podcast episode is under 80% of the requested length', { requestedMinutes, words, ratio })
-  return { requestedMinutes, words, lengthVsRequested: ratio, lengthShort }
+  const reason = material && lengthReason({ requestedMinutes, words, ratio, material })
+  return { requestedMinutes, words, lengthVsRequested: ratio, lengthShort, ...(reason ? { lengthReason: reason } : {}) }
+}
+
+/** Why a pinned episode misses its length by more than the tolerance; undefined when it does not. */
+function lengthReason(params: {
+  requestedMinutes: number
+  words: number
+  ratio: number
+  material: string[]
+}): string | undefined {
+  const { requestedMinutes, words, ratio, material } = params
+  if (Math.abs(ratio - 1) <= PINNED_TOLERANCE) return undefined
+  const planned = requestedMinutes * WORDS_PER_MINUTE
+  const head = `Pinned at ${requestedMinutes} minutes (about ${planned} words), the script has ${words} words (${Math.round(ratio * 100)}%).`
+  if (ratio > 1) return `${head} The writers ran over and the cut passes did not bring it back.`
+  const available = material.reduce((n, text) => n + countWords(text), 0)
+  return available < planned
+    ? `${head} The source and research carry ${available} words, too few to fill that length without repeating or inventing.`
+    : `${head} The source carries ${available} words; the writers stayed under their targets after the lengthening pass.`
 }
 
 function asksProfile(params: {

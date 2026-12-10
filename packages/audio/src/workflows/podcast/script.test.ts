@@ -25,6 +25,7 @@ import {
   buildSegmentUserContent,
   extractJsonObject,
   lengthNotes,
+  extendNotes,
   loadShowBible,
   loadVoiceGuide,
   normalizeOutlineTargets,
@@ -178,6 +179,8 @@ class FakePort implements ModelPort {
   }
 
   async round(call: RoundCall, _signal: AbortSignal, onUsage: OnWireUsage): Promise<RoundReply> {
+    // A rejected submit is answered with the same one, and the loop has no turn cap: a broken test would eat the host.
+    if (this.rounds.length >= 50) throw new Error('FakePort: runaway tool loop')
     this.rounds.push(structuredClone(call))
     const out = this.onRound(call, this.rounds.length)
     onUsage({ model: 'fake-model', tokens: { input: 10, output: 5, cacheRead: 0, reasoning: 0 }, cost: 0.001 })
@@ -304,6 +307,22 @@ describe('buildEpisodeProfile', () => {
     const dossier = { ...EMPTY_DOSSIER }
     const oneSegment = (wordCount: number, extra: Partial<PodcastScript> = {}) =>
       scriptWith([{ title: 'S', turns: [{ speaker: 'A', text: words(wordCount, 'kiwi') }] }], extra)
+
+    test('a pinned episode off its length by over 10% says why: thin source or short writers', () => {
+      const profileOf = (wordCount: number, source: string) =>
+        buildEpisodeProfile({
+          brief,
+          script: oneSegment(wordCount),
+          dossier,
+          requestedMinutes: 15,
+          pinned: { source },
+        }).lengthReason
+      expect(profileOf(1500, words(300, 'kiwi'))).toContain('carry 300 words, too few')
+      expect(profileOf(1500, words(5000, 'kiwi'))).toContain('stayed under their targets')
+      expect(profileOf(2100, words(300, 'kiwi'))).toBeUndefined()
+      const unpinned = buildEpisodeProfile({ brief, script: oneSegment(1500), dossier, requestedMinutes: 15 })
+      expect(unpinned.lengthReason).toBeUndefined()
+    })
 
     test('an episode under 80% of the requested length is flagged short, one near it is not', () => {
       // 15 minutes at 145 words per minute plan for 2175 words.
@@ -708,6 +727,22 @@ describe('length governor', () => {
     )
     expect(notes.map((n) => n.segmentIndex)).toEqual([1])
     expect(notes[0]?.note).toContain('150 words against a target of 100')
+  })
+
+  test('extendNotes names the under-filled segments of a script that is short in total', () => {
+    const outline: Outline = {
+      ...PLAIN_OUTLINE,
+      segments: [
+        { title: 'a', goal: '', keyFacts: [], targetWords: 100, tension: '' },
+        { title: 'b', goal: '', keyFacts: [], targetWords: 100, tension: '' },
+      ],
+    }
+    const seg = (n: number): ScriptSegment => ({ title: 's', turns: [{ speaker: 'A', text: words(n) }] })
+    const notes = extendNotes([seg(100), seg(70)], outline)
+    expect(notes.map((n) => n.segmentIndex)).toEqual([1])
+    expect(notes[0]?.note).toContain('70 words against a target of 100')
+    // Long enough in total: the short segment is left alone.
+    expect(extendNotes([seg(130), seg(70)], outline)).toEqual([])
   })
 
   test('segmentNotesFor returns a segment’s own notes plus the episode-wide ones, or nothing', () => {

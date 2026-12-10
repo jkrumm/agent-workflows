@@ -109,6 +109,8 @@ export interface EpisodeProfile {
   words?: number
   lengthVsRequested?: number
   lengthShort?: boolean
+  /** Only on a pinned length missed by more than 10%: how far, and why. */
+  lengthReason?: string
   /** Listener asks (editor-extracted): how many, how many have no verdict turn in their segment, and whether the opening frames the question. */
   asks?: { total: number; uncovered: number | null; openingFramed: boolean | null }
   /** Multi-speaker request segmentation of the synth stage (lintSegmentation); absent on the ElevenLabs lane and older episodes. */

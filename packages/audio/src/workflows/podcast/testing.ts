@@ -192,6 +192,8 @@ export function fakeRoom(options: FakeRoomOptions = {}): FakeRoom {
       const system = messagesApi ? (call.system ?? '') : String(call.messages[0]?.content ?? '')
       const stage = stageOf(system)
       const index = segmentIndex(system)
+      // The agent loop has no turn cap: a fake that is never accepted would run until the host is out of memory.
+      if (rounds.length >= 200) throw new Error('fake room: runaway tool loop')
       rounds.push(structuredClone(call.messages))
       await enter(stage, index)
       usage(call.model, onUsage)

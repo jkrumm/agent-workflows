@@ -63,6 +63,7 @@ fallback (so a resume never retries it), unless the step was aborted (cancel, le
 | `revise:<i>` | code | best-effort → the draft stands | every segment with a note, three at a time |
 | `tighten:<i>` | code | best-effort → the draft stands | segments still over length after revision |
 | `metadata` | code | best-effort → the outline's drafts | title, description, cover prompt, genres, topics, chapter titles |
+| `extend:<i>` | code | best-effort → the draft stands | `pinMinutes` only, once: under-filled segments of a script short of the pinned length; a miss over 10% is explained in `profile.lengthReason` |
 | `script` | code | required | the locked script (legacy `script.json`) and its profile: the transcript of `past_transcript` |
 | `produce` | workflow | required | `podcast.produce` with `ProduceInput`; skipped (output `produce: null`) while no produce workflow is wired |
 | `cost` | code | required | the episode's recorded cost, read from the journal |
