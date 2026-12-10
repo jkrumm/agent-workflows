@@ -1,11 +1,13 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 // `sourcePaths`: the notes the owner names as an episode's source, read as legacy read them (audio-gateway
 // `podcast-research.ts` `resolveInVault` / `readBrainNotes`): any non-hidden `.md` inside the vault, raw (frontmatter
 // included), symlink-safe. Deliberately wider than the vault capability the research agent's tools use (`wiki/`,
 // `Areas/`, `Projects/` only): the source is the caller's own choice of notes (an `Inbox/` draft included), the agent's
-// reads are the model's. A note is never cut: one above the source limit fails the run with a clear error.
+// reads are the model's. A symlinked note may also resolve to a markdown note in a sibling repo under the vault's
+// parent (`~/SourceRoot`); anywhere else a symlink is refused. A note is never cut: one above the source limit fails
+// the run with a clear error.
 
 /** Legacy's limit on the whole source; a single note above it can never fit. */
 export const SOURCE_NOTE_MAX_CHARS = 200_000
@@ -59,8 +61,10 @@ export function vaultSourceReader(vaultDir: string): SourceReader {
       if (!allowed(lexical)) throw new Error(`"${requested}": only markdown notes outside hidden directories`)
       let real: string
       let root: string
+      let siblings: string
       try {
         root = await realpath(vaultDir)
+        siblings = await realpath(dirname(vaultDir))
         const found = await onDisk(vaultDir, lexical)
         if (found === null) throw new Error('no entry')
         real = await realpath(found)
@@ -68,10 +72,12 @@ export function vaultSourceReader(vaultDir: string): SourceReader {
         throw new Error(`"${requested}": not found`)
       }
       // The rule holds for what is read, not only for the name asked for: a symlink that points out of the vault is
-      // refused like `..`, and one inside it that points at a hidden or non-markdown file (`.git/config`) like that file.
-      const target = relative(root, real)
-      if (escapes(target)) throw new Error(`"${requested}": the path escapes the vault`)
-      if (!allowed(target)) throw new Error(`"${requested}": only markdown notes outside hidden directories`)
+      // refused like `..` unless it resolves to a note under the vault's parent; one inside the vault that points at a
+      // hidden or non-markdown file (`.git/config`) is refused like that file.
+      const inVault = relative(root, real)
+      const within = escapes(inVault) ? relative(siblings, real) : inVault
+      if (escapes(within)) throw new Error(`"${requested}": the path escapes the vault`)
+      if (!allowed(within)) throw new Error(`"${requested}": only markdown notes outside hidden directories`)
       if (!(await stat(real)).isFile()) throw new Error(`"${requested}": not a file`)
       const text = await readFile(real, 'utf8')
       if (text.length > SOURCE_NOTE_MAX_CHARS) {

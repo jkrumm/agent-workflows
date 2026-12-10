@@ -124,7 +124,7 @@ for the fallback's dialect from their chat fields (`tool_use` → `tool_calls` /
   (`brain.ts`): only `wiki/`, `Areas/` and `Projects/`, no dotfiles, real path inside the vault.
 - **Vault, source side** (decision): `sourcePaths` keep legacy's contract, read by the podcast's own reader
   (`source.ts`): any non-hidden `.md` inside the vault (an `Inbox/` draft included), symlink-safe, the path
-  NFC-normalised, raw with frontmatter. The rule holds for the symlink's target as well as the name asked for. The source is the owner's choice of notes, the agent's reads are the model's,
+  NFC-normalised, raw with frontmatter. The rule holds for the symlink's target as well as the name asked for; a symlink may also resolve to a markdown note under the vault's parent (`~/SourceRoot`, the sibling repos), nowhere wider. The source is the owner's choice of notes, the agent's reads are the model's,
   so only the agent gets the narrower allowlist. A note above 200k characters fails the run; nothing is cut silently.
 - **Memory** (`history.ts`): finished `podcast` runs of purpose `prod` (title, description, profile from the run's
   output, the transcript from its `script` step) plus the legacy episodes in `podcast_episodes` (runtime migration
