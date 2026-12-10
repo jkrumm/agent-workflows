@@ -931,7 +931,9 @@ export function revisionPrompt(params: {
   const { req, outline, segment, index, total, showBible, voice = '', extend = false } = params
   const lengthRule = extend
     ? `This revision LENGTHENS the segment: the listener pinned the episode's length and it is short.`
-    : `a revision never grows the segment, and if a note asks for a cut, the cut is the priority.`
+    : req.pinMinutes
+      ? `the listener pinned the episode's length, so a revision may grow the segment up to that target, never past it; if a note asks for a cut, the cut is the priority.`
+      : `a revision never grows the segment, and if a note asks for a cut, the cut is the priority.`
   const keepRule = extend
     ? 'Keep the current turns that work and add new ones between and around them.'
     : 'Do not shorten the segment just to hit a word target; keep its texture.'
@@ -1008,7 +1010,8 @@ export function normalizeOutlineTargets(outline: Outline, totalTargetWords: numb
   }
 }
 
-const segmentWords = (seg: ScriptSegment): number => seg.turns.reduce((n, t) => n + countWords(t.text), 0)
+export const segmentWords = (seg: Pick<ScriptSegment, 'turns'>): number =>
+  seg.turns.reduce((n, t) => n + countWords(t.text), 0)
 
 /**
  * Length governor: one editorial note per segment that runs more than
@@ -1260,7 +1263,7 @@ function lengthReason(params: {
   const available = material.reduce((n, text) => n + countWords(text), 0)
   return available < planned
     ? `${head} The source and research carry ${available} words, too few to fill that length without repeating or inventing.`
-    : `${head} The source carries ${available} words; the writers stayed under their targets after the lengthening pass.`
+    : `${head} The source carries ${available} words; the writers delivered less than their targets.`
 }
 
 function asksProfile(params: {

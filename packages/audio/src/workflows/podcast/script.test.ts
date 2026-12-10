@@ -318,7 +318,7 @@ describe('buildEpisodeProfile', () => {
           pinned: { source },
         }).lengthReason
       expect(profileOf(1500, words(300, 'kiwi'))).toContain('carry 300 words, too few')
-      expect(profileOf(1500, words(5000, 'kiwi'))).toContain('stayed under their targets')
+      expect(profileOf(1500, words(5000, 'kiwi'))).toContain('delivered less than their targets')
       expect(profileOf(2100, words(300, 'kiwi'))).toBeUndefined()
       const unpinned = buildEpisodeProfile({ brief, script: oneSegment(1500), dossier, requestedMinutes: 15 })
       expect(unpinned.lengthReason).toBeUndefined()

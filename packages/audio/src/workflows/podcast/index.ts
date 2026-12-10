@@ -55,7 +55,6 @@ import {
 } from './schema.ts'
 import {
   buildEpisodeProfile,
-  countWords,
   type EpisodeMetadata,
   lengthNotes,
   extendNotes,
@@ -68,8 +67,8 @@ import {
   type ReviewerRole,
   type ReviewNote,
   type ScriptSegment,
-  type ScriptTurn,
   segmentNotesFor,
+  segmentWords,
   WORDS_PER_MINUTE,
   writeEpisodeMetadata,
 } from './script.ts'
@@ -601,7 +600,7 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
         segments: current.map((seg, i) => {
           const turns = byIndex.get(i)?.turns
           // A lengthening pass that came back shorter is a failed one.
-          return turns && !(extend && wordsIn(turns) < wordsIn(seg.turns)) ? { ...seg, turns } : seg
+          return turns && !(extend && segmentWords({ turns }) < segmentWords(seg)) ? { ...seg, turns } : seg
         }),
         written: done,
       }
@@ -742,8 +741,6 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
 
 type Produced = ReturnType<typeof ProduceResult.parse>
 
-const wordsIn = (turns: ScriptTurn[]): number => turns.reduce((n, turn) => n + countWords(turn.text), 0)
-
 /** The final script: the metadata pass field by field over the outline's drafts, chapter titles per segment. */
 function assembleScript(params: {
   outline: Outline
@@ -753,7 +750,7 @@ function assembleScript(params: {
   brief: EpisodeBrief
 }): PodcastScript {
   const { outline, segments, metadata, request, brief } = params
-  const wordCount = segments.reduce((sum, seg) => sum + seg.turns.reduce((s, t) => s + countWords(t.text), 0), 0)
+  const wordCount = segments.reduce((sum, seg) => sum + segmentWords(seg), 0)
   const chapterTitle = new Map((metadata?.chapters ?? []).map((c) => [c.segmentIndex, c.title]))
   const asks = outlineAsks(outline)
   const openingFrame = openingFrameOf(brief, outline)
