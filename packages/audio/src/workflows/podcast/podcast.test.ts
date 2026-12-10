@@ -356,6 +356,75 @@ describe('podcast workflow', () => {
     }
   })
 
+  test('a run that failed in produce is continued to done without a script or metadata call', async () => {
+    const produced: ProduceInputValue[] = []
+    const room = fakeRoom({ segments: 2 })
+    const deps = { journal, history: fakeHistory(), models: room, config: config({ agentic: false }) }
+    const broken = createPodcastWorkflow({ ...deps, produce: stubProduce(produced, true) })
+    const first = testRuntime({ schema: db.schema, workflows: [broken] })
+    await first.open()
+    const { runId } = await first.start(broken, { ...REQUEST, research: false }, { purpose: 'prod' })
+    expect((await first.wait(runId)).status).toBe('failed')
+    await first.close()
+    const paid = room.calls.length
+
+    // The fix deploys; the same run is continued.
+    const fixed = createPodcastWorkflow({ ...deps, produce: stubProduce(produced) })
+    const rt = testRuntime({ schema: db.schema, workflows: [fixed] })
+    await rt.open()
+    try {
+      const next = await rt.retry(runId)
+      expect(next.runId).not.toBe(runId)
+      const result = await rt.wait(next.runId)
+      expect(result.status).toBe('done')
+      expect(room.calls).toHaveLength(paid)
+      expect(result.output).toMatchObject({ title: 'Final title', cost: { scriptUsd: 0, complete: true } })
+      // The same script and metadata, under the same episode id: stored audio and an upload are found again.
+      expect(produced[1]).toEqual(produced[0] as ProduceInputValue)
+      expect(produced[1]?.episode.id).toBe(runId)
+    } finally {
+      await rt.close()
+    }
+  })
+
+  test('a run stopped at metadata is continued: only metadata is asked again', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let held = false
+    const room = fakeRoom({
+      segments: 2,
+      hold: (stage) => {
+        if (stage !== 'metadata' || held) return undefined
+        held = true
+        return gate
+      },
+    })
+    const podcast = createPodcastWorkflow({
+      journal,
+      history: fakeHistory(),
+      models: room,
+      config: config({ agentic: false }),
+    })
+    const rt = testRuntime({ schema: db.schema, workflows: [podcast] })
+    await rt.open()
+    try {
+      const { runId } = await rt.start(podcast, { ...REQUEST, research: false }, { purpose: 'build' })
+      await until(() => held, 'the metadata call to start')
+      await rt.cancel(runId)
+      expect((await rt.wait(runId)).status).toBe('cancelled')
+      release()
+      const paid = room.calls.length
+      const result = await rt.wait((await rt.retry(runId)).runId)
+      expect(result.status).toBe('done')
+      expect(room.calls).toHaveLength(paid + 1)
+      expect(room.count('metadata')).toBe(2)
+    } finally {
+      await rt.close()
+    }
+  })
+
   test('sourcePaths are read through the source reader and appended to the source', async () => {
     const room = fakeRoom()
     const podcast = createPodcastWorkflow({

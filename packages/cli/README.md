@@ -83,7 +83,7 @@ Every call sends `x-agw-caller`, and inside a git repo `x-agw-project` and `x-ag
 - **Cut text:** a command with `--max-chars` whose answer has `truncated` names the cap in `--help` and, in `--format plain`, says on stderr when it cut and how to read more (stdout stays the text). Never pipe into `head`/`tail`: the pipe hides the exit code.
 - **Error head:** the first 400 bytes of an error line hold `kind`, `message` and `hint`; a longer message (over 170 characters) or hint (over 150) is cut with `…` and its whole text moves into `details.message` / `details.hint`.
 - **A `202` without the resume positional** (no `runId`), or a workflow without `x-cli.resume`, prints the state and exits 1 (`host returned no run id`). It never prints a resume command it cannot fill in.
-- `run wait` waits the same way. `run status` and `run cancel` answer once and exit 0.
+- `run wait` waits the same way. `run status`, `run cancel` and `run retry` answer once and exit 0.
 
 ### Errors and exit codes
 

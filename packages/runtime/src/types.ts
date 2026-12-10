@@ -368,6 +368,12 @@ export type WorkflowDefinition<I extends z.ZodType, O extends z.ZodType> = {
    * `start` (`eval.run`'s `arm`). Absent: only `StartOptions.arm` (or a parent's) sets one.
    */
   arm?: (input: z.output<I>) => Arm | undefined
+  /**
+   * A failed or cancelled run may be continued (`Runtime.retry`): a new run of the same input starts with the old
+   * run's finished steps, which replay instead of running. Only for a workflow whose finished steps are worth keeping
+   * and whose later steps need nothing from them but their outputs: no run id, no resource an earlier step made.
+   */
+  retryable?: true
 }
 
 export type Workflow<I extends z.ZodType, O extends z.ZodType> = Readonly<WorkflowDefinition<I, O>>

@@ -393,6 +393,15 @@ describe('run ops', () => {
     expect(cancelFailed.body.status).toBe('failed')
   })
 
+  test('retry of an unknown run is 404, of a run that cannot be continued 400', async () => {
+    const unknown = await t.json(await t.call('/runs/nope/retry', { method: 'POST' }))
+    expect(unknown.status).toBe(404)
+    const failed = await t.json(await t.call('/workflows/boom/fail', { body: {}, headers: { prefer: 'wait=10' } }))
+    const refused = await t.json(await t.call(`/runs/${failed.body.runId}/retry`, { method: 'POST' }))
+    expect(refused.status).toBe(400)
+    expect(refused.body.message).toContain('cannot be continued')
+  })
+
   test('run wait on an ended run answers at once, wait or not', async () => {
     const done = await t.json(await t.call('/workflows/echo/say', { body: {}, headers: { prefer: 'wait=10' } }))
     const started = Date.now()

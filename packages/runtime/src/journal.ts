@@ -97,6 +97,8 @@ export type NewRun = {
   workspace?: string | null
   /** The run's arm; a child inherits its parent's. Absent: null. */
   arm?: Arm | null
+  /** A finished run whose done steps the new run starts with (`Runtime.retry`); never together with a fence. */
+  seedFrom?: string
 }
 
 export type RunEnd = {
@@ -196,36 +198,45 @@ export class Journal {
    */
   async insertRun(run: NewRun, fence: Fence | null = null): Promise<string> {
     const guard = fence ? `where ${this.fence(20, 21)}` : ''
-    const { rows } = await this.query<{ id: string }>(
-      `insert into ${this.runs} (id, workflow, parent_id, root_id, purpose, input, input_hash, idempotency_key,
-         traceparent, trace_id, version_started, status, error, error_kind, finished_at, lock_key, caller, project,
-         workspace, arm)
+    const insert = `insert into ${this.runs} (id, workflow, parent_id, root_id, purpose, input, input_hash,
+         idempotency_key, traceparent, trace_id, version_started, status, error, error_kind, finished_at, lock_key,
+         caller, project, workspace, arm)
        select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
          case when $12 = 'failed' then now() end, $15::bigint, $16, $17, $18, $19 ${guard}
-       ${run.chosenId ? 'on conflict (id) do nothing' : 'on conflict do nothing'} returning id`,
-      [
-        run.id,
-        run.workflow,
-        run.parentId,
-        run.rootId,
-        run.purpose,
-        JSON.stringify(run.input),
-        run.inputHash,
-        run.idempotencyKey,
-        run.traceparent,
-        run.traceId,
-        run.version,
-        run.status ?? 'pending',
-        run.error?.message ?? null,
-        run.error?.kind ?? null,
-        this.lockKey(run.rootId),
-        run.caller ?? null,
-        run.project ?? null,
-        run.workspace ?? null,
-        run.arm ? JSON.stringify(run.arm) : null,
-        ...(fence ? [fence.rootId, fence.token] : []),
-      ],
-    )
+       ${run.chosenId ? 'on conflict (id) do nothing' : 'on conflict do nothing'} returning id`
+    // One statement, so no recovery tick sees the run without its steps. A copy carries the output only (no usage,
+    // nothing for the outbox); a fan-out that lost a child ran again anyway, so it is not copied.
+    const seeded = `with started as (${insert}), seeded as (
+         insert into ${this.steps} (run_id, step_id, kind, status, output, attempts, finished_at, argo_synced_at)
+         select started.id, s.step_id, s.kind, s.status, s.output, s.attempts, now(), now()
+           from started, ${this.steps} s
+          where s.run_id = $20 and s.status = 'done'
+            and not (s.kind = 'workflow' and coalesce(s.output, 'null') @> '[null]')
+       )
+       select id from started`
+    const { rows } = await this.query<{ id: string }>(run.seedFrom ? seeded : insert, [
+      run.id,
+      run.workflow,
+      run.parentId,
+      run.rootId,
+      run.purpose,
+      JSON.stringify(run.input),
+      run.inputHash,
+      run.idempotencyKey,
+      run.traceparent,
+      run.traceId,
+      run.version,
+      run.status ?? 'pending',
+      run.error?.message ?? null,
+      run.error?.kind ?? null,
+      this.lockKey(run.rootId),
+      run.caller ?? null,
+      run.project ?? null,
+      run.workspace ?? null,
+      run.arm ? JSON.stringify(run.arm) : null,
+      ...(fence ? [fence.rootId, fence.token] : []),
+      ...(run.seedFrom ? [run.seedFrom] : []),
+    ])
     if (rows[0]) return rows[0].id
     // Enforced by the insert itself, aimed at the primary key alone: two starts with one chosen id never both pass,
     // and a conflict on any other unique key is that key's own error, never read as this one.
