@@ -167,6 +167,53 @@ describe('transcribeTrack', () => {
     expect(calls().find((c) => c.errorText?.includes('unreadable body'))).toBeDefined()
   })
 
+  const looping = (words: number) => [
+    s('before', 0, 1),
+    ...Array.from({ length: words }, (_, i) => s(i % 2 ? 'so.' : 'So', 2 + i / 10, 2.1 + i / 10)),
+  ]
+  const mic = { file: TRACK, name: 'mic', diarize: false, references: [], label: 'Me' }
+
+  test('a looping reply is a failed attempt, still billed, and the chunk is sent again', async () => {
+    const { scope, calls } = setup((_req, attempt) => reply(attempt === 0 ? looping(20) : [s('ok', 0, 1)]))
+    const done = await transcribeTrack(scope, mic)
+    expect(done.chunks[0]).toMatchObject({ attempts: 2, fallback: false, segments: 1 })
+    expect(done.segments[0]?.text).toBe('ok')
+    expect(calls()[0]).toMatchObject({ status: 200, errorText: 'the reply repeated one segment 20 times in a row' })
+    expect(calls()[0]?.costUsd).toBeGreaterThan(0)
+  })
+
+  test('two looping replies: the fullest is kept, its run cut to one segment, and no fallback', async () => {
+    const { scope, calls } = setup((_req, attempt) =>
+      reply(attempt % 2 === 0 ? [...looping(30), s('after', 6, 7)] : looping(30)),
+    )
+    const done = await transcribeTrack(scope, mic)
+    expect(done.chunks[0]).toMatchObject({ attempts: 2, fallback: false, segments: 3 })
+    expect(done.segments.slice(0, 3).map((x) => x.text)).toEqual(['before', 'So', 'after'])
+    expect(calls().every((c) => c.routeId === MEETING_STT_ROUTE)).toBe(true)
+  })
+
+  test('19 repeats are speech', async () => {
+    const { scope } = setup(() => reply(looping(19)))
+    const done = await transcribeTrack(scope, mic)
+    expect(done.chunks[0]).toMatchObject({ attempts: 1, segments: 20 })
+  })
+
+  test("a segment that starts after the chunk's end is dropped", async () => {
+    const { scope } = setup(() => reply([s('in', 0, 1), s('past the end', 2400, 2401)]))
+    const done = await transcribeTrack(scope, mic)
+    expect(done.chunks.map((c) => c.segments)).toEqual([1, 1, 1])
+  })
+
+  test('a failed attempt carries the chunk length and its status', async () => {
+    const { scope, calls } = setup((_req, attempt) =>
+      attempt === 0 ? new Response('boom', { status: 503 }) : reply([s('ok', 0, 1)]),
+    )
+    await transcribeTrack(scope, mic)
+    expect(calls()[0]).toMatchObject({ status: 503, costUsd: 0, routeId: MEETING_STT_ROUTE })
+    expect(Math.round(calls()[0]?.audioSeconds ?? 0)).toBe(2333)
+    expect(calls()[0]?.errorText).toBe('boom')
+  })
+
   test('every HTTP call is one usage event at the per-minute price, from the reply duration', async () => {
     const { scope, calls } = setup(() => reply([s('hi', 0, 1)], 120))
     await transcribeTrack(scope, { file: TRACK, name: 'mic', diarize: false, references: [], label: 'Me' })

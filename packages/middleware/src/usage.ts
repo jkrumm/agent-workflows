@@ -1,6 +1,6 @@
 import { hostname } from 'node:os'
 import { CALLER_CHARGES, callerRecords } from '@agent-workflows/routes'
-import type { Logger, ModelUsage, RunScores, TokenCounts } from '@agent-workflows/runtime'
+import type { FailedCall, Logger, ModelUsage, RunScores, TokenCounts } from '@agent-workflows/runtime'
 import { DatabaseError, Pool, type PoolClient } from 'pg'
 import { errorMessage, type JournalDb } from './db.ts'
 import { traceIdForRun } from './ids.ts'
@@ -488,6 +488,50 @@ export function repoOf(project: string | null | undefined, workspace: string | n
   return REPO_SLUG.test(project) ? project : null
 }
 
+/** The columns every row of a step and model shares. */
+function rowBase(step: OutboxStep, options: UsageRowOptions, model: string) {
+  const { run } = step
+  const caller = callerOf(run)
+  return {
+    source: SOURCE,
+    source_id: `${step.runId}:${step.stepId}:${model}`,
+    grain: 'session',
+    ts: step.startedAt.toISOString(),
+    // The journal's model ids are canonical (`canonicalModel`: no provider prefix, snapshot date or `[1m]`), so the raw
+    // and the normalized string are one here; a provider's raw echo is kept only on the gateway's rows.
+    model_raw: model,
+    model,
+    repo: repoOf(run.project, run.workspace),
+    project_raw: run.project ?? null,
+    workspace: run.workspace === 'work' || run.workspace === 'private' ? run.workspace : null,
+    // `api_key` is the IU key label, never the key.
+    billing: 'api_key',
+    api_key: CALLER_CHARGES.has(model) ? null : 'personal',
+    machine: options.machine,
+    lane: laneOf(caller),
+    // The run has no route of its own to name (routes belong to agents); `caller` is who asked, `purpose` why.
+    lane_detail: { workflow: run.workflowId, step: step.stepId, caller, purpose: run.purpose },
+    run_id: step.runId,
+    raw: {
+      runId: step.runId,
+      stepId: step.stepId,
+      rootId: run.rootId,
+      purpose: run.purpose,
+      caller,
+      fingerprint: run.fingerprint,
+      traceId: run.traceId ?? traceIdForRun(run),
+      sessionId: step.sessionId,
+      runOutcome: run.errorKind ?? run.status,
+      runWallMs: run.wallMs,
+      scores: run.scores ?? null,
+      scoredAt: run.scoredAt ?? null,
+      // The after-the-fact score, explicit: `scorePass` null with a `scoreError` is no verdict (never a fail).
+      ...finalScoreFields(run.scores),
+      friction: run.friction ?? null,
+    },
+  } as const satisfies Partial<UsageRow>
+}
+
 /**
  * One `usage.records` row per step and model (concept §5), only for what the gateway cannot price (`callerRecords`:
  * priced media models called with `x-agw-usage: caller`, and Tavily's `tavily-search` / `tavily-extract`). The gateway
@@ -495,60 +539,53 @@ export function repoOf(project: string | null | undefined, workspace: string | n
  * or outside the table, an arm-patched one, a provider echo, `sonar`) with the run's attribution; a second row here
  * would count them twice. Free labels (`direct`, `cache`, ...) and the model-less `unknown` remainder write no row. So a
  * step mixing a prep call and TTS writes the TTS row only, and a text-only step none. The run record, spans and roll-ups keep every call.
+ * Each failed call a step marked (`Usage.failed`) adds one `error` row of its own (`failedRow`), under the same filter.
  */
 export function usageRowsForStep(step: OutboxStep, options: UsageRowOptions): UsageRow[] {
   const { run } = step
   if (!hasPurpose(run.purpose)) throw new Error(`run ${step.runId}: a run without a purpose cannot exist`)
   const outcome = step.status !== 'done' || run.errorKind === 'invalid_output' ? 'error' : 'ok'
   const durationMs = step.finishedAt ? Math.max(0, step.finishedAt.getTime() - step.startedAt.getTime()) : null
-  const caller = callerOf(run)
-  return perModel(step)
+  const rows: UsageRow[] = perModel(step)
     .filter(({ model }) => model !== REMAINDER && callerRecords(model))
-    .map(({ model, ...usage }) => ({
-      source: SOURCE,
-      source_id: `${step.runId}:${step.stepId}:${model}`,
-      grain: 'session',
-      ts: step.startedAt.toISOString(),
-      // The journal's model ids are canonical (`canonicalModel`: no provider prefix, snapshot date or `[1m]`), so the raw
-      // and the normalized string are one here; a provider's raw echo is kept only on the gateway's rows.
-      model_raw: model,
-      model,
-      repo: repoOf(run.project, run.workspace),
-      project_raw: run.project ?? null,
-      workspace: run.workspace === 'work' || run.workspace === 'private' ? run.workspace : null,
-      // `api_key` is the IU key label, never the key.
-      billing: 'api_key',
-      api_key: CALLER_CHARGES.has(model) ? null : 'personal',
-      machine: options.machine,
-      outcome,
-      lane: laneOf(caller),
-      // The run has no route of its own to name (routes belong to agents); `caller` is who asked, `purpose` why.
-      lane_detail: { workflow: run.workflowId, step: step.stepId, caller, purpose: run.purpose },
-      run_id: step.runId,
-      ...additiveTokens(usage.tokens),
-      duration_ms: durationMs,
-      // The priced calls' sum is only a lower bound while any call was unpriced: NULL lets `usage.compute_cost` price the tokens.
-      cost_reported_usd: usage.unpricedCalls > 0 ? null : usage.cost,
-      raw: {
-        runId: step.runId,
-        stepId: step.stepId,
-        rootId: run.rootId,
-        purpose: run.purpose,
-        caller,
-        fingerprint: run.fingerprint,
-        traceId: run.traceId ?? traceIdForRun(run),
-        sessionId: step.sessionId,
-        toolCalls: usage.toolCalls,
-        unpricedCalls: usage.unpricedCalls,
-        runOutcome: run.errorKind ?? run.status,
-        runWallMs: run.wallMs,
-        scores: run.scores ?? null,
-        scoredAt: run.scoredAt ?? null,
-        // The after-the-fact score, explicit: `scorePass` null with a `scoreError` is no verdict (never a fail).
-        ...finalScoreFields(run.scores),
-        friction: run.friction ?? null,
-      },
-    }))
+    .map(({ model, ...usage }) => {
+      const base = rowBase(step, options, model)
+      return {
+        ...base,
+        outcome,
+        ...additiveTokens(usage.tokens),
+        duration_ms: durationMs,
+        // The priced calls' sum is only a lower bound while any call was unpriced: NULL lets `usage.compute_cost` price the tokens.
+        cost_reported_usd: usage.unpricedCalls > 0 ? null : usage.cost,
+        raw: { ...base.raw, toolCalls: usage.toolCalls, unpricedCalls: usage.unpricedCalls },
+      }
+    })
+
+  const failed = Object.entries(step.byModel ?? {})
+    .filter(([model]) => callerRecords(model))
+    .flatMap(([model, usage]) => (usage.failed ?? []).map((call, i) => ({ model, call, i })))
+  return [...rows, ...failed.map(({ model, call, i }) => failedRow(step, options, { model, call, index: i }))]
+}
+
+/**
+ * The `error` row of one failed call: a marker that carries no tokens and a cost of 0, since the model's row of the
+ * step already holds whatever was billed.
+ */
+function failedRow(
+  step: OutboxStep,
+  options: UsageRowOptions,
+  { model, call, index }: { model: string; call: FailedCall; index: number },
+): UsageRow {
+  const base = rowBase(step, options, model)
+  return {
+    ...base,
+    source_id: `${base.source_id}:failed:${index}`,
+    outcome: 'error',
+    ...additiveTokens(counts({})),
+    duration_ms: call.latencyMs > 0 ? call.latencyMs : null,
+    cost_reported_usd: 0,
+    raw: { ...base.raw, route: call.route, status: call.status, audioSeconds: call.audioSeconds },
+  }
 }
 
 /** `raw.scorePass` and `raw.scoreError` from `runs.scores.final`; both null before the run is scored. */

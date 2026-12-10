@@ -213,18 +213,30 @@ run never pays a finished track twice (a track that failed midway is sent again 
 
 Each track is compressed to 32 kbps mono, then sent whole when it is up to 55 minutes (Voxtral v3 takes 60 per request),
 else cut into equal shares at the silence nearest each mark. Chunks and retries run one request at a time. Every HTTP call
-is one priced usage event, a failed one included. A chunk is retried once on a network error, 429, 404 or 5xx; any other
-failure, or the second one, sends that chunk to the OpenAI route (`audio.stt.openai`, through the door's part splitting),
-which gives one segment spanning the chunk: `Unknown` on the app track, the owner on the mic track. A chunk whose bytes
+is one priced usage event, a failed one included, and each failed call is also a `usage.records` row of its own with
+`outcome` `error` (middleware README §Usage outbox). A chunk is retried once on a network error, 429, 404, 5xx or a
+looping reply (below); any other failure, or the second one, sends that chunk to the OpenAI route (`audio.stt.openai`,
+through the door's part splitting), which gives one segment spanning the chunk: `Unknown` on the app track, the owner on the mic track. A chunk whose bytes
 plus references exceed the upload limit goes straight there. A chunk that fails there too fails the step.
+
+**Looping replies.** Voxtral can fall into repeating one word for the rest of a request, with times past the end of the
+audio (seen on a microphone track: 1900 one-word segments, the speech under them lost). A reply with 20 or more segments
+of the same words in a row is billed, recorded as failed and sent once more. When the second try is no better, the
+fullest looping reply is used with each such run cut to its first segment, rather than the fallback's one block of text.
+In every reply a segment starting after the chunk's end is dropped.
 
 Speaker labels on the app track: an enrolled name is kept; each distinct (chunk, `speaker_<n>`) pair becomes
 `Speaker <k>`, counted from 1 across the meeting. Anonymous ids restart in every chunk, so they are never merged across
 chunks: a long meeting can show one voice as several `Speaker <k>`.
 
-Turns: all segments of both tracks sorted by start (ties by end, then the mic first). A segment joins the open turn when it
-has the same speaker, starts at most 10 s after the turn's end and no other speaker's segment intersects the span from the
-turn's start to the segment's end. The two tracks are not aligned or de-echoed: a voice that leaks from the app audio into
+An enrolled name counts only when it is heard for at least 3 s in the whole meeting. Below that, its segments take the
+speaker of the nearest earlier segment of the app track, or a new `Speaker <k>` when there is none, and it is no match.
+
+Turns: first, on each track, consecutive segments of one speaker less than 1 s apart become one. Then all segments of both
+tracks are sorted by start (ties by end, then the mic first). A segment joins the open turn when it has the same speaker,
+starts at most 10 s after the turn's end and no other speaker's segment intersects the span from the turn's start to the
+segment's end. Last, a turn under 1.5 s with the same other speaker before and after it, each at most 3 s away, is folded
+into that speaker's turn as `(<speaker>: <text>)`; no word is dropped. The two tracks are not aligned or de-echoed: a voice that leaks from the app audio into
 the microphone appears on both.
 
 ```text

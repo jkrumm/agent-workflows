@@ -452,6 +452,25 @@ describe('usage rows: who paid and where', () => {
   })
 })
 
+describe('usage rows: failed calls', () => {
+  const failed = [{ route: 'audio.stt.voxtral-mini', status: 503, audioSeconds: 1960, latencyMs: 60_000 }]
+  const usage = (cost: number): ModelUsage => ({ tokens: none, cost, toolCalls: 0, unpricedCalls: 0, failed })
+
+  test("each is an error row of its own beside the model's ok row, which keeps what was billed", () => {
+    const rows = usageRowsForStep(step({ cost: 0.13, byModel: { [STT]: usage(0.13) } }), opts)
+    expect(rows.map((r) => [r.source_id, r.outcome, r.cost_reported_usd, r.duration_ms])).toEqual([
+      [`run_1:ask:${STT}`, 'ok', 0.13, 1500],
+      [`run_1:ask:${STT}:failed:0`, 'error', 0, 60_000],
+    ])
+    expect(rows[1]?.raw).toMatchObject({ route: 'audio.stt.voxtral-mini', status: 503, audioSeconds: 1960 })
+  })
+
+  test('a model with nothing billed has the error row alone, and the gateway models have none', () => {
+    const rows = usageRowsForStep(step({ cost: 0, byModel: { [STT]: usage(0), [TEXT]: usage(0) } }), opts)
+    expect(rows.map((r) => [r.model, r.outcome])).toEqual([[STT, 'error']])
+  })
+})
+
 describe('usage sessions', () => {
   test('one per run: first and last ts over its rows, the earliest row names the model', () => {
     const second = { ...step({ stepId: 'later', startedAt: new Date(startedAt.getTime() + 60_000) }) }

@@ -15,6 +15,7 @@ function addInto(target: ModelUsage, usage: Usage) {
   if (usage.cost === undefined || usage.cost === null) target.unpricedCalls++
   else target.cost = (target.cost ?? 0) + usage.cost
   target.toolCalls += usage.toolCalls ?? 0
+  if (usage.failed) (target.failed ??= []).push(usage.failed)
 }
 
 const hasReports = (usage: StepUsage) =>

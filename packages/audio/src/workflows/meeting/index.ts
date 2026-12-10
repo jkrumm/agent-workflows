@@ -3,7 +3,7 @@ import type { HostWorkflow } from '@agent-workflows/host'
 import { defineWorkflow, type StepScope } from '@agent-workflows/runtime'
 import { z } from 'zod'
 import { type ChunkReport, MEETING_STT_ROUTE, type TrackSegment, transcribeTrack } from '../../meeting/transcribe.ts'
-import { type MeetingSegment, mergeTurns, speakingTime, type Track } from '../../meeting/turns.ts'
+import { demoteBriefNames, type MeetingSegment, mergeTurns, speakingTime, type Track } from '../../meeting/turns.ts'
 import { createAudioScope } from '../../scope.ts'
 import type { AudioDeps } from '../../scope.ts'
 import type { VoiceLibrary } from '../../voices/library.ts'
@@ -13,7 +13,7 @@ import { tally } from '../speech-roundtrip/index.ts'
 // speaker turns. One transcription per track on Voxtral small; the attendee track is diarized with the enrolled
 // people's reference clips. Steps `mic`, `app` and `matches` are journaled, so a resumed run never pays a finished track twice.
 
-const MEETING_VERSION = '2026-12-09.1'
+const MEETING_VERSION = '2026-12-10.1'
 const CALLER = 'meeting'
 const DEFAULT_OWNER = 'Me'
 const MAX_REFERENCES = 8
@@ -117,18 +117,25 @@ export function createMeetingWorkflow(deps: { audio: Omit<AudioDeps, 'usage'>; l
           references: await deps.library.selectReferences(MAX_REFERENCES),
         }),
       )
-      const named = [...new Set(app.segments.map((s) => s.speaker))].filter(
-        (speaker) => speaker !== 'Unknown' && !ANONYMOUS_SPEAKER.test(speaker),
+      const enrolled = new Set(
+        app.segments
+          .map((s) => s.speaker)
+          .filter((speaker) => speaker !== 'Unknown' && !ANONYMOUS_SPEAKER.test(speaker)),
       )
+      const all = demoteBriefNames(
+        [
+          ...mic.segments.map((s) => ({ ...s, track: 'mic' as Track })),
+          ...app.segments.map((s) => ({ ...s, track: 'app' as Track })),
+        ],
+        enrolled,
+      )
+      const attendees: MeetingSegment[] = all.filter((s) => s.track === 'app')
+      const named = [...new Set(attendees.map((s) => s.speaker))].filter((speaker) => enrolled.has(speaker))
       await ctx.step('matches', async () => {
         await deps.library.recordMatches(named, new Date())
         return { named }
       })
 
-      const all: MeetingSegment[] = [
-        ...mic.segments.map((s) => ({ ...s, track: 'mic' as Track })),
-        ...app.segments.map((s) => ({ ...s, track: 'app' as Track })),
-      ]
       const calls = [mic, app]
       const costs = calls.some((c) => c.unpricedCalls > 0) ? null : calls.reduce((sum, c) => sum + c.costUsd, 0)
       return {
@@ -140,7 +147,7 @@ export function createMeetingWorkflow(deps: { audio: Omit<AudioDeps, 'usage'>; l
         ],
         appTrack: {
           path: input.app,
-          segments: app.segments.map((s) => ({ speaker: s.speaker, start: round2(s.start), end: round2(s.end) })),
+          segments: attendees.map((s) => ({ speaker: s.speaker, start: round2(s.start), end: round2(s.end) })),
         },
         costUsd: costs === null ? null : Number(costs.toFixed(8)),
       }

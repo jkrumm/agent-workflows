@@ -276,6 +276,7 @@ the sink behind them changed from Argo's HTTP endpoint to `usage.records`. What 
 |-|-|-|
 | — | `source` = `agent-workflows`, `grain` = `session` | a step is a whole agent loop of many requests, never one message; session grain also keeps price tiers off (they apply to a single request) |
 | run id, step id, model | `source_id` = `<runId>:<stepId>:<model>` | one row per step and model (`usage_by_model`) only if `callerRecords(model)`; usage reported without a model is the remainder, `unknown`, never a row |
+| a failed call (`Usage.failed`) | `source_id` = `<runId>:<stepId>:<model>:failed:<n>`, `outcome` `error` | one row per failed call, same filter; no tokens, cost 0 (the model's row holds what was billed); `raw` carries `route`, `status`, `audioSeconds` |
 | model | `model_raw` = `model` | agw ids are already normalized |
 | step start (`steps.started_at`) | `ts` | |
 | step finish − start | `duration_ms` | a step longer than an `integer` of milliseconds (about 24.8 days) is refused and quarantined |
