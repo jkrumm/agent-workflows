@@ -59,6 +59,18 @@ import { loadForeignTree } from './workflows/registry.ts'
 const AUDIO_MODULES_DIR = resolve(import.meta.dir, '../../audio/src/workflows')
 const FLUSH_INTERVAL_MS = 30_000
 /**
+ * The `podcast` caps for the largest request its input allows (6 parts of 120 minutes), also under a learned cap, whose
+ * history of single short episodes says nothing about a series. No cost limit. Measured 2026-12-10: up to 175,000
+ * tokens, and 2.4 minutes of wall time in the slowest run, per minute of audio; each cap is above twice that at 720
+ * minutes.
+ */
+const PODCAST_CAPS = {
+  cost: Number.POSITIVE_INFINITY,
+  tokens: 500_000_000,
+  wallMs: 72 * 60 * 60 * 1000,
+  steps: 1000,
+}
+/**
  * Static runaway ceilings per workflow, over the default (no cost limit, 3 h, 500 steps) until the workflow has 20 done
  * runs of its own.
  */
@@ -66,8 +78,7 @@ const STATIC_CEILINGS = {
   'eval.mine': { cost: 30 },
   // A weekly agent over telemetry: about 0.30 to 1.00 a run (estimate).
   'telemetry-review': { cost: 2 },
-  // Cost grows with the episode's length, up to 60 minutes: about twice what the longest one should cost.
-  podcast: { cost: 20 },
+  podcast: PODCAST_CAPS,
 }
 /**
  * Floors of the learned caps per workflow. `factory-steward` became an agent after single calls of a few seconds (106 s at
@@ -79,6 +90,7 @@ const RUNAWAY_FLOORS = {
   'factory-errand': DEFAULT_CEILING,
   // Its quiet runs open no model session; their history must never lower the cap below a real run.
   'telemetry-review': { cost: 2 },
+  podcast: PODCAST_CAPS,
 }
 /** The host's runaway rule, with the ceilings and floors above. */
 export const hostRunawayCap = (options: Pick<RunawayCapOptions, 'connectionString' | 'schema'>) =>

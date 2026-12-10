@@ -193,10 +193,32 @@ describe('the runaway cap', () => {
       }
     })
 
-  test('podcast: an episode of a working size runs under its own ceiling', async () => {
+  test('podcast: a long series runs under the static caps and under a history of short episodes', async () => {
+    // 6 parts of 60 minutes, at the rates measured per minute of audio: no cost cap, and room in the other three.
+    const series = { tokens: 360 * 175_000, wallMs: 360 * 2.4 * 60_000, steps: 6 * 45 }
+    const roomFor = (values: { cost: number; tokens: number; wallMs: number; steps: number }) => {
+      expect(values.cost).toBe(Number.POSITIVE_INFINITY)
+      expect(values.tokens).toBeGreaterThan(series.tokens)
+      expect(values.wallMs).toBeGreaterThan(series.wallMs)
+      expect(values.steps).toBeGreaterThan(series.steps)
+    }
+    const fresh = hostRunawayCap({ connectionString: PG_URL, schema: db.schema })
+    try {
+      roomFor((await fresh.caps('podcast')).values)
+    } finally {
+      await fresh.close()
+    }
+    await seedRuns(
+      sql.pool,
+      db.schema,
+      'podcast',
+      Array.from({ length: 20 }, () => ({ cost: 2, tokens: 1_500_000, wallMs: 5 * 60_000, steps: 27 })),
+    )
     const judged = hostRunawayCap({ connectionString: PG_URL, schema: db.schema })
     try {
-      expect((await judged.caps('podcast')).values.cost).toBe(20)
+      const caps = await judged.caps('podcast')
+      expect(caps.basis.tree).toMatchObject({ kind: 'learned', sample: 20 })
+      roomFor(caps.values)
     } finally {
       await judged.close()
     }
