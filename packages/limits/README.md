@@ -82,7 +82,7 @@ await cap.close()
 | `queryTimeoutMs` | 5 s (connect, query and statement timeout of the rule's pool) |
 | `defaultCeiling` | cost $5, tokens 50 M, wall time 3 h, steps 500 |
 | `floor` | cost $0.05, tokens 100 k, wall time 60 s, steps 20 |
-| `floors` | none; `{ [workflowId]: floor }` replaces `floor` per metric for that workflow, for one whose history says nothing about what it does now. The host sets `factory-steward` and `factory-errand` (agents after single calls) to the default ceiling (`hostRunawayCap`, `packages/host/src/boot.ts`) |
+| `floors` | none; `{ [workflowId]: floor }` replaces `floor` per metric for that workflow, for one whose history says nothing about what it does now. The host sets `factory-steward` and `factory-errand` (agents after single calls) to the default ceiling, and `podcast` to $15 (`hostRunawayCap`, `packages/host/src/boot.ts`) |
 
 ### Where the numbers come from
 

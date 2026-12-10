@@ -192,6 +192,29 @@ describe('the runaway cap', () => {
       }
     })
 
+  test('podcast: a long episode is not stopped, with no history or after short ones', async () => {
+    const judged = hostRunawayCap({ connectionString: PG_URL, schema: db.schema })
+    try {
+      expect((await judged.caps('podcast')).values.cost).toBe(15)
+    } finally {
+      await judged.close()
+    }
+    await seedRuns(
+      sql.pool,
+      db.schema,
+      'podcast',
+      Array.from({ length: 20 }, () => ({ cost: 0.3, tokens: 3000, wallMs: 3000, steps: 1 })),
+    )
+    const learned = hostRunawayCap({ connectionString: PG_URL, schema: db.schema })
+    try {
+      const caps = await learned.caps('podcast')
+      expect(caps.basis.tree).toMatchObject({ kind: 'learned', sample: 20 })
+      expect(caps.values.cost).toBe(15)
+    } finally {
+      await learned.close()
+    }
+  })
+
   test('telemetry-review: quiet runs that open no session never lower its 2 dollar cap', async () => {
     await seedRuns(
       sql.pool,

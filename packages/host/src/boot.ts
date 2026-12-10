@@ -66,6 +66,9 @@ const STATIC_CEILINGS = {
   'eval.mine': { cost: 30 },
   // A weekly agent over telemetry: about 0.30 to 1.00 a run (estimate), so 2 stops it long before the default 5.
   'telemetry-review': { cost: 2 },
+  // A long episode costs 4 to 5 USD and length goes to 60 minutes: the default 5 stopped three runs mid-synth on
+  // 2026-12-10, after the money was spent.
+  podcast: { cost: 15 },
 }
 /**
  * Floors of the learned caps per workflow. `factory-steward` became an agent after single calls of a few seconds (106 s at
@@ -77,6 +80,8 @@ const RUNAWAY_FLOORS = {
   'factory-errand': DEFAULT_CEILING,
   // Its quiet runs open no model session; their history must never lower the cap below a real run.
   'telemetry-review': { cost: 2 },
+  // Episodes differ in length twentyfold: short ones must never lower the cap below a long one.
+  podcast: { cost: 15 },
 }
 /** The host's runaway rule, with the ceilings and floors above. */
 export const hostRunawayCap = (options: Pick<RunawayCapOptions, 'connectionString' | 'schema'>) =>
