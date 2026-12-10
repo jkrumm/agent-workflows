@@ -16,6 +16,7 @@ export default defineWorkflowModule({
     const record = deps.registry.capabilities.find((c) => c.id === 'meeting.record') as unknown as
       | RecordCall
       | undefined
+    if (!record) deps.logger?.warn('meeting module: no meeting.record capability, meetings get no record')
     return [
       createMeetingWorkflow({
         audio,
