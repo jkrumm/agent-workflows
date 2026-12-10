@@ -24,9 +24,14 @@ afterAll(() => {
   for (const dir of roots) rmSync(dir, { recursive: true, force: true })
 })
 
-function makeVault(): { vault: string; outside: string } {
-  const vault = temp('source-vault-')
-  const outside = temp('source-outside-')
+/** The vault sits among sibling repos (as `~/SourceRoot/brain` does); `outside` is in neither. */
+function makeVault(): { vault: string; outside: string; siblings: string } {
+  const base = temp('source-base-')
+  const siblings = join(base, 'SourceRoot')
+  const vault = join(siblings, 'brain')
+  const outside = join(base, 'elsewhere')
+  mkdirSync(vault, { recursive: true })
+  mkdirSync(outside)
   writeFileSync(join(vault, 'note.md'), '---\ntitle: Note\n---\n\nBody text.\n')
   mkdirSync(join(vault, 'Inbox'))
   writeFileSync(join(vault, 'Inbox', 'x.md'), 'An inbox draft.')
@@ -40,11 +45,16 @@ function makeVault(): { vault: string; outside: string } {
   writeFileSync(join(vault, 'x.txt'), 'not markdown')
   writeFileSync(join(outside, 'secret.md'), 'top secret')
   writeFileSync(join(vault, '..outside-name.md'), 'a name that merely starts with dots')
-  return { vault, outside }
+  mkdirSync(join(siblings, 'dotfiles', 'docs'), { recursive: true })
+  writeFileSync(join(siblings, 'dotfiles', 'docs', 'architecture.md'), '# Architecture\n')
+  mkdirSync(join(siblings, 'dotfiles', '.git'))
+  writeFileSync(join(siblings, 'dotfiles', '.git', 'config'), '[core] token = sibling')
+  writeFileSync(join(siblings, 'dotfiles', 'notes.txt'), 'sibling text, not a note')
+  return { vault, outside, siblings }
 }
 
 describe('vaultSourceReader', () => {
-  const { vault, outside } = makeVault()
+  const { vault, outside, siblings } = makeVault()
   const reader = vaultSourceReader(vault)
 
   test('reads the raw file, frontmatter included', async () => {
@@ -100,6 +110,31 @@ describe('vaultSourceReader', () => {
       expect(error.message).toContain('outside hidden directories')
       expect(error.message).not.toContain('secret')
     }
+  })
+
+  test('reads a symlinked note whose target is a markdown note in a sibling repo under the vault’s parent', async () => {
+    symlinkSync(join(siblings, 'dotfiles', 'docs', 'architecture.md'), join(vault, 'Inbox', 'dotfiles-architecture.md'))
+    expect(await reader.read('Inbox/dotfiles-architecture.md')).toBe('# Architecture\n')
+  })
+
+  test('reads a markdown note through a symlinked directory into a sibling repo', async () => {
+    symlinkSync(join(siblings, 'dotfiles', 'docs'), join(vault, 'linked-sibling'))
+    expect(await reader.read('linked-sibling/architecture.md')).toBe('# Architecture\n')
+  })
+
+  test('refuses a symlinked note into a sibling repo that is hidden or not markdown', async () => {
+    symlinkSync(join(siblings, 'dotfiles', '.git', 'config'), join(vault, 'Inbox', 'sibling-git.md'))
+    symlinkSync(join(siblings, 'dotfiles', 'notes.txt'), join(vault, 'Inbox', 'sibling-text.md'))
+    for (const path of ['Inbox/sibling-git.md', 'Inbox/sibling-text.md']) {
+      const error = await rejected(reader.read(path))
+      expect(error.message).toContain('outside hidden directories')
+      expect(error.message).not.toContain('token')
+    }
+  })
+
+  test('refuses a symlinked note into a directory outside the vault’s parent', async () => {
+    symlinkSync(join(outside, 'secret.md'), join(vault, 'Inbox', 'outside-note.md'))
+    expect((await rejected(reader.read('Inbox/outside-note.md'))).message).toContain('escapes the vault')
   })
 
   test('follows a symlink that stays inside the vault', async () => {
