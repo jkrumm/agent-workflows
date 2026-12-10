@@ -430,7 +430,11 @@ describe('vault classes', () => {
   })
 
   test('malformed JSON and invalid maps fail closed on both tools', async () => {
-    for (const text of ['{', JSON.stringify({ ...map, classes: { derived: { paths: [] } } })]) {
+    for (const text of [
+      '{',
+      JSON.stringify({ ...map, classes: { derived: { paths: [] } } }),
+      JSON.stringify({ ...map, classes: {} }),
+    ]) {
       writeFileSync(mapPath, text)
       for (const call of [() => s.call({ query: 'classneedle' }), () => r.call({ note: 'Areas/Health/health.md' })]) {
         const error = await call().catch((e) => e)

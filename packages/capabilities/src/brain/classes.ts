@@ -77,6 +77,8 @@ export async function loadClasses(root: string): Promise<VaultClass[]> {
   }
   try {
     const spec = specSchema.parse(JSON.parse(text))
+    // A map with no class would read as no map at all, and the fallback would open the positive list: it is malformed.
+    if (Object.keys(spec.classes).length === 0) throw new Error('no classes')
     return Object.entries(spec.classes).map(([name, cls]) => ({
       name,
       agentRead: cls.agentRead,
