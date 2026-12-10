@@ -105,6 +105,7 @@ export const Profile = z.object({
   words: z.number().optional(),
   lengthVsRequested: z.number().optional(),
   lengthShort: z.boolean().optional(),
+  lengthReason: z.string().optional(),
   asks: z
     .object({ total: z.number(), uncovered: z.number().nullable(), openingFramed: z.boolean().nullable() })
     .optional(),

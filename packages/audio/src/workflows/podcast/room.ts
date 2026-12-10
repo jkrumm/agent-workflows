@@ -265,9 +265,11 @@ export async function reviseSegment(
     notes: ReviewNote[]
     house: House
     writer: WriterOptions
+    /** The lengthening pass of a pinned episode. */
+    extend?: boolean
   },
 ): Promise<WrittenSegment | null> {
-  const { req, outline, segments, index, house, writer } = params
+  const { req, outline, segments, index, house, writer, extend } = params
   const spec = outline.segments[index]
   if (!spec) throw new Error(`outline segment ${index} out of range`)
   const total = segments.length
@@ -286,6 +288,7 @@ export async function reviseSegment(
             total,
             showBible: house.showBible,
             voice: house.voice,
+            ...(extend ? { extend } : {}),
           }),
           userContent: buildRevisionUserContent({ req, outline, segments, index, notes }),
           maxCompletionTokens: writerBudget(spec.targetWords * 6, attempt),
@@ -307,7 +310,17 @@ export async function reviseSegment(
         },
       })
       turns = await agent
-        .revise({ req, outline, segments, index, total, notes, showBible: house.showBible, voice: house.voice })
+        .revise({
+          req,
+          outline,
+          segments,
+          index,
+          total,
+          notes,
+          showBible: house.showBible,
+          voice: house.voice,
+          ...(extend ? { extend } : {}),
+        })
         .catch((err: unknown) => {
           if (llm.aborted) throw err
           log.warn('segment agent revision failed, falling back to the single-shot revision', {

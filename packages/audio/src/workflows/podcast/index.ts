@@ -58,6 +58,7 @@ import {
   countWords,
   type EpisodeMetadata,
   lengthNotes,
+  extendNotes,
   MAX_SEGMENTS,
   type Outline,
   openingFrameOf,
@@ -67,6 +68,7 @@ import {
   type ReviewerRole,
   type ReviewNote,
   type ScriptSegment,
+  type ScriptTurn,
   segmentNotesFor,
   WORDS_PER_MINUTE,
   writeEpisodeMetadata,
@@ -160,6 +162,17 @@ const TIGHTEN_STEPS: StepAt[] = [
   (ctx, body) => ctx.step('tighten:6', body),
   (ctx, body) => ctx.step('tighten:7', body),
   (ctx, body) => ctx.step('tighten:8', body),
+]
+const EXTEND_STEPS: StepAt[] = [
+  (ctx, body) => ctx.step('extend:0', body),
+  (ctx, body) => ctx.step('extend:1', body),
+  (ctx, body) => ctx.step('extend:2', body),
+  (ctx, body) => ctx.step('extend:3', body),
+  (ctx, body) => ctx.step('extend:4', body),
+  (ctx, body) => ctx.step('extend:5', body),
+  (ctx, body) => ctx.step('extend:6', body),
+  (ctx, body) => ctx.step('extend:7', body),
+  (ctx, body) => ctx.step('extend:8', body),
 ]
 /** One step per load-bearing fact (at most `MAX_LOAD_BEARING_FACTS`): a resume never repeats a finished one. */
 const FACT_STEPS: { id: string; at: StepAt }[] = [
@@ -437,6 +450,7 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
       source,
       language: request.language,
       minutes: request.minutes,
+      pinMinutes: request.pinMinutes,
       hosts,
       series: request.series,
       dossier,
@@ -570,14 +584,14 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
     const notes = [...reviews.flatMap((r) => r?.notes ?? []), ...lengthNotes(segments, outline), ...lint.notes]
 
     // 8. Revise every segment with notes, then tighten what is still over length; each best-effort per segment.
-    const revisePass = async (steps: StepAt[], current: ScriptSegment[], passNotes: ReviewNote[]) => {
+    const revisePass = async (steps: StepAt[], current: ScriptSegment[], passNotes: ReviewNote[], extend = false) => {
       const targets = indexes.filter((i) => segmentNotesFor(passNotes, i).length > 0)
       const done = await mapConcurrent(config.concurrency, targets, (index) =>
         as<WrittenSegment | null>(
           (steps[index] as StepAt)(
             ctx,
             withLlm(models, (llm) =>
-              reviseSegment(llm, { req, outline, segments: current, index, notes: passNotes, house, writer }),
+              reviseSegment(llm, { req, outline, segments: current, index, notes: passNotes, house, writer, extend }),
             ),
           ),
         ),
@@ -586,7 +600,8 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
       return {
         segments: current.map((seg, i) => {
           const turns = byIndex.get(i)?.turns
-          return turns ? { ...seg, turns } : seg
+          // A lengthening pass that came back shorter is a failed one.
+          return turns && !(extend && wordsIn(turns) < wordsIn(seg.turns)) ? { ...seg, turns } : seg
         }),
         written: done,
       }
@@ -602,7 +617,17 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
       stillLong.length > 0
         ? await revisePass(TIGHTEN_STEPS, revised.segments, stillLong)
         : { segments: revised.segments, written: [] }
-    const finalSegments = tightened.segments
+
+    // 8b. A pinned length is a promise: lengthen the under-filled segments once.
+    const short = request.pinMinutes ? extendNotes(tightened.segments, outline) : []
+    if (short.length > 0) {
+      log.warn('podcast pinned episode is short, lengthening', { segments: short.map((n) => n.segmentIndex) })
+    }
+    const extended =
+      short.length > 0
+        ? await revisePass(EXTEND_STEPS, tightened.segments, short, true)
+        : { segments: tightened.segments, written: [] }
+    const finalSegments = extended.segments
 
     // 9. Metadata: best-effort, field by field over the outline's drafts.
     const metadata = await as<EpisodeMetadata | null>(
@@ -620,8 +645,8 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
 
     // 10. The locked script and its profile: the transcript source of `past_transcript` and the editor's history. The
     // research spend in the profile is the journal's record of the research runs, all finished by now.
-    const agentRuns: AgentRun[] = [...drafted, ...revised.written, ...tightened.written].flatMap((w) =>
-      w?.agent ? [w.agent] : [],
+    const agentRuns: AgentRun[] = [...drafted, ...revised.written, ...tightened.written, ...extended.written].flatMap(
+      (w) => (w?.agent ? [w.agent] : []),
     )
     const locked = await as<ScriptStep>(
       ctx.step('script', async () => {
@@ -639,6 +664,7 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
           dossier,
           hosts,
           requestedMinutes: request.minutes,
+          ...(request.pinMinutes ? { pinned: { source: req.source } } : {}),
         })
         if (agentRuns.length > 0) profile.agent = agentProfile(agentRuns)
         // The research spend as recorded: with how many calls had no price, and null while a run has not ended.
@@ -715,6 +741,8 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
 }
 
 type Produced = ReturnType<typeof ProduceResult.parse>
+
+const wordsIn = (turns: ScriptTurn[]): number => turns.reduce((n, turn) => n + countWords(turn.text), 0)
 
 /** The final script: the metadata pass field by field over the outline's drafts, chapter titles per segment. */
 function assembleScript(params: {
