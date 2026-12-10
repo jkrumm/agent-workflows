@@ -54,7 +54,7 @@ fallback (so a resume never retries it), unless the step was aborted (cancel, le
 | `source` | code | required | `source` plus the raw `sourcePaths` notes (`source.ts`); > 200k chars is `invalid_input`; one word with no `sourcePaths` is `invalid_input` too |
 | `research` | code | best-effort → empty dossier | tool loop: `brain_search`, `brain_read`, `past_episodes`, `past_transcript`, `research` (quick depth only) |
 | `history` | code | required | the last `PODCAST_HISTORY_DEPTH` (8) episodes of the series, for the editor |
-| `editorial` | code | best-effort → default brief | one call: format, roles, tone, humor, length, asks, load-bearing facts |
+| `editorial` | code | best-effort → default brief | one call: format, roles, tone, humor, length, asks (in the episode language: lint matches their words), load-bearing facts |
 | `research:fact:0..2` | code | best-effort | one step per load-bearing fact the editor named (duplicates once, at most 3), standard depth; answered open questions dropped |
 | `outline` | code | required | one call; unrequested devices pruned, targets normalised, asks assigned; capped at 9 segments before targets and asks |
 | `segment:0`..`segment:8` | code | required | three at a time; the agentic writer, the single-shot call as its fallback |

@@ -286,7 +286,7 @@ Decide, and return as JSON:
 - tone: how the episode should feel, in one or two sentences.
 - humor: exactly one of "none", "sparse", "natural". "none" is the right answer for a dense technical topic.
 - opening: how the episode starts. "Straight in with the topic, no cold open" is a perfectly good answer — but the first lines must still tell the listener what this episode answers (their question, in one or two plain lines, playful is fine). Never open cold on a detail the listener has no frame for.
-- asks: the listener's CONCRETE questions and habits from the LISTENER BRIEF and the source ("can I eat raw carrots straight from the bag, unwashed?"), one short sentence each, in the source's language, 0 to 8 entries. Each one will be owed an explicit verdict in the episode, so list every one the listener actually raised — and nothing you made up.
+- asks: the listener's CONCRETE questions and habits from the LISTENER BRIEF and the source ("can I eat raw carrots straight from the bag, unwashed?"), one short sentence each, in ${languageLabel} even when the source or the brief is in another language (translate; keep names and technical terms as the source writes them), 0 to 8 entries. Each one will be owed an explicit verdict in the episode, so list every one the listener actually raised — and nothing you made up.
 - closing: how it ends. "Stop when the argument is finished" is a perfectly good answer.
 - rhythm: monologue share, pace, where the long explanations go and where quick exchanges belong.
 - devices: dramaturgy devices that genuinely fit THIS material — a motif, a withheld reveal, a planned digression. A live disagreement belongs here only if the source is genuinely contested; "two hosts, two sides" is not a device to reach for. An empty array is the normal answer; only list what earns its place.
@@ -294,7 +294,7 @@ Decide, and return as JSON:
 - glossary_policy: how unfamiliar names and terms from the glossary get introduced in this episode.
 - load_bearing_facts: facts from the OPEN QUESTIONS or GLOSSARY above that the episode genuinely cannot be honest without — something an ask or the through-line directly hinges on, where the research stage's quick pass was too thin to put on air. 0 to 3 entries, each an object: {"question": "<a short, specific question to look up again in more depth>", "open_question": "<the OPEN QUESTIONS entry above this answers, copied word-for-word, exactly as listed — never reworded; leave this empty if the fact comes from the GLOSSARY instead>"}. Almost always empty; this is NOT a place to re-request research on names that are merely unexplained — the glossary already covers those. Each one named here is researched once more at real depth before writing starts, so name only what actually matters.
 
-Write "format" in ${languageLabel}; write every other field in English — it is instruction for the writers' room, not a line anyone says on air.
+Write "format" and "asks" in ${languageLabel} (the script is checked word by word against the asks); write every other field in English — it is instruction for the writers' room, not a line anyone says on air.
 
 Return STRICT JSON only, no markdown, no commentary:
 {"format":"","rationale":"","minutes":0,"segments":0,"roles":{"A":"","B":""},"tone":"","humor":"none|sparse|natural","opening":"","closing":"","rhythm":"","devices":[],"avoid":[],"glossary_policy":"","asks":[],"load_bearing_facts":[]}`
