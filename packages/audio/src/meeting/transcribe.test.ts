@@ -10,11 +10,14 @@ import { MEETING_STT_ROUTE, transcribeTrack } from './transcribe.ts'
 const TRACK = new Uint8Array(1000)
 const VOXTRAL = audioRoutes()[MEETING_STT_ROUTE].model
 
-/** A 7000 s track (three chunks); anything smaller than the track probes as 100 s, so a fallback needs one part. */
-const media = (sliced: { start: number; seconds: number }[] = []): MediaPort => ({
+/**
+ * A 7000 s track (three chunks when diarized); anything smaller than the track probes as 100 s, so a fallback needs one
+ * part. 1800 s is three chunks of a track that is not diarized.
+ */
+const media = (sliced: { start: number; seconds: number }[] = [], total = 7000): MediaPort => ({
   ...fakeMedia,
   compressForStt: async () => new Uint8Array(1000).buffer,
-  duration: async (data) => (('byteLength' in data ? data.byteLength : data.size) === 1000 ? 7000 : 100),
+  duration: async (data) => (('byteLength' in data ? data.byteLength : data.size) === 1000 ? total : 100),
   slice: async (_input, start, seconds) => {
     sliced.push({ start, seconds })
     return new Uint8Array(10).buffer
@@ -43,6 +46,9 @@ function setup(handler: Parameters<FakeGateway['on']>[1], port = media()) {
   return { scope, calls }
 }
 
+/** For a track that is not diarized: three chunks of 600 s. */
+const short = () => media([], 1800)
+
 const refs = [
   { name: 'Ada', wav: new Uint8Array([1, 2, 3]) },
   { name: 'Bob', wav: new Uint8Array([4, 5]) },
@@ -55,7 +61,7 @@ describe('transcribeTrack', () => {
     await transcribeTrack(scope, { file: TRACK, name: 'mic', diarize: false, references: refs, label: 'Me' })
     const [app, mic] = [gw.requests.slice(0, 3), gw.requests.slice(3)]
     expect(app).toHaveLength(3)
-    expect(mic).toHaveLength(3)
+    expect(mic).toHaveLength(12)
     const expected = JSON.stringify({ Ada: 'AQID', Bob: 'BAU=' })
     for (const r of app) {
       expect(r.form?.get('diarize')).toBe('true')
@@ -103,6 +109,19 @@ describe('transcribeTrack', () => {
     expect(sliced.map((x) => Math.round(x.seconds))).toEqual([2333, 2333, 2335])
   })
 
+  test('a track that is not diarized is cut every 600 s, a diarized one of the same length is sent whole', async () => {
+    const { scope } = setup(() => reply([s('hi', 0, 1, 'Ada')]), media([], 1960))
+    const app = await transcribeTrack(scope, { file: TRACK, name: 'app', diarize: true, references: refs, label: 'Me' })
+    const own = await transcribeTrack(scope, { file: TRACK, name: 'mic', diarize: false, references: [], label: 'Me' })
+    expect(app.chunks.map((c) => [c.start, c.end])).toEqual([[0, 1960]])
+    expect(own.chunks.map((c) => [c.start, c.end])).toEqual([
+      [0, 490],
+      [490, 980],
+      [980, 1470],
+      [1470, 1960],
+    ])
+  })
+
   test('the mic track labels every segment with the owner', async () => {
     const { scope } = setup(() => reply([s('hi', 0, 1, 'speaker_0'), s('there', 2, 3)]))
     const done = await transcribeTrack(scope, {
@@ -116,8 +135,9 @@ describe('transcribeTrack', () => {
   })
 
   test('one retry on a 5xx, then success: two attempts, two priced calls', async () => {
-    const { scope, calls } = setup((_req, attempt) =>
-      attempt === 0 ? new Response('boom', { status: 503 }) : reply([s('ok', 0, 1)]),
+    const { scope, calls } = setup(
+      (_req, attempt) => (attempt === 0 ? new Response('boom', { status: 503 }) : reply([s('ok', 0, 1)])),
+      short(),
     )
     const done = await transcribeTrack(scope, { file: TRACK, name: 'mic', diarize: false, references: [], label: 'Me' })
     expect(done.chunks[0]).toMatchObject({ attempts: 2, fallback: false })
@@ -146,8 +166,10 @@ describe('transcribeTrack', () => {
   })
 
   test('a 4xx is not retried: straight to the fallback', async () => {
-    const { scope } = setup((req) =>
-      req.form?.get('model') === VOXTRAL ? new Response('bad', { status: 400 }) : Response.json({ text: 't' }),
+    const { scope } = setup(
+      (req) =>
+        req.form?.get('model') === VOXTRAL ? new Response('bad', { status: 400 }) : Response.json({ text: 't' }),
+      short(),
     )
     const done = await transcribeTrack(scope, { file: TRACK, name: 'mic', diarize: false, references: [], label: 'Me' })
     expect(done.chunks.map((c) => c.attempts)).toEqual([1, 1, 1])
@@ -155,8 +177,9 @@ describe('transcribeTrack', () => {
   })
 
   test('a 2xx without segments is recorded, then fails the attempt without a retry', async () => {
-    const { scope, calls } = setup((req) =>
-      req.form?.get('model') === VOXTRAL ? Response.json({ text: 'x' }) : Response.json({ text: 't' }),
+    const { scope, calls } = setup(
+      (req) => (req.form?.get('model') === VOXTRAL ? Response.json({ text: 'x' }) : Response.json({ text: 't' })),
+      short(),
     )
     const done = await transcribeTrack(scope, { file: TRACK, name: 'mic', diarize: false, references: [], label: 'Me' })
     expect(done.chunks.map((c) => [c.attempts, c.fallback])).toEqual([
@@ -174,7 +197,7 @@ describe('transcribeTrack', () => {
   const mic = { file: TRACK, name: 'mic', diarize: false, references: [], label: 'Me' }
 
   test('a looping reply is a failed attempt, still billed, and the chunk is sent again', async () => {
-    const { scope, calls } = setup((_req, attempt) => reply(attempt === 0 ? looping(20) : [s('ok', 0, 1)]))
+    const { scope, calls } = setup((_req, attempt) => reply(attempt === 0 ? looping(20) : [s('ok', 0, 1)]), short())
     const done = await transcribeTrack(scope, mic)
     expect(done.chunks[0]).toMatchObject({ attempts: 2, fallback: false, segments: 1 })
     expect(done.segments[0]?.text).toBe('ok')
@@ -183,8 +206,9 @@ describe('transcribeTrack', () => {
   })
 
   test('two looping replies: the fullest is kept, its run cut to one segment, and no fallback', async () => {
-    const { scope, calls } = setup((_req, attempt) =>
-      reply(attempt % 2 === 0 ? [...looping(30), s('after', 6, 7)] : looping(30)),
+    const { scope, calls } = setup(
+      (_req, attempt) => reply(attempt % 2 === 0 ? [...looping(30), s('after', 6, 7)] : looping(30)),
+      short(),
     )
     const done = await transcribeTrack(scope, mic)
     expect(done.chunks[0]).toMatchObject({ attempts: 2, fallback: false, segments: 3 })
@@ -193,29 +217,30 @@ describe('transcribeTrack', () => {
   })
 
   test('19 repeats are speech', async () => {
-    const { scope } = setup(() => reply(looping(19)))
+    const { scope } = setup(() => reply(looping(19)), short())
     const done = await transcribeTrack(scope, mic)
     expect(done.chunks[0]).toMatchObject({ attempts: 1, segments: 20 })
   })
 
   test("a segment that starts after the chunk's end is dropped", async () => {
-    const { scope } = setup(() => reply([s('in', 0, 1), s('past the end', 2400, 2401)]))
+    const { scope } = setup(() => reply([s('in', 0, 1), s('past the end', 2400, 2401)]), short())
     const done = await transcribeTrack(scope, mic)
     expect(done.chunks.map((c) => c.segments)).toEqual([1, 1, 1])
   })
 
   test('a failed attempt carries the chunk length and its status', async () => {
-    const { scope, calls } = setup((_req, attempt) =>
-      attempt === 0 ? new Response('boom', { status: 503 }) : reply([s('ok', 0, 1)]),
+    const { scope, calls } = setup(
+      (_req, attempt) => (attempt === 0 ? new Response('boom', { status: 503 }) : reply([s('ok', 0, 1)])),
+      short(),
     )
     await transcribeTrack(scope, mic)
     expect(calls()[0]).toMatchObject({ status: 503, costUsd: 0, routeId: MEETING_STT_ROUTE })
-    expect(Math.round(calls()[0]?.audioSeconds ?? 0)).toBe(2333)
+    expect(Math.round(calls()[0]?.audioSeconds ?? 0)).toBe(600)
     expect(calls()[0]?.errorText).toBe('boom')
   })
 
   test('every HTTP call is one usage event at the per-minute price, from the reply duration', async () => {
-    const { scope, calls } = setup(() => reply([s('hi', 0, 1)], 120))
+    const { scope, calls } = setup(() => reply([s('hi', 0, 1)], 120), short())
     await transcribeTrack(scope, { file: TRACK, name: 'mic', diarize: false, references: [], label: 'Me' })
     expect(calls()).toHaveLength(3)
     for (const call of calls()) {
@@ -230,9 +255,9 @@ describe('transcribeTrack', () => {
   })
 
   test('a reply without a duration is priced from the chunk length', async () => {
-    const { scope, calls } = setup(() => Response.json({ text: 'x', segments: [] }))
+    const { scope, calls } = setup(() => Response.json({ text: 'x', segments: [] }), short())
     await transcribeTrack(scope, { file: TRACK, name: 'mic', diarize: false, references: [], label: 'Me' })
-    expect(calls().map((c) => Math.round(c.audioSeconds ?? 0))).toEqual([2333, 2333, 2333])
-    expect(calls()[0]?.costUsd).toBeCloseTo((7000 / 3 / 60) * 0.004, 6)
+    expect(calls().map((c) => Math.round(c.audioSeconds ?? 0))).toEqual([600, 600, 600])
+    expect(calls()[0]?.costUsd).toBeCloseTo((600 / 60) * 0.004, 6)
   })
 })

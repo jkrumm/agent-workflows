@@ -10,13 +10,19 @@ import { prepareSttInput, snapBoundaries } from '../transcriptions/input.ts'
 import { UNKNOWN_LABEL_RE } from '../voices/library.ts'
 
 // One meeting track through Voxtral: compressed once, cut at silence into requests of at most 55 minutes (Voxtral v3
-// takes 60), each chunk sent on its own with the reply's segments kept. The door's transcription path cannot serve
-// this: it answers `{text}` only and cuts every upload into 240 s parts, and diarization cannot span parts.
+// takes 60), 10 minutes for a track that is not diarized, each chunk sent on its own with the reply's segments kept. The
+// door's transcription path cannot serve this: it answers `{text}` only and cuts every upload into 240 s parts, and
+// diarization cannot span parts.
 
 export const MEETING_STT_ROUTE = 'audio.stt.voxtral-small'
 const FALLBACK_ROUTE = 'audio.stt.openai'
 /** The longest chunk in seconds: Voxtral v3 caps a request at 60 minutes. */
 export const MAX_CHUNK_SECONDS = 3300
+/**
+ * The longest chunk of a track that is not diarized. Nothing has to span it, and on long, mostly silent microphone
+ * audio the model falls into loops and the upstream times out.
+ */
+export const MAX_UNDIARIZED_CHUNK_SECONDS = 600
 /** The final chunk's `-t` overshoots the end, so float rounding never clips the tail (as the door's prep does). */
 const TAIL_OVERSHOOT_SEC = 2
 const RETRY_DELAY_MS = 2000
@@ -209,11 +215,11 @@ async function fallbackText(scope: AudioScope, chunk: File): Promise<string> {
 }
 
 /**
- * The chunks of a `total`-second track: one up to 55 minutes, else equal shares cut at the silence nearest each mark.
+ * The chunks of a `total`-second track: one up to `maxSeconds`, else equal shares cut at the silence nearest each mark.
  * Returns the cut points, starting with 0 and ending with `total`.
  */
-async function cutPoints(scope: AudioScope, compressed: Uint8Array, total: number): Promise<number[]> {
-  const count = Math.max(1, Math.ceil(total / MAX_CHUNK_SECONDS))
+async function cutPoints(scope: AudioScope, compressed: Uint8Array, total: number, maxSeconds: number) {
+  const count = Math.max(1, Math.ceil(total / maxSeconds))
   if (count === 1) return [0, total]
   const { config } = scope
   const targets = Array.from({ length: count - 1 }, (_, i) => ((i + 1) * total) / count)
@@ -225,7 +231,7 @@ async function cutPoints(scope: AudioScope, compressed: Uint8Array, total: numbe
   const boundaries = snapBoundaries(targets, silences, {
     windowSec: config.sttSilenceWindowSec,
     totalSeconds: total,
-    maxChunkSeconds: MAX_CHUNK_SECONDS,
+    maxChunkSeconds: maxSeconds,
   })
   return [0, ...boundaries, total]
 }
@@ -248,7 +254,8 @@ export async function transcribeTrack(scope: AudioScope, options: TranscribeTrac
     await media.compressForStt(options.file, { bitrateKbps: config.sttCompressBitrateKbps, ...signalOf(scope) }),
   )
   const total = await media.duration(compressed, signalOf(scope))
-  const cuts = await cutPoints(scope, compressed, total)
+  const maxSeconds = options.diarize ? MAX_CHUNK_SECONDS : MAX_UNDIARIZED_CHUNK_SECONDS
+  const cuts = await cutPoints(scope, compressed, total, maxSeconds)
   const references =
     options.diarize && options.references.length > 0
       ? JSON.stringify(
