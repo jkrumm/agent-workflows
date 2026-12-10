@@ -2,6 +2,7 @@
 // verdict in the script. The editor extracts them, the outline assigns each to a segment, lint and the reviewers check
 // them. Matching is deliberately cheap (a v1 script that answered correctly scores 0.43, the v2 script that swapped the ask for carrot greens 0.29 — real fixtures) — German-friendly 5-letter prefixes — because it is a tripwire, not a judge:
 // the dramaturge reads the same list and decides whether a verdict is actually spoken.
+// Words cannot match across languages, so the editor writes the asks in the episode language, not the source's.
 
 const MIN_TOKEN_CHARS = 4
 const PREFIX_CHARS = 5

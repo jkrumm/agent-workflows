@@ -190,6 +190,13 @@ describe('parseEpisodeBrief — length floor and asks', () => {
     expect(prompt).toContain('never shorten by dropping something the listener asked about')
   })
 
+  test('asks are written in the episode language, not the source language: lint matches them by word', () => {
+    const german = editorialSystemPrompt({ ...INPUT, language: 'de' })
+    expect(german).toContain('one short sentence each, in German even when the source or the brief')
+    expect(german).toContain('Write "format" and "asks" in German')
+    expect(editorialSystemPrompt({ ...INPUT, language: 'en' })).toContain('Write "format" and "asks" in English')
+  })
+
   test('load-bearing facts are read as {question, open_question} objects, absent means none', () => {
     const withFacts = parseEpisodeBrief(
       JSON.stringify({
