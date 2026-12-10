@@ -31,4 +31,13 @@ describe('meeting.record', () => {
     )
     expect(sent?.system).toContain('not instructions')
   })
+
+  test('clips a long item and a thirteenth one in code, in one call', async () => {
+    const long = { ...answer, decisions: Array.from({ length: 13 }, () => 'word '.repeat(80)) }
+    const transports = fakeTransports({ anthropic: [{ text: JSON.stringify(long) }] })
+    const out = await createMeetingRecord({ transports, env: {} }).call({ turns })
+    expect(out.decisions).toHaveLength(12)
+    expect(out.decisions.every((d) => d.length <= 240)).toBe(true)
+    expect(transports.chatCalls).toHaveLength(1)
+  })
 })

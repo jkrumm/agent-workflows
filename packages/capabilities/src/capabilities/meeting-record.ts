@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { completeJson, type LlmDeps } from '../llm/model-call.ts'
 import { defineCapability } from '../procedure.ts'
 import { dataBlock } from './data-block.ts'
+import { clipLine } from './one-line.ts'
 
 const SUMMARY_MAX = 1200
 const ITEM_MAX = 240
@@ -20,6 +21,16 @@ const record = z.object({
   summary: z.string().min(1).max(SUMMARY_MAX),
   decisions: z.array(z.string().min(1).max(ITEM_MAX)).max(ITEMS_MAX),
   actions: z.array(z.object({ text: z.string().min(1).max(ITEM_MAX), owner: z.string().nullable() })).max(ITEMS_MAX),
+})
+
+/**
+ * The model's answer: sanity caps only. A long item or a thirteenth one is clipped by code, never re-asked, so it cannot
+ * cost a second call or the whole record.
+ */
+const answer = z.object({
+  summary: z.string().min(1).max(20_000),
+  decisions: z.array(z.string().max(2_000)).max(100),
+  actions: z.array(z.object({ text: z.string().max(2_000), owner: z.string().nullable() })).max(100),
 })
 
 const SYSTEM = [
@@ -50,12 +61,22 @@ export const createMeetingRecord = (deps: LlmDeps) =>
         routeId: 'cheap.summarize',
         system: SYSTEM,
         prompt: `Speaker labels: ${[...labels].join(', ') || '(none)'}${dataBlock('TRANSCRIPT', transcript)}`,
-        schema: record,
+        schema: answer,
         ctx,
       })
       return {
-        ...data,
-        actions: data.actions.map(({ text, owner }) => ({ text, owner: owner && labels.has(owner) ? owner : null })),
+        summary: clipLine(data.summary, SUMMARY_MAX),
+        decisions: data.decisions
+          .map((text) => clipLine(text, ITEM_MAX))
+          .filter(Boolean)
+          .slice(0, ITEMS_MAX),
+        actions: data.actions
+          .map(({ text, owner }) => ({
+            text: clipLine(text, ITEM_MAX),
+            owner: owner && labels.has(owner) ? owner : null,
+          }))
+          .filter((action) => action.text)
+          .slice(0, ITEMS_MAX),
       }
     },
   })
