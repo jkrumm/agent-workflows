@@ -54,6 +54,7 @@ Names only; values come from 1Password through `secrets-run`, never from the rep
 | `GET /runs/{runId}` | bearer | `run status` |
 | `POST /runs/{runId}/wait` | bearer | `run wait` |
 | `POST /runs/{runId}/cancel` | bearer | `run cancel`, mutating |
+| `POST /runs/{runId}/retry` | bearer | `run retry`, mutating: a failed or cancelled run of a `retryable` workflow (`podcast`) goes on as a new run that keeps its finished steps; answers the new run's state at once (`run wait` follows it), `400` for a run that cannot be continued |
 | `GET /routes` | bearer | `agw routes`: the plain route table, what every run without an arm resolves: `{ routes: { <id>: entry }, table }`, `table` being what `--format plain` prints. Unjournaled (no run, no LLM). Served by the process that serves capabilities only (`HostOptions.serveRoutes`): the CLI refuses a command two processes declare, so the audio process does not declare it. An arm (`agw eval run --arm`) never shows here: it patches one eval run tree only |
 
 - **Trust model.** One trust domain: the API secret opens everything, and its holder may start, read and cancel any run. `x-agw-purpose` is a label for the run record, not a scope or a permission.

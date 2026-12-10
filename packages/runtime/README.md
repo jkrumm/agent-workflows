@@ -83,6 +83,16 @@ const result = await runtime.wait(runId)
   the run and its children `cancelled` and calls `runPost`. **Steer** (`runtime.steer(runId, stepId, text)`) is
   journaled in `signals` and delivered to the running agent step via `host.steer(handle, text, { signalId })`, where `signalId` is the journaled row's id. Delivery is at least once (a crash between the send and the delivery mark sends it again), so a host that can dedupes on `signalId`; the argument is optional, so a host that ignores it still works.
 
+## Continue a run
+
+`runtime.retry(runId)`: a **failed or cancelled** top-level run of a workflow that declares `retryable: true` goes on
+as a new run with the same input, purpose and arm. The new run's journal starts with the old run's `done` steps (one
+statement with the insert), so they replay and only the rest runs. A copied step carries its output alone: no usage,
+cost or outbox row, so the new run's cost is what it spent. A `ctx.workflow` step that lost a child is not copied and
+runs again whole. A run is continued once (idempotency key `retry:<runId>`); the old run stays as it ended. Declare
+`retryable` only when later steps need nothing from earlier ones but their outputs. The same rule as a resume across a
+deploy holds: a step whose output shape changes takes a new step id.
+
 ## Scores (concept §6)
 
 One scorer per workflow, used three ways: the inline gate (`ctx.score`), regression (`agw eval run`) and drift

@@ -188,6 +188,17 @@ function whoOf(headers: Headers) {
   }
 }
 
+/** {@link whoOf} as the start options carry it: absent, never null. */
+function startedBy(headers: Headers) {
+  const who = whoOf(headers)
+  if (!who) return {}
+  return {
+    caller: who.caller,
+    ...(who.project ? { project: who.project } : {}),
+    ...(who.workspace ? { workspace: who.workspace } : {}),
+  }
+}
+
 function idempotencyKeyOf(headers: Headers): string | undefined {
   const key = headers.get('idempotency-key')?.trim()
   if (!key) return undefined
@@ -211,19 +222,13 @@ export async function startRun(
   const purpose = purposeOf(headers, workflow.id)
   const idempotencyKey = idempotencyKeyOf(headers)
   const traceparent = headers.get('traceparent') ?? undefined
-  const who = whoOf(headers)
+  const who = startedBy(headers)
   try {
     const { runId } = await deps.runtime.start(workflow, input, {
       purpose,
       idempotencyKey,
       traceparent,
-      ...(who
-        ? {
-            caller: who.caller,
-            ...(who.project ? { project: who.project } : {}),
-            ...(who.workspace ? { workspace: who.workspace } : {}),
-          }
-        : {}),
+      ...who,
       ...(options.runId ? { runId: options.runId } : {}),
     })
     return { runId, idempotencyKey }
@@ -501,7 +506,7 @@ type RunOpArgs = { input: { runId: string }; context: HostContext; signal?: Abor
 
 /** One run operation; its name is stated once (`run.<name>`) and gives the command and the operation id. */
 function runOp(spec: {
-  name: 'status' | 'wait' | 'cancel'
+  name: 'status' | 'wait' | 'cancel' | 'retry'
   method: 'GET' | 'POST'
   path: `/runs/${string}`
   summary: string
@@ -533,7 +538,7 @@ function runOp(spec: {
   return { operationId, method: spec.method, path: spec.path, cli, procedure }
 }
 
-export function runOperations(deps: OperationDeps): Record<'status' | 'wait' | 'cancel', HostOperation> {
+export function runOperations(deps: OperationDeps): Record<'status' | 'wait' | 'cancel' | 'retry', HostOperation> {
   const notFound = (runId: string) => new ORPCError('NOT_FOUND', { message: `Run ${runId} not found` })
   return {
     status: runOp({
@@ -589,6 +594,27 @@ export function runOperations(deps: OperationDeps): Record<'status' | 'wait' | '
           signal,
         })
         if (!state) throw notFound(input.runId)
+        return respond(context, state, deps.store)
+      },
+    }),
+    retry: runOp({
+      name: 'retry',
+      method: 'POST',
+      path: '/runs/{runId}/retry',
+      summary:
+        'Continue a failed or cancelled run as a new run that keeps its finished steps (podcast: nothing paid is written again); follow it with run wait',
+      mutating: true,
+      headers: [],
+      async handler({ input, context }) {
+        const source = await deps.store.get(input.runId)
+        if (!source) throw notFound(input.runId)
+        const { runId } = await deps.runtime.retry(input.runId, startedBy(context.headers)).catch((error: unknown) => {
+          if (error instanceof WorkflowError && error.kind === 'invalid_input') throw badRequest(error.message)
+          throw error
+        })
+        // The run exists from here on: a failed read must still report its id.
+        const run = await deps.store.get(runId).catch(() => null)
+        const state: RunState = run ? toRunState(run) : { runId, workflowId: source.workflowId, status: 'pending' }
         return respond(context, state, deps.store)
       },
     }),

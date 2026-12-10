@@ -265,6 +265,47 @@ export class Runtime {
     input: z.input<I>,
     options: StartOptions,
   ): Promise<{ runId: string }> {
+    return this.record(workflow, input, options)
+  }
+
+  /**
+   * Continues a failed or cancelled run of a `retryable` workflow as a new run: same input, purpose and arm, with the
+   * old run's finished steps already journaled, so only the rest runs (and costs). A run is continued once, a repeat
+   * answers with that run: continue the newest one when it failed too.
+   */
+  async retry(
+    runId: string,
+    options: Pick<StartOptions, 'caller' | 'project' | 'workspace' | 'traceparent'> = {},
+  ): Promise<{ runId: string }> {
+    const refuse = (why: string) => new WorkflowError('invalid_input', `retry: run ${runId} ${why}`)
+    const source = await this.journal.getRun(runId)
+    if (!source) throw refuse('not found')
+    if (source.status !== 'failed' && source.status !== 'cancelled') {
+      throw refuse(`is ${source.status}; only a failed or cancelled run can be continued`)
+    }
+    if (source.parent_id !== null) throw refuse('is a child run; continue its parent')
+    const workflow = this.registry.get(source.workflow) ?? this.foreign.get(source.workflow)
+    if (!workflow?.retryable) throw refuse(`is a run of ${source.workflow}, which cannot be continued`)
+    return this.record(
+      workflow,
+      source.input,
+      {
+        ...options,
+        purpose: source.purpose,
+        idempotencyKey: `retry:${runId}`,
+        ...(source.arm ? { arm: source.arm } : {}),
+      },
+      runId,
+    )
+  }
+
+  /** `start`, optionally with the done steps of `seedFrom` in the new run's journal. */
+  private async record<I extends z.ZodType, O extends z.ZodType>(
+    workflow: Workflow<I, O>,
+    input: unknown,
+    options: StartOptions,
+    seedFrom?: string,
+  ): Promise<{ runId: string }> {
     if (!options.purpose) throw new Error('start: purpose is required')
     const foreign = this.foreign.get(workflow.id) === workflow
     if (!foreign) this.register(workflow)
@@ -299,6 +340,7 @@ export class Runtime {
       traceId: traceIdOf(origin.traceparent ?? undefined),
       version: workflow.version,
       chosenId: options.runId !== undefined,
+      ...(seedFrom ? { seedFrom } : {}),
     })
     // A replay of a key: the same input is the same run, a different one is a caller bug.
     if (runId !== id && options.idempotencyKey && (await this.journal.inputHashOf(runId)) !== inputHash) {

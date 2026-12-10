@@ -84,6 +84,8 @@ export const PODCAST_SHELL = {
   input: PodcastInput,
   output: PodcastOutput,
   scorer: podcastScorer,
+  // `agw run retry`: the room's finished steps are the paid script, about 90 % of an episode's cost.
+  retryable: true,
 } as const satisfies Omit<WorkflowDefinition<typeof PodcastInput, typeof PodcastOutput>, 'run' | 'concurrency' | 'arm'>
 export { type ProduceInputValue } from './produce-input.ts'
 export { PodcastInput } from './schema.ts'
@@ -290,6 +292,8 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
       ),
     )
     const hosts = house.hosts
+    // The episode's identity, kept by a retry: its stored audio and its Audiobookshelf upload are found again.
+    const episodeId = await as<string>(ctx.step('episode', async () => ctx.runId))
 
     // 1. The source: the request's text plus the notes it names, raw, read by legacy's rule (`source.ts`).
     const source = await as<string>(
@@ -562,7 +566,7 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
     let produced: Produced | null = null
     if (deps.produce) {
       const input: ProduceInputValue = {
-        episode: { id: ctx.runId, createdAt: house.createdAt },
+        episode: { id: episodeId, createdAt: house.createdAt },
         script: {
           language: script.language,
           segments: script.segments,
