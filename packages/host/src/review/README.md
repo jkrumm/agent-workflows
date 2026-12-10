@@ -197,7 +197,9 @@ Measured on the live ledger, one stale 38-file commit against 1,341 jobs: 223 s 
 **Patch-id and replay match.** A lead reviews, fixes, rebases on a master that moved and squash-merges, so the merged
 commit's tree is never the reviewed tree. Two tests cover that, each against the same *reviewed changes*: `J`'s whole
 diff (`J.diff_base..J.head`; a snapshot commit stays in the caller's object store, gone → no match), the cumulative diff
-of a multi-round thread up to `J` (from the first round's `diff_base`), and each commit of `J`'s diff (a rebase-merge).
+of a multi-round thread up to `J` (from the first round's `diff_base`), and each commit of `J`'s diff (a rebase-merge). A merge commit's change is its first-parent diff,
+so a merge remade by `git rebase --rebase-merges` matches; a merge that brings commits `diff_base` already holds (the base
+branch merged in) is no reviewed change, as the review never read what it brought.
 
 1. **Patch-id:** `git patch-id --stable` of `c^..c` equals the change's. The id ignores line numbers but not context
    lines, so a rebase keeps it only while the lines around the change stay as they were.
