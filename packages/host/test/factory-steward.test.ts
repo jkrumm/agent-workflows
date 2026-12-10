@@ -192,6 +192,15 @@ describe('the runaway cap', () => {
       }
     })
 
+  test('podcast: an episode of a working size runs under its own ceiling, not the 5 dollar default', async () => {
+    const judged = hostRunawayCap({ connectionString: PG_URL, schema: db.schema })
+    try {
+      expect((await judged.caps('podcast')).values.cost).toBe(20)
+    } finally {
+      await judged.close()
+    }
+  })
+
   test('telemetry-review: quiet runs that open no session never lower its 2 dollar cap', async () => {
     await seedRuns(
       sql.pool,
