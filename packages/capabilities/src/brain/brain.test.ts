@@ -386,6 +386,40 @@ describe('vault classes', () => {
     expect(classOf(classes, 'deep\nline/file.log')?.name).toBe('logs')
   })
 
+  test('Records/ is searched and read when its class is agentRead, refused when not, and refused with no map', async () => {
+    const recordPath = 'Records/Meetings/Sample meeting.md'
+    for (const path of ['Records/Meetings', 'Records/.hidden', 'Records/node_modules']) {
+      mkdirSync(join(classVault, path), { recursive: true })
+    }
+    writeFileSync(join(classVault, recordPath), '---\npeople:\n  - Placeholder Person\n---\nrecordsneedle\n')
+    writeFileSync(join(classVault, 'Records/.hidden/secret.md'), 'recordsneedle\n')
+    writeFileSync(join(classVault, 'Records/node_modules/pkg.md'), 'recordsneedle\n')
+    const setRecords = (agentRead: boolean) =>
+      writeFileSync(
+        mapPath,
+        JSON.stringify({
+          ...map,
+          classes: { ...map.classes, records: { agentRead, committed: true, paths: ['Records/**'] } },
+        }),
+      )
+
+    setRecords(true)
+    expect((await s.call({ query: 'recordsneedle' })).matches.map((m) => m.path)).toEqual([recordPath])
+    expect(await r.call({ note: recordPath })).toMatchObject({ found: true, path: recordPath })
+    for (const hidden of ['Records/.hidden/secret.md', 'Records/node_modules/pkg.md']) {
+      expect((await r.call({ note: hidden })).found).toBe(false)
+    }
+
+    setRecords(false)
+    expect((await s.call({ query: 'recordsneedle' })).matches).toEqual([])
+    expect((await r.call({ note: recordPath })).found).toBe(false)
+
+    rmSync(mapPath, { force: true })
+    expect((await s.call({ query: 'recordsneedle' })).matches).toEqual([])
+    expect((await r.call({ note: recordPath })).found).toBe(false)
+    writeMap()
+  })
+
   test('missing class file retains the existing search and read behavior', async () => {
     rmSync(mapPath, { force: true })
     expect((await s.call({ query: 'classneedle' })).matches.map((m) => m.path).sort()).toEqual([

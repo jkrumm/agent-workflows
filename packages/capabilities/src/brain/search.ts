@@ -45,7 +45,8 @@ function snippetOf(text: string, at: number): string {
 export const createSearch = (deps: BrainDeps) =>
   defineCapability({
     id: 'brain.search',
-    summary: "Search the vault's wiki/, Areas/, Projects/ and index.md for words; path, line and snippet, capped",
+    summary:
+      "Search every .md note an agent may read by the vault's class map for words; path, line and snippet, capped",
     input: searchInput,
     output: searchOutput,
     // `agw brain` is the workflow (`agw brain "<question>"`), and a command may not be the prefix of another.
