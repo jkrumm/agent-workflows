@@ -47,6 +47,9 @@ beforeAll(async () => {
   url.pathname = `/${scratchName}`
   scratchUrl = url.toString()
   scratch = new Pool({ connectionString: scratchUrl, max: 2 })
+  // `end()` resolves before the server has dropped the connections, so the forced drop in `afterAll` can still terminate
+  // one (57P01). Unheard, that pool 'error' fails the run with every test passing.
+  scratch.on('error', (err) => console.warn('usage scratch pool: idle connection error', err.message))
   await scratch.query('create schema usage')
   for (const file of readdirSync(MIGRATIONS_DIR)
     .filter((f) => f.endsWith('.sql'))
