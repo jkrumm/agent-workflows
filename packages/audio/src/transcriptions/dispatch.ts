@@ -91,6 +91,11 @@ export interface TranscribePartsOptions {
   buildUpstream: (routeId: string, part: File) => FormData
   /** Seconds of each part (from the cuts): per-minute pricing when the reply carries no duration. */
   partSeconds?: (index: number) => number | null
+  /**
+   * Record a request that got no answer as a failed call. Off for the door, whose run reads a call that threw without a
+   * record as unpriced, since it may have been billed.
+   */
+  recordNoReply?: boolean
 }
 
 /**
@@ -106,12 +111,12 @@ export async function transcribeParts(
   const texts = await synthConcurrent(scope.config.sttChunkConcurrency, opts.parts, async (part, index) => {
     let routeId = opts.routeId
     const seconds = opts.partSeconds?.(index) ?? null
-    // A request that never got an answer is a failed attempt too: recorded, then thrown on.
     const send = async (): Promise<UpstreamReply> => {
       try {
         return await postTranscription(scope, opts.buildUpstream(routeId, part))
       } catch (error) {
-        if (!scope.signal?.aborted) {
+        const aborted = scope.signal?.aborted === true || (error instanceof Error && error.name === 'AbortError')
+        if (opts.recordNoReply && !aborted) {
           const none = { status: 0, body: '', contentType: '', latencyMs: 0 }
           record(scope, routeId, none, null, null, seconds, error instanceof Error ? error.message : String(error))
         }

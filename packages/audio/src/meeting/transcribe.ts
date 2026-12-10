@@ -198,6 +198,7 @@ async function fallbackText(scope: AudioScope, chunk: File): Promise<string> {
         return form
       },
       partSeconds: (index) => prepared.partSeconds[index] ?? null,
+      recordNoReply: true,
     })
     return text
   } catch (error) {

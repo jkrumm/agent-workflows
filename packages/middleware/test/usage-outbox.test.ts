@@ -189,6 +189,47 @@ describe('usage outbox', () => {
     }
   })
 
+  test('a step whose every call failed has no tokens and no cost, and still gets its error rows', async () => {
+    const down = defineWorkflow({
+      id: 'o.down',
+      version: 'v1',
+      input: n,
+      output: n,
+      async run(ctx, { n }) {
+        await ctx.step('work', ({ addUsage }) => {
+          const failed = { route: 'audio.stt.openai', status: 503, audioSeconds: 60, latencyMs: 10 }
+          const tokens = { input: 0, output: 0, cacheRead: 0, reasoning: 0 }
+          addUsage({ model: 'whisper', tokens, cost: 0, failed })
+          addUsage({ model: 'whisper', tokens, cost: 0, failed })
+          return n
+        })
+        return { n }
+      },
+    })
+    const usage = new FakeUsage()
+    const platform = testPlatform(db.schema)
+    const logger = captureLogger()
+    const journal = new JournalDb({ connectionString: PG_URL, schema: db.schema }, logger)
+    const outbox = new UsageOutbox({ db: journal, transport: usage, logger, machine: 'test-machine' })
+    const rt = testRuntime({ schema: db.schema, workflows: [down], middleware: platform.middleware })
+    await rt.open()
+    try {
+      const { runId } = await rt.start(down, { n: 1 }, { purpose: 'build' })
+      await rt.wait(runId)
+      await until(async () => (await sql.run(runId))?.post_hooks_at, 'runPost')
+      await outbox.flush()
+      const mine = [...usage.stored.values()].filter((row) => row.run_id === runId)
+      expect(mine.map((row) => [row.source_id, row.outcome]).sort()).toEqual([
+        [`${runId}:work:whisper:failed:0`, 'error'],
+        [`${runId}:work:whisper:failed:1`, 'error'],
+      ])
+    } finally {
+      await rt.close()
+      await platform.close()
+      await journal.close()
+    }
+  })
+
   test('backoff: a failed flush skips until the delay passed', async () => {
     let now = 1_000
     const usage = new FakeUsage()
