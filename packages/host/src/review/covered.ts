@@ -48,7 +48,7 @@ type Change = [base: string, head: string]
 interface Graph {
   has: (sha: string) => boolean
   treeOf: (sha: string) => string | undefined
-  /** The non-merge commits of `base..head` as (parent, commit), oldest first. */
+  /** The commits of `base..head` as (first parent, commit), oldest first; not a merge that brings history `base` holds. */
   commitsOf: (base: string, head: string) => Change[]
   /** `a` is `b` or an ancestor of `b`. A commit the graph does not hold is nobody's ancestor. */
   reaches: (a: string, b: string) => boolean
@@ -100,6 +100,20 @@ async function commitGraph(git: GitRunner, root: string, tip: string, heads: str
     verdicts.set(key, found)
     return found
   }
+  // A merge's first-parent diff is what it brought in. A review of `base..head` read that only if `base` held none of it:
+  // merging the base branch brings commits the diff starts after.
+  const bringsOnlyNew = (merge: string[], base: string): boolean => {
+    const [first, ...others] = merge as [string, ...string[]]
+    const seen = new Set<string>()
+    while (others.length > 0) {
+      const sha = others.pop()!
+      if (seen.has(sha) || reaches(sha, first)) continue
+      if (reaches(sha, base)) return false
+      seen.add(sha)
+      others.push(...(parents.get(sha) ?? []))
+    }
+    return true
+  }
   const commitsOf = (base: string, head: string): Change[] => {
     if (!parents.has(base) || !parents.has(head)) return []
     const found: Change[] = []
@@ -110,7 +124,7 @@ async function commitGraph(git: GitRunner, root: string, tip: string, heads: str
       if (seen.has(sha) || reaches(sha, base)) continue
       seen.add(sha)
       const mine = parents.get(sha) ?? []
-      if (mine.length === 1) found.push([mine[0]!, sha])
+      if (mine.length === 1 || (mine.length > 1 && bringsOnlyNew(mine, base))) found.push([mine[0]!, sha])
       stack.push(...mine)
     }
     return found.reverse()
@@ -205,8 +219,8 @@ export async function covered(ctx: ReviewContext, input: { cwd: string; range: s
     graphOf('graph', () => commitGraph(git, root, tip, [...new Set(candidates.flatMap((j) => [j.diffBase, j.head]))]))
 
   // A reviewed change that was rebased or replayed: another tree. Two shapes land it: a squash-merge (one commit that
-  // carries the whole job's change) and a rebase-merge (one commit per job commit, every SHA new). Both are matched
-  // first by equal patch-id, then by replaying the reviewed change onto the commit's parent. Computed lazily, once per
+  // carries the whole job's change) and a rebase-merge (one commit per job commit, every SHA new, merges remade). Both are
+  // matched first by equal patch-id, then by replaying the reviewed change onto the commit's parent. Computed lazily, once per
   // (base, head), and only for a job that touched the commit's files.
   const patchIds = memo<string | null>()
   const idOf = (base: string, head: string, options: { context?: 0 } = {}) =>

@@ -1008,6 +1008,71 @@ describe('covered', () => {
     })
   })
 
+  describe('a merge remade by git rebase --rebase-merges', () => {
+    // one reviewed range: a commit, a merge of an imported repository's unrelated history, a commit
+    const rebased = async () => {
+      const s = service()
+      const root = repo({ 'REVIEW.md': '---\nnone: [docs/**]\n---\n', 'src/a.ts': lines(20) })
+      const trunk = git(root, 'branch', '--show-current')
+      const start = git(root, 'rev-parse', 'HEAD')
+      git(root, 'checkout', '-q', '--orphan', 'imported')
+      git(root, 'rm', '-rqf', '.')
+      commit(root, { 'lib/x.ts': lines(3) }, 'imported history')
+      git(root, 'checkout', '-q', '-b', 'feature', start)
+      commit(root, { 'src/b.ts': lines(3) }, 'before')
+      git(root, 'merge', '-q', '--no-ff', '--allow-unrelated-histories', '-m', 'import', 'imported')
+      commit(root, { 'src/c.ts': lines(3) }, 'after')
+      const job = await ready(s.prepare({ cwd: root, scope: `${start}..HEAD` }))
+      await s.submit({ jobId: job.jobId, attempt: 1, reply: fakeReviewer(job.jobDir) })
+      git(root, 'checkout', '-q', trunk)
+      const upstream = commit(root, { 'src/a.ts': `export const upstream = 1\n${lines(20)}` }, 'unrelated')
+      git(root, 'checkout', '-q', 'feature')
+      git(root, 'rebase', '-q', '--rebase-merges', upstream)
+      const landed = git(root, 'rev-list', '--first-parent', '--reverse', `${upstream}..HEAD`).split('\n')
+      return { s, root, job, upstream, landed }
+    }
+
+    test('every commit is covered, the remade merge included', async () => {
+      const { s, root, job, upstream, landed } = await rebased()
+      expect(landed).toHaveLength(3)
+      const out = await s.covered({ cwd: root, range: `${upstream}..HEAD` })
+      expect(out.commits.map((c) => [c.sha, c.coveredBy])).toEqual(landed.map((sha) => [sha, job.jobId]))
+      expect(out.covered).toBe(true)
+    })
+
+    test('a merge remade with different content stays uncovered', async () => {
+      const { s, root, upstream, landed } = await rebased()
+      const [before, merge] = landed as [string, string, string]
+      git(root, 'checkout', '-q', '-B', 'remade', before)
+      git(root, 'merge', '-q', '--no-commit', '--no-ff', '--allow-unrelated-histories', `${merge}^2`)
+      const remade = commit(root, { 'lib/x.ts': `${lines(3)}export const unread = 1\n` }, 'import')
+      const out = await s.covered({ cwd: root, range: `${upstream}..${remade}` })
+      expect(out).toMatchObject({ covered: false, uncovered: [remade] })
+    })
+
+    // The review diffs from a base that already holds the base branch's commit: merging it brought nothing the review read
+    test('a merge of the base branch is no reviewed change', async () => {
+      const s = service()
+      const body = lines(20)
+      const theirs = body.replace('line18 = 18', 'line18 = 180')
+      const root = repo({ 'REVIEW.md': '---\nnone: [docs/**]\n---\n', 'src/m.ts': body })
+      const trunk = git(root, 'branch', '--show-current')
+      git(root, 'checkout', '-q', '-b', 'feature')
+      commit(root, { 'src/m.ts': body.replace('line2 = 2', 'line2 = 20') }, 'reviewed')
+      git(root, 'checkout', '-q', trunk)
+      const upstream = commit(root, { 'src/m.ts': theirs }, 'on the base branch')
+      git(root, 'checkout', '-q', 'feature')
+      git(root, 'merge', '-q', '--no-ff', '-m', 'merge the base branch', trunk)
+      const job = await ready(s.prepare({ cwd: root, scope: `${trunk}..HEAD` }))
+      await s.submit({ jobId: job.jobId, attempt: 1, reply: fakeReviewer(job.jobDir) })
+      git(root, 'checkout', '-q', '-b', 'other', upstream)
+      const revert = commit(root, { 'src/m.ts': body }, 'revert')
+      const again = commit(root, { 'src/m.ts': theirs }, "the base branch's change again")
+      const out = await s.covered({ cwd: root, range: `${revert}..${again}` })
+      expect(out).toMatchObject({ covered: false, uncovered: [again] })
+    })
+  })
+
   describe('why a commit is uncovered', () => {
     const base = { 'REVIEW.md': '---\nnone: [docs/**]\n---\n', 'src/a.ts': lines(2), 'src/b.ts': lines(2) }
 
