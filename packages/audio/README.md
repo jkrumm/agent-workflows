@@ -202,7 +202,7 @@ every workflow, so the voices verbs and a meeting run queue their index writes b
 `agw audio meeting --mic <path> --app <path> [--owner <name>]` turns a meeting recorded as two tracks (the owner's
 microphone, the call app's audio) into named speaker turns. The door's transcription path cannot serve it: it answers
 `{text}` only and cuts every upload into 240 s parts, and diarization cannot span parts. The workflow therefore calls the
-door's dispatch helpers itself, on `audio.stt.voxtral-small` (priced per minute), with three journaled steps, so a resumed
+door's dispatch helpers itself, on `audio.stt.voxtral-small` (priced per minute), with four journaled steps, so a resumed
 run never pays a finished track twice (a track that failed midway is sent again from its first chunk):
 
 1. `mic`: the microphone track, not diarized; every segment carries the owner's label (`--owner`, else
@@ -210,6 +210,8 @@ run never pays a finished track twice (a track that failed midway is sent again 
 2. `app`: the attendee track, `diarize=true` with up to 8 reference clips from the voice library (`speaker_references`,
    a JSON object of name to base64 WAV; most meetings matched in the last 30 days first). The same clips go on every chunk.
 3. `matches`: counts a match for each enrolled name heard in the app track.
+4. `record`: one `meeting.record` call (route `cheap.summarize`) writes `record` from the turns. Best effort: a failed
+   call leaves `record` null and the run done. The model writes no figure; speaking time is code.
 
 Each track is compressed to 32 kbps mono. The app track is sent whole when it is up to 55 minutes (Voxtral v3 takes 60
 per request), the microphone track in chunks of at most 10 minutes: nothing in it has to span a request, and long, mostly
@@ -243,6 +245,7 @@ the microphone appears on both.
 
 ```text
 {turns: [{speaker, start, end, text}],                 seconds from the start of the recording, 2 decimals
+ record: {summary, decisions: [string], actions: [{text, owner}]} | null,   owner = a speaker label or null
  speakers: [{speaker, seconds}],                       summed segment seconds, longest first
  chunks: [{track, index, start, end, attempts, fallback, segments}],   attempts = Voxtral requests; segments = a count
  appTrack: {path, segments: [{speaker, start, end}]},  what `agw audio voices name` cuts a clip from

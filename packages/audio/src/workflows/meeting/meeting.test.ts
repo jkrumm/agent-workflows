@@ -7,7 +7,7 @@ import { type FakeGateway, startFakeGateway } from '@agent-workflows/testing/gat
 import { fakeMedia, testDeps } from '../../../test/support.ts'
 import type { MediaPort } from '../../media/audio.ts'
 import { createVoiceLibrary } from '../../voices/library.ts'
-import { createMeetingWorkflow, MeetingInput, type MeetingOutputValue, ownerLabel } from './index.ts'
+import { createMeetingWorkflow, MeetingInput, type MeetingOutputValue, ownerLabel, type RecordCall } from './index.ts'
 import module from './module.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'agw-meeting-'))
@@ -39,7 +39,7 @@ let n = 0
 afterEach(() => gw.stop())
 
 /** `adaSeconds`: how long Ada's one segment on the app track is; under 3 s the name does not count. */
-async function setup(env: Record<string, string> = {}, people: string[] = [], adaSeconds = 3) {
+async function setup(env: Record<string, string> = {}, people: string[] = [], adaSeconds = 3, record?: RecordCall) {
   const stateDir = join(dir, `state-${++n}`)
   const library = createVoiceLibrary(stateDir)
   for (const name of people) await library.addClip(name, new Uint8Array([name.length]))
@@ -58,20 +58,27 @@ async function setup(env: Record<string, string> = {}, people: string[] = [], ad
     },
   })
   const deps = testDeps(gw, { media, env })
-  const { workflow, cli } = createMeetingWorkflow({ audio: deps, library })
+  const { workflow, cli } = createMeetingWorkflow({ audio: deps, library, ...(record ? { record } : {}) })
   const usage: Usage[] = []
   const steps: string[] = []
+  const journal = new Map<string, unknown>()
   const ctx = {
-    step: (id: string, fn: (scope: unknown) => unknown) => {
+    step: async (id: string, fn: (scope: unknown) => unknown) => {
+      if (journal.has(id)) return journal.get(id)
       steps.push(id)
-      return fn({
-        signal: new AbortController().signal,
+      const signal = new AbortController().signal
+      const addUsage = (u: Usage) => usage.push(u)
+      const result = await fn({
+        signal,
         key: `run:${id}`,
         attribution: undefined,
         arm: undefined,
         progress: () => {},
-        addUsage: (u: Usage) => usage.push(u),
+        addUsage,
+        callContext: { signal, addUsage },
       })
+      journal.set(id, result)
+      return result
     },
   }
   const run = (raw: Record<string, unknown>) =>
@@ -80,10 +87,11 @@ async function setup(env: Record<string, string> = {}, people: string[] = [], ad
 }
 
 describe('audio.meeting', () => {
-  test('the run is three journaled steps; the output merges both tracks and totals the calls', async () => {
+  test('the run is four journaled steps; the output merges both tracks and totals the calls', async () => {
     const { run, steps, usage } = await setup()
     const out = await run({ mic: micPath, app: appPath })
-    expect(steps).toEqual(['mic', 'app', 'matches'])
+    expect(steps).toEqual(['mic', 'app', 'matches', 'record'])
+    expect(out.record).toBeNull()
     expect(out.chunks.map((c) => [c.track, c.index, c.attempts, c.fallback])).toEqual([
       ['mic', 0, 1, false],
       ['mic', 1, 1, false],
@@ -107,6 +115,58 @@ describe('audio.meeting', () => {
     ])
     expect(out.speakers.map((s) => s.speaker).sort()).toEqual(['Ada', 'Me', 'Speaker 1', 'Speaker 2'])
     expect(out.speakers[0]?.speaker).toBe('Me')
+  })
+
+  const written = {
+    summary: 'They talked about the garden.',
+    decisions: ['Plant the tree.'],
+    actions: [{ text: 'Buy the tree.', owner: 'Ada' }],
+  }
+  /** A record capability that bills one call and then answers, or throws. */
+  const recorder = (fails = false) => {
+    const inputs: Parameters<RecordCall['call']>[0][] = []
+    const record: RecordCall = {
+      call: async (input, context) => {
+        inputs.push(input)
+        context.addUsage({
+          model: 'fake',
+          tokens: { input: 100, output: 10, cacheRead: 0, reasoning: 0 },
+          cost: 0.005,
+          costSource: 'rate',
+        })
+        if (fails) throw new Error('upstream')
+        return written
+      },
+    }
+    return { record, inputs }
+  }
+
+  test('the record step is journaled once on resume', async () => {
+    const { record, inputs } = recorder()
+    const { run, steps } = await setup({}, [], 3, record)
+    const first = await run({ mic: micPath, app: appPath })
+    const second = await run({ mic: micPath, app: appPath })
+    expect(inputs).toHaveLength(1)
+    expect(steps.filter((s) => s === 'record')).toHaveLength(1)
+    expect(second.record).toEqual(written)
+    expect(second.costUsd).toBe(first.costUsd)
+    expect(inputs[0]?.turns).toEqual(first.turns.map(({ speaker, start, text }) => ({ speaker, start, text })))
+  })
+
+  test('a failing record capability gives record null and the turns unchanged', async () => {
+    const without = await (await setup()).run({ mic: micPath, app: appPath })
+    gw.stop()
+    const { record } = recorder(true)
+    const out = await (await setup({}, [], 3, record)).run({ mic: micPath, app: appPath })
+    expect(out.record).toBeNull()
+    expect(out.turns).toEqual(without.turns)
+  })
+
+  test('costUsd includes the record call', async () => {
+    const { run, usage } = await setup({}, [], 3, recorder().record)
+    const out = await run({ mic: micPath, app: appPath })
+    expect(usage).toHaveLength(7)
+    expect(out.costUsd).toBeCloseTo(0.029, 8)
   })
 
   test('the enrolled names heard are recorded as matches', async () => {

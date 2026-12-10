@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path'
 import type { HostWorkflow } from '@agent-workflows/host'
-import { defineWorkflow, type StepScope } from '@agent-workflows/runtime'
+import { type CallContext, defineWorkflow, type Logger, type StepScope } from '@agent-workflows/runtime'
 import { z } from 'zod'
 import { type ChunkReport, MEETING_STT_ROUTE, type TrackSegment, transcribeTrack } from '../../meeting/transcribe.ts'
 import { demoteBriefNames, type MeetingSegment, mergeTurns, speakingTime, type Track } from '../../meeting/turns.ts'
@@ -11,9 +11,11 @@ import { tally } from '../speech-roundtrip/index.ts'
 
 // `agw audio meeting`: a meeting recorded as two tracks (the owner's microphone, the call app's audio) becomes named
 // speaker turns. One transcription per track on Voxtral small; the attendee track is diarized with the enrolled
-// people's reference clips. Steps `mic`, `app` and `matches` are journaled, so a resumed run never pays a finished track twice.
+// people's reference clips. One model call (`meeting.record`, best effort) writes summary, decisions and actions from the
+// turns; speaking time stays code. Steps `mic`, `app`, `matches` and `record` are journaled, so a resumed run never pays
+// a finished one twice.
 
-const MEETING_VERSION = '2026-12-10.1'
+const MEETING_VERSION = '2026-12-10.2'
 const CALLER = 'meeting'
 const DEFAULT_OWNER = 'Me'
 const MAX_REFERENCES = 8
@@ -45,7 +47,23 @@ const Chunk = z.object({
   segments: z.int().nonnegative(),
 })
 
+const MeetingRecord = z.object({
+  summary: z.string(),
+  decisions: z.array(z.string()),
+  actions: z.array(z.object({ text: z.string(), owner: z.string().nullable() })),
+})
+type MeetingRecordValue = z.output<typeof MeetingRecord>
+
+/** The `meeting.record` capability, structurally: called in-process, its usage on the `record` step. */
+export type RecordCall = {
+  call(
+    input: { turns: { speaker: string; start: number; text: string }[] },
+    context: CallContext,
+  ): Promise<MeetingRecordValue>
+}
+
 export const MeetingOutput = z.object({
+  record: MeetingRecord.nullable().describe('Summary, decisions and actions; null when the call failed or never ran'),
   turns: z.array(z.object({ speaker: z.string(), start: z.number(), end: z.number(), text: z.string() })),
   speakers: z.array(z.object({ speaker: z.string(), seconds: z.number() })).describe('Speaking time, longest first'),
   chunks: z.array(Chunk),
@@ -56,6 +74,8 @@ export const MeetingOutput = z.object({
   costUsd: z.number().nullable().describe('Null when any call was unpriced'),
 })
 export type MeetingOutputValue = z.output<typeof MeetingOutput>
+
+type RecordResult = { record: MeetingRecordValue | null; unpricedCalls: number; costUsd: number }
 
 type TrackResult = {
   segments: TrackSegment[]
@@ -74,7 +94,41 @@ export function ownerLabel(input: { owner?: string | undefined }, env: Record<st
   return input.owner?.trim() || env.MEETING_OWNER_NAME?.trim() || DEFAULT_OWNER
 }
 
-export function createMeetingWorkflow(deps: { audio: Omit<AudioDeps, 'usage'>; library: VoiceLibrary }): HostWorkflow {
+export function createMeetingWorkflow(deps: {
+  audio: Omit<AudioDeps, 'usage'>
+  library: VoiceLibrary
+  /** Absent: no record (`record` is null). */
+  record?: RecordCall
+  logger?: Logger
+}): HostWorkflow {
+  /** Best effort: a failed call leaves the turns without a record, never the run without its turns. */
+  const writeRecord = async (scope: StepScope, turns: MeetingOutputValue['turns']): Promise<RecordResult> => {
+    const spent = { unpricedCalls: 0, costUsd: 0 }
+    if (!deps.record || turns.length === 0) return { record: null, ...spent }
+    try {
+      const record = await deps.record.call(
+        { turns: turns.map(({ speaker, start, text }) => ({ speaker, start, text })) },
+        {
+          ...scope.callContext,
+          addUsage: (usage) => {
+            if (typeof usage.cost === 'number') spent.costUsd += usage.cost
+            else spent.unpricedCalls++
+            scope.addUsage(usage)
+          },
+        },
+      )
+      return { record, ...spent }
+    } catch (error) {
+      // A cancel, a lost lease or a shutdown is not a failed record: the step must not journal null for it.
+      if (scope.signal.aborted) throw error
+      // The error's code only: its message could quote the meeting.
+      deps.logger?.warn('meeting record failed, continuing without it', {
+        error: error instanceof Error && 'code' in error ? String(error.code) : 'unknown',
+      })
+      return { record: null, ...spent }
+    }
+  }
+
   /** One track in its own priced scope: its calls land on the step's usage. */
   const track = (
     scope: StepScope,
@@ -136,10 +190,14 @@ export function createMeetingWorkflow(deps: { audio: Omit<AudioDeps, 'usage'>; l
         return { named }
       })
 
-      const calls = [mic, app]
+      const turns = mergeTurns(all)
+      const written: RecordResult = await ctx.step('record', (scope) => writeRecord(scope, turns))
+
+      const calls = [mic, app, written]
       const costs = calls.some((c) => c.unpricedCalls > 0) ? null : calls.reduce((sum, c) => sum + c.costUsd, 0)
       return {
-        turns: mergeTurns(all),
+        record: written.record,
+        turns,
         speakers: speakingTime(all),
         chunks: [
           ...mic.chunks.map((c) => ({ track: 'mic' as const, ...c })),

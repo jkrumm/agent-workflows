@@ -4,6 +4,7 @@ import { createDigest } from './digest.ts'
 import { createFactoryErrandNeeded } from './factory-errand-needed.ts'
 import { createFactoryScreen } from './factory-screen.ts'
 import { createFactoryTriage } from './factory-triage.ts'
+import { createMeetingRecord } from './meeting-record.ts'
 import { createNarrativeCompose } from './narrative-compose.ts'
 import { createOverviewClassify } from './overview-classify.ts'
 import { createProseReview } from './prose-review.ts'
@@ -17,6 +18,7 @@ import { createTriage } from './triage.ts'
 export function createLlmCapabilities(deps: LlmDeps) {
   return [
     createSummarize(deps),
+    createMeetingRecord(deps),
     createTitle(deps),
     createRead(deps),
     createDecide(deps),

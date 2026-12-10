@@ -18,6 +18,11 @@ import { toJsonSchema } from './transports/json-schema.ts'
 const CASES: { file: string; capability: string; inputs: Record<string, unknown>[] }[] = [
   { file: 'capabilities/triage.ts', capability: 'triage', inputs: [{ destination: 'd', transcript: 't' }] },
   {
+    file: 'capabilities/meeting-record.ts',
+    capability: 'meeting.record',
+    inputs: [{ turns: [{ speaker: 'Ada', start: 0, text: 't' }] }],
+  },
+  {
     file: 'capabilities/vault-steward.ts',
     capability: 'steward.cluster',
     inputs: [{ findings: [{ page: 'p', check: 'c', message: 'm' }] }],
