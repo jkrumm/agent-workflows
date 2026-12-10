@@ -29,7 +29,8 @@ await cap.close()
   over its tree from the step rows. **Step count stays per run**, checked against the run's own workflow, which
   learns it from all its runs, each counted on its own.
 - **Below the sample minimum** a static ceiling applies: the per-workflow `ceilings[id]` merged over
-  `defaultCeiling`.
+  `defaultCeiling`. The default carries no cost limit (`Infinity`): only a ceiling of the workflow's own or the run's
+  `maxCostUsd` stops a run for spend there.
 - **The hooks never wait on the journal.** Caps are cached per workflow for `ttlMs`. A stale entry is served at once
   while one refresh runs in the background (stale-while-revalidate). With nothing cached yet, the static ceiling
   applies (`history_pending`). A failed refresh keeps the last caps, or the static ceiling (`history_unavailable`),
@@ -80,9 +81,9 @@ await cap.close()
 | `window` | the 200 most recent done runs |
 | `ttlMs` | 10 min (stale caps are served while a refresh runs) |
 | `queryTimeoutMs` | 5 s (connect, query and statement timeout of the rule's pool) |
-| `defaultCeiling` | cost $5, tokens 50 M, wall time 3 h, steps 500 |
+| `defaultCeiling` | cost unlimited, tokens 50 M, wall time 3 h, steps 500 |
 | `floor` | cost $0.05, tokens 100 k, wall time 60 s, steps 20 |
-| `floors` | none; `{ [workflowId]: floor }` replaces `floor` per metric for that workflow, for one whose history says nothing about what it does now. The host sets `factory-steward` and `factory-errand` (agents after single calls) to the default ceiling (`hostRunawayCap`, `packages/host/src/boot.ts`) |
+| `floors` | none; `{ [workflowId]: floor }` replaces `floor` per metric for that workflow, for one whose history says nothing about what it does now. The host sets `factory-steward` and `factory-errand` (agents after single calls) to the default ceiling, so neither has a cost cap (`hostRunawayCap`, `packages/host/src/boot.ts`) |
 
 ### Where the numbers come from
 
@@ -102,9 +103,12 @@ Read-only, 2026-10-27, from today's gateways (the workloads these workflows repl
 
 Windows: agent-gateway jobs 2026-10-09 to 2026-10-27; usage-tracker 2026-09-25 to 2026-10-27. Research costs are
 a lower bound (887 of 2883 records unpriced). The static ceiling sits at roughly 10× the worst per-tool p95 and
-above every maximum seen: $5 (worst p95 $0.34, max $0.92), 50 M tokens (worst p95 4.9 M, max 24.7 M), 3 h (worst
+above every maximum seen: 50 M tokens (worst p95 4.9 M, max 24.7 M), 3 h (worst
 p95 20 min, max 32 min). Steps have no direct analogue: an agent step is one whole session, far coarser than a
 message (review p95 71, max 314 messages), so 500 steps leaves a wide margin.
+
+Cost has no static default: it follows what a run was asked to do (a long podcast episode, a large labelling batch),
+and the earlier $5 stopped working runs after they had paid for most of their work.
 
 ## Wallet gate
 

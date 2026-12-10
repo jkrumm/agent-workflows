@@ -59,21 +59,20 @@ import { loadForeignTree } from './workflows/registry.ts'
 const AUDIO_MODULES_DIR = resolve(import.meta.dir, '../../audio/src/workflows')
 const FLUSH_INTERVAL_MS = 30_000
 /**
- * Static runaway ceilings per workflow, over the default ($5, 3 h, 500 steps) until the workflow has 20 done runs of its own.
- * `eval.mine` was stopped at $10.12 by the default in a working labelling run, and `podcast` at $5.09 to $5.17 in
- * three working episodes on 2026-12-10 (30 to 60 minutes asked; done ones cost up to $4.67 at 30).
+ * Static runaway ceilings per workflow, over the default (no cost limit, 3 h, 500 steps) until the workflow has 20 done
+ * runs of its own.
  */
 const STATIC_CEILINGS = {
   'eval.mine': { cost: 30 },
-  // A weekly agent over telemetry: about 0.30 to 1.00 a run (estimate), so 2 stops it long before the default 5.
+  // A weekly agent over telemetry: about 0.30 to 1.00 a run (estimate).
   'telemetry-review': { cost: 2 },
   // Cost grows with the episode's length, up to 60 minutes: about twice what the longest one should cost.
   podcast: { cost: 20 },
 }
 /**
  * Floors of the learned caps per workflow. `factory-steward` became an agent after single calls of a few seconds (106 s at
- * most on 2026-11-27), and ten times their p95 would stop it for working: it is never judged below the static default. Its
- * stop is the idle watchdog. `factory-errand` made the same move.
+ * most on 2026-11-27), and ten times their p95 would stop it for working: it is never judged below the static default,
+ * which has no cost limit. Its stop is the idle watchdog. `factory-errand` made the same move.
  */
 const RUNAWAY_FLOORS = {
   'factory-steward': DEFAULT_CEILING,
