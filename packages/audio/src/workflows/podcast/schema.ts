@@ -48,6 +48,10 @@ export const PodcastInput = z
   .refine((input) => input.source.trim().length > 0 || input.sourcePaths.length > 0, {
     message: 'source or sourcePaths is required',
   })
+  // A one-word source is how a subcommand typed at the CLI (`agw podcast list`) starts a paid run: refused before any step.
+  .refine((input) => input.sourcePaths.length > 0 || input.source.trim().split(/\s+/).length >= 2, {
+    message: 'a one-word source is refused: give a sentence, or name notes with sourcePaths',
+  })
 export type PodcastRequest = z.output<typeof PodcastInput>
 
 const Speaker = z.enum(['A', 'B'])

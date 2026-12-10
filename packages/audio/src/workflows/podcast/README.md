@@ -9,7 +9,7 @@ input type is `produce-input.ts`. Legacy: `~/SourceRoot/audio-gateway` (`src/pod
 ## Input and output
 
 Input is legacy's `POST /v1/podcasts` body with the same clamps (`schema.ts`): `source` (≤ 200k chars, may be blank
-when `sourcePaths` name notes), `sourcePaths` (≤ 20 vault paths), `brief`, `title`, `language` (`de`|`en`), `minutes`
+when `sourcePaths` name notes; without them it needs at least two words, so a one-word source is refused), `sourcePaths` (≤ 20 vault paths), `brief`, `title`, `language` (`de`|`en`), `minutes`
 (clamped to 3..60, default 20), `series` (blank → the default show), `publish`, `cover`, `research`, `pinMinutes`,
 `brainNote`. Legacy coerced a wrong-typed flag to its default; here it is an `invalid_input`.
 
@@ -36,7 +36,7 @@ fallback (so a resume never retries it), unless the step was aborted (cancel, le
 |-|-|-|-|
 | `purpose` | code | required | the run's purpose, journaled first: the failure notice (ntfy) is skipped for `eval` |
 | `house` | code | required | show bible (`show-bible.md`), the owner's voice guide (`voice.md` at the vault root), the hosts, the start time; fixed for the run |
-| `source` | code | required | `source` plus the raw `sourcePaths` notes (`source.ts`); > 200k chars is `invalid_input` |
+| `source` | code | required | `source` plus the raw `sourcePaths` notes (`source.ts`); > 200k chars is `invalid_input`; one word with no `sourcePaths` is `invalid_input` too |
 | `research` | code | best-effort → empty dossier | tool loop: `brain_search`, `brain_read`, `past_episodes`, `past_transcript`, `research` (quick depth only) |
 | `history` | code | required | the last `PODCAST_HISTORY_DEPTH` (8) episodes of the series, for the editor |
 | `editorial` | code | best-effort → default brief | one call: format, roles, tone, humor, length, asks, load-bearing facts |

@@ -65,7 +65,11 @@ test('a failed episode posts the failure notice once; without the ntfy env nothi
   const rt = testRuntime({ schema: db.schema, workflows: [notified] })
   await rt.open()
   try {
-    const { runId } = await rt.start(notified, { source: 'Notizen.', research: false }, { purpose: 'build' })
+    const { runId } = await rt.start(
+      notified,
+      { source: 'Notizen zum Kompost im Balkonkasten.', research: false },
+      { purpose: 'build' },
+    )
     expect((await rt.wait(runId)).status).toBe('failed')
     expect(posts).toHaveLength(1)
     expect(posts[0]?.url).toBe('https://ntfy.example.com/updates')
@@ -87,7 +91,11 @@ test('a failed episode posts the failure notice once; without the ntfy env nothi
   const quiet = testRuntime({ schema: db.schema, workflows: [silent] })
   await quiet.open()
   try {
-    const { runId } = await quiet.start(silent, { source: 'Notizen.', research: false }, { purpose: 'build' })
+    const { runId } = await quiet.start(
+      silent,
+      { source: 'Notizen zum Kompost im Balkonkasten.', research: false },
+      { purpose: 'build' },
+    )
     expect((await quiet.wait(runId)).status).toBe('failed')
     expect(posts).toHaveLength(1)
   } finally {
@@ -112,7 +120,7 @@ test('a failed eval episode posts nothing; the same failure under another purpos
   const rt = testRuntime({ schema: db.schema, workflows: [workflow] })
   await rt.open()
   try {
-    const input = { source: 'Notizen.', research: false }
+    const input = { source: 'Notizen zum Kompost im Balkonkasten.', research: false }
     const evalRun = await rt.start(workflow, input, { purpose: 'eval' })
     expect((await rt.wait(evalRun.runId)).status).toBe('failed')
     expect(posts).toHaveLength(0)
@@ -153,7 +161,11 @@ test('when the purpose cannot be learned no failure notice is posted (unknown is
   })
   await rt.open()
   try {
-    const { runId } = await rt.start(workflow, { source: 'Notizen.', research: false }, { purpose: 'prod' })
+    const { runId } = await rt.start(
+      workflow,
+      { source: 'Notizen zum Kompost im Balkonkasten.', research: false },
+      { purpose: 'prod' },
+    )
     const end = await rt.wait(runId)
     expect(end.status).toBe('failed')
     expect(end.error?.message).toContain('purpose unavailable')
