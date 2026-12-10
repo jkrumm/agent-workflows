@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { z } from 'zod'
 import type { Profile } from '../podcast/schema.ts'
+import { fileSafePartLabel } from '../podcast/series.ts'
 import { log, messageOf } from './log.ts'
 
 // Ports audio-gateway/src/brain-note.ts: the transcript note written back into the second brain after a podcast episode
@@ -119,7 +120,7 @@ export function renderEpisodeNote(input: EpisodeNoteInput): string {
 /** "<yyyy-mm-dd> <title>.md" — title sanitized for a filename (umlauts kept). */
 export function episodeNoteFilename(createdAt: string, title: string): string {
   const date = createdAt.slice(0, 10)
-  const sanitized = title
+  const sanitized = fileSafePartLabel(title)
     // Strips filesystem-hostile chars and control chars on purpose.
     // oxlint-disable-next-line no-control-regex -- control characters are exactly what is stripped here
     .replace(/[/\\:*?"<>|\u0000-\u001f]/g, '')

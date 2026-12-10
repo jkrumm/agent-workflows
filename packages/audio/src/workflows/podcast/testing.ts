@@ -33,6 +33,8 @@ export interface FakeRoomOptions {
 export interface FakeRoom extends ModelPort {
   /** Every call in order: stage, segment index (-1 when not a segment stage). */
   calls: { stage: Stage; index: number }[]
+  /** The system prompt of every single-shot call, in call order. */
+  systems: string[]
   /** The messages every tool round was sent, as sent. */
   rounds: WireMessage[][]
   count(stage: Stage, index?: number): number
@@ -51,10 +53,15 @@ function fakeTurns(index: number, mark = 'draft') {
   return lines.map((text, i) => ({ speaker: i % 2 === 0 ? 'A' : 'B', text }))
 }
 
+const mark = (kind: string, system: string) => (partNumber(system) ? `${kind} of part ${partNumber(system)}` : kind)
+
 const segmentIndex = (system: string) => {
   const match = /ONE SEGMENT \((\d+) of \d+\)/.exec(system)
   return match ? Number(match[1]) - 1 : -1
 }
+
+/** Which part of a series a writing prompt is for; 0 outside a series. */
+const partNumber = (system: string) => Number(/PART (\d+) OF \d+/.exec(system)?.[1] ?? 0)
 
 function stageOf(system: string): Stage {
   if (system.startsWith('You repair JSON')) return 'repair'
@@ -72,6 +79,7 @@ function stageOf(system: string): Stage {
 export function fakeRoom(options: FakeRoomOptions = {}): FakeRoom {
   const calls: { stage: Stage; index: number }[] = []
   const rounds: WireMessage[][] = []
+  const systems: string[] = []
   const segments = options.segments ?? 2
   const cost = options.costPerCall ?? 0.001
   const usage = (model: string, onUsage: OnWireUsage) =>
@@ -83,7 +91,28 @@ export function fakeRoom(options: FakeRoomOptions = {}): FakeRoom {
     if (options.fail?.[stage]) throw new ModelError(`fake ${stage} failure`)
   }
 
-  function answer(stage: Stage, index: number): string {
+  /** One part's (or, as part 0, the single episode's) outline; every part of a series also claims one shared fact. */
+  const outline = (part: number) => ({
+    title: part ? `Outline title ${part}` : 'Outline title',
+    description: 'Outline description.',
+    cover_prompt: 'a calm desk',
+    genres: ['Knowledge'],
+    motif: '',
+    through_line: '',
+    hook: '',
+    reveals: [],
+    digressions: [],
+    segments: Array.from({ length: segments }, (_, i) => ({
+      title: `Working title ${i + 1}`,
+      goal: 'explain',
+      key_facts: part ? [`Fact of part ${part}`, 'A shared fact'] : [],
+      target_words: 60,
+      tension: '',
+      answers: [],
+    })),
+  })
+
+  function answer(stage: Stage, index: number, system = ''): string {
     switch (stage) {
       case 'editorial':
         return JSON.stringify({
@@ -103,30 +132,16 @@ export function fakeRoom(options: FakeRoomOptions = {}): FakeRoom {
           asks: [],
           load_bearing_facts: options.loadBearing ?? [],
         })
-      case 'outline':
-        return JSON.stringify({
-          title: 'Outline title',
-          description: 'Outline description.',
-          cover_prompt: 'a calm desk',
-          genres: ['Knowledge'],
-          motif: '',
-          through_line: '',
-          hook: '',
-          reveals: [],
-          digressions: [],
-          segments: Array.from({ length: segments }, (_, i) => ({
-            title: `Working title ${i + 1}`,
-            goal: 'explain',
-            key_facts: [],
-            target_words: 60,
-            tension: '',
-            answers: [],
-          })),
-        })
+      case 'outline': {
+        const parts = Number(/THIS IS A SERIES OF (\d+) PARTS/.exec(system)?.[1] ?? 0)
+        return JSON.stringify(
+          parts > 0 ? { parts: Array.from({ length: parts }, (_, p) => outline(p + 1)) } : outline(0),
+        )
+      }
       case 'segment':
-        return JSON.stringify({ turns: fakeTurns(index) })
+        return JSON.stringify({ turns: fakeTurns(index, mark('draft', system)) })
       case 'revise':
-        return JSON.stringify({ turns: fakeTurns(index, 'revised') })
+        return JSON.stringify({ turns: fakeTurns(index, mark('revised', system)) })
       case 'review':
         return JSON.stringify({
           notes: [{ segment: 0, turn: 1, note: 'Make the answer concrete.' }],
@@ -158,15 +173,17 @@ export function fakeRoom(options: FakeRoomOptions = {}): FakeRoom {
   return {
     calls,
     rounds,
+    systems,
     count: (stage, index) =>
       calls.filter((c) => c.stage === stage && (index === undefined || c.index === index)).length,
     async chat(call: ChatCall, signal: AbortSignal, onUsage: OnWireUsage, onSent: () => void): Promise<ChatReply> {
       if (!signal.aborted) onSent()
       const stage = stageOf(call.system)
       const index = segmentIndex(call.system)
+      systems.push(call.system)
       await enter(stage, index)
       usage(call.model, onUsage)
-      return { text: answer(stage, index), stop: 'complete' }
+      return { text: answer(stage, index, call.system), stop: 'complete' }
     },
     async round(call: RoundCall, signal: AbortSignal, onUsage: OnWireUsage, onSent: () => void): Promise<RoundReply> {
       if (!signal.aborted) onSent()

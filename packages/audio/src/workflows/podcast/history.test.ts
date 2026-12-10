@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { freshSchema, inspector, testRuntime } from '@agent-workflows/testing/pg'
 import { postgresJournal, postgresHistory, type Queryable, renderTranscriptMarkdown } from './history.ts'
+import { postgresProduceJournal } from '../podcast-produce/journal.ts'
 import { createPodcastWorkflow } from './index.ts'
 import { researchKey, startedByKey } from './ports.ts'
 import { fakeHistory, fakeRoom } from './testing.ts'
@@ -102,6 +103,42 @@ describe('postgresHistory', () => {
     expect(await history.transcript('nope')).toBeNull()
   })
 
+  test('a series run is one episode per part, newest part first, each with its own transcript', async () => {
+    const podcast = createPodcastWorkflow({
+      journal: postgresJournal(pool, db.schema),
+      history: fakeHistory(),
+      models: fakeRoom(),
+      config: {
+        agentic: false,
+        voicePath: null,
+        hosts: [
+          { id: 'A', name: 'Jonas', voice: 'a' },
+          { id: 'B', name: 'Lena', voice: 'b' },
+        ],
+      },
+    })
+    const rt = testRuntime({ schema: db.schema, workflows: [podcast] })
+    await rt.open()
+    let runId: string
+    try {
+      const input = { source: 'Notizen.', series: 'Parts', research: false, parts: 2 }
+      runId = (await rt.start(podcast, input, { purpose: 'prod' })).runId
+      expect((await rt.wait(runId)).status).toBe('done')
+    } finally {
+      await rt.close()
+    }
+
+    const history = postgresHistory(pool, db.schema)
+    const recent = await history.recent('Parts', 10)
+    expect(recent.map((e) => [e.id, e.title])).toEqual([
+      [`${runId}#2`, 'Teil 2/2: Final title'],
+      [runId, 'Teil 1/2: Final title'],
+    ])
+    expect(await history.transcript(runId)).toContain('# Teil 1/2: Final title')
+    expect(await history.transcript(`${runId}#2`)).toContain('of part 2')
+    expect(await postgresProduceJournal(pool, db.schema).episodesInSeries('Parts')).toBe(2)
+  })
+
   test('refuses a schema name it would have to quote', () => {
     expect(() => postgresHistory(pool, 'x"; drop')).toThrow('invalid journal schema name')
     expect(() => postgresJournal(pool, 'x"; drop')).toThrow('invalid journal schema name')
@@ -166,6 +203,21 @@ describe('postgresJournal', () => {
       research: { usd: 0, unpriced: 0, runs: 0, pending: 0 },
       produce: { usd: 0, unpriced: 0 },
     })
+  })
+
+  test("a series run's produced episodes are read by part", async () => {
+    await run('ep-s', 'podcast', 'ep-s', null)
+    for (const n of [1, 2]) {
+      await run(`ep-s/produce/${n}`, 'podcast.produce', 'ep-s', null)
+      await sql.pool.query(`update "${db.schema}".runs set input = $2 where id = $1`, [
+        `ep-s/produce/${n}`,
+        { part: { number: n, total: 2 } },
+      ])
+    }
+    const produced = postgresProduceJournal(pool, db.schema)
+    expect((await produced.producedRun('ep-s', 1))?.id).toBe('ep-s/produce/1')
+    expect((await produced.producedRun('ep-s', 2))?.id).toBe('ep-s/produce/2')
+    expect(await produced.producedRun('ep-s', 3)).toBeNull()
   })
 
   test('the produce tree is summed from its steps: a grandchild once, the rolled-up run costs never', async () => {

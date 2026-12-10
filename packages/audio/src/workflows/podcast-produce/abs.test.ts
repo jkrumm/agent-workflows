@@ -424,6 +424,12 @@ describe('slugifyFilename', () => {
 })
 
 describe('episodeFilename', () => {
+  test('keeps a series part number readable', () => {
+    expect(episodeFilename('2026-09-02', 'Teil 1/3: Nordspanien', '13f825b0-034e-4856-8bbb-64e6f4f01c3c')).toBe(
+      '2026-09-02 Teil 1-3 Nordspanien [f4f01c3c].mp3',
+    )
+  })
+
   test("embeds 8 hex of the id's random tail so two jobs with the same title never collide", () => {
     const a = episodeFilename('2026-09-02', 'Nordspanien 2026', 'c2e279c6-b004-49cd-91b7-89d969856bf8')
     const b = episodeFilename('2026-09-02', 'Nordspanien 2026', '13f825b0-034e-4856-8bbb-64e6f4f01c3c')

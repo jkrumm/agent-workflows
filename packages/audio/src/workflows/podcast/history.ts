@@ -42,18 +42,22 @@ export function postgresHistory(db: Queryable, schema: string): HistoryPort {
   return {
     async recent(series, limit) {
       const { rows } = await db.query<Row>(
+        // One row per episode: a series run lists its parts in `output.parts`, part k > 1 under the id `<run>#k`.
         `select id, created_at, title, description, profile from (
-           select r.id, r.created_at, r.output->>'title' as title, r.output->>'description' as description,
-                  r.output->'profile' as profile
+           select case when p.n > 1 then r.id::text || '#' || p.n else r.id::text end as id, r.created_at,
+                  coalesce(p.value->>'title', r.output->>'title') as title,
+                  coalesce(p.value->>'description', r.output->>'description') as description,
+                  coalesce(p.value->'profile', r.output->'profile') as profile, coalesce(p.n, 1) as part
              from ${s}.runs r
+             left join lateral jsonb_array_elements(r.output->'parts') with ordinality as p(value, n) on true
             where r.workflow = $1 and r.status = 'done' and r.parent_id is null and r.purpose = 'prod'
               and r.input->>'series' = $2
            union all
-           select e.id, e.created_at, e.title, e.description, e.profile
+           select e.id::text, e.created_at, e.title, e.description, e.profile, 1 as part
              from ${s}.podcast_episodes e
             where e.series = $2
          ) episodes
-         order by created_at desc
+         order by created_at desc, part desc
          limit $3`,
         [WORKFLOW_ID, series, limit],
       )
@@ -71,11 +75,14 @@ export function postgresHistory(db: Queryable, schema: string): HistoryPort {
         [id],
       )
       if (imported.rows[0]) return imported.rows[0].transcript
+      const series = /^(.+)#(\d+)$/.exec(id)
+      const runId = series?.[1] ?? id
+      const steps = series ? [`p${series[2]}:script`] : ['script', 'p1:script']
       const { rows } = await db.query<{ output: TranscriptScript | null }>(
         `select st.output->'script' as output from ${s}.steps st join ${s}.runs r on r.id = st.run_id
-          where st.run_id = $1 and st.step_id = 'script' and st.status = 'done'
+          where st.run_id = $1 and st.step_id = any($3::text[]) and st.status = 'done'
             and r.workflow = $2 and r.status = 'done'`,
-        [id, WORKFLOW_ID],
+        [runId, WORKFLOW_ID, steps],
       )
       const script = rows[0]?.output
       return script ? renderTranscriptMarkdown(script) : null
