@@ -156,7 +156,9 @@ routes guard matches model ids as tokens.
   rows for text calls are the gateway's, and nothing here changes what a run record says.
 - **The prep LLM's own `usage.cost` wins** over the rate when IU sends one (the platform rule in `packages/routes`).
 - **A sliced part without a duration in its reply is priced from its cut length**, where legacy left it unpriced.
-- **No spans.** Legacy's OTel spans become the run record the process books from the usage port.
+- **No spans in the lanes.** Legacy's OTel spans become the run record the process books from the usage port; only the
+  step runner's two waits (`audio.ffmpeg`, `audio.replicate.poll`, `src/run/telemetry.ts`) are spans of their own,
+  under the step's span.
 
 ## Token effect / cache effect
 

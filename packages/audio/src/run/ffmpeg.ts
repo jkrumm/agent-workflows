@@ -2,9 +2,11 @@
 // (its exit, a cut, a defect) closes the scope, and the finalizer kills the process and waits for it to be gone. A cut
 // mid-run is the fiber's interruption by `runPromise`'s signal; a cut seen before the spawn or after the exit is
 // `ClientGone` in the error channel. The port gives the caller the signal's reason for both.
+import { basename } from 'node:path'
 import * as Effect from 'effect/Effect'
 import { ClientGone } from './errors.ts'
 import type { ProcessOptions, ProcessResult, RunProcess } from './index.ts'
+import { traced } from './telemetry.ts'
 
 const FFMPEG_TIMEOUT_BASE_MS = 60_000
 const FFMPEG_TIMEOUT_MAX_MS = 30 * 60_000
@@ -56,15 +58,17 @@ export function processProgram(cmd: string[], o: ProcessOptions): Effect.Effect<
         return proc.exited
       }),
   )
-  return Effect.scoped(
+  const scoped = Effect.scoped(
     Effect.gen(function* () {
       yield* stillWanted
       const proc = yield* process
       const result = yield* Effect.promise(() => drain(proc, o.stdin))
+      yield* Effect.annotateCurrentSpan('process.exit.code', result.exitCode)
       yield* stillWanted
       return result
     }),
   )
+  return traced('audio.ffmpeg', { 'process.executable.name': basename(cmd[0] ?? '') }, scoped)
 }
 
 export const runProcess: RunProcess = async (cmd, options) => {

@@ -24,11 +24,17 @@
         "@agent-workflows/host": "workspace:*",
         "@agent-workflows/routes": "workspace:*",
         "@agent-workflows/runtime": "workspace:*",
+        "@effect/opentelemetry": "4.2.0",
+        "@opentelemetry/api": "1.10.0",
+        "@opentelemetry/resources": "3.1.2",
+        "@opentelemetry/sdk-logs": "3.1.2",
+        "basalt-server": "3.0.0",
         "effect": "4.2.0",
         "pg": "8.23.1",
         "zod": "4.6.7",
       },
       "devDependencies": {
+        "@agent-workflows/middleware": "workspace:*",
         "@agent-workflows/testing": "workspace:*",
         "@types/pg": "8.23.1",
       },
@@ -251,6 +257,8 @@
     "@chevrotain/types": ["@chevrotain/types@11.1.2", "", {}, "sha512-U+HFai5+zmJCkK86QsaJtoITlboZHBqrVketcO2ROv865xfCMSFpELQoz1GkX5GzME8pTa+3kbKrZHQtI0gdbw=="],
 
     "@chevrotain/utils": ["@chevrotain/utils@11.0.3", "", {}, "sha512-YslZMgtJUyuMbZ+aKvfF3x1f5liK4mWNxghFRv7jqRR9C3R3fAOGTTKvxXDa2Y1s9zSbcpuO0cAxDYsc9SrXoQ=="],
+
+    "@effect/opentelemetry": ["@effect/opentelemetry@4.2.0", "", { "peerDependencies": { "@opentelemetry/api": ">=1.10.0 <2.0.0", "@opentelemetry/resources": ">=3.0.0 <4.0.0", "@opentelemetry/sdk-logs": ">=3.0.0 <4.0.0", "@opentelemetry/sdk-metrics": ">=3.0.0 <4.0.0", "@opentelemetry/sdk-trace": ">=3.0.0 <4.0.0", "@opentelemetry/semantic-conventions": ">=1.33.0 <2.0.0", "effect": "^4.2.0" }, "optionalPeers": ["@opentelemetry/api", "@opentelemetry/resources", "@opentelemetry/sdk-logs", "@opentelemetry/sdk-metrics", "@opentelemetry/sdk-trace"] }, "sha512-Yz3lUZntQCUDjXbbZpR4T//2YsvAuViZ/w6JMZcnXcrfkroFzTOTUZ4EcPUFbmygv1yLmkSc87LdqGZRezP4WA=="],
 
     "@effect/tsgo": ["@effect/tsgo@0.74.4", "", { "optionalDependencies": { "@effect/tsgo-darwin-arm64": "0.74.4", "@effect/tsgo-darwin-x64": "0.74.4", "@effect/tsgo-linux-arm": "0.74.4", "@effect/tsgo-linux-arm64": "0.74.4", "@effect/tsgo-linux-x64": "0.74.4", "@effect/tsgo-win32-arm64": "0.74.4", "@effect/tsgo-win32-x64": "0.74.4" }, "bin": { "effect-tsgo": "dist/effect-tsgo.cjs" } }, "sha512-9z1FnAE+opu3XRHOF0f79/4ajdUTdXGimOfKS18YJnEMfXngykp5tZpBkS3T4JcDIO8Jt0ouoZ4ZFlbuLrlqog=="],
 
@@ -683,6 +691,8 @@
     "aria-hidden": ["aria-hidden@1.2.6", "", { "dependencies": { "tslib": "^2.0.0" } }, "sha512-ik3ZgC9dY/lYVVM++OISsaYDeg1tb0VtP5uL3ouh1koGOaUMDPpbFIei4JkFimWUFPn90sbMNMXQAIVOlnYKJA=="],
 
     "basalt-config": ["basalt-config@1.1.2", "", {}, "sha512-SOgZ8aC2Z2Xz+UcDrgkPbe6NFfP4i/jUVvpO9zyv8Ip7LutCU3zxmACge77NR+n/wGovsgKolqnRxH6XPbHTFg=="],
+
+    "basalt-server": ["basalt-server@3.0.0", "", { "dependencies": { "@opentelemetry/api": "1.10.0" }, "peerDependencies": { "@effect/opentelemetry": "4.2.0", "@effect/sql-pg": "4.2.0", "@elysia/openapi": "2.0.0-rc.1", "@opentelemetry/context-async-hooks": "3.1.2", "@opentelemetry/core": "3.1.2", "@opentelemetry/exporter-logs-otlp-proto": "0.302.0", "@opentelemetry/exporter-metrics-otlp-proto": "0.302.0", "@opentelemetry/exporter-trace-otlp-proto": "0.302.0", "@opentelemetry/resources": "3.1.2", "@opentelemetry/sdk-logs": "3.1.2", "@opentelemetry/sdk-metrics": "3.1.2", "@opentelemetry/sdk-trace": "3.1.2", "basalt-config": "^1.1.1", "drizzle-orm": "1.0.0-rc.6", "effect": "4.2.0", "elysia": "2.0.0-rc.5", "typebox": "1.4.7" }, "optionalPeers": ["@effect/opentelemetry", "@effect/sql-pg", "@elysia/openapi", "@opentelemetry/context-async-hooks", "@opentelemetry/core", "@opentelemetry/exporter-logs-otlp-proto", "@opentelemetry/exporter-metrics-otlp-proto", "@opentelemetry/exporter-trace-otlp-proto", "@opentelemetry/resources", "@opentelemetry/sdk-logs", "@opentelemetry/sdk-metrics", "@opentelemetry/sdk-trace", "drizzle-orm", "effect", "elysia", "typebox"], "bin": { "basalt-server": "src/cli.ts" } }, "sha512-uUhlrDOFt1sBSkfGhRVAOzU8o5kHAv9LfOs1vcjhSd88RMwNvFk7z95qfj6UyW0XBmPKSPJtcNgxE4kXxLL+sA=="],
 
     "binary-extensions": ["binary-extensions@2.3.0", "", {}, "sha512-Ceh+7ox5qe7LJuLHoY0feh3pHuUDHAcRUeyL2VYghZwfpkNIy/+8Ocg0a3UuSoYzavmylwuLWQOf3hl0jjMMIw=="],
 

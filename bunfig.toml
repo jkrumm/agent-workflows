@@ -1,6 +1,6 @@
 [install]
-# basalt-config is the owner's own package, published by his own pipeline with npm provenance: the only package exempt from the release-age hold.
-minimumReleaseAgeExcludes = ["basalt-config"]
+# basalt-config and basalt-server are the owner's own packages, published by the owner's own pipelines with npm provenance: the only packages exempt from the release-age hold.
+minimumReleaseAgeExcludes = ["basalt-config", "basalt-server"]
 
 [test]
 # Packages live under packages/; docs/spikes carry their own package.json and are never run from here.

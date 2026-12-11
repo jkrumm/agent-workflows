@@ -8,6 +8,7 @@ import { errorMessage } from '../http.ts'
 import type { Clock as ClockPort } from '../scope.ts'
 import { PollTransient, PredictionBilled } from './errors.ts'
 import type { AwaitPrediction, PredictionPoll } from './index.ts'
+import { traced } from './telemetry.ts'
 
 // The Effect adapter of the prediction poll: a schedule for the waiting, a finalizer for the cancel.
 
@@ -70,7 +71,8 @@ export const awaitPrediction: AwaitPrediction = async (scope, id, poll) => {
   const program = pollProgram(id, poll, () => {
     cutAsking = true
   })
-  const exit = await Effect.runPromiseExit(Effect.provideService(program, Clock.Clock, portClock(scope.deps.clock)), {
+  const timed = Effect.provideService(program, Clock.Clock, portClock(scope.deps.clock))
+  const exit = await Effect.runPromiseExit(traced('audio.replicate.poll', { 'audio.prediction.id': id }, timed), {
     ...(signal && { signal }),
   })
   if (Exit.isSuccess(exit)) return exit.value

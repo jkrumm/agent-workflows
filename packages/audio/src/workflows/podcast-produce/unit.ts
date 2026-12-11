@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { Ctx, Json, Usage } from '@agent-workflows/runtime'
 import { defineWorkflow } from '@agent-workflows/runtime'
+import { stepsTraced } from '../../run/index.ts'
 import { type AudioDeps, createAudioScope } from '../../scope.ts'
 import { findUnit, type StoredUnit, storeUnit, unitRequestHash, usageToRecord } from './files.ts'
 import { log } from './log.ts'
@@ -124,6 +125,6 @@ export function createUnitWorkflow(deps: {
     version: '2026-10-29.1',
     input: UnitInput,
     output: UnitOutput,
-    run,
+    run: stepsTraced(run),
   })
 }

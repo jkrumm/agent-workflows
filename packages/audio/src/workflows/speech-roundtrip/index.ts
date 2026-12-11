@@ -13,6 +13,7 @@ import { createSpeechHandler } from '../../door/speech.ts'
 import { createTranscriptionsHandler } from '../../door/transcriptions.ts'
 import { ffmpegMedia, type MediaPort } from '../../media/audio.ts'
 import { audioRoutes } from '../../routes.ts'
+import { stepsTraced } from '../../run/index.ts'
 import type { AudioDeps } from '../../scope.ts'
 import { stepUsage } from '../../step-usage.ts'
 import type { UsagePort } from '../../usage.ts'
@@ -107,7 +108,7 @@ export function createSpeechRoundtrip(deps: { audio: Omit<AudioDeps, 'usage'>; a
 
   const workflow = defineWorkflow({
     ...SPEECH_ROUNDTRIP_SHELL,
-    async run(ctx, input: SpeechRoundtripInputValue): Promise<SpeechRoundtripOutputValue> {
+    run: stepsTraced(async (ctx, input: SpeechRoundtripInputValue): Promise<SpeechRoundtripOutputValue> => {
       const dir = join(artifactDir('speech-roundtrip', ctx.runId, deps.artifactRoot ? { root: deps.artifactRoot } : {}))
 
       const spoken: Spoken = await ctx.step('tts', async (scope) => {
@@ -185,7 +186,7 @@ export function createSpeechRoundtrip(deps: { audio: Omit<AudioDeps, 'usage'>; a
         stt: heard.leg,
         costUsd: costs.includes(null) ? null : Number(costs.reduce<number>((sum, c) => sum + (c ?? 0), 0).toFixed(8)),
       }
-    },
+    }),
   })
   return {
     workflow,

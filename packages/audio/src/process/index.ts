@@ -11,6 +11,7 @@ import {
 } from '@agent-workflows/host'
 import type { Runtime } from '@agent-workflows/runtime'
 import type { Pool } from 'pg'
+import { installTracing } from '../run/index.ts'
 import type { AudioDeps } from '../scope.ts'
 import { doorCallerAuth } from './callers.ts'
 import type { AudioProcessConfig } from './config.ts'
@@ -101,6 +102,9 @@ function audioProcess(options: AudioProcessOptions): ProcessDefinition {
       return [...(await createWorkflows(deps, modules)), ...door.workflows]
     },
     routes(process) {
+      // The audio step runner's spans, on the process's own tracer provider; before `runtime.open` resumes any run.
+      const uninstall = installTracing(process.tracing)
+      process.onClose(async () => uninstall())
       runtime = process.runtime
       open = process.isOpen
       const mounted = door

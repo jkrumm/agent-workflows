@@ -15,6 +15,7 @@ import {
   WorkflowError,
 } from '@agent-workflows/runtime'
 import { z } from 'zod'
+import { inStep } from '../run/index.ts'
 import type { CallerAuth } from './callers.ts'
 
 export type DoorEndpoint = 'speech' | 'transcriptions'
@@ -397,14 +398,16 @@ export function createDoor(options: DoorOptions): Door {
     let response: Response
     try {
       // Built per request: the request's id, caller and fetch go in explicitly.
+      const attribution = attributionOf(endpoint, request, runId, caller)
       const handler = options.handlers[endpoint]({
         usage,
         requestId: () => runId,
         caller: () => caller,
-        attribution: () => attributionOf(endpoint, request, runId, caller),
+        attribution: () => attribution,
         fetch,
       })
-      response = await handler(request)
+      // The handler's work happens outside the run's step, and is that step's all the same: its spans hang there.
+      response = await inStep(attribution, () => handler(request))
     } catch (error) {
       // The handlers answer their own failures; a throw past them (or from building one) is answered as legacy's
       // top-level catch did.

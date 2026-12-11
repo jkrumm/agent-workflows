@@ -6,19 +6,36 @@ import { Glob } from 'bun'
 
 const REPO = join(import.meta.dir, '../../..')
 const HOME_OF_EFFECT = 'packages/audio/src/run/'
+/** The one file that may import the OpenTelemetry bridge, which is tagged unstable. */
+const HOME_OF_BRIDGE = `${HOME_OF_EFFECT}telemetry.ts`
 const FIXTURES = 'packages/audio/test/fixtures/effect/'
 /** This file spells out the imports it refuses. */
 const SELF = 'packages/audio/test/effect-boundary.test.ts'
 
 /** The specifier of every import, re-export, dynamic import and require of `effect` or `@effect/*`, types included. */
 const EFFECT_IMPORT = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"]((?:@effect\/|effect(?=['"/]))[^'"]*)['"]/g
+const BRIDGE_IMPORT =
+  /(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"](@effect\/opentelemetry[^'"]*|basalt-server\/effect\/tracing)['"]/g
 
 export function violations(path: string, source: string): string[] {
-  return [...source.matchAll(EFFECT_IMPORT)].flatMap(([, specifier = '']) => {
+  const bridge =
+    path === HOME_OF_BRIDGE || !path.startsWith(HOME_OF_EFFECT)
+      ? []
+      : [...source.matchAll(BRIDGE_IMPORT)].map(
+          ([, specifier = '']) => `${path}: ${specifier} (the bridge lives in ${HOME_OF_BRIDGE} only)`,
+        )
+  const effect = [...source.matchAll(EFFECT_IMPORT)].flatMap(([, specifier = '']) => {
     if (specifier.startsWith('effect/unstable'))
       return [`${path}: ${specifier} (effect/unstable is refused everywhere)`]
     return path.startsWith(HOME_OF_EFFECT) ? [] : [`${path}: ${specifier} (Effect lives in ${HOME_OF_EFFECT} only)`]
   })
+  // `basalt-server/effect/tracing` is no Effect specifier: outside src/run it needs its own refusal.
+  const entry = path.startsWith(HOME_OF_EFFECT) ? [] : [...source.matchAll(/['"](basalt-server\/effect[^'"]*)['"]/g)]
+  return [
+    ...bridge,
+    ...effect,
+    ...entry.map(([, specifier = '']) => `${path}: ${specifier} (Effect lives in ${HOME_OF_EFFECT} only)`),
+  ]
 }
 
 const sources = [...new Glob('packages/*/{src,test}/**/*.{ts,tsx,js,mjs}').scanSync({ cwd: REPO })].filter(
@@ -45,6 +62,17 @@ describe('the Effect boundary', () => {
       expect(violations(speech, line)).toHaveLength(1)
     }
     expect(violations(speech, "import { x } from './effects.ts'\nimport y from 'effective'")).toEqual([])
+  })
+
+  test('the bridge is refused anywhere but src/run/telemetry.ts', () => {
+    for (const line of [
+      "import * as OtelTracer from '@effect/opentelemetry/OtelTracer'",
+      "import { providerTracingLayer } from 'basalt-server/effect/tracing'",
+    ]) {
+      expect(violations(`${HOME_OF_EFFECT}telemetry.ts`, line)).toEqual([])
+      expect(violations(`${HOME_OF_EFFECT}ffmpeg.ts`, line)).toHaveLength(1)
+      expect(violations('packages/audio/src/speech/replicate.ts', line)).toHaveLength(1)
+    }
   })
 
   test('effect/unstable is refused inside src/run too', () => {

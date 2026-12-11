@@ -6,11 +6,22 @@ import {
   frictionRecounter,
   fsFingerprintSource,
   JournalDb,
+  admissionSpanId,
   createLogShipper,
+  type Platform,
   platformMiddleware,
+  redactForSpan,
+  traceIdForRun,
 } from '@agent-workflows/middleware'
 import { basePolicyDigest, DEFAULT_STATE_DIR, OpenCodeHost, OpenCodeServer } from '@agent-workflows/opencode-host'
-import { type AgentHost, type AnyWorkflow, type Json, type Logger, Runtime } from '@agent-workflows/runtime'
+import {
+  type AgentHost,
+  type AnyWorkflow,
+  type Attribution,
+  type Json,
+  type Logger,
+  Runtime,
+} from '@agent-workflows/runtime'
 import { resolve } from 'node:path'
 import { Pool } from 'pg'
 import { loadAgentDefinitions } from './agents.ts'
@@ -252,10 +263,21 @@ export interface ProcessBase {
   onClose: (close: () => Promise<void>) => void
 }
 
+/** The process's own telemetry, for a span its code makes outside the middleware hooks. */
+export interface ProcessTracing {
+  /** The tracer provider the process built: such a span leaves through the same exporter. */
+  provider: Platform['telemetry']['provider']
+  /** The `traceparent` of the step's span, else of its run's (the admission span, derived). */
+  parentOf: (step: Pick<Attribution, 'runId' | 'rootId' | 'step' | 'traceparent'>) => string
+  /** Text that leaves the host on a span: secrets out, length capped. */
+  redact: (text: string) => string
+}
+
 /** What a process's jobs and extra routes see once the runtime exists. */
 export interface ProcessRuntime extends ProcessBase {
   runtime: Runtime
   workflows: readonly HostWorkflow[]
+  tracing: ProcessTracing
   /** True from `runtime.open()` until shutdown begins. */
   isOpen: () => boolean
 }
@@ -441,7 +463,14 @@ export async function bootProcess(
     closers.push(() => runtime.close())
 
     let open = false
-    const processRuntime: ProcessRuntime = { ...base, runtime, workflows, isOpen: () => open }
+    const tracing: ProcessTracing = {
+      provider: platform.telemetry.provider,
+      parentOf: (step) =>
+        platform.telemetry.traceparent(step.runId, step.step) ??
+        `00-${traceIdForRun({ rootId: step.rootId, traceparent: step.traceparent ?? null })}-${admissionSpanId(step.runId)}-01`,
+      redact: redactForSpan,
+    }
+    const processRuntime: ProcessRuntime = { ...base, runtime, workflows, tracing, isOpen: () => open }
     const jobs = definition.jobs?.(processRuntime)
 
     // The journal reads behind the HTTP bodies go through the runtime's own pool (`runtime.getRun`): a poll is one
