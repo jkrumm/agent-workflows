@@ -5,6 +5,7 @@ import type { CallContext, Ctx, Json, Logger, Usage } from '@agent-workflows/run
 import { defineWorkflow, WorkflowError } from '@agent-workflows/runtime'
 import type { PatchInput } from '@agent-workflows/routes'
 import { audioRoutes } from '../../routes.ts'
+import { stepsTraced } from '../../run/index.ts'
 import type { AudioDeps } from '../../scope.ts'
 import { stepUsage } from '../../step-usage.ts'
 import { renderTranscriptMarkdown } from '../podcast/history.ts'
@@ -531,7 +532,7 @@ export function createProduceWorkflows(deps: ProduceDeps) {
     output: ProduceOutput,
     // Legacy produced one episode at a time; synth and mastering are the heavy part.
     concurrency: 1,
-    run,
+    run: stepsTraced(run),
   })
   return { produce, unit: unitWorkflow }
 }

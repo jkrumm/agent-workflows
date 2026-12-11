@@ -2,6 +2,7 @@ import type { HostWorkflow } from '@agent-workflows/host'
 import { defineWorkflow } from '@agent-workflows/runtime'
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
+import { stepsTraced } from '../../run/index.ts'
 import { cleanRun, cutClip } from '../../voices/clip.ts'
 import type { VoiceLibrary } from '../../voices/library.ts'
 
@@ -50,10 +51,10 @@ export function createVoiceWorkflows(library: VoiceLibrary): HostWorkflow[] {
       len: z.number().min(1).max(30).default(DEFAULT_CLIP_SEC).describe('Clip length in seconds'),
     }),
     output: Counted,
-    async run(ctx, input) {
+    run: stepsTraced(async (ctx, input) => {
       const { name, from, at, len } = input
       return ctx.step('add', async ({ signal }) => library.addClip(name, await cutClip(from, at, len, signal)))
-    },
+    }),
   })
 
   const nameWorkflow = defineWorkflow({
@@ -65,7 +66,7 @@ export function createVoiceWorkflows(library: VoiceLibrary): HostWorkflow[] {
       name: Name,
     }),
     output: Counted.extend({ from: z.object({ speaker: z.string(), start: z.number(), seconds: z.number() }) }),
-    async run(ctx, input) {
+    run: stepsTraced(async (ctx, input) => {
       const { meeting, speaker, name } = input
       return ctx.step('name', async ({ signal }) => {
         const parsed = MeetingFile.safeParse(JSON.parse(await Bun.file(meeting).text()))
@@ -77,7 +78,7 @@ export function createVoiceWorkflows(library: VoiceLibrary): HostWorkflow[] {
         const stored = await library.addClip(name, await cutClip(path, run.start, seconds, signal))
         return { ...stored, from: { speaker, start: run.start, seconds } }
       })
-    },
+    }),
   })
 
   const forget = defineWorkflow({

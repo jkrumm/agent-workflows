@@ -4,6 +4,7 @@
 import type { AudioScope } from '../scope.ts'
 
 export { ffmpegTimeoutMs, runProcess } from './ffmpeg.ts'
+export { inStep, installTracing, type StepRef, stepsTraced, type TracingSource } from './telemetry.ts'
 
 export interface ProcessOptions {
   stdin?: Uint8Array

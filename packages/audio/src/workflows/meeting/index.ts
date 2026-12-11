@@ -4,6 +4,7 @@ import { type CallContext, defineWorkflow, type Logger, type StepScope } from '@
 import { z } from 'zod'
 import { type ChunkReport, MEETING_STT_ROUTE, type TrackSegment, transcribeTrack } from '../../meeting/transcribe.ts'
 import { demoteBriefNames, type MeetingSegment, mergeTurns, speakingTime, type Track } from '../../meeting/turns.ts'
+import { stepsTraced } from '../../run/index.ts'
 import { createAudioScope } from '../../scope.ts'
 import type { AudioDeps } from '../../scope.ts'
 import type { VoiceLibrary } from '../../voices/library.ts'
@@ -159,7 +160,7 @@ export function createMeetingWorkflow(deps: {
     version: MEETING_VERSION,
     input: MeetingInput,
     output: MeetingOutput,
-    async run(ctx, input: MeetingInputValue): Promise<MeetingOutputValue> {
+    run: stepsTraced(async (ctx, input: MeetingInputValue): Promise<MeetingOutputValue> => {
       const owner = ownerLabel(input, deps.audio.env ?? process.env)
       const mic: TrackResult = await ctx.step('mic', (scope) =>
         track(scope, input.mic, { diarize: false, label: owner, references: [] }),
@@ -209,7 +210,7 @@ export function createMeetingWorkflow(deps: {
         },
         costUsd: costs === null ? null : Number(costs.toFixed(8)),
       }
-    },
+    }),
   })
   return {
     workflow,
