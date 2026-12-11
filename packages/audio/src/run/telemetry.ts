@@ -3,8 +3,8 @@
 // one file that imports it (.claude/rules/effect.md). agw's step spans are explicit, never the ambient context, so a
 // program's parent is the step the caller named with `inStep`; with nothing installed a program runs with no span.
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { Attribution, Ctx } from '@agent-workflows/runtime'
-import type { TracerProvider } from '@opentelemetry/api'
+import type { ProcessTracing } from '@agent-workflows/host'
+import type { Ctx } from '@agent-workflows/runtime'
 import { providerTracingLayer } from 'basalt-server/effect/tracing'
 import * as Cause from 'effect/Cause'
 import * as Data from 'effect/Data'
@@ -14,22 +14,13 @@ import * as Tracer from 'effect/Tracer'
 import { ClientGone } from './errors.ts'
 
 /** The run step a program works for. */
-export type StepRef = Pick<Attribution, 'runId' | 'rootId' | 'step' | 'traceparent'>
-
-/** What the process's own telemetry gives the runner. */
-export interface TracingSource {
-  provider: TracerProvider
-  /** The W3C `traceparent` of the step's span, else of its run's. */
-  parentOf: (step: StepRef) => string
-  /** Text that leaves the host on a span: secrets out, length capped. */
-  redact: (text: string) => string
-}
+type StepRef = Parameters<ProcessTracing['parentOf']>[0]
 
 const steps = new AsyncLocalStorage<StepRef>()
-let installed: (TracingSource & { layer: ReturnType<typeof providerTracingLayer> }) | null = null
+let installed: (ProcessTracing & { layer: ReturnType<typeof providerTracingLayer> }) | null = null
 
 /** Once per process, before it takes work. Returns the undo. */
-export function installTracing(source: TracingSource): () => void {
+export function installTracing(source: ProcessTracing): () => void {
   const tracing = { ...source, layer: providerTracingLayer(source.provider) }
   installed = tracing
   return () => {
@@ -74,7 +65,7 @@ class SpanFailure<A, E> extends Data.TaggedError('SpanFailure')<{
 }> {}
 
 /** How the program's end shows on its span. A cut is no error, as on agw's own step spans. */
-const showOutcome = <A, E>(exit: Exit.Exit<A, E>, redact: TracingSource['redact']) => {
+const showOutcome = <A, E>(exit: Exit.Exit<A, E>, redact: ProcessTracing['redact']) => {
   if (Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)) return Effect.void
   const failure = Cause.squash(exit.cause)
   if (failure instanceof ClientGone) return Effect.annotateCurrentSpan('audio.cancelled', true)
