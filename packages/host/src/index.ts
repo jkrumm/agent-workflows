@@ -21,6 +21,7 @@ export {
   processLogger,
   type ProcessRoute,
   type ProcessRuntime,
+  processTracing,
   type ProcessTracing,
   type RunningHost,
 } from './boot.ts'
