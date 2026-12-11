@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { admissionSpanId, redactForSpan, traceIdForRun } from '@agent-workflows/middleware'
+import { redactForSpan } from '@agent-workflows/middleware'
 import { defineWorkflow, type StepScope } from '@agent-workflows/runtime'
+import { join } from 'node:path'
+import { Glob } from 'bun'
 import { freshSchema, testRuntime, until } from '@agent-workflows/testing/pg'
 import { testPlatform } from '@agent-workflows/testing/platform'
 import { SpanStatusCode } from '@opentelemetry/api'
@@ -17,9 +19,7 @@ const db = freshSchema('run_spans')
 const platform = testPlatform(db.schema)
 const uninstall = installTracing({
   provider: platform.telemetry.provider,
-  parentOf: (step) =>
-    platform.telemetry.traceparent(step.runId, step.step) ??
-    `00-${traceIdForRun({ rootId: step.rootId, traceparent: step.traceparent ?? null })}-${admissionSpanId(step.runId)}-01`,
+  parentOf: (step) => platform.telemetry.traceparent(step.runId, step.step) ?? '',
   redact: redactForSpan,
 })
 
@@ -93,4 +93,21 @@ describe('the audio step runner spans', () => {
     expect(exported).toContain('vendor said no')
     expect(exported).not.toContain(SECRET)
   })
+})
+
+// A step body that starts ffmpeg or the poll carries its step only inside `stepsTraced`: without it the spans have no
+// parent and no run id, and every test with a fake media port still passes.
+test('every audio workflow that reaches ffmpeg or the poll wraps its run in stepsTraced', async () => {
+  const root = join(import.meta.dir, '../src/workflows')
+  const reaches = /\b(createAudioScope|ffmpegMedia|createSpeechHandler|cutClip)\b|from '\.\/mux\.ts'/
+  const unwrapped: string[] = []
+  let found = 0
+  for (const path of new Glob('*/{index,unit}.ts').scanSync({ cwd: root })) {
+    const source = await Bun.file(join(root, path)).text()
+    if (!source.includes('defineWorkflow(') || !reaches.test(source)) continue
+    found++
+    if (!source.includes('stepsTraced(')) unwrapped.push(path)
+  }
+  expect(unwrapped).toEqual([])
+  expect(found).toBe(5)
 })

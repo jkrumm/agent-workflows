@@ -21,6 +21,7 @@ export {
   processLogger,
   type ProcessRoute,
   type ProcessRuntime,
+  type ProcessTracing,
   type RunningHost,
 } from './boot.ts'
 export { RUN_ID_HEADER } from './capability-runs.ts'
