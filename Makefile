@@ -1,10 +1,10 @@
 .DEFAULT_GOAL := help
-.PHONY: help eval-mine-iris check check-fast static static-steps test test-fast test-fast-steps test-steps scan-steps usage test-timings fmt deploy verify version live-routes install-opencode research-chrome shop-watch-setup shop-watch-teardown vault-steward-setup vault-steward-teardown hyperdx-apply hyperdx-export
+.PHONY: help eval-mine-iris check check-fast static static-steps test test-fast test-fast-steps test-steps first-steps usage test-timings fmt deploy verify version live-routes install-opencode research-chrome shop-watch-setup shop-watch-teardown vault-steward-setup vault-steward-teardown hyperdx-apply hyperdx-export
 
 help:
 	@echo "make check   install, mini-registry lint (when the dotfiles checkout is present), then make static and make test (the merge gate; TEST_WORKERS=n sets the workers; the files of .heavy-tests run after, HEAVY_WORKERS=n)"
 	@echo "make check-fast  the lead tier: install, registry lint, make static, make test-fast, make usage; CI runs make check (the full gate) on the pull request head"
-	@echo "make test-fast  the tests the branch touches (bun test --changed against the merge base with origin/master, plus the repo scans; the whole suite when a change is outside the import graph): one test slot, which the factory may place on its step host"
+	@echo "make test-fast  first the repo scans and the tests near the change, then the tests the branch touches (bun test --changed against the merge base with origin/master; the whole suite when a change is outside the import graph), stopping at the first failed file: one test slot, which the factory may place on its step host"
 	@echo "make static  basalt-config pin compare, oxfmt check, oxlint type-aware (zero warnings), the Effect lint, tsc: one test slot, which the factory may place on its step host"
 	@echo "make test    bun test --parallel against a private Postgres cluster (CI: its service): one test slot, which the factory may place on its step host"
 	@echo "make usage   the suites that need the usage-tracker checkout's migrations (USAGE_TESTS); they run where this target runs, never on the step host"
@@ -41,6 +41,12 @@ HEAVY_TESTS := $(shell sed -e 's/\#.*//' .heavy-tests)
 # The suites that apply the usage-tracker checkout's migrations (a sibling repository only the mini has; they skip visibly without it,
 # as on CI; where it is there, `make usage` fails rather than skip). `make usage` runs them on the mini, so the step host's `make test` leaves them out.
 USAGE_TESTS := packages/middleware/test/usage-pg.test.ts packages/gateway/test/outbox-pg.test.ts
+# make test-fast runs these first: the repo scans and the tests near the change (NEAR, packages/testing/src/fast-tier.ts),
+# the heavy and usage suites left to their own passes. AFTER_FIRST=1 then leaves them out of the rest, so none runs twice.
+NEAR :=
+AFTER_FIRST :=
+FIRST_TESTS = $(sort $(SCAN_TESTS) $(filter-out $(HEAVY_TESTS) $(USAGE_TESTS),$(NEAR)))
+SKIPPED_TESTS = $(HEAVY_TESTS) $(USAGE_TESTS) $(if $(AFTER_FIRST),$(FIRST_TESTS))
 # The tests that read the repo's files rather than import them, so `bun test --changed` never selects them for what they check
 # (a model id in a README under src, a hand-built call context, an AGENTS.md over its budget). Seconds together; no Postgres.
 # A new test that scans the tree belongs here.
@@ -48,7 +54,7 @@ SCAN_TESTS := packages/routes/src/guard.test.ts packages/testing/src/context-bud
 	packages/testing/test/loopback-bind.test.ts packages/testing/test/schema-drop.test.ts \
 	packages/runtime/test/step-id-literal.test.ts packages/runtime/test/call-context.test.ts \
 	packages/capabilities/src/structured-output.test.ts packages/routes/src/rates.test.ts \
-	packages/audio/test/effect-boundary.test.ts
+	packages/audio/test/effect-boundary.test.ts packages/host/test/registry.test.ts
 BUN_TEST_BASE ?= --timings=.bun-test-timings.json
 # The factory sets FACTORY_JUNIT_DIR for the command its slot runs and posts the *.xml files left there (a project's flake rate reads them).
 # Each bun test run writes its own file, named for the run; unset (CI, a bare local run) it writes none and prints what it printed before.
@@ -60,7 +66,7 @@ junit = $(if $(FACTORY_JUNIT_DIR),--reporter=junit --reporter-outfile=$(FACTORY_
 TEST_BAIL ?= 10
 BUN_TEST_FLAGS ?= --parallel=$(TEST_WORKERS) --bail=$(TEST_BAIL) $(BUN_TEST_BASE)
 CHANGED :=
-TEST_CMD = bun test $(BUN_TEST_FLAGS) $(call junit,test) $(CHANGED) $(foreach f,$(HEAVY_TESTS) $(USAGE_TESTS),--path-ignore-patterns=$(f)) || { rc=$$?; echo "==> the heavy pass is skipped: the first pass failed"; exit $$rc; }; bun test --parallel=$(HEAVY_WORKERS) --bail=$(TEST_BAIL) $(BUN_TEST_BASE) $(call junit,test-heavy) $(CHANGED) $(HEAVY_TESTS)
+TEST_CMD = bun test $(BUN_TEST_FLAGS) $(call junit,test) $(CHANGED) $(foreach f,$(SKIPPED_TESTS),--path-ignore-patterns=$(f)) || { rc=$$?; echo "==> the heavy pass is skipped: the first pass failed"; exit $$rc; }; bun test --parallel=$(HEAVY_WORKERS) --bail=$(TEST_BAIL) $(BUN_TEST_BASE) $(call junit,test-heavy) $(CHANGED) $(HEAVY_TESTS)
 
 # The factory's step host (project.yaml `steps`, docs/architecture.md "Steps off the mini" in software-factory) may run `static`, `test` and
 # `test-fast` off the mini when the mini's test line would make them wait. Install and the registry lint stay here: the host
@@ -116,23 +122,25 @@ check-fast:
 	@echo "==> check-fast passed (the full gate is CI's: make check)"
 
 # The step may run on the step host (project.yaml `steps.test-fast`, the image of `test`): the snapshot there carries the history
-# and origin/master the selection reads. packages/testing/src/fast-tier.ts picks `none`, `changed <merge base>` or `full <reason>`; the first two run
-# SCAN_TESTS besides (the full suite holds them).
+# and origin/master the selection reads. packages/testing/src/fast-tier.ts picks `none`, `changed <merge base>` or `full <reason>`
+# and names the tests near the change: every mode runs first-steps, then the rest of its selection. The rest stops at the
+# first failed file (TEST_BAIL=1): the likely failures are behind it, and a red run proves nothing.
 test-fast:
 	@$(call slot,test-fast) sh scripts/test-env.sh make --no-print-directory test-fast-steps TEST_WORKERS=$(TEST_WORKERS) HEAVY_WORKERS=$(HEAVY_WORKERS)
 
 test-fast-steps:
-	@sel="$$(bun packages/testing/src/fast-tier.ts)" || exit 1; echo "==> test-fast: $$sel"; \
+	@out="$$(bun packages/testing/src/fast-tier.ts)" || exit 1; sel="$$(echo "$$out" | sed -n 1p)"; near="$$(echo "$$out" | sed -n 2p)"; echo "==> test-fast: $$sel"; \
+		$(MAKE) --no-print-directory first-steps NEAR="$$near" || exit $$?; \
 		case "$$sel" in \
-			none) $(MAKE) --no-print-directory scan-steps ;; \
-			full*) $(MAKE) --no-print-directory test-steps ;; \
-			*) $(MAKE) --no-print-directory scan-steps && $(MAKE) --no-print-directory test-steps CHANGED="--changed=$$(echo "$$sel" | cut -d" " -f2)" ;; \
+			none) ;; \
+			full*) $(MAKE) --no-print-directory test-steps NEAR="$$near" AFTER_FIRST=1 TEST_BAIL=1 ;; \
+			*) $(MAKE) --no-print-directory test-steps NEAR="$$near" AFTER_FIRST=1 TEST_BAIL=1 CHANGED="--changed=$$(echo "$$sel" | cut -d" " -f2)" ;; \
 		esac
 
-scan-steps:
-	@echo "==> test (the repo scans, SCAN_TESTS)"
+first-steps:
+	@echo "==> test (first: the repo scans and the tests near the change)"
 	@for f in $(SCAN_TESTS); do [ -f "$$f" ] || { echo "SCAN_TESTS names $$f, which is not a file"; exit 1; }; done
-	@bun test --parallel=1 $(call junit,scan) $(SCAN_TESTS)
+	@bun test --parallel=$(TEST_WORKERS) --bail=$(TEST_BAIL) $(BUN_TEST_BASE) $(call junit,scan) $(FIRST_TESTS)
 
 # Home, and no slot: two light files on one worker (a slot would queue it behind a guessed 3.5 GiB first), and the suites need the usage-tracker checkout.
 usage:

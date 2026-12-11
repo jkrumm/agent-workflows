@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { select } from '../src/fast-tier.ts'
+import { nearTests, select } from '../src/fast-tier.ts'
 
 const base = 'a'.repeat(40)
 const pick = (changed: string[], untracked: string[] = []) => select({ base, changed, untracked })
@@ -43,4 +43,20 @@ test('what the import graph cannot see runs the whole suite', () => {
 test('a path git does not track yet, or no merge base, runs the whole suite', () => {
   expect(pick(['packages/limits/src/spend.ts'], ['packages/limits/test/new.test.ts'])).toMatchObject({ mode: 'full' })
   expect(select({ base: null, changed: [], untracked: [] })).toMatchObject({ mode: 'full' })
+})
+
+test('the tests near a change: changed ones, ones beside a changed file, direct importers', () => {
+  const sources: Record<string, string> = {
+    'packages/a/test/importer.test.ts': "import { x } from '../src/x.ts'",
+    'packages/a/test/lazy.test.ts': "const x = await import('../src/x.ts')",
+    'packages/a/src/deep/beside.test.ts': '',
+    'packages/b/test/changed.test.ts': '',
+    'packages/b/test/other.test.ts': "import { y } from '../src/y.ts'\nimport { x } from '@scope/a'",
+  }
+  const near = nearTests({
+    changed: ['packages/a/src/x.ts', 'packages/a/src/deep/cases.jsonl', 'packages/b/test/changed.test.ts'],
+    tests: Object.keys(sources),
+    read: (path) => sources[path] ?? '',
+  })
+  expect(near).toEqual(Object.keys(sources).slice(0, 4))
 })
