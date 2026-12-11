@@ -273,6 +273,16 @@ export interface ProcessTracing {
   redact: (text: string) => string
 }
 
+export function processTracing(telemetry: Platform['telemetry']): ProcessTracing {
+  return {
+    provider: telemetry.provider,
+    parentOf: (step) =>
+      telemetry.traceparent(step.runId, step.step) ??
+      `00-${traceIdForRun({ rootId: step.rootId, traceparent: step.traceparent ?? null })}-${admissionSpanId(step.runId)}-01`,
+    redact: redactForSpan,
+  }
+}
+
 /** What a process's jobs and extra routes see once the runtime exists. */
 export interface ProcessRuntime extends ProcessBase {
   runtime: Runtime
@@ -463,14 +473,13 @@ export async function bootProcess(
     closers.push(() => runtime.close())
 
     let open = false
-    const tracing: ProcessTracing = {
-      provider: platform.telemetry.provider,
-      parentOf: (step) =>
-        platform.telemetry.traceparent(step.runId, step.step) ??
-        `00-${traceIdForRun({ rootId: step.rootId, traceparent: step.traceparent ?? null })}-${admissionSpanId(step.runId)}-01`,
-      redact: redactForSpan,
+    const processRuntime: ProcessRuntime = {
+      ...base,
+      runtime,
+      workflows,
+      tracing: processTracing(platform.telemetry),
+      isOpen: () => open,
     }
-    const processRuntime: ProcessRuntime = { ...base, runtime, workflows, tracing, isOpen: () => open }
     const jobs = definition.jobs?.(processRuntime)
 
     // The journal reads behind the HTTP bodies go through the runtime's own pool (`runtime.getRun`): a poll is one

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { redactForSpan } from '@agent-workflows/middleware'
+import { processTracing } from '@agent-workflows/host'
+import { admissionSpanId, traceIdForRun } from '@agent-workflows/middleware'
 import { defineWorkflow, type StepScope } from '@agent-workflows/runtime'
 import { join } from 'node:path'
 import { Glob } from 'bun'
@@ -17,11 +18,8 @@ const SECRET = 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789'
 
 const db = freshSchema('run_spans')
 const platform = testPlatform(db.schema)
-const uninstall = installTracing({
-  provider: platform.telemetry.provider,
-  parentOf: (step) => platform.telemetry.traceparent(step.runId, step.step) ?? '',
-  redact: redactForSpan,
-})
+const tracing = processTracing(platform.telemetry)
+const uninstall = installTracing(tracing)
 
 const poll = (scope: StepScope, ask: PredictionPoll<string>['ask']) =>
   awaitPrediction(
@@ -83,6 +81,13 @@ describe('the audio step runner spans', () => {
       'process.executable.name': 'sh',
       'process.exit.code': 3,
     })
+  })
+
+  // A door request's handler can start ffmpeg before its run's step is open.
+  test('with no step span open, the parent is the run admission span', () => {
+    const run = { runId: 'not-started', rootId: 'not-started', step: 'request' }
+    const traceId = traceIdForRun({ rootId: run.rootId, traceparent: null })
+    expect(tracing.parentOf(run)).toBe(`00-${traceId}-${admissionSpanId(run.runId)}-01`)
   })
 
   test('a failed poll is an error span that exports no secret', () => {
