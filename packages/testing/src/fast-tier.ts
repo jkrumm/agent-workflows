@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { posix } from 'node:path'
 
 /**
  * The fast tier of `make check-fast`: which of the repo's tests a lead runs locally for a branch. CI runs the full gate
@@ -11,7 +13,10 @@ import { spawnSync } from 'node:child_process'
  *   a path git does not track yet, or no base to diff against: the whole suite, as `make check`.
  *
  * The tests that scan the repo's files (Makefile `SCAN_TESTS`) have no import edge to what they read, a README under a
- * package's `src` among them: `make test-fast` runs them in `none` and `changed` too.
+ * package's `src` among them: `make test-fast` runs them in every mode.
+ *
+ * With them it runs, before anything else, the tests near the change (`nearTests`): a red run is mostly red there, and a
+ * whole suite takes minutes to say so. The rest of the selection follows without them.
  */
 export type Selection = { mode: 'none' } | { mode: 'changed'; base: string } | { mode: 'full'; reason: string }
 
@@ -29,27 +34,50 @@ export function select(input: { base: string | null; changed: string[]; untracke
   return { mode: 'changed', base: input.base }
 }
 
+/** A relative specifier of a static or dynamic import. */
+const IMPORT = /(?:\bfrom\s+|\bimport\s*\(\s*|^import\s+)['"](\.\.?\/[^'"]+)['"]/gm
+
+/** The tests a failure of the change most likely shows in: changed ones, ones beside a changed file, direct importers. */
+export function nearTests(input: { changed: string[]; tests: string[]; read: (path: string) => string }): string[] {
+  const changed = new Set(input.changed)
+  // A changed test brings itself, not its directory: a package's `test/` holds most of its suite.
+  const dirs = new Set(input.changed.filter((path) => !path.endsWith('.test.ts')).map((path) => posix.dirname(path)))
+  return input.tests.filter(
+    (test) =>
+      changed.has(test) ||
+      dirs.has(posix.dirname(test)) ||
+      [...input.read(test).matchAll(IMPORT)].some((m) => changed.has(posix.join(posix.dirname(test), m[1]!))),
+  )
+}
+
 function git(args: string[]): string | null {
   const proc = spawnSync('git', args, { encoding: 'utf8' })
   return proc.status === 0 ? proc.stdout.trim() : null
 }
 
-/** The selection for this checkout: its merge base with origin/master, what differs from it and what is untracked. */
-export function selectHere(): Selection {
+/** This checkout against its merge base with origin/master: the selection and the tests to run first. */
+export function selectHere(): { selection: Selection; near: string[] } {
   const base = git(['merge-base', 'HEAD', 'origin/master'])
-  const changed = base ? git(['diff', '--name-only', base]) : null
-  const untracked = git(['ls-files', '--others', '--exclude-standard'])
-  if (!base || changed === null || untracked === null) return select({ base: null, changed: [], untracked: [] })
-  return select({
-    base,
-    changed: changed.split('\n').filter(Boolean),
-    untracked: untracked.split('\n').filter(Boolean),
-  })
+  const diff = base ? git(['diff', '--name-only', base]) : null
+  const others = git(['ls-files', '--others', '--exclude-standard'])
+  const tracked = git(['ls-files', '--cached', '--others', '--exclude-standard', 'packages/*.test.ts'])
+  const changed = (diff ?? '').split('\n').filter(Boolean)
+  const untracked = (others ?? '').split('\n').filter(Boolean)
+  const known = base !== null && diff !== null && others !== null
+  return {
+    selection: select({ base: known ? base : null, changed, untracked }),
+    near: nearTests({
+      changed: [...changed, ...untracked],
+      tests: (tracked ?? '').split('\n').filter((path) => path !== '' && existsSync(path)),
+      read: (path) => readFileSync(path, 'utf8'),
+    }),
+  }
 }
 
-// `bun packages/testing/src/fast-tier.ts`, run by `make test-fast`: one line, `none`, `changed <base sha>` or `full <reason>`.
+// `bun packages/testing/src/fast-tier.ts`, run by `make test-fast`: a line `none`, `changed <base sha>` or
+// `full <reason>`, then one with the tests near the change.
 if (import.meta.main) {
-  const selection = selectHere()
+  const { selection, near } = selectHere()
   console.log(
     selection.mode === 'changed'
       ? `changed ${selection.base}`
@@ -57,4 +85,5 @@ if (import.meta.main) {
         ? `full ${selection.reason}`
         : 'none',
   )
+  console.log(near.join(' '))
 }
