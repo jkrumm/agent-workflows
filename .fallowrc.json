@@ -9,5 +9,6 @@
     "packages/host/test/fixtures/**/*.ts",
     "packages/audio/test/fixtures/**/*.ts"
   ],
-  "ignorePatterns": ["docs/spikes/**", "packages/host/src/workflows/*/eval/fixture/**"]
+  "ignorePatterns": ["docs/spikes/**", "packages/host/src/workflows/*/eval/fixture/**"],
+  "ignoreDependencies": ["@effect/tsgo"]
 }
