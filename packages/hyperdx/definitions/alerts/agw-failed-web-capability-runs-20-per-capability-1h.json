@@ -5,7 +5,7 @@
   "interval": "1h",
   "threshold": 20,
   "thresholdType": "above",
-  "message": "A web capability (cap.web.*) had 20 or more failed root runs in an hour: a burst, not the usual single 404s. The dashboard's \"Web capability failures by reason\" table names the cause. Definition: packages/hyperdx/README.md.",
+  "message": "A web capability (cap.web.*) had 20 or more root runs break in an hour; a run that failed with an answer (a gone page, a wall, a rate limit: `agw.error.answer`) is not counted. The dashboard's \"Web capability failures by reason\" table names the cause. Definition: packages/hyperdx/README.md.",
   "tags": ["agw"],
   "channels": [{ "type": "webhook", "webhook": "Factory door" }]
 }
