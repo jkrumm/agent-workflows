@@ -60,7 +60,7 @@ PR-required repos (`~/.claude/pr-required-repos.json`) go through a PR, self-rev
 
 ## Validate / Deploy / Verify
 
-Bun workspaces (`packages/*`). `docs/spikes/**` is excluded from every tool. Lint (`.oxlintrc.json`), format keys (`oxfmt.config.ts`, `printWidth` 120 as a named exception to the base's 100) and `tsconfig.base.json` extend `basalt-config` (exact version in `package.json`; `bunfig.toml` exempts it alone from the release-age hold); the four tool versions are pinned exactly to the base's, and rules or flags the repo lowers are commented with their count in the files. A rule or version change belongs in basalt-config, not here. The full table, every gate and the CI and Postgres paragraphs: `docs/validate-deploy-verify.md`. Read it before a deploy, a verify, a live-routes run or a change to a Makefile gate.
+Bun workspaces (`packages/*`). `docs/spikes/**` is excluded from every tool. Lint (`.oxlintrc.json`), format keys (`oxfmt.config.ts`, `printWidth` 120 as a named exception to the base's 100) and `tsconfig.base.json` extend `basalt-config` (exact version in `package.json`; `bunfig.toml` lists what the release-age hold exempts); the four tool versions are pinned exactly to the base's, and rules or flags the repo lowers are commented with their count in the files. A rule or version change belongs in basalt-config, not here. The full table, every gate and the CI and Postgres paragraphs: `docs/validate-deploy-verify.md`. Read it before a deploy, a verify, a live-routes run or a change to a Makefile gate.
 
 | Command | Does |
 |-|-|
