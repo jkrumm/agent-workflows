@@ -23,7 +23,7 @@
     "@agent-workflows/capabilities": "workspace:*",
     "@agent-workflows/middleware": "workspace:*",
     "@agent-workflows/runtime": "workspace:*",
-    "@opentelemetry/sdk-trace": "3.1.1",
+    "@opentelemetry/sdk-trace": "3.1.2",
     "pg": "8.23.1"
   },
   "devDependencies": {
