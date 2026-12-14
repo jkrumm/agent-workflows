@@ -66,7 +66,7 @@ function standInGateway(options: Options, requests: Request[]) {
     async fetch(request) {
       if (new URL(request.url).pathname === '/health') {
         const answer = answers[Math.min(reads++, answers.length - 1)]
-        return Response.json({ ...health, ...answer }, { status: answer?.status === 'ok' ? 200 : 503 })
+        return Response.json({ ...health, ...answer }, { status: answer?.reasons?.includes('ledger') ? 503 : 200 })
       }
       const n = requests.length
       requests.push({ headers: Object.fromEntries(request.headers), body: await request.json() })

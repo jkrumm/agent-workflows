@@ -75,6 +75,9 @@ export function startGateway(options: GatewayServerOptions): GatewayServer {
       ...(noEligiblePool ? ['no-eligible-pool'] : []),
     ]
     const healthy = reasons.length === 0
+    // The HTTP status says whether the door serves, and the monitor pages on it. With no eligible pool every request is
+    // still answered (IU, or the 402 its caller's fallback takes), so only a ledger that cannot be written is a 503.
+    const serving = !reasons.includes('ledger')
     return Response.json(
       {
         status: healthy ? 'ok' : 'degraded',
@@ -90,7 +93,7 @@ export function startGateway(options: GatewayServerOptions): GatewayServer {
           ...(writeError === null ? {} : { writeError }),
         },
       },
-      { status: healthy ? 200 : 503 },
+      { status: serving ? 200 : 503 },
     )
   }
 

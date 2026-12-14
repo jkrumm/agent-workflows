@@ -59,7 +59,7 @@ export function evalMineAutoPorts(options: {
       try {
         // A hang guard on a plain HTTP read; the gateway answers /health from memory.
         const res = await doFetch(`${base}/health`, { signal: AbortSignal.timeout(30_000) })
-        // A 503 `degraded` (no eligible pool) still carries the pools: every one at 0, so the answer is 'no-credit'.
+        // A `degraded` answer (a 503 when the ledger cannot be written) still carries the pools, so it is read either way.
         const parsed = Health.safeParse(await res.json().catch(() => null))
         if (!parsed.success) throw new Error(res.ok ? parsed.error.message : `HTTP ${res.status}`)
         health = parsed.data

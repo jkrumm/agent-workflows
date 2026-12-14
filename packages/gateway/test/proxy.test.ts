@@ -2373,11 +2373,19 @@ describe('health and shutdown', () => {
 
   const SPENT = { creditUsd: 1, headroomUsd: 1 }
 
-  test('/health is 503 degraded with the reason when every enabled pool is ineligible', async () => {
+  test('/health is 200 degraded with the reason when every enabled pool is ineligible: the door still serves', async () => {
     const gw = start({ registry: [pool('iu', SPENT), pool('me', SPENT)] })
     const response = await fetch(`${gw.url}/health`)
-    expect(response.status).toBe(503)
+    expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ status: 'degraded', reasons: ['no-eligible-pool'] })
+  })
+
+  test('/health is 503 when the ledger cannot be written, whatever the pools say', async () => {
+    const gw = start({ registry: [pool('iu', SPENT)] })
+    gw.ledger.degraded = () => 'disk full'
+    const response = await fetch(`${gw.url}/health`)
+    expect(response.status).toBe(503)
+    expect(await response.json()).toMatchObject({ reasons: ['ledger', 'no-eligible-pool'] })
   })
 
   test('/health stays ok while one pool is eligible, and with no enabled pool at all', async () => {
@@ -2394,21 +2402,21 @@ describe('health and shutdown', () => {
     let funded = false
     anthropic.reply(() => (funded ? anthropicReply() : Response.json(BALANCE_REFUSAL, { status: 400 })))
     const gw = start({ registry: [pool('a')], now: () => new Date(Date.now() + aheadMs) })
-    const health = async () => (await fetch(`${gw.url}/health`)).status
+    const health = async () => ((await (await fetch(`${gw.url}/health`)).json()) as { status: string }).status
     const send = async () => await (await gw.call(MESSAGES, jsonBody(request()))).text()
 
     await send()
-    expect(await health()).toBe(503)
+    expect(await health()).toBe('degraded')
     aheadMs = 3_600_001
     expect(gw.pools.status()[0]).toMatchObject({ eligible: true, unproven: true })
-    expect(await health()).toBe(503)
+    expect(await health()).toBe('degraded')
     await send()
-    expect(await health()).toBe(503)
+    expect(await health()).toBe('degraded')
     funded = true
     aheadMs = 7_200_002
-    expect(await health()).toBe(503)
+    expect(await health()).toBe('degraded')
     await send()
-    expect(await health()).toBe(200)
+    expect(await health()).toBe('ok')
   })
 
   test('a restart keeps a refused pool unproven, and the refusal is logged with what the provider said', async () => {
@@ -2428,9 +2436,10 @@ describe('health and shutdown', () => {
     anthropic.reply(anthropicReply)
     const second = start({ registry: [pool('a')], ledgerPath })
     expect(second.pools.status()[0]).toMatchObject({ eligible: true, unproven: true })
-    expect((await fetch(`${second.url}/health`)).status).toBe(503)
+    const status = async () => await (await fetch(`${second.url}/health`)).json()
+    expect(await status()).toMatchObject({ status: 'degraded' })
     await (await second.call(MESSAGES, jsonBody(request()))).text()
-    expect((await fetch(`${second.url}/health`)).status).toBe(200)
+    expect(await status()).toMatchObject({ status: 'ok' })
     await second.close()
 
     const third = start({ registry: [pool('a')], ledgerPath })
