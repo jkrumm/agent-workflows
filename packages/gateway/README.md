@@ -153,11 +153,13 @@ after an upstream 2xx.
 }
 ```
 
-`status` is `degraded` (HTTP 503, with `reasons`) when the ledger cannot be written (`ledger`) or when pools are enabled and none
-is eligible for a normal call (`no-eligible-pool`: every request would go to IU or be refused). One pool at its margin
+`status` is `degraded` (with `reasons`) when the ledger cannot be written (`ledger`) or when pools are enabled and none
+is eligible for a normal call (`no-eligible-pool`: every request would go to IU or be refused). The HTTP status says whether
+the door serves: 503 for `ledger`, 200 for `no-eligible-pool` alone. So the monitor pages on a gateway that cannot do its
+work, not on spent credit, which is read from the body, the pick's span attributes and the usage rows. One pool at its margin
 while another is eligible stays `ok`, and so does a registry with no enabled pool. A pool a balance or spend-limit
 refusal took out is `pools[].unproven` and counts for `ok` again only once it serves a request: its mark expiring (1 h for
-balance) lets it be picked, but a refused pool must not flap `/health` to 200 until the next retry fails. So with every
+balance) lets it be picked, but a refused pool must not flap `/health` to `ok` until the next retry fails. So with every
 pool refused and no request since, `/health` stays degraded. The mark is in memory, `unproven` is in the ledger: a restart (a
 deploy included) retries the pool and keeps `/health` degraded until it serves. The warn line `pool refused` carries the
 start of the provider's refusal. The deploy and `make verify` treat `no-eligible-pool`

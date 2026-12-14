@@ -85,13 +85,15 @@ describe('opencode-safe', () => {
     }
   })
 
-  test('no eligible credit pool alone (503 degraded) still runs; with another reason, or at 200, it refuses', async () => {
+  test('no eligible credit pool alone (degraded at 200, or 503 from an older gateway) runs; another reason refuses', async () => {
     const pools = { status: 'degraded', reasons: ['no-eligible-pool'], version: 'x' }
-    const up = await run({ AGW_GATEWAY_URL: '<origin>' }, { health: { status: 503, body: pools } })
-    expect(up).toMatchObject({ code: 0, out: 'opencode run hi\n' })
+    for (const status of [200, 503]) {
+      const up = await run({ AGW_GATEWAY_URL: '<origin>' }, { health: { status, body: pools } })
+      expect(up).toMatchObject({ code: 0, out: 'opencode run hi\n' })
+    }
     for (const health of [
       { status: 503, body: { ...pools, reasons: ['ledger', 'no-eligible-pool'] } },
-      { status: 200, body: pools },
+      { status: 500, body: pools },
     ]) {
       expect((await run({ AGW_GATEWAY_URL: '<origin>' }, { health })).code).toBe(75)
     }

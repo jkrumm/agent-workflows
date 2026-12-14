@@ -113,7 +113,7 @@ Per request, in order:
    reaches a pool, so it never marks one. `/health` says why a pool is out: `outReason` is `spend-limit`,
    `balance-refused`, `credit-spent`, `meter-error` or `disabled`, and `spendLimitedUntil` is the reset instant.
    Under either mark's refusal the pool is also `unproven` until it serves a request; only then does it count for
-   `/health` `ok` again (gateway README §Health), so one outage is one down and one up in Kuma, not one pair an hour.
+   `/health` `ok` again (gateway README §Health), so one exhaustion reads as one stretch of `degraded`, not one an hour.
    `unproven` is kept in the gateway's SQLite ledger, so a restart does not show a refused pool as working.
    **No registry field for the limit.** The limit is not readable through the Admin API on Individual Orgs, so a
    registry `monthlySpendLimitUsd` would be a second number to keep in step with the Console; the refusal is the signal,
