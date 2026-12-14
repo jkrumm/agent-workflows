@@ -7,7 +7,7 @@ import { demoteBriefNames, type MeetingSegment, mergeTurns, speakingTime, type T
 import { stepsTraced } from '../../run/index.ts'
 import { createAudioScope } from '../../scope.ts'
 import type { AudioDeps } from '../../scope.ts'
-import type { VoiceLibrary } from '../../voices/library.ts'
+import { folderOf, type VoiceLibrary } from '../../voices/library.ts'
 import { tally } from '../speech-roundtrip/index.ts'
 
 // `agw audio meeting`: a meeting recorded as two tracks (the owner's microphone, the call app's audio) becomes named
@@ -21,6 +21,15 @@ const CALLER = 'meeting'
 const DEFAULT_OWNER = 'Me'
 const MAX_REFERENCES = 8
 const ANONYMOUS_SPEAKER = /^Speaker [0-9]+$/
+
+/** `--people a,b`: the trimmed, non-empty names; absent stays absent. */
+const nameList = (raw: string | undefined): string[] | undefined =>
+  raw === undefined
+    ? undefined
+    : raw
+        .split(',')
+        .map((name) => name.trim())
+        .filter((name) => name !== '')
 
 const absolutePath = (what: string) => z.string().min(1).refine(isAbsolute, `${what} must be an absolute path`)
 
@@ -37,6 +46,7 @@ export const MeetingInput = z
     people: z
       .string()
       .optional()
+      .refine((raw) => nameList(raw)?.length !== 0, 'people names no one: list enrolled names, or leave it out')
       .describe(
         'Comma-separated enrolled names: only their voices are sent as references (any case); a name not enrolled is listed in unenrolled. Absent: every enrolled voice, the most heard first, up to 8',
       ),
@@ -103,15 +113,6 @@ const round2 = (n: number): number => Math.round(n * 100) / 100
 
 const armed = (scope: StepScope) => (scope.arm?.routes ? { routes: scope.arm.routes } : {})
 
-/** `--people a,b`: the trimmed, non-empty names; absent stays absent. */
-const nameList = (raw: string | undefined): string[] | undefined =>
-  raw === undefined
-    ? undefined
-    : raw
-        .split(',')
-        .map((name) => name.trim())
-        .filter((name) => name !== '')
-
 /** The owner's label: the input, else `MEETING_OWNER_NAME` of the audio env, else `Me`. */
 export function ownerLabel(input: { owner?: string | undefined }, env: Record<string, string | undefined>): string {
   return input.owner?.trim() || env.MEETING_OWNER_NAME?.trim() || DEFAULT_OWNER
@@ -127,10 +128,9 @@ export function createMeetingWorkflow(deps: {
   /** The app track's references: the enrolled people `people` names (all when absent) less `exclude`, and the names not enrolled. */
   const referencesFor = async (input: MeetingInputValue) => {
     const people = nameList(input.people)
-    if (people?.length === 0) throw new Error('people names no one: list enrolled names, or leave it out')
     const exclude = nameList(input.exclude) ?? []
-    const enrolled = new Set((await deps.library.list()).map((p) => p.name.toLowerCase()))
-    const unenrolled = [...new Set((people ?? []).filter((name) => !enrolled.has(name.toLowerCase())))]
+    const enrolled = new Set((await deps.library.list()).map((p) => folderOf(p.name)))
+    const unenrolled = [...new Set((people ?? []).filter((name) => !enrolled.has(folderOf(name))))]
     const references = await deps.library.selectReferences({
       max: MAX_REFERENCES,
       ...(people ? { people } : {}),
@@ -202,7 +202,8 @@ export function createMeetingWorkflow(deps: {
       const mic: TrackResult = await ctx.step('mic', (scope) =>
         track(scope, input.mic, { diarize: false, label: owner, references: [] }),
       )
-      const app: TrackResult & { unenrolled: string[] } = await ctx.step('app', async (scope) => {
+      // `unenrolled` is optional here: an app step journaled before it existed replays without the field.
+      const app: TrackResult & { unenrolled?: string[] } = await ctx.step('app', async (scope) => {
         const { references, unenrolled } = await referencesFor(input)
         return { ...(await track(scope, input.app, { diarize: true, label: owner, references })), unenrolled }
       })
@@ -242,7 +243,7 @@ export function createMeetingWorkflow(deps: {
           path: input.app,
           segments: attendees.map((s) => ({ speaker: s.speaker, start: round2(s.start), end: round2(s.end) })),
         },
-        unenrolled: app.unenrolled,
+        unenrolled: app.unenrolled ?? [],
         costUsd: costs === null ? null : Number(costs.toFixed(8)),
       }
     }),

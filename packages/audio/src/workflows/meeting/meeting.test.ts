@@ -206,12 +206,11 @@ describe('audio.meeting', () => {
   }
 
   test('people and exclude choose the references sent; a name not enrolled is listed as unenrolled', async () => {
-    const picked = await setup({}, ['Fabi', 'Mirjam', 'Abdallah'])
+    const picked = await setup({}, ['Fabi', 'Mirjam', 'Abdallah', 'Zed'])
     const out = await picked.run({ mic: micPath, app: appPath, people: 'Fabi, Mirjam,Ghost', exclude: 'Abdallah' })
     expect(sentNames()).toEqual(['Fabi', 'Mirjam'])
     expect(out.unenrolled).toEqual(['Ghost'])
-    const none = await setup({}, ['Fabi'])
-    await expect(none.run({ mic: micPath, app: appPath, people: ' , ' })).rejects.toThrow('names no one')
+    expect(() => MeetingInput.parse({ mic: micPath, app: appPath, people: ' , ' })).toThrow('names no one')
 
     const dropped = await setup({}, ['Fabi', 'Abdallah'])
     const without = await dropped.run({ mic: micPath, app: appPath, exclude: 'Abdallah' })
