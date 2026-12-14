@@ -3,14 +3,19 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { caught } from '../../test/support.ts'
+import { pcmToWav } from '../media/audio.ts'
+import { stripWavHeader } from '../speech/gemini.ts'
 import { createVoiceLibrary, type ReferenceQuery, type VoiceLibrary } from './library.ts'
 
 let stateDir: string
 let library: VoiceLibrary
 const voices = () => join(stateDir, 'voices')
 const mode = (path: string) => (statSync(path).mode & 0o777).toString(8)
-const wav = (tag: string) => new TextEncoder().encode(tag)
-const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
+const wav = (tag: string) => new Uint8Array(pcmToWav(new TextEncoder().encode(tag)))
+const pcm = (bytes: Uint8Array) => new TextDecoder().decode(stripWavHeader(bytes))
+/** A clip of `seconds` of 16 kHz mono PCM, every sample `fill`. */
+const clip = (seconds: number, fill: number) =>
+  new Uint8Array(pcmToWav(new Uint8Array(seconds * 32_000).fill(fill), 16_000))
 const files = () => readdirSync(voices(), { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
 const day = (n: number) => new Date(Date.UTC(2026, 11, n))
 
@@ -50,9 +55,10 @@ describe('layout and modes', () => {
     expect(mode(voices())).toBe('700')
   })
 
-  test('list carries names and counts, no path or byte', async () => {
-    await library.addClip('Anna', wav('a'))
-    expect(await library.list()).toEqual([{ name: 'Anna', clips: 1, matches: 0, lastMatch: null }])
+  test('list carries names, counts and total seconds, no path or byte', async () => {
+    await library.addClip('Anna', clip(12, 1))
+    await library.addClip('Anna', clip(5, 2))
+    expect(await library.list()).toEqual([{ name: 'Anna', clips: 2, seconds: 17, matches: 0, lastMatch: null }])
   })
 })
 
@@ -88,7 +94,7 @@ describe('clips', () => {
     ).toEqual(['clip-2.wav', 'clip-3.wav', 'clip-4.wav', 'clip-5.wav', 'clip-6.wav', 'index.json'])
     expect((await library.list())[0]?.clips).toBe(5)
     const [ref] = await library.selectReferences()
-    expect(text(ref?.wav ?? new Uint8Array())).toBe('c6')
+    expect(pcm(ref?.wav ?? new Uint8Array())).toBe('c6c5c4')
   })
 })
 
@@ -154,14 +160,32 @@ describe('selectReferences and recordMatches', () => {
     expect(order).toEqual(['Carl', 'Dora', 'Bea', 'Anna'])
   })
 
-  test('breaks a tie of nothing by name, and sends the newest clip of each', async () => {
+  test('breaks a tie of nothing by name, and joins the newest clips of each, newest first', async () => {
     await enroll(['Ben', 'Anna'])
     await library.addClip('Ben', wav('Ben-newer'))
     const refs = await library.selectReferences({ max: 8, now })
-    expect(refs.map((r) => [r.name, text(r.wav)])).toEqual([
+    expect(refs.map((r) => [r.name, pcm(r.wav)])).toEqual([
       ['Anna', 'Anna'],
-      ['Ben', 'Ben-newer'],
+      ['Ben', 'Ben-newerBen'],
     ])
+  })
+
+  test('a person with one clip keeps its bytes as stored', async () => {
+    const stored = clip(12, 7)
+    await library.addClip('Solo', stored)
+    const [ref] = await library.selectReferences({ now })
+    expect(Buffer.compare(Buffer.from(ref?.wav ?? []), Buffer.from(stored))).toBe(0)
+  })
+
+  test('three clips of 12 s join into one reference cut at 15 s, the newest first', async () => {
+    for (const fill of [1, 2, 3]) await library.addClip('Trio', clip(12, fill))
+    const [ref] = await library.selectReferences({ now })
+    const samples = stripWavHeader(ref?.wav ?? new Uint8Array())
+    expect(samples.byteLength).toBe(15 * 32_000)
+    expect(samples[0]).toBe(3)
+    expect(samples[12 * 32_000 - 1]).toBe(3)
+    expect(samples[12 * 32_000]).toBe(2)
+    expect(samples[15 * 32_000 - 1]).toBe(2)
   })
 
   test('with no recent matches, the later lastMatch ranks first and a person never matched ranks last', async () => {

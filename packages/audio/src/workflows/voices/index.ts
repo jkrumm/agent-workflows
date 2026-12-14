@@ -10,6 +10,8 @@ import type { VoiceLibrary } from '../../voices/library.ts'
 // `audio.ping`. A run record keeps only names, counts and times: never a clip's bytes or path.
 
 const DEFAULT_CLIP_SEC = 12
+/** `voices name` cuts up to this much of a clean run: the stored clip, of which the reference sends at most 15 s. */
+const NAME_CLIP_SEC = 20
 
 const absolutePath = (what: string) => z.string().min(1).refine(isAbsolute, `${what} must be an absolute path`)
 
@@ -29,11 +31,17 @@ const MeetingFile = z.object({
 export function createVoiceWorkflows(library: VoiceLibrary): HostWorkflow[] {
   const list = defineWorkflow({
     id: 'audio.voices.list',
-    version: '2026-12-09.1',
+    version: '2026-12-14.1',
     input: z.object({}),
     output: z.object({
       people: z.array(
-        z.object({ name: z.string(), clips: z.number(), matches: z.number(), lastMatch: z.string().nullable() }),
+        z.object({
+          name: z.string(),
+          clips: z.number(),
+          seconds: z.number(),
+          matches: z.number(),
+          lastMatch: z.string().nullable(),
+        }),
       ),
     }),
     async run(ctx) {
@@ -59,7 +67,7 @@ export function createVoiceWorkflows(library: VoiceLibrary): HostWorkflow[] {
 
   const nameWorkflow = defineWorkflow({
     id: 'audio.voices.name',
-    version: '2026-12-09.1',
+    version: '2026-12-14.1',
     input: z.object({
       meeting: absolutePath('meeting').describe('Absolute path of the JSON file `agw audio meeting` printed'),
       speaker: z.string().min(1).describe('The speaker label to name, as the meeting output shows it'),
@@ -74,7 +82,7 @@ export function createVoiceWorkflows(library: VoiceLibrary): HostWorkflow[] {
         const { path, segments } = parsed.data.appTrack
         const run = cleanRun(segments, speaker)
         if (!run) throw new Error(`no clean run of at least 10 s for "${speaker}"`)
-        const seconds = Math.min(DEFAULT_CLIP_SEC, run.end - run.start)
+        const seconds = Math.min(NAME_CLIP_SEC, run.end - run.start)
         const stored = await library.addClip(name, await cutClip(path, run.start, seconds, signal))
         return { ...stored, from: { speaker, start: run.start, seconds } }
       })

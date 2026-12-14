@@ -75,7 +75,7 @@ describe.skipIf(!hasFfmpeg)('on a temp dir', () => {
     const voices = join(stateDir, 'voices')
     expect((statSync(voices).mode & 0o777).toString(8)).toBe('700')
     const listed = await run('audio.voices.list', {})
-    expect(listed).toEqual({ people: [{ name: 'Throwaway', clips: 1, matches: 0, lastMatch: null }] })
+    expect(listed).toEqual({ people: [{ name: 'Throwaway', clips: 1, seconds: 12, matches: 0, lastMatch: null }] })
     expect(JSON.stringify(listed)).not.toContain(stateDir)
     expect(await run('audio.voices.forget', { name: 'throwaway' })).toEqual({ name: 'throwaway', removed: true })
     expect(existsSync(join(voices, 'throwaway'))).toBe(false)
@@ -88,7 +88,7 @@ describe.skipIf(!hasFfmpeg)('on a temp dir', () => {
     expect(await run('audio.voices.list', {})).toEqual({ people: [] })
   })
 
-  test('name cuts min(12, run length) s from the start of the longest clean run of the speaker', async () => {
+  test('name cuts min(20, run length) s from the start of the longest clean run of the speaker', async () => {
     const meeting = join(dir, 'meeting.json')
     await Bun.write(
       meeting,
@@ -113,5 +113,20 @@ describe.skipIf(!hasFfmpeg)('on a temp dir', () => {
     const error = await caught(run('audio.voices.name', { meeting, speaker: 'speaker_2', name: 'Noah' }))
     expect(error.message).toBe('no clean run of at least 10 s for "speaker_2"')
     expect(error.message).not.toContain(tone)
+  })
+
+  test('name on a 25 s clean run cuts 20 s', async () => {
+    const meeting = join(dir, 'long-meeting.json')
+    await Bun.write(
+      meeting,
+      JSON.stringify({ appTrack: { path: tone, segments: [{ speaker: 'speaker_4', start: 0, end: 25 }] } }),
+    )
+    expect(await run('audio.voices.name', { meeting, speaker: 'speaker_4', name: 'Long' })).toMatchObject({
+      name: 'Long',
+      from: { speaker: 'speaker_4', start: 0, seconds: 20 },
+    })
+    expect(await run('audio.voices.list', {})).toMatchObject({
+      people: expect.arrayContaining([expect.objectContaining({ name: 'Long', seconds: 20 })]),
+    })
   })
 })
