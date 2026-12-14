@@ -170,6 +170,12 @@ describe('selectReferences and recordMatches', () => {
     ])
   })
 
+  test('list still answers when a stored clip is gone from disk', async () => {
+    await library.addClip('Gone', clip(12, 4))
+    await Bun.$`rm ${join(voices(), 'gone', 'clip-1.wav')}`
+    expect(await library.list()).toEqual([{ name: 'Gone', clips: 1, seconds: 0, matches: 0, lastMatch: null }])
+  })
+
   test('a person with one clip keeps its bytes as stored', async () => {
     const stored = clip(12, 7)
     await library.addClip('Solo', stored)

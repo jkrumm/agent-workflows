@@ -1,4 +1,4 @@
-import { chmod, mkdir, readFile, rm } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { pcmToWav } from '../media/audio.ts'
@@ -20,6 +20,8 @@ const REFERENCE_CLIPS = 3
 const REFERENCE_MAX_SEC = 15
 const SAMPLE_RATE = 16_000
 const PCM_BYTES_PER_SEC = SAMPLE_RATE * 2
+/** The header of a canonical WAV, as `pcmToWav` writes it. */
+const WAV_HEADER_BYTES = 44
 const RECENT_DAYS = 30
 const DAY_MS = 86_400_000
 
@@ -114,10 +116,21 @@ async function referenceOf(folder: string, clips: readonly string[]): Promise<Ui
   return new Uint8Array(pcmToWav(joined, SAMPLE_RATE))
 }
 
+/** A stored clip's seconds, from its size alone: `list` runs at every meeting, so it reads no clip's samples. */
 async function secondsOf(folder: string, clips: readonly string[]): Promise<number> {
   let bytes = 0
-  for (const clip of clips) bytes += pcmOf(new Uint8Array(await readFile(join(folder, clip)))).byteLength
+  for (const clip of clips) bytes += await sampleBytesOf(join(folder, clip))
   return Math.round((bytes / PCM_BYTES_PER_SEC) * 10) / 10
+}
+
+/** The sample bytes of a clip file on disk; a clip already gone counts for nothing, as `selectReferences` would fail on it. */
+async function sampleBytesOf(path: string): Promise<number> {
+  try {
+    return Math.max(0, (await stat(path)).size - WAV_HEADER_BYTES)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0
+    throw error
+  }
 }
 
 const recentOf = (person: Person, now: Date): string[] => {
