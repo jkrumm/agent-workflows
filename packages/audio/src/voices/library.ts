@@ -38,14 +38,25 @@ interface VoiceReference {
   wav: Uint8Array
 }
 
+/** Which clips `selectReferences` picks: the cap, the clock, and the people to include or leave out. */
+export interface ReferenceQuery {
+  /** Up to this many people, the ones heard most in the last 30 days first. Default 8. */
+  max?: number
+  now?: Date
+  /** Only these enrolled people, names compared ignoring case; absent: everyone enrolled. */
+  people?: readonly string[]
+  /** Never these people, with or without `people`. */
+  exclude?: readonly string[]
+}
+
 export interface VoiceLibrary {
   list(): Promise<VoiceSummary[]>
   /** Stores `wav` as the person's newest clip (the oldest goes when a sixth comes); the person's clip count after. */
   addClip(name: string, wav: Uint8Array, at?: Date): Promise<{ name: string; clips: number }>
   /** Removes the person: their folder and their index entry. An unknown name is an error. */
   forget(name: string): Promise<void>
-  /** The newest clip of up to `max` people, the ones heard most in the last 30 days first. */
-  selectReferences(max?: number, now?: Date): Promise<VoiceReference[]>
+  /** The newest clip of each person the query picks, at most `max`, the ones heard most in the last 30 days first. */
+  selectReferences(query?: ReferenceQuery): Promise<VoiceReference[]>
   /** Counts a match for each name (unknown names are skipped). */
   recordMatches(names: readonly string[], at: Date): Promise<void>
 }
@@ -170,11 +181,17 @@ function buildVoiceLibrary(root: string): VoiceLibrary {
         await rm(join(root, folderOf(key)), { recursive: true, force: true })
       }),
 
-    selectReferences: (max = 8, now = new Date()) =>
+    selectReferences: (query: ReferenceQuery = {}) =>
       exclusive(async () => {
+        const { max = 8, now = new Date(), people, exclude = [] } = query
+        const only = people === undefined ? undefined : new Set(people.map(folderOf))
+        const barred = new Set(exclude.map(folderOf))
         const index = await readIndex()
         const ranked = Object.entries(index.people)
-          .filter(([, p]) => p.clips.length > 0)
+          .filter(
+            ([name, p]) =>
+              p.clips.length > 0 && (only === undefined || only.has(folderOf(name))) && !barred.has(folderOf(name)),
+          )
           .map(([name, p]) => ({ name, p, heard: recentOf(p, now).length }))
           .sort(
             (a, b) =>

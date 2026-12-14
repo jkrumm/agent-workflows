@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { caught } from '../../test/support.ts'
-import { createVoiceLibrary, type VoiceLibrary } from './library.ts'
+import { createVoiceLibrary, type ReferenceQuery, type VoiceLibrary } from './library.ts'
 
 let stateDir: string
 let library: VoiceLibrary
@@ -119,6 +119,25 @@ describe('forget', () => {
   })
 })
 
+describe('selectReferences filters', () => {
+  const now = day(20)
+  const picked = async (query: ReferenceQuery) => (await library.selectReferences(query)).map((r) => r.name).sort()
+
+  test('people keeps only the named enrolled voices, in any case; exclude drops a name with or without people', async () => {
+    for (const name of ['Fabi', 'Mirjam', 'Abdallah']) await library.addClip(name, wav(name))
+    expect(await picked({ people: ['fabi', 'MIRJAM'], now })).toEqual(['Fabi', 'Mirjam'])
+    expect(await picked({ exclude: ['Abdallah'], now })).toEqual(['Fabi', 'Mirjam'])
+    expect(await picked({ people: ['Fabi', 'Abdallah'], exclude: ['abdallah'], now })).toEqual(['Fabi'])
+    expect(await picked({ people: [], now })).toEqual([])
+    expect(await picked({ people: ['Nobody'], now })).toEqual([])
+  })
+
+  test('the cap applies after the filter', async () => {
+    for (const name of ['Ann', 'Bea', 'Cal']) await library.addClip(name, wav(name))
+    expect(await picked({ people: ['Bea', 'Cal'], max: 1, now })).toHaveLength(1)
+  })
+})
+
 describe('selectReferences and recordMatches', () => {
   const now = day(20)
   async function enroll(names: string[]) {
@@ -130,7 +149,7 @@ describe('selectReferences and recordMatches', () => {
     await library.recordMatches(['Bea'], day(10))
     await library.recordMatches(['Carl'], day(12))
     await library.recordMatches(['Dora', 'Carl'], day(15))
-    const order = (await library.selectReferences(8, now)).map((r) => r.name)
+    const order = (await library.selectReferences({ max: 8, now })).map((r) => r.name)
     // Carl 2 recent; Dora and Bea 1 each (Dora's last match is later); Anna none.
     expect(order).toEqual(['Carl', 'Dora', 'Bea', 'Anna'])
   })
@@ -138,7 +157,7 @@ describe('selectReferences and recordMatches', () => {
   test('breaks a tie of nothing by name, and sends the newest clip of each', async () => {
     await enroll(['Ben', 'Anna'])
     await library.addClip('Ben', wav('Ben-newer'))
-    const refs = await library.selectReferences(8, now)
+    const refs = await library.selectReferences({ max: 8, now })
     expect(refs.map((r) => [r.name, text(r.wav)])).toEqual([
       ['Anna', 'Anna'],
       ['Ben', 'Ben-newer'],
@@ -150,14 +169,14 @@ describe('selectReferences and recordMatches', () => {
     await library.recordMatches(['Bea'], new Date('2026-10-01T00:00:00Z'))
     await library.recordMatches(['Cal'], new Date('2026-12-01T00:00:00Z'))
     const far = new Date(Date.UTC(2027, 0, 2))
-    expect((await library.selectReferences(8, far)).map((r) => r.name)).toEqual(['Cal', 'Bea', 'Ann'])
+    expect((await library.selectReferences({ max: 8, now: far })).map((r) => r.name)).toEqual(['Cal', 'Bea', 'Ann'])
   })
 
   test('caps at max, 8 by default', async () => {
     await enroll(Array.from({ length: 10 }, (_, i) => `P${String.fromCharCode(97 + i)}`))
-    expect(await library.selectReferences(8, now)).toHaveLength(8)
-    expect(await library.selectReferences(3, now)).toHaveLength(3)
-    expect(await library.selectReferences(undefined, now)).toHaveLength(8)
+    expect(await library.selectReferences({ max: 8, now })).toHaveLength(8)
+    expect(await library.selectReferences({ max: 3, now })).toHaveLength(3)
+    expect(await library.selectReferences({ now })).toHaveLength(8)
   })
 
   test('a lifetime count does not outrank recent matches: matches older than 30 days stop counting', async () => {
@@ -166,7 +185,7 @@ describe('selectReferences and recordMatches', () => {
     await library.recordMatches(['Old'], day(2))
     await library.recordMatches(['New'], day(18))
     const far = new Date(Date.UTC(2027, 0, 2))
-    expect((await library.selectReferences(8, far)).map((r) => r.name)).toEqual(['New', 'Old'])
+    expect((await library.selectReferences({ max: 8, now: far })).map((r) => r.name)).toEqual(['New', 'Old'])
   })
 
   test('recordMatches counts, stamps lastMatch, appends to recent and drops entries older than 30 days', async () => {
