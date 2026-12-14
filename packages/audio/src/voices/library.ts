@@ -68,7 +68,7 @@ function assertVoiceName(name: string): void {
     throw new Error('a voice name must not look like an unknown speaker label (speaker_3)')
 }
 
-const folderOf = (name: string) => name.toLowerCase()
+export const folderOf = (name: string) => name.toLowerCase()
 const emptyIndex = (): Index => ({ version: 1, people: {} })
 
 /** The key of `name` in the index, compared ignoring case. */
