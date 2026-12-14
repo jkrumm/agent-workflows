@@ -1,6 +1,8 @@
 import { chmod, mkdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { pcmToWav } from '../media/audio.ts'
+import { stripWavHeader } from '../speech/gemini.ts'
 import { writeAtomic } from '../workflows/podcast-produce/files.ts'
 
 // The voice library: per-person reference clips for the meeting flow's speaker naming. Private by construction: the
@@ -12,6 +14,12 @@ const NAME_RE = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/
 /** The labels of unknown voices in a transcript: never a person's name. */
 export const UNKNOWN_LABEL_RE = /^speaker[_-]?[0-9]+$/i
 const MAX_CLIPS = 5
+/** The newest clips a person's reference joins. */
+const REFERENCE_CLIPS = 3
+/** Voxtral's documented reference length, 3 to 15 s per clip: a person's reference is cut at this. */
+const REFERENCE_MAX_SEC = 15
+const SAMPLE_RATE = 16_000
+const PCM_BYTES_PER_SEC = SAMPLE_RATE * 2
 const RECENT_DAYS = 30
 const DAY_MS = 86_400_000
 
@@ -29,6 +37,8 @@ type Person = z.infer<typeof PersonSchema>
 type VoiceSummary = {
   name: string
   clips: number
+  /** The total of the person's stored clips, in seconds. */
+  seconds: number
   matches: number
   lastMatch: string | null
 }
@@ -55,7 +65,7 @@ export interface VoiceLibrary {
   addClip(name: string, wav: Uint8Array, at?: Date): Promise<{ name: string; clips: number }>
   /** Removes the person: their folder and their index entry. An unknown name is an error. */
   forget(name: string): Promise<void>
-  /** The newest clip of each person the query picks, at most `max`, the ones heard most in the last 30 days first. */
+  /** The reference of each person the query picks, at most `max`, the ones heard most in the last 30 days first. */
   selectReferences(query?: ReferenceQuery): Promise<VoiceReference[]>
   /** Counts a match for each name (unknown names are skipped). */
   recordMatches(names: readonly string[], at: Date): Promise<void>
@@ -79,6 +89,36 @@ function keyOf(index: Index, name: string): string | undefined {
 
 /** A person never matched ranks below everyone ever matched. */
 const lastMatchMs = (person: Person): number => (person.lastMatch === null ? -Infinity : Date.parse(person.lastMatch))
+
+/** The samples of a stored clip: a canonical WAV's data, or the bytes as they are when they carry no WAV header. */
+const pcmOf = (wav: Uint8Array): Uint8Array => stripWavHeader(wav)
+
+/** The person's newest clips, newest first, joined into one WAV of at most `REFERENCE_MAX_SEC`: one audio per name. */
+async function referenceOf(folder: string, clips: readonly string[]): Promise<Uint8Array> {
+  const cap = REFERENCE_MAX_SEC * PCM_BYTES_PER_SEC
+  const parts: Uint8Array[] = []
+  let total = 0
+  for (const clip of clips.slice(-REFERENCE_CLIPS).reverse()) {
+    if (total >= cap) break
+    const pcm = pcmOf(new Uint8Array(await readFile(join(folder, clip))))
+    const part = pcm.subarray(0, cap - total)
+    parts.push(part)
+    total += part.byteLength
+  }
+  const joined = new Uint8Array(total)
+  let at = 0
+  for (const part of parts) {
+    joined.set(part, at)
+    at += part.byteLength
+  }
+  return new Uint8Array(pcmToWav(joined, SAMPLE_RATE))
+}
+
+async function secondsOf(folder: string, clips: readonly string[]): Promise<number> {
+  let bytes = 0
+  for (const clip of clips) bytes += pcmOf(new Uint8Array(await readFile(join(folder, clip)))).byteLength
+  return Math.round((bytes / PCM_BYTES_PER_SEC) * 10) / 10
+}
 
 const recentOf = (person: Person, now: Date): string[] => {
   const since = now.getTime() - RECENT_DAYS * DAY_MS
@@ -134,9 +174,16 @@ function buildVoiceLibrary(root: string): VoiceLibrary {
     list: () =>
       exclusive(async () => {
         const index = await readIndex()
-        return Object.entries(index.people)
-          .map(([name, p]) => ({ name, clips: p.clips.length, matches: p.matches, lastMatch: p.lastMatch }))
-          .sort((a, b) => folderOf(a.name).localeCompare(folderOf(b.name)))
+        const summaries = await Promise.all(
+          Object.entries(index.people).map(async ([name, p]): Promise<VoiceSummary> => ({
+            name,
+            clips: p.clips.length,
+            seconds: await secondsOf(join(root, folderOf(name)), p.clips),
+            matches: p.matches,
+            lastMatch: p.lastMatch,
+          })),
+        )
+        return summaries.sort((a, b) => folderOf(a.name).localeCompare(folderOf(b.name)))
       }),
 
     addClip: (name, wav, at = new Date()) =>
@@ -202,8 +249,7 @@ function buildVoiceLibrary(root: string): VoiceLibrary {
           .slice(0, Math.max(0, max))
         const picked: VoiceReference[] = []
         for (const { name, p } of ranked) {
-          const newest = p.clips[p.clips.length - 1] as string
-          picked.push({ name, wav: new Uint8Array(await readFile(join(root, folderOf(name), newest))) })
+          picked.push({ name, wav: await referenceOf(join(root, folderOf(name)), p.clips) })
         }
         return picked
       }),

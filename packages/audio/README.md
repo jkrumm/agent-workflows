@@ -183,15 +183,16 @@ or a run record, and the OpenCode sandbox denies the folder to agent shells.
 ```
 
 Every write goes through a temp file and a rename. A name is a letter, then up to 39 letters, digits, `_` or `-`, unique
-ignoring case, and never `speaker_<n>` (the label of an unknown voice). `selectReferences` picks the newest clip of up to
+ignoring case, and never `speaker_<n>` (the label of an unknown voice). `selectReferences` sends up to
 8 people for a transcription call, ordered by their matches in the last 30 days (`recent`), then the later `lastMatch`,
-then the name; `recordMatches` keeps those counters.
+then the name. A person's reference is their 3 newest clips joined into one WAV, newest first, cut at 15 s: Voxtral's
+documented reference length is 3 to 15 s per clip, and it takes one audio per name. `recordMatches` keeps those counters.
 
 | Command | Does |
 |-|-|
-| `agw audio voices list` | `{people: [{name, clips, matches, lastMatch}]}`; no clip path or byte |
+| `agw audio voices list` | `{people: [{name, clips, seconds, matches, lastMatch}]}`; `seconds` is the total of the stored clips; no clip path or byte |
 | `agw audio voices add <name> --from <audio> --at <s> [--len 12]` | cuts `len` s (1 to 30) at `at` and adds the clip |
-| `agw audio voices name <meeting> <speaker> <name>` | `meeting` is the JSON file `agw audio meeting` prints; cuts `min(12, run length)` s from the start of the speaker's longest clean run (at least 10 s, gaps under 0.8 s, no one else speaking over it) |
+| `agw audio voices name <meeting> <speaker> <name>` | `meeting` is the JSON file `agw audio meeting` prints; cuts `min(20, run length)` s from the start of the speaker's longest clean run (at least 10 s, gaps under 0.8 s, no one else speaking over it) |
 | `agw audio voices forget <name>` | deletes the person's folder and index entry |
 
 Clips are never exported, synced or backed up. They leave the mini only as `speaker_references` in the meeting flow's
