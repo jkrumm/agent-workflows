@@ -363,7 +363,7 @@ export class WarmCache {
   private warm(directory: string, entry: Entry, disposeFirst: boolean): void {
     entry.settled = (async () => {
       try {
-        if (disposeFirst) await this.port.evict(directory)
+        if (disposeFirst) await this.disposeBeforeWarm(directory, entry)
         await this.port.warm(directory)
         entry.state = 'warm'
       } catch (err) {
@@ -373,6 +373,19 @@ export class WarmCache {
       }
     })()
     entry.settled.catch(() => {}) // observed by every use() awaiting it
+  }
+
+  /** Never throws: a failed dispose is logged and the warm goes on with the server's head; the entry stays stale, so the next idle tick or use disposes it again. */
+  private async disposeBeforeWarm(directory: string, entry: Entry): Promise<void> {
+    try {
+      await this.port.evict(directory)
+    } catch (err) {
+      entry.stale = true
+      this.logger.warn('opencode location dispose before warm failed; this use goes on, the next idle tick retries', {
+        directory,
+        error: (err as Error).name,
+      })
+    }
   }
 
   private releaser(entry: Entry): () => void {
