@@ -296,6 +296,24 @@ describe('WarmCache', () => {
     expect(p.log).toEqual(['evict /a', 'warm /a'])
   })
 
+  test('(f) a failed dispose before warming is logged, the use still warms, and the dispose is retried once idle', async () => {
+    let fail = true
+    const p = instantPort({ failEvict: () => fail })
+    const warnings: string[] = []
+    const c = new WarmCache(p.port, {
+      evictAfterMs: 60_000,
+      logger: { warn: (m) => warnings.push(m), error: () => {} },
+    })
+    ;(await c.use('/a', { changed: true }))()
+    expect(p.log).toEqual(['evict /a', 'warm /a'])
+    expect(warnings).toEqual([
+      'opencode location dispose before warm failed; this use goes on, the next idle tick retries',
+    ])
+    fail = false
+    ;(await c.use('/a'))()
+    expect(p.log).toEqual(['evict /a', 'warm /a', 'evict /a', 'warm /a'])
+  })
+
   test('changed content on a warm entry is evicted before the next use, or once its last user is done', async () => {
     const p = instantPort()
     const c = new WarmCache(p.port, { evictAfterMs: 60_000 })
