@@ -199,6 +199,26 @@ describe('audio.meeting', () => {
     expect(gw.requests.filter((r) => r.form?.has('diarize'))).toHaveLength(3)
   })
 
+  /** The names in the references the app track sent (the last gateway's requests). */
+  const sentNames = () => {
+    const sent = gw.requests.find((r) => r.form?.has('speaker_references'))
+    return Object.keys(JSON.parse(String(sent?.form?.get('speaker_references') ?? '{}')))
+  }
+
+  test('people and exclude choose the references sent; a name not enrolled is listed as unenrolled', async () => {
+    const picked = await setup({}, ['Fabi', 'Mirjam', 'Abdallah'])
+    const out = await picked.run({ mic: micPath, app: appPath, people: 'Fabi, Mirjam,Ghost', exclude: 'Abdallah' })
+    expect(sentNames()).toEqual(['Fabi', 'Mirjam'])
+    expect(out.unenrolled).toEqual(['Ghost'])
+    const none = await setup({}, ['Fabi'])
+    await expect(none.run({ mic: micPath, app: appPath, people: ' , ' })).rejects.toThrow('names no one')
+
+    const dropped = await setup({}, ['Fabi', 'Abdallah'])
+    const without = await dropped.run({ mic: micPath, app: appPath, exclude: 'Abdallah' })
+    expect(sentNames()).toEqual(['Fabi'])
+    expect(without.unenrolled).toEqual([])
+  })
+
   test('the owner label: the input, else MEETING_OWNER_NAME of the audio env, else Me', async () => {
     expect(ownerLabel({ owner: 'Olive' }, { MEETING_OWNER_NAME: 'Env' })).toBe('Olive')
     expect(ownerLabel({}, { MEETING_OWNER_NAME: ' Env ' })).toBe('Env')

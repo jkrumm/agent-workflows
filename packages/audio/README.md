@@ -201,7 +201,7 @@ every workflow, so the voices verbs and a meeting run queue their index writes b
 
 ## Meeting transcription
 
-`agw audio meeting --mic <path> --app <path> [--owner <name>]` turns a meeting recorded as two tracks (the owner's
+`agw audio meeting --mic <path> --app <path> [--owner <name>] [--people a,b] [--exclude a,b]` turns a meeting recorded as two tracks (the owner's
 microphone, the call app's audio) into named speaker turns. The door's transcription path cannot serve it: it answers
 `{text}` only and cuts every upload into 240 s parts, and diarization cannot span parts. The workflow therefore calls the
 door's dispatch helpers itself, on `audio.stt.voxtral-small` (priced per minute), with four journaled steps, so a resumed
@@ -210,7 +210,7 @@ run never pays a finished track twice (a track that failed midway is sent again 
 1. `mic`: the microphone track, not diarized; every segment carries the owner's label (`--owner`, else
    `MEETING_OWNER_NAME` of the process env, else `Me`).
 2. `app`: the attendee track, `diarize=true` with up to 8 reference clips from the voice library (`speaker_references`,
-   a JSON object of name to base64 WAV; most meetings matched in the last 30 days first). The same clips go on every chunk.
+   a JSON object of name to base64 WAV; most meetings matched in the last 30 days first). The same clips go on every chunk. `--people` (comma-separated, any case) keeps only the clips of those enrolled people, so an enrolled person who was not in the meeting cannot claim someone else's speech; a name not enrolled is not sent and is listed in `unenrolled`. `--exclude` never sends the named people, with or without `--people`. Without either flag the clips are the ones above. The lists are part of the run's input: a different list is a different run.
 3. `matches`: counts a match for each enrolled name heard in the app track.
 4. `record`: one `meeting.record` call (route `cheap.summarize`) writes `record` from the turns. Best effort: a failed
    call leaves `record` null and the run done. The model writes no figure; speaking time is code.
@@ -247,6 +247,7 @@ the microphone appears on both.
 
 ```text
 {turns: [{speaker, start, end, text}],                 seconds from the start of the recording, 2 decimals
+ unenrolled: [string]                                  names of --people that are not enrolled: not sent
  record: {summary, decisions: [string], actions: [{text, owner}]} | null,   owner = a speaker label or null
  speakers: [{speaker, seconds}],                       summed segment seconds, longest first
  chunks: [{track, index, start, end, attempts, fallback, segments}],   attempts = Voxtral requests; segments = a count

@@ -16,7 +16,7 @@ import { tally } from '../speech-roundtrip/index.ts'
 // turns; speaking time stays code. Steps `mic`, `app`, `matches` and `record` are journaled, so a resumed run never pays
 // a finished one twice.
 
-const MEETING_VERSION = '2026-12-10.2'
+const MEETING_VERSION = '2026-12-14.1'
 const CALLER = 'meeting'
 const DEFAULT_OWNER = 'Me'
 const MAX_REFERENCES = 8
@@ -34,6 +34,16 @@ export const MeetingInput = z
       .max(40)
       .optional()
       .describe('The microphone speaker\'s name; absent: MEETING_OWNER_NAME, else "Me"'),
+    people: z
+      .string()
+      .optional()
+      .describe(
+        'Comma-separated enrolled names: only their voices are sent as references (any case); a name not enrolled is listed in unenrolled. Absent: every enrolled voice, the most heard first, up to 8',
+      ),
+    exclude: z
+      .string()
+      .optional()
+      .describe('Comma-separated names whose voices are never sent, with or without people'),
   })
   .strict()
 type MeetingInputValue = z.output<typeof MeetingInput>
@@ -73,6 +83,9 @@ export const MeetingOutput = z.object({
     segments: z.array(z.object({ speaker: z.string(), start: z.number(), end: z.number() })),
   }),
   costUsd: z.number().nullable().describe('Null when any call was unpriced'),
+  unenrolled: z
+    .array(z.string())
+    .describe('Names in people that are not enrolled: none of their voices was sent; empty without people'),
 })
 export type MeetingOutputValue = z.output<typeof MeetingOutput>
 
@@ -90,6 +103,15 @@ const round2 = (n: number): number => Math.round(n * 100) / 100
 
 const armed = (scope: StepScope) => (scope.arm?.routes ? { routes: scope.arm.routes } : {})
 
+/** `--people a,b`: the trimmed, non-empty names; absent stays absent. */
+const nameList = (raw: string | undefined): string[] | undefined =>
+  raw === undefined
+    ? undefined
+    : raw
+        .split(',')
+        .map((name) => name.trim())
+        .filter((name) => name !== '')
+
 /** The owner's label: the input, else `MEETING_OWNER_NAME` of the audio env, else `Me`. */
 export function ownerLabel(input: { owner?: string | undefined }, env: Record<string, string | undefined>): string {
   return input.owner?.trim() || env.MEETING_OWNER_NAME?.trim() || DEFAULT_OWNER
@@ -102,6 +124,21 @@ export function createMeetingWorkflow(deps: {
   record?: RecordCall
   logger?: Logger
 }): HostWorkflow {
+  /** The app track's references: the enrolled people `people` names (all when absent) less `exclude`, and the names not enrolled. */
+  const referencesFor = async (input: MeetingInputValue) => {
+    const people = nameList(input.people)
+    if (people?.length === 0) throw new Error('people names no one: list enrolled names, or leave it out')
+    const exclude = nameList(input.exclude) ?? []
+    const enrolled = new Set((await deps.library.list()).map((p) => p.name.toLowerCase()))
+    const unenrolled = [...new Set((people ?? []).filter((name) => !enrolled.has(name.toLowerCase())))]
+    const references = await deps.library.selectReferences({
+      max: MAX_REFERENCES,
+      ...(people ? { people } : {}),
+      exclude,
+    })
+    return { references, unenrolled }
+  }
+
   /** Best effort: a failed call leaves the turns without a record, never the run without its turns. */
   const writeRecord = async (scope: StepScope, turns: MeetingOutputValue['turns']): Promise<RecordResult> => {
     const spent = { unpricedCalls: 0, costUsd: 0 }
@@ -165,13 +202,10 @@ export function createMeetingWorkflow(deps: {
       const mic: TrackResult = await ctx.step('mic', (scope) =>
         track(scope, input.mic, { diarize: false, label: owner, references: [] }),
       )
-      const app: TrackResult = await ctx.step('app', async (scope) =>
-        track(scope, input.app, {
-          diarize: true,
-          label: owner,
-          references: await deps.library.selectReferences(MAX_REFERENCES),
-        }),
-      )
+      const app: TrackResult & { unenrolled: string[] } = await ctx.step('app', async (scope) => {
+        const { references, unenrolled } = await referencesFor(input)
+        return { ...(await track(scope, input.app, { diarize: true, label: owner, references })), unenrolled }
+      })
       const enrolled = new Set(
         app.segments
           .map((s) => s.speaker)
@@ -208,6 +242,7 @@ export function createMeetingWorkflow(deps: {
           path: input.app,
           segments: attendees.map((s) => ({ speaker: s.speaker, start: round2(s.start), end: round2(s.end) })),
         },
+        unenrolled: app.unenrolled,
         costUsd: costs === null ? null : Number(costs.toFixed(8)),
       }
     }),
