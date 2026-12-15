@@ -16,7 +16,7 @@ import { tally } from '../speech-roundtrip/index.ts'
 // turns; speaking time stays code. Steps `mic`, `app`, `matches` and `record` are journaled, so a resumed run never pays
 // a finished one twice.
 
-const MEETING_VERSION = '2026-12-15.1'
+const MEETING_VERSION = '2026-12-15.2'
 const CALLER = 'meeting'
 const DEFAULT_OWNER = 'Me'
 const MAX_REFERENCES = 8
