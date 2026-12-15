@@ -30,6 +30,8 @@ const record = z.object({
  * cost a second call or the whole record.
  */
 const answer = z.object({
+  /** Written first, so the model fixes the transcript's language before it writes any field in it. Not returned. */
+  language: z.string().max(100),
   title: z.string().max(2_000),
   summary: z.string().min(1).max(20_000),
   decisions: z.array(z.string().max(2_000)).max(100),
@@ -38,7 +40,8 @@ const answer = z.object({
 
 const SYSTEM = [
   'You write the record of a meeting from its transcript: a title, a summary, the decisions and the actions.',
-  'Write all of it in the language of the transcript: a German meeting gets a German record, an English one an English record.',
+  'Write all of it in the language the speakers use in the transcript, whatever language these instructions are in: a German meeting gets a German record, an English one an English record.',
+  '- language: first, the English name of the language most of the transcript is spoken in (for example "English" or "German"). Title, summary, decisions and action texts are all written in that language.',
   `- title: a short descriptive title of the meeting, at most 8 words and ${TITLE_MAX} characters, in the transcript's language. No date, no speaker name, no quotation marks.`,
   `- summary: 3 to 6 sentences, at most ${SUMMARY_MAX} characters.`,
   `- decisions: only what was stated as decided, never a proposal, an option or an open question. At most ${ITEMS_MAX}, each at most ${ITEM_MAX} characters.`,
