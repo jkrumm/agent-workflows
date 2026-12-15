@@ -249,7 +249,7 @@ the microphone appears on both.
 ```text
 {turns: [{speaker, start, end, text}],                 seconds from the start of the recording, 2 decimals
  unenrolled: [string]                                  names of --people that are not enrolled: not sent
- record: {summary, decisions: [string], actions: [{text, owner}]} | null,   owner = a speaker label or null
+ record: {title?, summary, decisions: [string], actions: [{text, owner}]} | null,   owner = a speaker label or null
  speakers: [{speaker, seconds}],                       summed segment seconds, longest first
  chunks: [{track, index, start, end, attempts, fallback, segments}],   attempts = Voxtral requests; segments = a count
  appTrack: {path, segments: [{speaker, start, end}]},  what `agw audio voices name` cuts a clip from
