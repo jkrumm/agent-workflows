@@ -10,7 +10,7 @@ export interface Seat {
 }
 export const SEATS: Record<Tier, Seat | null> = {
   none: null,
-  // light is the Haiku trial (docs/evals/2026-12-review-light-haiku.md); keep or revert on its 7-day read
+  // light runs on Haiku at high since the 2026-12-08 trial, kept on its 7-day read (docs/evals/2026-12-review-light-haiku.md)
   light: { model: 'haiku', effort: 'high' },
   standard: { model: 'sonnet', effort: 'medium' },
   deep: { model: 'sonnet', effort: 'high', vote: 1 },

@@ -23,3 +23,20 @@ Fix-follow from `factory read fix-follow --days 7` for agent-workflows (the pack
   widened to `sonnet` or `haiku` (`packages/host/src/review/schema.ts`).
 - Comparison: the 7 days after the trial start against the baseline above, every light job switched (no job-hash split).
 - Trial start: 2026-12-08T16:53:04Z (release c2220e6a08cc live; `make verify` PASS). Light jobs from this time run on Haiku at high effort.
+
+## Read (2026-12-15, 7 days after the trial start)
+
+Figures from `agw review stats --by tier --since 2026-12-08T16:53:04Z --format json` (light group, all repositories) and
+`factory read fix-follow --days 7` for agent-workflows. The plan's `factory read packet` is refused to a lead's token (403), so fix-follow comes from its own verb, as the baseline did.
+
+| Light | Baseline | Trial (7 days) | Check |
+|-|-|-|-|
+| Jobs (abandoned) | 1178 | 926 (22) | at least 20 submitted: pass |
+| Round-1 clean rate | 0.892 | 0.860 (276 of 321) | not more than 0.05 below: pass (-0.032) |
+| Important precision | 0.916 | 0.882 | at or above 0.88: pass (margin 0.002) |
+| agent-workflows fix-follow, 72 h | 0.071 | 0.042 (1 of 24 due) | not above baseline: pass |
+
+Fix-follow over 7 days: no ship old enough yet (due7d 0), so the 72 h share is the read.
+
+Row taken: all four pass, so **keep**. `SEATS.light` stays Haiku at high effort. Revert not taken.
+Important precision cleared 0.88 by 0.002; the next read on this seat is a new plan row, not this one.
