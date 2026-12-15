@@ -42,7 +42,7 @@ describe('meeting.record', () => {
     await createMeetingRecord({ transports, env: {} }).call({ turns })
     const sent = transports.chatCalls[0]?.request
     expect(sent?.system).toContain('- language:')
-    expect(JSON.stringify(sent?.jsonSchema)).toMatch(/"language".*"title"/)
+    expect(JSON.stringify(sent?.jsonSchema)).toMatch(/"properties":\{"language"/)
   })
 
   test('clips a long title to one line and leaves an empty one out', async () => {
