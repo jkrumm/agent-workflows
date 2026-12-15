@@ -7,7 +7,14 @@ import { type FakeGateway, startFakeGateway } from '@agent-workflows/testing/gat
 import { fakeMedia, testDeps } from '../../../test/support.ts'
 import type { MediaPort } from '../../media/audio.ts'
 import { createVoiceLibrary } from '../../voices/library.ts'
-import { createMeetingWorkflow, MeetingInput, type MeetingOutputValue, ownerLabel, type RecordCall } from './index.ts'
+import {
+  createMeetingWorkflow,
+  MeetingInput,
+  MeetingOutput,
+  type MeetingOutputValue,
+  ownerLabel,
+  type RecordCall,
+} from './index.ts'
 import module from './module.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'agw-meeting-'))
@@ -118,6 +125,7 @@ describe('audio.meeting', () => {
   })
 
   const written = {
+    title: 'Garden planning',
     summary: 'They talked about the garden.',
     decisions: ['Plant the tree.'],
     actions: [{ text: 'Buy the tree.', owner: 'Ada' }],
@@ -149,8 +157,17 @@ describe('audio.meeting', () => {
     expect(inputs).toHaveLength(1)
     expect(steps.filter((s) => s === 'record')).toHaveLength(1)
     expect(second.record).toEqual(written)
+    expect(second.record?.title).toBe('Garden planning')
     expect(second.costUsd).toBe(first.costUsd)
     expect(inputs[0]?.turns).toEqual(first.turns.map(({ speaker, start, text }) => ({ speaker, start, text })))
+  })
+
+  test('a record journaled before the title existed still parses', async () => {
+    const { title: _, ...older } = written
+    const { run } = await setup({}, [], 3, { call: async () => older })
+    const out = await run({ mic: micPath, app: appPath })
+    expect(out.record).toEqual(older)
+    expect(MeetingOutput.parse(out).record?.title).toBeUndefined()
   })
 
   test('a failing record capability gives record null and the turns unchanged', async () => {

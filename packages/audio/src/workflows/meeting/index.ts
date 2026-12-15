@@ -12,11 +12,11 @@ import { tally } from '../speech-roundtrip/index.ts'
 
 // `agw audio meeting`: a meeting recorded as two tracks (the owner's microphone, the call app's audio) becomes named
 // speaker turns. One transcription per track on Voxtral small; the attendee track is diarized with the enrolled
-// people's reference clips. One model call (`meeting.record`, best effort) writes summary, decisions and actions from the
+// people's reference clips. One model call (`meeting.record`, best effort) writes title, summary, decisions and actions from the
 // turns; speaking time stays code. Steps `mic`, `app`, `matches` and `record` are journaled, so a resumed run never pays
 // a finished one twice.
 
-const MEETING_VERSION = '2026-12-14.1'
+const MEETING_VERSION = '2026-12-15.1'
 const CALLER = 'meeting'
 const DEFAULT_OWNER = 'Me'
 const MAX_REFERENCES = 8
@@ -69,6 +69,11 @@ const Chunk = z.object({
 })
 
 const MeetingRecord = z.object({
+  title: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('Short descriptive title; absent in a record journaled before it existed'),
   summary: z.string(),
   decisions: z.array(z.string()),
   actions: z.array(z.object({ text: z.string(), owner: z.string().nullable() })),
@@ -84,7 +89,9 @@ export type RecordCall = {
 }
 
 export const MeetingOutput = z.object({
-  record: MeetingRecord.nullable().describe('Summary, decisions and actions; null when the call failed or never ran'),
+  record: MeetingRecord.nullable().describe(
+    'Title, summary, decisions and actions; null when the call failed or never ran',
+  ),
   turns: z.array(z.object({ speaker: z.string(), start: z.number(), end: z.number(), text: z.string() })),
   speakers: z.array(z.object({ speaker: z.string(), seconds: z.number() })).describe('Speaking time, longest first'),
   chunks: z.array(Chunk),

@@ -6,6 +6,7 @@ import { clipLine } from './one-line.ts'
 
 const SUMMARY_MAX = 1200
 const ITEM_MAX = 240
+const TITLE_MAX = 80
 const ITEMS_MAX = 12
 /** The label of a segment no voice was told apart for: it names nobody, so it owns no action. */
 const UNKNOWN = 'Unknown'
@@ -18,6 +19,7 @@ const meetingRecordInput = z.object({
 })
 
 const record = z.object({
+  title: z.string().min(1).max(TITLE_MAX).optional(),
   summary: z.string().min(1).max(SUMMARY_MAX),
   decisions: z.array(z.string().min(1).max(ITEM_MAX)).max(ITEMS_MAX),
   actions: z.array(z.object({ text: z.string().min(1).max(ITEM_MAX), owner: z.string().nullable() })).max(ITEMS_MAX),
@@ -28,14 +30,16 @@ const record = z.object({
  * cost a second call or the whole record.
  */
 const answer = z.object({
+  title: z.string().max(2_000),
   summary: z.string().min(1).max(20_000),
   decisions: z.array(z.string().max(2_000)).max(100),
   actions: z.array(z.object({ text: z.string().max(2_000), owner: z.string().nullable() })).max(100),
 })
 
 const SYSTEM = [
-  'You write the record of a meeting from its transcript: a summary, the decisions and the actions.',
+  'You write the record of a meeting from its transcript: a title, a summary, the decisions and the actions.',
   'Write all of it in the language of the transcript: a German meeting gets a German record, an English one an English record.',
+  `- title: a short descriptive title of the meeting, at most 8 words and ${TITLE_MAX} characters, in the transcript's language. No date, no speaker name, no quotation marks.`,
   `- summary: 3 to 6 sentences, at most ${SUMMARY_MAX} characters.`,
   `- decisions: only what was stated as decided, never a proposal, an option or an open question. At most ${ITEMS_MAX}, each at most ${ITEM_MAX} characters.`,
   `- actions: only where someone committed to do something. At most ${ITEMS_MAX}. text: what will be done, at most ${ITEM_MAX} characters. owner: the speaker label of who does it, copied exactly from the list of labels, or null when that is not clear. Never a name that is not one of the labels.`,
@@ -49,7 +53,7 @@ const clock = (seconds: number): string =>
 export const createMeetingRecord = (deps: LlmDeps) =>
   defineCapability({
     id: 'meeting.record',
-    summary: 'Summary, decisions and actions of a meeting from its speaker turns, in one schema-checked call',
+    summary: 'Title, summary, decisions and actions of a meeting from its speaker turns, in one schema-checked call',
     input: meetingRecordInput,
     output: record,
     cli: { defaultFormat: 'json' },
@@ -64,7 +68,9 @@ export const createMeetingRecord = (deps: LlmDeps) =>
         schema: answer,
         ctx,
       })
+      const title = clipLine(data.title, TITLE_MAX)
       return {
+        ...(title ? { title } : {}),
         summary: clipLine(data.summary, SUMMARY_MAX),
         decisions: data.decisions
           .map((text) => clipLine(text, ITEM_MAX))
