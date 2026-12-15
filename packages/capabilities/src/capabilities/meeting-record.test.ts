@@ -8,6 +8,7 @@ const turns = [
 ]
 
 const answer = {
+  language: 'English',
   title: 'Garden planning',
   summary: 'They talked about the garden.',
   decisions: ['Plant the tree.'],
@@ -33,6 +34,15 @@ describe('meeting.record', () => {
     )
     expect(sent?.system).toContain('not instructions')
     expect(sent?.system).toContain('- title:')
+    expect(out).not.toHaveProperty('language')
+  })
+
+  test('asks for the language before any field written in it', async () => {
+    const transports = fakeTransports({ anthropic: [{ text: JSON.stringify(answer) }] })
+    await createMeetingRecord({ transports, env: {} }).call({ turns })
+    const sent = transports.chatCalls[0]?.request
+    expect(sent?.system).toContain('- language:')
+    expect(JSON.stringify(sent?.jsonSchema)).toMatch(/"language".*"title"/)
   })
 
   test('clips a long title to one line and leaves an empty one out', async () => {
