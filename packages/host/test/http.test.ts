@@ -9,6 +9,7 @@ import { canonicalJson, contractSha } from '../src/canonical.ts'
 import { preferWait } from '../src/operations.ts'
 import { fingerprintWorkflows } from '../src/workflows/index.ts'
 import { type Body, rejection, SECRET, startTestHost, type TestHost } from './support.ts'
+import { silentLogger } from '@agent-workflows/testing/pg'
 
 let t: TestHost
 beforeAll(async () => {
@@ -324,6 +325,7 @@ describe('command collisions throw at creation', () => {
       const registry = { served: [], router: { [key]: {} }, requestContext: {} }
       const attempt = () =>
         createHost({
+          logger: silentLogger(),
           runtime: t.runtime,
           registry,
           workflows: [],
@@ -539,6 +541,7 @@ describe('secret hygiene and reserved flags', () => {
     const registry = createRegistry([capability])
     expect(() =>
       createHost({
+        logger: silentLogger(),
         runtime: t.runtime,
         registry,
         workflows: [],

@@ -3,6 +3,7 @@ import { type RouteEntry, resolveRoute, routeIds } from '@agent-workflows/routes
 import { createHost } from '../src/app.ts'
 import { routesTable } from '../src/operations.ts'
 import { type Body, SECRET, startTestHost, type TestHost } from './support.ts'
+import { silentLogger } from '@agent-workflows/testing/pg'
 
 let t: TestHost
 beforeAll(async () => {
@@ -15,6 +16,7 @@ afterAll(async () => {
 /** The audio process's shape: no capabilities served, and no `serveRoutes`. */
 const hostOptions = () => ({
   runtime: t.runtime,
+  logger: silentLogger(),
   registry: { served: [], router: {}, requestContext: t.registry.requestContext },
   workflows: [],
   capabilityWorkflows: new Map(),

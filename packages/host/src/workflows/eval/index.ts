@@ -18,7 +18,7 @@ const SWEEP_INTERVAL_MS = 3_600_000
 const slots = new WeakMap<AnyWorkflow, EvalSlot>()
 
 /** `agw eval run` and `agw eval compare` (concept §6). They need the runtime, which exists after them: `wireEval`. */
-export function createEvalWorkflows(suites: Suites, options: EvalRunOptions = {}): HostWorkflow[] {
+export function createEvalWorkflows(suites: Suites, options: EvalRunOptions): HostWorkflow[] {
   const slot = new EvalSlot()
   const entries = [createEvalRun(slot, suites, options), createEvalCompare(slot, suites)]
   for (const entry of entries) slots.set(entry.workflow, slot)
@@ -44,12 +44,9 @@ export function wireEval(options: {
   /** Workflows another process serves (the runtime's `foreign`): replayed and scored here, driven there. */
   foreign?: readonly AnyWorkflow[]
   env?: Record<string, string | undefined>
-  logger?: Logger
+  logger: Logger
 }): EvalWiring {
-  const logger = options.logger ?? {
-    warn: (message, meta) => console.warn(`[agw-eval] ${message}`, meta ?? ''),
-    error: (message, meta) => console.error(`[agw-eval] ${message}`, meta ?? ''),
-  }
+  const logger = options.logger
   const roots = new Set<string | undefined>()
   for (const entry of options.workflows) {
     const slot = slots.get(entry.workflow)

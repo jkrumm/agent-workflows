@@ -7,9 +7,9 @@ expensive work **at admission, never mid-run**.
 ```ts
 import { runawayCap, walletGate } from '@agent-workflows/limits'
 
-const cap = runawayCap({ connectionString, schema: 'agw', onDecision })
-const wallet = walletGate({ workflows: ['optional.scan'], onDecision })
-const runtime = new Runtime({ connectionString, workflows, middleware: [wallet, cap] })
+const cap = runawayCap({ connectionString, schema: 'agw', logger, onDecision })
+const wallet = walletGate({ workflows: ['optional.scan'], logger, onDecision })
+const runtime = new Runtime({ connectionString, workflows, logger, middleware: [wallet, cap] })
 // on shutdown, after runtime.close():
 await cap.close()
 ```
@@ -159,7 +159,7 @@ Both rules report what they saw through `onDecision(decision)`, for the record m
 
 A sink that throws or rejects is logged at `error` (`onDecision threw; ignored`) and never refuses, admits or fails
 anything. Refusals and exceeded caps are also logged at `warn` through the runtime's `Logger` shape (`logger`
-option; default console, prefixed `[agw-limits]`).
+option, required).
 
 ## Tests
 

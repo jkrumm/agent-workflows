@@ -6,6 +6,7 @@ import { loadConfig } from '../src/config.ts'
 import { factorySignals, SIGNAL_REPO, SIGNAL_SOURCE } from '../src/workflows/retrospective/signals.ts'
 import { ToolGate } from '../src/tool-gate/index.ts'
 import { createWorkflows, fingerprintWorkflows, servedWorkflows } from '../src/workflows/index.ts'
+import { silentLogger } from '@agent-workflows/testing/pg'
 
 const base = { AGW_API_SECRET: 'x'.repeat(40), AGW_MACHINE: 'm', AGW_PG_URL: 'postgres://u@h/d' }
 
@@ -29,13 +30,13 @@ describe('registration', () => {
   }
 
   test('without the retro deps the host serves what it did before', async () => {
-    const ids = (await createWorkflows({ registry, toolGate })).map((w) => w.workflow.id)
+    const ids = (await createWorkflows({ logger: silentLogger(), registry, toolGate })).map((w) => w.workflow.id)
     expect(ids).not.toContain('retrospective')
     expect(ids.some((id) => id.startsWith('learnings.'))).toBe(false)
   })
 
   test('with them: the learnings commands and the retrospective, which runs the retrospective agent on its own route', async () => {
-    const entries = await createWorkflows({ registry, toolGate, retro: stub })
+    const entries = await createWorkflows({ logger: silentLogger(), registry, toolGate, retro: stub })
     const ids = entries.map((w) => w.workflow.id)
     expect(ids).toEqual(
       expect.arrayContaining([
@@ -50,7 +51,7 @@ describe('registration', () => {
   })
 
   test('the retrospective is told each agent once per workflow', async () => {
-    const entries = await createWorkflows({ registry, toolGate })
+    const entries = await createWorkflows({ logger: silentLogger(), registry, toolGate })
     for (const [id, served] of servedWorkflows(entries)) {
       expect(new Set(served.agents).size).toBe(served.agents.length)
       expect(served.version).toBe(entries.find((entry) => entry.workflow.id === id)?.workflow.version as string)

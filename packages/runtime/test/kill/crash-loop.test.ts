@@ -3,7 +3,7 @@ import { afterAll, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { Pool } from 'pg'
 import { Runtime } from '../../src/index.ts'
-import { freshSchema, PG_URL } from '@agent-workflows/testing/pg'
+import { freshSchema, PG_URL, silentLogger } from '@agent-workflows/testing/pg'
 import { poison } from './crash-worker.ts'
 
 const db = freshSchema('crash')
@@ -15,10 +15,22 @@ afterAll(async () => {
 })
 
 test('a step that kills the process on every boot reaches the drive cap and the run fails as crash_loop', async () => {
-  const starter = new Runtime({ connectionString: PG_URL, schema: db.schema, workflows: [poison], journalPoolSize: 1 })
+  const starter = new Runtime({
+    logger: silentLogger(),
+    connectionString: PG_URL,
+    schema: db.schema,
+    workflows: [poison],
+    journalPoolSize: 1,
+  })
   await starter.open()
   await starter.close()
-  const reader = new Runtime({ connectionString: PG_URL, schema: db.schema, workflows: [poison], journalPoolSize: 1 })
+  const reader = new Runtime({
+    logger: silentLogger(),
+    connectionString: PG_URL,
+    schema: db.schema,
+    workflows: [poison],
+    journalPoolSize: 1,
+  })
   const { runId } = await reader.start(poison, {}, { purpose: 'eval' })
 
   let boots = 0

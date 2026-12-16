@@ -14,7 +14,7 @@ import { readSuite } from '../src/workflows/eval/suites.ts'
 import { hostModules, suitesOf } from '../src/workflows/index.ts'
 import { rejection, until } from './support.ts'
 import { testPlatform } from '@agent-workflows/testing/platform'
-import { freshSchema, inspector, testRuntime } from '@agent-workflows/testing/pg'
+import { freshSchema, inspector, testRuntime, silentLogger } from '@agent-workflows/testing/pg'
 
 const HOST_SUITES = suitesOf(await hostModules())
 
@@ -51,7 +51,7 @@ const target: HostWorkflow = {
 let rt: Runtime
 let platform: ReturnType<typeof testPlatform>
 let wiring: ReturnType<typeof wireEval>
-const evals = createEvalWorkflows(HOST_SUITES, { env, tmpRoot })
+const evals = createEvalWorkflows(HOST_SUITES, { logger: silentLogger(), env, tmpRoot })
 const evalRun = evals[0]?.workflow as NonNullable<(typeof evals)[0]>['workflow']
 
 beforeAll(async () => {
@@ -73,7 +73,7 @@ beforeAll(async () => {
     workflows: [target, ...evals].map((e) => e.workflow),
     middleware: platform.middleware,
   })
-  wiring = wireEval({ runtime: rt, workflows: [target, ...evals], env })
+  wiring = wireEval({ logger: silentLogger(), runtime: rt, workflows: [target, ...evals], env })
   await rt.open()
   wiring.start()
 })
@@ -355,7 +355,7 @@ describe("the scorers' judge", () => {
       }),
       summary: 'fake research that judges',
     }
-    const ownEvals = createEvalWorkflows(HOST_SUITES, { env, tmpRoot })
+    const ownEvals = createEvalWorkflows(HOST_SUITES, { logger: silentLogger(), env, tmpRoot })
     const eplatform = testPlatform(edb.schema)
     const ert: Runtime = testRuntime({
       schema: edb.schema,
@@ -363,7 +363,7 @@ describe("the scorers' judge", () => {
       middleware: eplatform.middleware,
       judge: scorerJudge({ registry, workflows: capWorkflows, runtime: () => ert }),
     })
-    const ewiring = wireEval({ runtime: ert, workflows: [judged, ...ownEvals], env })
+    const ewiring = wireEval({ logger: silentLogger(), runtime: ert, workflows: [judged, ...ownEvals], env })
     await ert.open()
     try {
       const run = ownEvals[0]?.workflow as NonNullable<(typeof ownEvals)[0]>['workflow']

@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { z } from 'zod'
 import { defineWorkflow, IdempotencyConflict } from '../src/index.ts'
 import type { Socket } from 'bun'
-import { freshSchema, inspector, PG_URL, testRuntime, until } from '@agent-workflows/testing/pg'
+import { freshSchema, inspector, PG_URL, testRuntime, until, silentLogger } from '@agent-workflows/testing/pg'
 
 const db = freshSchema('getrun')
 const sql = inspector(db.schema)
@@ -246,7 +246,13 @@ describe('ping is bounded', () => {
   test('a stalled query rejects within the bound and its connection is destroyed, not parked on the pool', async () => {
     const proxy = stallableProxy()
     const { Runtime } = await import('../src/index.ts')
-    const rt = new Runtime({ connectionString: proxy.url, schema: db.schema, workflows: [ok], journalPoolSize: 2 })
+    const rt = new Runtime({
+      logger: silentLogger(),
+      connectionString: proxy.url,
+      schema: db.schema,
+      workflows: [ok],
+      journalPoolSize: 2,
+    })
     await rt.open()
     try {
       await rt.ping()

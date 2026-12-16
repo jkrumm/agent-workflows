@@ -719,7 +719,7 @@ export function hostProcess(config: HostConfig, door?: ImageDoorOptions): Proces
     reads: () => ({ ...(fleet ? fleetOperations(fleet.fleet) : {}), ...reviewOps }),
     jobs({ runtime, workflows, env, onClose, logger }) {
       // Eval runs reach the runtime before it opens (recovery may resume one); drift scores sampled production runs.
-      const evalJobs = wireEval({ runtime, workflows: [...workflows], foreign, env })
+      const evalJobs = wireEval({ runtime, workflows: [...workflows], foreign, env, logger })
       onClose(() => evalJobs.close())
       return {
         start() {

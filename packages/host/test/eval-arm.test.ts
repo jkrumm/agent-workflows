@@ -12,7 +12,7 @@ import { defineWorkflow, type Runtime, type ScoreJudge, WorkflowError } from '@a
 import { FakeAgentHost } from '@agent-workflows/testing/agent-host'
 import { z } from 'zod'
 import { testPlatform } from '@agent-workflows/testing/platform'
-import { freshSchema, inspector, testRuntime } from '@agent-workflows/testing/pg'
+import { freshSchema, inspector, testRuntime, silentLogger } from '@agent-workflows/testing/pg'
 import { createCapabilityWorkflows } from '../src/capability-runs.ts'
 import { scorerJudge } from '../src/judge.ts'
 import type { HostWorkflow } from '../src/operations.ts'
@@ -79,7 +79,11 @@ const target = defineWorkflow({
   },
 })
 
-const evals = createEvalWorkflows(new Map([['armcase', 'plain' as const]]), { env, tmpRoot: join(root, 'tmp') })
+const evals = createEvalWorkflows(new Map([['armcase', 'plain' as const]]), {
+  logger: silentLogger(),
+  env,
+  tmpRoot: join(root, 'tmp'),
+})
 const evalRun = (evals[0] as HostWorkflow).workflow
 const workflows: HostWorkflow[] = [{ workflow: target }, { workflow: leaf, internal: true }, ...evals]
 
@@ -104,7 +108,7 @@ beforeAll(async () => {
       runtime: () => rt,
     }),
   })
-  wiring = wireEval({ runtime: rt, workflows, env })
+  wiring = wireEval({ logger: silentLogger(), runtime: rt, workflows, env })
   await rt.open()
   wiring.start()
 })

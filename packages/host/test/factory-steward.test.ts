@@ -11,7 +11,7 @@ import {
 import { runawayCap } from '@agent-workflows/limits'
 import { seedRuns } from '../../limits/test/support.ts'
 import { FakeAgentHost } from '@agent-workflows/testing/agent-host'
-import { freshSchema, inspector, PG_URL, testRuntime } from '@agent-workflows/testing/pg'
+import { freshSchema, inspector, PG_URL, testRuntime, silentLogger } from '@agent-workflows/testing/pg'
 import { loadAgentDefinitions } from '../src/agents.ts'
 import { hostRunawayCap } from '../src/boot.ts'
 import type { ToolGrant } from '../src/tool-gate/index.ts'
@@ -177,8 +177,8 @@ describe('the runaway cap', () => {
   for (const id of ['factory-steward', 'factory-errand'])
     test(`${id}: 200 done calls of 3 s do not stop an agent run of ten minutes`, async () => {
       await seedRuns(sql.pool, db.schema, id, history)
-      const judged = hostRunawayCap({ connectionString: PG_URL, schema: db.schema })
-      const learned = runawayCap({ connectionString: PG_URL, schema: db.schema })
+      const judged = hostRunawayCap({ logger: silentLogger(), connectionString: PG_URL, schema: db.schema })
+      const learned = runawayCap({ logger: silentLogger(), connectionString: PG_URL, schema: db.schema })
       try {
         const tenMinutes = 10 * 60 * 1000
         expect((await learned.caps(id)).values.wallMs).toBeLessThan(tenMinutes)
@@ -202,7 +202,7 @@ describe('the runaway cap', () => {
       expect(values.wallMs).toBeGreaterThan(series.wallMs)
       expect(values.steps).toBeGreaterThan(series.steps)
     }
-    const fresh = hostRunawayCap({ connectionString: PG_URL, schema: db.schema })
+    const fresh = hostRunawayCap({ logger: silentLogger(), connectionString: PG_URL, schema: db.schema })
     try {
       roomFor((await fresh.caps('podcast')).values)
     } finally {
@@ -214,7 +214,7 @@ describe('the runaway cap', () => {
       'podcast',
       Array.from({ length: 20 }, () => ({ cost: 2, tokens: 1_500_000, wallMs: 5 * 60_000, steps: 27 })),
     )
-    const judged = hostRunawayCap({ connectionString: PG_URL, schema: db.schema })
+    const judged = hostRunawayCap({ logger: silentLogger(), connectionString: PG_URL, schema: db.schema })
     try {
       const caps = await judged.caps('podcast')
       expect(caps.basis.tree).toMatchObject({ kind: 'learned', sample: 20 })
@@ -231,7 +231,7 @@ describe('the runaway cap', () => {
       'telemetry-review',
       Array.from({ length: 20 }, () => ({ cost: 0, tokens: 0, wallMs: 50, steps: 1 })),
     )
-    const judged = hostRunawayCap({ connectionString: PG_URL, schema: db.schema })
+    const judged = hostRunawayCap({ logger: silentLogger(), connectionString: PG_URL, schema: db.schema })
     try {
       expect((await judged.caps('telemetry-review')).values.cost).toBe(2)
       expect((await judged.caps('telemetry-review.unknown')).values.cost).toBe(Number.POSITIVE_INFINITY)

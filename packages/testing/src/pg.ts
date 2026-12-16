@@ -46,8 +46,15 @@ export function captureLogger(): Logger & { lines: LogLine[] } {
   }
 }
 
+/** A logger that discards every line; `captureLogger` records them for a test that asserts on the log. */
+export function silentLogger(): Logger {
+  return { warn: () => {}, error: () => {} }
+}
+
 /** Fast ticks for tests. */
-export function testRuntime(options: Omit<RuntimeOptions, 'connectionString'> & { schema: string }): Runtime {
+export function testRuntime(
+  options: Omit<RuntimeOptions, 'connectionString' | 'logger'> & { schema: string; logger?: Logger },
+): Runtime {
   return new Runtime({
     connectionString: PG_URL,
     recoveryIntervalMs: 100,
@@ -56,6 +63,7 @@ export function testRuntime(options: Omit<RuntimeOptions, 'connectionString'> & 
     bodyGraceMs: 200,
     journalPoolSize: 4,
     maxConcurrentRuns: 8,
+    logger: silentLogger(),
     ...options,
   })
 }

@@ -11,7 +11,7 @@ export type PlatformOptions = {
   /** The runtime's connection string and schema: the middleware writes the run-record columns of its journal. */
   connectionString: string
   schema?: string
-  logger?: Logger
+  logger: Logger
   fingerprint: FingerprintSource
   /** Where an agent step's session counters come from (the agent host); without one only step outcomes are counted. */
   friction?: FrictionSource
@@ -37,17 +37,12 @@ export type Platform = {
   close(): Promise<void>
 }
 
-const consoleLogger: Logger = {
-  warn: (message, meta) => console.warn(`[agw-middleware] ${message}`, meta ?? ''),
-  error: (message, meta) => console.error(`[agw-middleware] ${message}`, meta ?? ''),
-}
-
 /**
  * The platform layer every workflow runs inside: purpose, fingerprint, run record, telemetry (list order: friction
  * writes the counters the record reads; the record annotates the run span before telemetry ends it), plus the usage outbox the host flushes.
  */
 export function platformMiddleware(options: PlatformOptions): Platform {
-  const logger = options.logger ?? consoleLogger
+  const logger = options.logger
   const db = new JournalDb({ connectionString: options.connectionString, schema: options.schema, poolSize: 2 }, logger)
   const telemetry = new Telemetry({ ...options.telemetry, logger })
   const ownsTransport = options.usage?.transport === undefined

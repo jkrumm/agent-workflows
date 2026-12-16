@@ -7,5 +7,5 @@ import { createEvalWorkflows } from './index.ts'
  */
 export default defineWorkflowModule({
   id: 'eval',
-  create: (_deps, { suites }) => (suites.size ? createEvalWorkflows(suites) : []),
+  create: (deps, { suites }) => (suites.size ? createEvalWorkflows(suites, { logger: deps.logger }) : []),
 })

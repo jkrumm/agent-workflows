@@ -8,7 +8,7 @@ import { resolve } from 'node:path'
 import { Pool } from 'pg'
 import { Runtime } from '../../src/index.ts'
 import { migrate } from '../../src/migrate.ts'
-import { freshSchema, PG_URL } from '@agent-workflows/testing/pg'
+import { freshSchema, PG_URL, silentLogger } from '@agent-workflows/testing/pg'
 import { killWorkflows } from './workflows.ts'
 import { HARNESS_SQL } from './world.ts'
 
@@ -97,7 +97,13 @@ async function runScenario(s: Scenario): Promise<Ledger> {
   await pool.query(HARNESS_SQL(db.schema))
 
   const { main } = killWorkflows(null, { version: 'v1', withAudit: false, effectWindowMs: 0, childMs: 0 })
-  const starter = new Runtime({ connectionString: PG_URL, schema: db.schema, workflows: [main], journalPoolSize: 1 })
+  const starter = new Runtime({
+    logger: silentLogger(),
+    connectionString: PG_URL,
+    schema: db.schema,
+    workflows: [main],
+    journalPoolSize: 1,
+  })
   const runIds: string[] = []
   for (let i = 0; i < (s.runs ?? 1); i++) runIds.push((await starter.start(main, {}, { purpose: 'eval' })).runId)
   await starter.close()

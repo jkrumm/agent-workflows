@@ -6,6 +6,7 @@ import { ToolGate } from '../../../../host/src/tool-gate/index.ts'
 import { buildWorkflows, discoverWorkflowModules } from '../../../../host/src/workflows/registry.ts'
 import { testConfig } from '../../../test/support.ts'
 import type { ProduceModuleDeps } from './module.ts'
+import { silentLogger } from '@agent-workflows/testing/pg'
 
 // The audio process's tree as the host's registry builds it: `podcast.produce` internal, `podcast-publish` a command,
 // and the room (a `last`-phase module) handed `podcast.produce` as a peer.
@@ -18,6 +19,7 @@ describe('podcast-produce module', () => {
   test('registers the internal child and the public follow-up; the room finds the child among its peers', async () => {
     const modules = await discoverWorkflowModules(join(import.meta.dir, '..'))
     const deps: ProduceModuleDeps = {
+      logger: silentLogger(),
       registry,
       toolGate,
       journal,
@@ -35,6 +37,8 @@ describe('podcast-produce module', () => {
 
   test('fails at build without the journal', async () => {
     const { default: module } = await import('./module.ts')
-    expect(() => module.create({ registry, toolGate }, { peers: [], suites: [] } as never)).toThrow('journal')
+    expect(() =>
+      module.create({ logger: silentLogger(), registry, toolGate }, { peers: [], suites: [] } as never),
+    ).toThrow('journal')
   })
 })

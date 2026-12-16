@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AnyWorkflow, Runtime } from '@agent-workflows/runtime'
 import { type FakeGateway, geminiAudio, startFakeGateway } from '@agent-workflows/testing/gateway'
-import { captureLogger, freshSchema, inspector, testRuntime } from '@agent-workflows/testing/pg'
+import { captureLogger, freshSchema, inspector, testRuntime, silentLogger } from '@agent-workflows/testing/pg'
 import { testPlatform } from '@agent-workflows/testing/platform'
 import { fakeMedia, silentLog, testDeps } from '../../audio/test/support.ts'
 import { createSpeechRoundtrip } from '../../audio/src/workflows/speech-roundtrip/index.ts'
@@ -77,6 +77,7 @@ describe('agw eval run speech-roundtrip, on two runtimes', () => {
     const elsewhere = await discoverForeignModules(AUDIO_DIR)
     const foreign = foreignWorkflows(elsewhere)
     const evals = createEvalWorkflows(suitesOf([...(await hostModules()), ...elsewhere]), {
+      logger: silentLogger(),
       env: { AGW_DRIFT_RATE: '0' },
     })
     evalRun = evals[0]?.workflow as AnyWorkflow
@@ -108,7 +109,13 @@ describe('agw eval run speech-roundtrip, on two runtimes', () => {
       middleware: hostPlatform.middleware,
     })
     audio = testRuntime({ schema: db.schema, workflows: [entry.workflow], middleware: audioPlatform.middleware })
-    wiring = wireEval({ runtime: host, workflows: [...evals], foreign, env: { AGW_DRIFT_RATE: '0' } })
+    wiring = wireEval({
+      logger: silentLogger(),
+      runtime: host,
+      workflows: [...evals],
+      foreign,
+      env: { AGW_DRIFT_RATE: '0' },
+    })
     await host.open()
     await audio.open()
     wiring.start()
@@ -278,6 +285,7 @@ describe('a case run of a workflow another process serves', () => {
     const elsewhere = await discoverForeignModules(AUDIO_DIR)
     const foreign = foreignWorkflows(elsewhere)
     const evals = createEvalWorkflows(suitesOf([...(await hostModules()), ...elsewhere]), {
+      logger: silentLogger(),
       env: { AGW_DRIFT_RATE: '0' },
       notClaimedMs: options.notClaimedMs ?? 600_000,
     })
@@ -298,7 +306,13 @@ describe('a case run of a workflow another process serves', () => {
       middleware: hostPlatform.middleware,
     })
     const audio = testRuntime({ schema: own.schema, workflows: [served], middleware: audioPlatform.middleware })
-    const wiring = wireEval({ runtime: host, workflows: [...evals], foreign, env: { AGW_DRIFT_RATE: '0' } })
+    const wiring = wireEval({
+      logger: silentLogger(),
+      runtime: host,
+      workflows: [...evals],
+      foreign,
+      env: { AGW_DRIFT_RATE: '0' },
+    })
     await host.open()
     if (options.audio !== 'down') await audio.open()
     wiring.start()

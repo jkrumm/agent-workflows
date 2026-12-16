@@ -21,7 +21,7 @@ const review = defineWorkflow({
   },
 })
 
-const runtime = new Runtime({ connectionString, workflows: [review], host, middleware })
+const runtime = new Runtime({ connectionString, workflows: [review], host, logger, middleware })
 await runtime.open()
 const { runId } = await runtime.start(review, { pr: 42 }, { purpose: 'prod' })
 const result = await runtime.wait(runId)

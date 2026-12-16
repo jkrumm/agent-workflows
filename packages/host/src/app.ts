@@ -64,7 +64,7 @@ export interface HostOptions {
   healthTimeoutMs?: number
   /** Opens the server span of one request (`Telemetry.serverSpan`); absent, no request is traced. */
   serverSpan?: Telemetry['serverSpan']
-  logger?: Logger
+  logger: Logger
 }
 
 export interface Host {
@@ -74,11 +74,6 @@ export interface Host {
 }
 
 type Document = Record<string, unknown>
-
-const consoleLogger: Logger = {
-  warn: (message, meta) => console.warn(`[agw-host] ${message}`, meta ?? ''),
-  error: (message, meta) => console.error(`[agw-host] ${message}`, meta ?? ''),
-}
 
 /** The host's own envelopes (auth, contract, readiness) are never `defined`: only errors a procedure declares are. */
 const json = (status: number, code: string, message: string, data?: unknown) =>
@@ -121,7 +116,7 @@ export function createHost(options: HostOptions): Host {
   assertSecret(options.secret)
   const { runtime, registry, secret } = options
   const store = options.store ?? runtimeRunStore(runtime)
-  const logger = options.logger ?? consoleLogger
+  const logger = options.logger
   const isOpen = options.isOpen ?? (() => true)
 
   const deps = { runtime, store, logger }

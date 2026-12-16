@@ -1,5 +1,5 @@
 import { AdmissionRefused, type Logger, type Middleware, type RunPreArgs } from '@agent-workflows/runtime'
-import { consoleLogger, type DecisionSink, isolatedSink, type WalletDecision } from './decision.ts'
+import { type DecisionSink, isolatedSink, type WalletDecision } from './decision.ts'
 import { defaultSnapshotPath, type SpendSource, snapshotSpendSource } from './spend.ts'
 
 export const WALLET_THRESHOLD_USD_DEFAULT = 400
@@ -14,7 +14,7 @@ export type WalletGateOptions = {
   /** Refuse while now is before this; null for no pause. Default null: no env switch, a pause is set by the caller. */
   pausedUntil?: Date | null
   now?: () => Date
-  logger?: Logger
+  logger: Logger
   onDecision?: DecisionSink
 }
 
@@ -25,7 +25,7 @@ export type WalletGateOptions = {
  */
 export function walletGate(options: WalletGateOptions): Middleware {
   const workflows = new Set(options.workflows)
-  const logger = options.logger ?? consoleLogger
+  const logger = options.logger
   const env = walletEnv(process.env, logger)
   const spend = options.spend ?? snapshotSpendSource({ path: env.snapshotPath })
   const thresholdUsd = validThreshold(options.thresholdUsd, env.thresholdUsd, logger)
@@ -101,7 +101,7 @@ function validPause(option: Date | null | undefined, logger: Logger): Date | nul
 /**
  * `AGW_WALLET_THRESHOLD_USD` (a number ≥ 0; anything else → a warning and 400), `AGW_WALLET_SNAPSHOT` (path).
  */
-export function walletEnv(env: Record<string, string | undefined>, logger: Logger = consoleLogger): WalletEnv {
+export function walletEnv(env: Record<string, string | undefined>, logger: Logger): WalletEnv {
   const rawThreshold = env.AGW_WALLET_THRESHOLD_USD?.trim()
   const threshold = Number(rawThreshold)
   const valid = Number.isFinite(threshold) && threshold >= 0

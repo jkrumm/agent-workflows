@@ -20,7 +20,7 @@ import { TOOL_BUDGET } from '../src/workflows/research/prompts.ts'
 import { ResearchInput, ResearchOutput, type ResearchResult } from '../src/workflows/research/schema.ts'
 import { researchScorer } from '../src/workflows/research/scorer.ts'
 import { evidence, researchGrant } from '../src/workflows/research/tools.ts'
-import { freshSchema, inspector, testRuntime } from '@agent-workflows/testing/pg'
+import { freshSchema, inspector, testRuntime, silentLogger } from '@agent-workflows/testing/pg'
 
 const db = freshSchema('research')
 const sql = inspector(db.schema)
@@ -125,7 +125,7 @@ const draft = (citations: { claim: string; url: string }[]) =>
   })
 
 const workflows = createResearchWorkflows(
-  { registry: {} as HostRegistry, toolGate: gate },
+  { logger: silentLogger(), registry: {} as HostRegistry, toolGate: gate },
   { ledger, agentBackoffMs: 10 },
 )
 const research = workflows[0]?.workflow as NonNullable<(typeof workflows)[0]>['workflow']
@@ -696,7 +696,7 @@ describe('follow-up on a finished report', () => {
 
   test('a host without a run journal says so, not that the run does not exist', async () => {
     const memory = createResearchWorkflows(
-      { registry: {} as HostRegistry, toolGate: gate },
+      { logger: silentLogger(), registry: {} as HostRegistry, toolGate: gate },
       { ledger: memoryToolLedger() },
     )
     const wf = memory[0]?.workflow as NonNullable<(typeof memory)[0]>['workflow']
