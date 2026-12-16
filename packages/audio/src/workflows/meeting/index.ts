@@ -1,10 +1,11 @@
 import { isAbsolute } from 'node:path'
 import type { HostWorkflow } from '@agent-workflows/host'
-import { type CallContext, defineWorkflow, type Logger, type StepScope } from '@agent-workflows/runtime'
+import { defineWorkflow, type Logger, type StepScope } from '@agent-workflows/runtime'
 import { z } from 'zod'
 import { type ChunkReport, MEETING_STT_ROUTE, type TrackSegment, transcribeTrack } from '../../meeting/transcribe.ts'
 import { demoteBriefNames, type MeetingSegment, mergeTurns, speakingTime, type Track } from '../../meeting/turns.ts'
 import { stepsTraced } from '../../run/index.ts'
+import type { CallOf } from '../../capability-call.ts'
 import { createAudioScope } from '../../scope.ts'
 import type { AudioDeps } from '../../scope.ts'
 import { folderOf, type VoiceLibrary } from '../../voices/library.ts'
@@ -80,13 +81,8 @@ const MeetingRecord = z.object({
 })
 type MeetingRecordValue = z.output<typeof MeetingRecord>
 
-/** The `meeting.record` capability, structurally: called in-process, its usage on the `record` step. */
-export type RecordCall = {
-  call(
-    input: { turns: { speaker: string; start: number; text: string }[] },
-    context: CallContext,
-  ): Promise<MeetingRecordValue>
-}
+/** The `meeting.record` capability, called in-process, its usage on the `record` step. */
+export type RecordCall = CallOf<'meeting.record'>
 
 export const MeetingOutput = z.object({
   record: MeetingRecord.nullable().describe(

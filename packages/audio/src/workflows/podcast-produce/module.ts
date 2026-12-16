@@ -2,7 +2,7 @@ import type { HostDeps } from '../../../../host/src/workflows/index.ts'
 import { defineWorkflowModule } from '../../../../host/src/workflows/registry.ts'
 import type { AudioDeps } from '../../scope.ts'
 import type { Queryable } from '../podcast/history.ts'
-import { type CoverCall, createProduceWorkflows } from './index.ts'
+import { createProduceWorkflows } from './index.ts'
 import { postgresProduceJournal } from './journal.ts'
 import { createPublishWorkflow } from './publish.ts'
 
@@ -25,11 +25,10 @@ export default defineWorkflowModule({
       throw new Error('podcast-produce module: the process must pass `journal` ({ db, schema }) in its deps')
     if (!audio) throw new Error("podcast-produce module: the process must pass `audio` (the lanes' deps) in its deps")
     const produceJournal = postgresProduceJournal(journal.db, journal.schema)
-    const cover = deps.registry.capabilities.find((c) => c.id === 'image.generate') as unknown as CoverCall | undefined
     const { produce, unit } = createProduceWorkflows({
       journal: produceJournal,
       audio,
-      ...(cover ? { cover } : {}),
+      cover: deps.registry.get('image.generate'),
       ...(logger ? { logger } : {}),
     })
     const publish = createPublishWorkflow({ journal: produceJournal, ...(logger ? { logger } : {}) })
