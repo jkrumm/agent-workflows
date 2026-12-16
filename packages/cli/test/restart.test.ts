@@ -210,6 +210,20 @@ describe('a start whose answer is lost', () => {
     }
   })
 
+  test('a start refused as not run until the bound is spent carries no may-have-started hint', async () => {
+    const host = await startFakeHost({ notRun: 1000 })
+    try {
+      const result = await agw(sandbox({ deploying: true }), host.url, deploy, {
+        AGW_API_SECRET: host.secret,
+        AGW_RESTART_WAIT_S: '1',
+      })
+      expect(result.code).toBe(7)
+      expect(lastJson(result.stderr).error.hint ?? '').not.toContain('may have started')
+    } finally {
+      await host.stop()
+    }
+  })
+
   test('a 500 is the request failing, not a restart: no retry, and the agent still gets the key to retry with', async () => {
     const host = await startFakeHost()
     try {
