@@ -21,7 +21,7 @@ holds their TTS requests to `TTS_CONCURRENCY`, as legacy's `synthConcurrent` did
 |-|-|-|-|
 | `plan` | code | fatal | turns (`turnsForSynthesis`: host voice, dense-turn pacing, delivery style per turn), units (`unitsForMultiSpeaker` ≤ `PODCAST_MULTISPEAKER_MAX_CHARS`, never across a segment; one per turn on the ElevenLabs lane), the segmentation lint, the track number, the date, the Audiobookshelf file name. Fixed for the run |
 | `synth` | workflow | fatal | one `podcast.produce.unit` child per unit: one TTS request on a priced audio scope (`synthMultiSpeaker`, or `synthReplicateChunk` per turn), legacy's retry-once rules, the PCM stored in the artifact store before the child's step ends. A failed child fails the run |
-| `cover` | code | best-effort | `image.generate` in-process, 1024², medium quality; runs beside the synth fan-out. Null without the capability, when not requested, or on failure |
+| `cover` | code | best-effort | `image.generate` in-process, 1024², medium quality; runs beside the synth fan-out. Null when not requested or on failure; the module fails at boot when the registry lacks `image.generate` |
 | `master` | code | fatal | per-host loudness to −20 LUFS (a multi-speaker unit levels as one `AB` group), gapped concat (380 ms, 160 ms before a ≤ 6-word interjection), one chapter per segment, `loudnorm I=-16:TP=-1.5:LRA=11`, ID3v2.3 with the cover, 44.1 kHz mono MP3 |
 | `publish` | effect | best-effort | Audiobookshelf upload → scan → poll → patch. Never fails the run: `publish {requested, ok, error}`, `abs` null on failure |
 | `notify` | effect | best-effort | the ntfy message (`POST <NTFY_URL>/updates`), only with `NTFY_URL` and `NTFY_TOKEN` set and never for purpose `eval` |
