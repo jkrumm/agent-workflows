@@ -53,7 +53,9 @@
   <!-- A fail-closed launch (exit 78) or a refused start retries at this pace, not in a tight loop. -->
   <key>ThrottleInterval</key>
   <integer>30</integer>
-  <!-- SIGTERM closes the listener and lets open streams finish for up to 100 s; the gateway exits within 112 s, SIGKILL only after 120 s. -->
+  <!-- SIGTERM closes the listener and lets open streams finish for up to 45 s; the gateway's own backstop is 57 s.
+       launchd holds a user agent to 60 s whatever this says (measured 2026-12-16); deploy.sh reads this value to bound
+       its wait for the unload. -->
   <key>ExitTimeOut</key>
   <integer>120</integer>
 

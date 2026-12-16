@@ -12,10 +12,13 @@ const IDLE_TIMEOUT_S = 255
 /** Above `sttMaxUploadBytes`: the transcription door's uploads pass through here too. */
 const MAX_REQUEST_BODY_BYTES = 128 * 1024 * 1024
 
-// SIGTERM to exit stays under the plist's ExitTimeOut (120 s): drain 100 s, flush 5 s, spans 2 s. The listener closes at SIGTERM, streams in flight finish.
-const DRAIN_MS = 100_000
-const FLUSH_MS = 5000
-const SPANS_MS = 2000
+// launchd kills a user agent 60 s after SIGTERM, whatever the plist's ExitTimeOut says: drain, flush, spans and the
+// backstop all stay under it. The listener closes at SIGTERM, streams in flight finish within the drain, the rest are cut.
+export const DRAIN_MS = 45_000
+export const FLUSH_MS = 5000
+export const SPANS_MS = 2000
+/** The backstop of a shutdown that hangs (main.ts): above the drain, flush and spans, under launchd's kill. */
+export const HARD_EXIT_MS = DRAIN_MS + 12_000
 
 export interface GatewayServerOptions {
   port: number
@@ -36,7 +39,7 @@ export interface GatewayServerOptions {
 
 export interface GatewayServer {
   port: number
-  /** Stops accepting, lets streams finish, flushes, closes the ledger. Resolves within 107 s. */
+  /** Stops accepting, lets streams finish, flushes, closes the ledger. Resolves within DRAIN_MS + FLUSH_MS + SPANS_MS. */
   shutdown(): Promise<void>
 }
 
