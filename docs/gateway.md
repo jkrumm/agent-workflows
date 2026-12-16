@@ -52,6 +52,14 @@ decoded. A caller that hangs up cancels the upstream, so nobody pays for the res
 upstream timeout is the agent-limits hang guard: 30 minutes of silence, never a cap on a long stream. No body rewriting, no format translation: the cache
 traps CLIProxyAPI falls into (`system` reshaped, `cache_control` injected, JSON re-marshalled) cannot happen.
 
+### The model list cache
+
+A 200 answer of `GET /anthropic/v1/models` (and `/models/<id>`) is served from the gateway's memory for 30 minutes per
+url and per value of `accept`, `accept-encoding`, `anthropic-version` and `anthropic-beta`: IU takes about 2.5 s for a
+list that is the same for every caller. A hit carries its own `x-agw-request-id` and the span attribute
+`agw.gateway.cache=hit`. A request with `if-none-match`, `if-modified-since` or `range`, a non-200 answer, an answer cut
+mid-body and one over 1 MiB are not cached, at most 32 answers are held, and a restart empties it.
+
 **Model aliases.** `sonnet`, `haiku`, `opus` resolve to the current concrete id from `packages/routes`, the one place
 model ids live. This is the only body edit, made on the `model` field of a parsed copy only when the id is an alias;
 a concrete id passes untouched. agw routes keep owning roles (which family a seat uses).

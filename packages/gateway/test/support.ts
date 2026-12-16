@@ -111,7 +111,7 @@ export function harness(input: {
   hangGuardMs?: number
   ledgerPath?: string
   drainMs?: number
-  /** The pools' clock: moves a refusal's mark to its expiry. */
+  /** The pools' and the model cache's clock: moves a refusal's mark or a cached list to its expiry. */
   now?: () => Date
 }): Harness {
   const dir = tempDir()
@@ -154,6 +154,7 @@ export function harness(input: {
     anthropicBase: input.anthropic.url,
     machine: 'test-machine',
     ...(input.hangGuardMs === undefined ? {} : { hangGuardMs: input.hangGuardMs }),
+    ...(input.now ? { now: () => input.now!().getTime() } : {}),
   })
   const reconciler = new Reconciler({
     registry: [],

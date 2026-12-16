@@ -2008,6 +2008,143 @@ describe('the model catalog', () => {
     expect((await gw.call('/anthropic/v1/models/%2e%2e/%2e%2e/admin')).status).toBe(404)
     expect(iu.seen).toHaveLength(0)
   })
+
+  const get = async (gw: Harness, path: string, headers: Record<string, string> = {}) => {
+    const response = await gw.call(path, { headers })
+    return { response, text: await response.text() }
+  }
+
+  test('a 200 answer is served again from the cache: one upstream call, its own request id, no row, no pick', async () => {
+    const exporter = new InMemorySpanExporter()
+    const telemetry = createTelemetry({ env: {}, logger: silentLogger(), exporter, scheduledDelayMillis: 1 })
+    iu.reply(() => Response.json(catalog, { headers: { 'set-cookie': 'a=b' } }))
+    const gw = start({ registry: [pool('iu')], telemetry })
+    const first = await get(gw, '/anthropic/v1/models')
+    const second = await get(gw, '/anthropic/v1/models')
+    expect(iu.seen).toHaveLength(1)
+    expect(JSON.parse(second.text)).toEqual(catalog)
+    expect(second.response.status).toBe(200)
+    expect(second.response.headers.get('content-type')).toBe(first.response.headers.get('content-type'))
+    expect(second.response.headers.get('set-cookie')).toBeNull()
+    expect(second.response.headers.get('x-agw-pool')).toBe('iu-api')
+    expect(second.response.headers.get('x-agw-request-id')).not.toBe(first.response.headers.get('x-agw-request-id'))
+    expect(gw.rows()).toEqual({ records: [], picks: [] })
+    for (let i = 0; i < 100 && exporter.getFinishedSpans().length < 2; i++) await Bun.sleep(5)
+    const [miss, hit] = exporter.getFinishedSpans()
+    expect(miss?.attributes['agw.gateway.cache']).toBeUndefined()
+    expect(hit?.attributes).toMatchObject({
+      'agw.gateway.cache': 'hit',
+      'agw.gateway.pool': 'iu-api',
+      'agw.gateway.pick_reason': 'passthrough',
+      'agw.gateway.status': 200,
+    })
+  })
+
+  test('a cached answer still needs a door token', async () => {
+    const gw = start()
+    await get(gw, '/anthropic/v1/models')
+    expect((await fetch(`${gw.url}/anthropic/v1/models`)).status).toBe(401)
+  })
+
+  test('a cached answer lasts 30 minutes', async () => {
+    let at = Date.parse('2026-01-01T00:00:00Z')
+    const gw = start({ now: () => new Date(at) })
+    await get(gw, '/anthropic/v1/models')
+    at += 30 * 60_000 - 1
+    await get(gw, '/anthropic/v1/models')
+    expect(iu.seen).toHaveLength(1)
+    at += 1
+    await get(gw, '/anthropic/v1/models')
+    expect(iu.seen).toHaveLength(2)
+  })
+
+  test('an answer other than 200 is not stored', async () => {
+    iu.reply(() => Response.json({ type: 'error' }, { status: 500 }))
+    const gw = start()
+    expect((await get(gw, '/anthropic/v1/models')).response.status).toBe(500)
+    iu.reply(() => Response.json(catalog))
+    expect((await get(gw, '/anthropic/v1/models')).response.status).toBe(200)
+    expect(iu.seen).toHaveLength(2)
+  })
+
+  test('the url and the headers that reach IU keep their own answers', async () => {
+    iu.reply((seen) => {
+      const text = JSON.stringify({ encoding: seen.headers.get('accept-encoding') })
+      return seen.headers.get('accept-encoding') === 'gzip'
+        ? new Response(gzipSync(text), { headers: { 'content-encoding': 'gzip' } })
+        : new Response(text)
+    })
+    const gw = start()
+    await get(gw, '/anthropic/v1/models', { 'accept-encoding': 'gzip' })
+    const plain = await get(gw, '/anthropic/v1/models', { 'accept-encoding': 'identity' })
+    expect(plain.response.headers.get('content-encoding')).toBeNull()
+    expect(JSON.parse(plain.text)).toEqual({ encoding: 'identity' })
+    const zipped = await get(gw, '/anthropic/v1/models', { 'accept-encoding': 'gzip' })
+    expect(zipped.response.headers.get('content-encoding')).toBe('gzip')
+    expect(JSON.parse(zipped.text)).toEqual({ encoding: 'gzip' })
+    expect(iu.seen).toHaveLength(2)
+    const varying: [string, string][] = [
+      ['anthropic-version', '2023-06-01'],
+      ['anthropic-beta', 'x'],
+      ['accept', 'text/plain'],
+    ]
+    for (const [name, value] of varying) {
+      await get(gw, '/anthropic/v1/models', { 'accept-encoding': 'identity', [name]: value })
+    }
+    await get(gw, '/anthropic/v1/models?limit=1', { 'accept-encoding': 'identity' })
+    await get(gw, '/anthropic/v1/models/some-model', { 'accept-encoding': 'identity' })
+    expect(iu.seen).toHaveLength(7)
+  })
+
+  test.each(['if-none-match', 'if-modified-since', 'range'])('a request with %s goes to IU', async (name) => {
+    const gw = start()
+    await get(gw, '/anthropic/v1/models')
+    await get(gw, '/anthropic/v1/models', { [name]: 'x' })
+    await get(gw, '/anthropic/v1/models', { [name]: 'x' })
+    expect(iu.seen).toHaveLength(3)
+  })
+
+  test('an answer cut mid-body is not stored', async () => {
+    iu.reply(
+      () =>
+        new Response(
+          new ReadableStream({
+            async start(controller) {
+              controller.enqueue(new TextEncoder().encode('{"data":['))
+              await Bun.sleep(20)
+              controller.error(new Error('cut'))
+            },
+          }),
+        ),
+    )
+    const gw = start()
+    await get(gw, '/anthropic/v1/models').catch(() => {})
+    iu.reply(() => Response.json(catalog))
+    expect(JSON.parse((await get(gw, '/anthropic/v1/models')).text)).toEqual(catalog)
+    expect(iu.seen).toHaveLength(2)
+  })
+
+  test('a caller that leaves mid-body leaves nothing stored', async () => {
+    iu.reply(
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('{"data":['))
+            },
+          }),
+        ),
+    )
+    const gw = start()
+    const leaving = new AbortController()
+    const response = await gw.call('/anthropic/v1/models', { signal: leaving.signal })
+    await response.body?.getReader().read()
+    leaving.abort()
+    await gw.proxy.drained()
+    iu.reply(() => Response.json(catalog))
+    expect(JSON.parse((await get(gw, '/anthropic/v1/models')).text)).toEqual(catalog)
+    expect(iu.seen).toHaveLength(2)
+  })
 })
 
 describe('span', () => {
