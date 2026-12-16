@@ -8,6 +8,7 @@ import { SpanStatusCode, trace } from '@opentelemetry/api'
 import { InMemorySpanExporter } from '@opentelemetry/sdk-trace'
 import { Ledger } from '../src/ledger.ts'
 import { routeTemplate } from '../src/proxy.ts'
+import { DRAIN_MS, FLUSH_MS, HARD_EXIT_MS, SPANS_MS } from '../src/server.ts'
 import { createTelemetry } from '../src/telemetry.ts'
 import {
   API_SECRET,
@@ -2748,6 +2749,11 @@ describe('health and shutdown', () => {
     while (!(await reader?.read())?.done);
     await stopping
     expect(stats).toEqual(['stopped'])
+  })
+
+  test("a shutdown's drain, flush, spans and backstop stay under launchd's 60 s kill", () => {
+    expect(DRAIN_MS + FLUSH_MS + SPANS_MS).toBeLessThan(HARD_EXIT_MS)
+    expect(HARD_EXIT_MS).toBeLessThan(60_000)
   })
 
   test('shutdown cuts what outlives the drain, and the cut stream is recorded', async () => {
