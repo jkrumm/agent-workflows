@@ -138,6 +138,8 @@ export interface FileChange {
   binary?: true
   /** The whole file is removed in the range: the reviewer's reply need not list it (it has nothing to read but removed lines). */
   deleted?: true
+  /** Deleted whole, and byte for byte the same blob as a file the range leaves untouched: its removed lines are not changed code. */
+  copy?: true
 }
 export interface RouteFacts {
   files: number
@@ -154,7 +156,7 @@ export interface RouteDecision extends RouteFacts {
   decidedBy: 'rule' | 'default' | 'caller' | 'classifier'
 }
 
-const sum = (changes: FileChange[]) => changes.reduce((n, f) => n + f.added + f.removed, 0)
+const sum = (changes: FileChange[]) => changes.reduce((n, f) => n + (f.copy ? 0 : f.added + f.removed), 0)
 
 function factsOf(counted: FileChange[]): RouteFacts & { code: FileChange[] } {
   const code = counted.filter((f) => !isDoc(f.path))
@@ -180,6 +182,9 @@ function raise(decision: RouteDecision, min: Tier | undefined): RouteDecision {
   }
 }
 
+/** The note `decide` ends a rule with when byte copies were left out of the line counts. */
+export const COPIES = / \(\d+ deleted lines of byte copies not counted\)/
+
 /** A sensitive path is deep, unless this is a fix round of a deep thread: then only the other rules can keep it deep. */
 function decideSensitive(
   input: { changes: FileChange[]; config: ReviewConfig; threadDeep?: boolean },
@@ -192,7 +197,7 @@ function decideSensitive(
     contentChanged: true,
     config: { ...input.config, sensitive: [] },
   })
-  if (rest.tier === 'deep') return { tier: 'deep', rule: rest.rule }
+  if (rest.tier === 'deep') return { tier: 'deep', rule: rest.rule.replace(COPIES, '') }
   return { tier: 'standard', rule: `${rule} (fix round, thread already deep)` }
 }
 
@@ -208,8 +213,10 @@ export function decide(input: {
   const { config } = input
   const counted = input.changes.filter((f) => f.added + f.removed > 0)
   const { code, ...facts } = factsOf(counted)
+  const copied = code.filter((f) => f.copy).reduce((n, f) => n + f.removed, 0)
+  const note = copied > 0 ? ` (${copied} deleted lines of byte copies not counted)` : ''
   const by = (tier: Tier, rule: string, decidedBy: 'rule' | 'default' = 'rule'): RouteDecision =>
-    raise({ tier, seat: SEATS[tier], rule, decidedBy, ...facts }, input.min)
+    raise({ tier, seat: SEATS[tier], rule: `${rule}${note}`, decidedBy, ...facts }, input.min)
 
   if (counted.length === 0 || !input.contentChanged) return by('none', 'no content change (renames or whitespace only)')
   if (counted.every((f) => match(f.path, config.none))) return by('none', 'every file matches REVIEW.md none')
@@ -248,7 +255,7 @@ export const gitRunner: GitRunner = async (cwd, args, stdin) => {
 function parseNumstat(out: string): FileChange[] {
   return out
     .split('\n')
-    .filter((line) => line.includes('\t'))
+    .filter((line) => line.includes('\t') && !line.startsWith(':'))
     .map((line) => {
       const [added = '-', removed = '-', ...rest] = line.split('\t')
       return {
@@ -258,6 +265,22 @@ function parseNumstat(out: string): FileChange[] {
         ...(added === '-' && removed === '-' ? { binary: true as const } : {}),
       }
     })
+}
+
+/**
+ * The deleted paths of a `diff --raw` whose blob a file the range does not touch still holds at `head`. A move is not
+ * one: its other copy is new in the range.
+ */
+async function deletedCopies(git: GitRunner, repo: string, head: string, diff: string): Promise<Set<string>> {
+  const raw = [...diff.matchAll(/^:\d+ \d+ ([0-9a-f]+) [0-9a-f]+ ([A-Z])\t(.+)$/gm)]
+  const deletions = raw.filter((m) => m[2] === 'D')
+  if (deletions.length === 0) return new Set()
+  const touched = new Set(raw.map((m) => m[3]))
+  const tree = await git(repo, ['ls-tree', '-r', '--full-tree', head])
+  const kept = new Set(
+    [...tree.matchAll(/^\d+ blob ([0-9a-f]+)\t(.+)$/gm)].flatMap((m) => (touched.has(m[2]) ? [] : [m[1]])),
+  )
+  return new Set(deletions.filter((m) => kept.has(m[1])).map((m) => m[3]!))
 }
 
 /** Reads `git diff --numstat --no-renames base..head`, the whitespace check, and REVIEW.md at `configAt` (default `base`; `git show <rev>:REVIEW.md`, missing → defaults) */
@@ -275,12 +298,17 @@ export async function routeRange(input: {
   const range = `${base}..${head}`
   const [numstat, ignoringWhitespace, reviewMd] = await Promise.all([
     // --summary adds " delete mode <mode> <path>" lines after the numstat ones: the whole-file deletions, in one process
-    git(repo, ['diff', '--numstat', '--summary', '--no-renames', range]),
+    git(repo, ['diff', '--raw', '--abbrev=40', '--numstat', '--summary', '--no-renames', range]),
     git(repo, ['diff', '--numstat', '-M', '-w', '--ignore-blank-lines', range]),
     git(repo, ['show', `${input.configAt ?? base}:REVIEW.md`]).catch(() => null),
   ])
   const deleted = new Set([...numstat.matchAll(/^ delete mode \d+ (.+)$/gm)].map((m) => m[1]))
-  const changes = parseNumstat(numstat).map((c) => (deleted.has(c.path) ? { ...c, deleted: true as const } : c))
+  const copies = await deletedCopies(git, repo, head, numstat)
+  const changes = parseNumstat(numstat).map((c) => ({
+    ...c,
+    ...(deleted.has(c.path) ? { deleted: true as const } : {}),
+    ...(copies.has(c.path) ? { copy: true as const } : {}),
+  }))
   const { config, warning } = parseReviewMd(reviewMd)
   const decided = decide({
     changes,

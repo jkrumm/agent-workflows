@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
@@ -16,6 +16,7 @@ import {
   SEATS,
   type Tier,
 } from '../src/review/route.ts'
+import { normalizeRule } from '../src/review/stats.ts'
 
 const change = (path: string, added = 10, removed = 0): FileChange => ({ path, added, removed })
 const config: ReviewConfig = {
@@ -411,6 +412,42 @@ describe('routeRange', () => {
       tier: 'standard',
       decidedBy: 'caller',
       rule: 'classifier: light (rules left it open) (raised by caller from light)',
+    })
+  })
+
+  test('a deleted byte copy of an untouched file is not changed code; a move and a lone deletion are', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'agw-route-'))
+    await git(repo, 'init', '-q')
+    const spec = Array.from({ length: 900 }, (_, i) => `line ${i}`).join('\n')
+    write(repo, 'api/openapi.json', `${spec}\n`)
+    write(repo, 'cli/specs/copy.json', `${spec}\n`)
+    write(repo, 'src/only.ts', `${spec}\nonly\n`)
+    const c0 = await commit(repo, 'base')
+
+    unlinkSync(join(repo, 'cli/specs/copy.json'))
+    const c1 = await commit(repo, 'drop the copy')
+    const copy = await routeRange({ git: gitRunner, repo, base: c0, head: c1 })
+    expect(copy).toMatchObject({
+      tier: 'light',
+      rule: 'small: 0 code lines in 1 files (900 deleted lines of byte copies not counted)',
+      prodLines: 0,
+    })
+    expect(copy.changes).toEqual([{ path: 'cli/specs/copy.json', added: 0, removed: 900, deleted: true, copy: true }])
+    expect(normalizeRule(copy.rule)).toBe('small')
+
+    renameSync(join(repo, 'src/only.ts'), join(repo, 'src/moved.ts'))
+    write(repo, 'src/x.ts', 'x\n')
+    const c2 = await commit(repo, 'move beside an edit')
+    expect(await routeRange({ git: gitRunner, repo, base: c1, head: c2 })).toMatchObject({
+      tier: 'deep',
+      rule: '1803 changed non-test code lines > 800',
+    })
+
+    unlinkSync(join(repo, 'src/moved.ts'))
+    const c3 = await commit(repo, 'delete the only one')
+    expect(await routeRange({ git: gitRunner, repo, base: c2, head: c3 })).toMatchObject({
+      tier: 'deep',
+      rule: '901 changed non-test code lines > 800',
     })
   })
 
