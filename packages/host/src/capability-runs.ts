@@ -93,6 +93,19 @@ function fetchAttributes(url: unknown, outcome: Parameters<typeof fetchFacts>[1]
 }
 
 /**
+ * The span attributes of a `hdx.query` call: the ClickStack tool, the environment it ran in, and whether the tool
+ * answered an error (a failed call answers none). Never the arguments or the text: they can hold SQL, ids or a search.
+ */
+function hdxAttributes(input: unknown, outcome: { ok: true; result: unknown } | { ok: false }) {
+  const { env, tool } = input as { env?: unknown; tool?: unknown }
+  return {
+    'agw.hdx.tool': typeof tool === 'string' ? tool : undefined,
+    'agw.hdx.env': typeof env === 'string' ? env : undefined,
+    'agw.hdx.is_error': outcome.ok ? (outcome.result as { isError?: unknown } | null)?.isError === true : undefined,
+  }
+}
+
+/**
  * The refusals of `brain.write` that judge the request. A held lock and a failed lint are not here: either can be the
  * port or the vault being broken. The two HyperDX tiles that count failed runs name the same codes
  * (packages/hyperdx/definitions/dashboard.json).
@@ -133,6 +146,7 @@ export function createCapabilityWorkflows(
           try {
             const result = (await capability.call(input, callContext)) as Json
             if (capability.id === 'web.fetch') annotate?.(ctx.runId, fetchAttributes(url, { ok: true, result }))
+            if (capability.id === 'hdx.query') annotate?.(ctx.runId, hdxAttributes(input, { ok: true, result }))
             return result
           } catch (error) {
             if (!(error instanceof CapabilityCallError)) throw error
@@ -143,6 +157,7 @@ export function createCapabilityWorkflows(
                 fetchAttributes(url, { ok: false, error: error.message, ...(error.data ? { data: error.data } : {}) }),
               )
             }
+            if (capability.id === 'hdx.query') annotate?.(ctx.runId, hdxAttributes(input, { ok: false }))
             throw new Error(journaled(error), { cause: error })
           }
         })
