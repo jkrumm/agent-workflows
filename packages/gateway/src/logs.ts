@@ -1,4 +1,4 @@
-import { type AnyValue, SeverityNumber } from '@opentelemetry/api'
+import { type AnyValue, type Context, SeverityNumber } from '@opentelemetry/api'
 import { type ExportResult, ExportResultCode } from '@opentelemetry/core'
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto'
 import { resourceFromAttributes } from '@opentelemetry/resources'
@@ -117,23 +117,30 @@ export function createLogShipper(options: {
     severityText: string,
     message: string,
     fields?: Record<string, unknown>,
+    context?: Context,
   ) => {
     try {
-      logger.emit({ severityNumber, severityText, body: cut(redact(message)), attributes: attributesOf(fields) })
+      logger.emit({
+        severityNumber,
+        severityText,
+        body: cut(redact(message)),
+        attributes: attributesOf(fields),
+        ...(context === undefined ? {} : { context }),
+      })
     } catch {
       // A record that cannot be built never takes the caller down; the base logger already wrote the line.
     }
   }
   return {
     wrap: (base) => ({
-      info: (message, fields) => base.info(message, fields),
-      warn(message, fields) {
-        base.warn(message, fields)
-        emit(SeverityNumber.WARN, 'WARN', message, fields)
+      info: (message, fields, context) => base.info(message, fields, context),
+      warn(message, fields, context) {
+        base.warn(message, fields, context)
+        emit(SeverityNumber.WARN, 'WARN', message, fields, context)
       },
-      error(message, fields) {
-        base.error(message, fields)
-        emit(SeverityNumber.ERROR, 'ERROR', message, fields)
+      error(message, fields, context) {
+        base.error(message, fields, context)
+        emit(SeverityNumber.ERROR, 'ERROR', message, fields, context)
       },
     }),
     shutdown: () => provider.shutdown().catch(() => {}),

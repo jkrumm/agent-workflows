@@ -32,6 +32,11 @@ export interface TeeResult {
   streamError: boolean
   /** That event's error code or type, when it names one. */
   streamErrorCode?: string
+  /**
+   * The code or type of a whole body or event shaped `{"error": {...}}` (OpenAI, LiteLLM). Never sets `streamError`: it
+   * names a cause for a failed status, it does not change what the answer was.
+   */
+  bodyErrorCode?: string
   /** The block is whole: both sides counted, and a stream's final counts arrived (or the provider stated a cost). */
   complete: boolean
   /** Response body bytes seen, decoded when the copy could be. */
@@ -167,6 +172,7 @@ export class UsageTee {
   private model: string | null = null
   private streamError = false
   private streamErrorCode: string | undefined
+  private bodyErrorCode: string | undefined
   private received = 0
   /** Anthropic's `message_start` came and its `message_delta` has not. */
   private awaitingFinal = false
@@ -214,6 +220,7 @@ export class UsageTee {
       model: this.model,
       streamError: this.streamError,
       ...(this.streamErrorCode === undefined ? {} : { streamErrorCode: this.streamErrorCode }),
+      ...(this.bodyErrorCode === undefined ? {} : { bodyErrorCode: this.bodyErrorCode }),
       complete: this.complete(),
       bytesReceived: this.received,
     }
@@ -290,6 +297,7 @@ export class UsageTee {
       this.streamError = true
       this.streamErrorCode ??= errorCode(value)
     }
+    if (isRecord(value.error)) this.bodyErrorCode ??= errorCode({ error: value.error })
     if (value.type === 'message_start') this.awaitingFinal = true
     if (value.type === 'message_delta' && isRecord(value.usage)) this.awaitingFinal = false
     if (isRecord(value.message)) this.read(value.message)

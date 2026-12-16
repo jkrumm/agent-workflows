@@ -221,6 +221,29 @@ function modelFromPath(path: string): string | null {
   return replicate?.[1] ?? null
 }
 
+/** The prefixes whose `/models/<id>` is a catalog read: the four IU routes and the Anthropic one. */
+const CATALOG_READ = /^(\/(?:openai\/v1|anthropic\/v1|gemini\/v1beta|replicate\/v1|decisions\/v1)\/models)\/[^/]+$/
+const GEMINI_MODEL = /^(\/gemini\/v1beta\/models)\/[^/:]+(:[^/]*)?$/
+const REPLICATE_MODEL = /^(\/replicate\/v1\/models)\/[^/]+\/[^/]+\/(.+)$/
+
+/**
+ * The bounded name of a path for the span (`http.route`): a model id or a Replicate owner and name is a placeholder,
+ * every other path is its own template. The model stays in `gen_ai.request.model`.
+ */
+export function routeTemplate(pathname: string): string {
+  const gemini = GEMINI_MODEL.exec(pathname)
+  if (gemini !== null) return `${gemini[1]}/{model}${gemini[2] ?? ''}`
+  const replicate = REPLICATE_MODEL.exec(pathname)
+  if (replicate !== null) return `${replicate[1]}/{owner}/{name}/${replicate[2]}`
+  const catalog = CATALOG_READ.exec(pathname)
+  if (catalog !== null) return `${catalog[1]}/{model}`
+  return pathname
+}
+
+/** The media type of a content-type header, for a failure no body code explains. */
+const mediaType = (contentType: string | null | undefined): string =>
+  contentType?.split(';')[0]?.trim().toLowerCase() || 'none'
+
 /** A provider prefix IU puts before a model in its echo (`openai.`, `deepseek/`, `vertex_ai_eu/`): one segment. */
 const PROVIDER_PREFIX = /^[A-Za-z0-9_-]+$/
 
@@ -486,12 +509,11 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       rowAt = ledger.writeRecord(row, chargeUsd)
     } catch (error) {
       // /health degrades; the meter still counts it for this process's life.
-      logger.error('ledger write failed; the row is lost', {
-        requestId: x.requestId,
-        error: errorMessage(error),
-        pool: pick.pool,
-        usd: chargeUsd,
-      })
+      logger.error(
+        'ledger write failed; the row is lost',
+        { requestId: x.requestId, error: errorMessage(error), pool: pick.pool, usd: chargeUsd },
+        x.span.context(),
+      )
       rowAt = new Date()
     }
     if (creditPool && chargeUsd !== null) pools.charge(pick.pool, chargeUsd, rowAt)
@@ -505,22 +527,32 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
   }
 
   /** The end of an exchange, once, whichever of the stream, the abort listener or the error path gets here first. */
-  const close = (x: Exchange, status: number, failed: boolean, write?: () => void): void => {
+  const close = (x: Exchange, status: number, failed: boolean, write?: () => void, cause?: string): void => {
     if (x.closed) return
     x.closed = true
     try {
       write?.()
     } catch (error) {
-      logger.error('row not recorded', { requestId: x.requestId, error: errorMessage(error) })
+      logger.error('row not recorded', { requestId: x.requestId, error: errorMessage(error) }, x.span.context())
     }
-    x.span.set({ 'agw.gateway.status': status })
+    x.span.set({ 'agw.gateway.status': status, 'http.response.status_code': status })
     if (failed) x.span.set({ 'error.type': errorType(x, status) })
-    x.span.end(failed)
+    x.span.end(failed, cause)
     x.settled()
   }
 
   /** Closes the request with its row, unless it is a `count_tokens`. */
-  const finisher = (x: Exchange, input: { status: number; answered: boolean; pick: PickLabel; record: boolean }) => {
+  const finisher = (
+    x: Exchange,
+    input: {
+      status: number
+      answered: boolean
+      pick: PickLabel
+      record: boolean
+      /** The upstream's content-type, to name a 5xx whose body gives no code. */
+      contentType?: string | null
+    },
+  ) => {
     return (tee: TeeResult, ended: Ended): void => {
       // The span is an Error when the gateway or its upstream failed. A caller that left is neither, and the row still
       // says `error`: `oc` cuts finished streams, `hermes` gives up on a slow model list after 10 s.
@@ -534,10 +566,22 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       if (brokenAnswer && tee.streamErrorCode !== undefined) {
         x.span.set({ 'agw.gateway.stream_error': tee.streamErrorCode })
       }
-      close(x, input.status, failed, () => {
-        spanUsage(x, tee)
-        if (input.record) writeRow(x, { ...input, tee, ended })
-      })
+      // A failed 5xx the upstream answered names its cause: its code or type, never its text (decision issue_6885).
+      const cause =
+        failed && input.answered && input.status >= 500
+          ? (tee.streamErrorCode ?? tee.bodyErrorCode ?? `unclassified:${mediaType(input.contentType)}`)
+          : undefined
+      if (cause !== undefined) x.span.set({ 'agw.gateway.upstream_error': cause })
+      close(
+        x,
+        input.status,
+        failed,
+        () => {
+          spanUsage(x, tee)
+          if (input.record) writeRow(x, { ...input, tee, ended })
+        },
+        cause,
+      )
     }
   }
 
@@ -608,7 +652,13 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       contentEncoding: upstream.headers.get('content-encoding'),
       wire: x.system === 'anthropic' || x.system === 'openai' ? x.system : null,
     })
-    const finish = finisher(x, { status: upstream.status, answered: true, pick, record })
+    const finish = finisher(x, {
+      status: upstream.status,
+      answered: true,
+      pick,
+      record,
+      contentType: upstream.headers.get('content-type'),
+    })
     if (body === null || NULL_BODY_STATUSES.has(upstream.status)) {
       finish(tee.finish(), 'complete')
       return new Response(null, { status: upstream.status, statusText: upstream.statusText, headers })
@@ -637,7 +687,11 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
     const aborted = x.abort.signal.aborted
     const status = aborted ? CUT_STATUS : 502
     if (!aborted)
-      logger.warn('upstream unreachable', { requestId: x.requestId, pool: pick.pool, error: errorMessage(error) })
+      logger.warn(
+        'upstream unreachable',
+        { requestId: x.requestId, pool: pick.pool, error: errorMessage(error) },
+        x.span.context(),
+      )
     finisher(x, { status, answered: false, pick, record })(noUsage, aborted ? 'aborted' : 'failed')
     return errorResponse(status, 'api_error', aborted ? 'upstream cut' : 'upstream unreachable', {
       'x-agw-request-id': x.requestId,
@@ -782,7 +836,11 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
         request_id: x.requestId,
       })
     } catch (error) {
-      logger.error('ledger write failed; the pick is lost', { requestId: x.requestId, error: errorMessage(error) })
+      logger.error(
+        'ledger write failed; the pick is lost',
+        { requestId: x.requestId, error: errorMessage(error) },
+        x.span.context(),
+      )
     }
     options.outbox?.poke()
   }
@@ -820,13 +878,17 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
           const refusal = await refusalOf(x, upstream)
           held = refusal.bytes
           if (refusal.refusal !== null) {
-            logger.warn('pool refused', {
-              requestId: x.requestId,
-              pool: pick.pool,
-              refusal: refusal.refusal,
-              status: upstream.status,
-              said: refusal.said,
-            })
+            logger.warn(
+              'pool refused',
+              {
+                requestId: x.requestId,
+                pool: pick.pool,
+                refusal: refusal.refusal,
+                status: upstream.status,
+                said: refusal.said,
+              },
+              x.span.context(),
+            )
             if (refusal.refusal === 'balance') pools.drained(pick.pool, pick.cycleStart)
             else pools.spendLimited(pick.pool)
             exclude.push(pick.pool)
@@ -864,7 +926,9 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
   }
 
   const open = (request: Request, url: URL, search: string, caller: string, system: string): Exchange => {
-    const span = telemetry.span(`gateway ${request.method} ${url.pathname}`, request.headers)
+    const route = routeTemplate(url.pathname)
+    const span = telemetry.span(`gateway ${request.method} ${route}`, request.headers)
+    span.set({ 'http.request.method': request.method, 'http.route': route })
     const abort = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     let settle = () => {}

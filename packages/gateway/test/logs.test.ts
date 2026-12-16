@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { SeverityNumber } from '@opentelemetry/api'
+import { ROOT_CONTEXT, SeverityNumber, trace } from '@opentelemetry/api'
 import type { LogRecordExporter, ReadableLogRecord } from '@opentelemetry/sdk-logs'
 import type { Logger } from '../src/log.ts'
 import { createLogShipper } from '../src/logs.ts'
@@ -55,6 +55,19 @@ describe('createLogShipper', () => {
       'service.namespace': 'agw',
       'deployment.environment.name': 'prod',
     })
+  })
+
+  test('a record logged with a span context links to that trace', async () => {
+    const exporter = collector()
+    const shipper = createLogShipper({ env: {}, version: 'v', exporter, scheduledDelayMillis: 1 })
+    const spanContext = { traceId: '0af7651916cd43dd8448eb211c80319c', spanId: 'b7ad6b7169203331', traceFlags: 1 }
+    const context = trace.setSpanContext(ROOT_CONTEXT, spanContext)
+    const logger = shipper.wrap(sink())
+    logger.warn('pool refused', { pool: 'a' }, context)
+    logger.error('no request', {})
+    await shipper.shutdown()
+    expect(exporter.records[0]?.spanContext).toMatchObject(spanContext)
+    expect(exporter.records[1]?.spanContext).toBeUndefined()
   })
 
   test('a run no deploy started is dev, and the machine is host.name', async () => {
