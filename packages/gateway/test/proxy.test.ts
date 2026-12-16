@@ -2756,28 +2756,10 @@ describe('health and shutdown', () => {
     expect(HARD_EXIT_MS).toBeLessThan(60_000)
   })
 
-  test('shutdown cuts what outlives the drain, and the cut stream is recorded', async () => {
-    anthropic.reply(
-      () =>
-        new Response(
-          new ReadableStream({
-            start(controller) {
-              controller.enqueue(new TextEncoder().encode(sse([{ type: 'message_start', message: message }])))
-            },
-          }),
-          { headers: { 'content-type': 'text/event-stream' } },
-        ),
-    )
-    const dir = tempDir()
-    const path = join(dir.path, 'ledger.sqlite')
-    const gw = start({ registry: [pool('iu')], drainMs: 50, ledgerPath: path })
-    const response = await gw.call(MESSAGES, jsonBody(request({ stream: true })))
-    await response.body?.getReader().read()
-    await gw.close()
-    gateway = undefined
-    const reopened = new Ledger(path)
-    expect(reopened.pending(10).records[0]?.row.raw.ended).toBe('aborted')
-    reopened.close()
-    dir.remove()
+  test('shutdown cuts what outlives the drain: the stream is recorded and nothing reaches stderr', async () => {
+    const child = Bun.spawn(['bun', join(import.meta.dir, 'cut-child.ts')], { stdout: 'pipe', stderr: 'pipe' })
+    const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
+    expect(stderr).toBe('')
+    expect(JSON.parse(stdout)).toEqual({ caller: 'cut', ended: ['aborted'] })
   })
 })
