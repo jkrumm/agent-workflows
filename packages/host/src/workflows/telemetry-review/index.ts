@@ -13,7 +13,7 @@ import { telemetryReviewScorer } from './scorer.ts'
 import { ReviewDraft, TelemetryReviewAnswer, TelemetryReviewInput, type TelemetryReviewRequest } from './schema.ts'
 
 const TELEMETRY_REVIEW_WORKFLOW_ID = 'telemetry-review'
-const TELEMETRY_REVIEW_VERSION = '2026-12-06.3'
+const TELEMETRY_REVIEW_VERSION = '2026-12-16.1'
 const REVIEW_AGENT = 'telemetry-review'
 const GIT_TIMEOUT_MS = 60_000
 /** The most characters one ClickStack answer may carry: a longer one is cut, and a cut answer is not read. */
