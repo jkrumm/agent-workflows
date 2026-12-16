@@ -224,7 +224,8 @@ function modelFromPath(path: string): string | null {
 /** The prefixes whose `/models/<id>` is a catalog read: the four IU routes and the Anthropic one. */
 const CATALOG_READ = /^(\/(?:openai\/v1|anthropic\/v1|gemini\/v1beta|replicate\/v1|decisions\/v1)\/models)\/[^/]+$/
 const GEMINI_MODEL = /^(\/gemini\/v1beta\/models)\/[^/:]+(:[^/]*)?$/
-const REPLICATE_MODEL = /^(\/replicate\/v1\/models)\/[^/]+\/[^/]+\/(.+)$/
+const REPLICATE_MODEL = /^(\/replicate\/v1\/models)\/[^/]+\/[^/]+(?:\/(.+))?$/
+const REPLICATE_PREDICTION = /^(\/replicate\/v1\/predictions)\/[^/]+(\/cancel)?$/
 
 /**
  * The bounded name of a path for the span (`http.route`): a model id or a Replicate owner and name is a placeholder,
@@ -234,7 +235,10 @@ export function routeTemplate(pathname: string): string {
   const gemini = GEMINI_MODEL.exec(pathname)
   if (gemini !== null) return `${gemini[1]}/{model}${gemini[2] ?? ''}`
   const replicate = REPLICATE_MODEL.exec(pathname)
-  if (replicate !== null) return `${replicate[1]}/{owner}/{name}/${replicate[2]}`
+  if (replicate !== null)
+    return `${replicate[1]}/{owner}/{name}${replicate[2] === undefined ? '' : `/${replicate[2].replace(/^versions\/[^/]+$/, 'versions/{id}')}`}`
+  const prediction = REPLICATE_PREDICTION.exec(pathname)
+  if (prediction !== null) return `${prediction[1]}/{id}${prediction[2] ?? ''}`
   const catalog = CATALOG_READ.exec(pathname)
   if (catalog !== null) return `${catalog[1]}/{model}`
   return pathname
