@@ -3,6 +3,7 @@ import { FakeAgentHost } from '@agent-workflows/testing/agent-host'
 import { freshSchema, inspector, testRuntime } from '@agent-workflows/testing/pg'
 import {
   countStandsAbove,
+  createReader,
   dailyReads,
   decide,
   type GitPort,
@@ -80,7 +81,7 @@ type World = {
   roots?: unknown[]
   /** the error-log patterns, by service */
   patterns?: Record<string, { pattern: string; trend: { ts: string; count: number }[] }[]>
-  /** the per-span p95 rows of the probe's timeseries, by service */
+  /** the solid route-days of the span read, by service, as the table reports them */
   spans?: Record<string, unknown[]>
   /** errors rows and rows without an event name */
   anonymous?: [number, number]
@@ -89,10 +90,10 @@ type World = {
   fail?: string[]
   /** the route-time rows of the weekly read, by service */
   routes?: Record<string, unknown[]>
-  /** the solid route-days of the bound read, by service, as the table reports them */
-  bounds?: Record<string, unknown[]>
-  /** the bound read comes back trimmed */
-  trimmedBounds?: boolean
+  /** the span read comes back trimmed */
+  trimmedSpans?: boolean
+  /** the span read fails, the other clickstack_table reads answer */
+  failSpans?: boolean
   /** the route-time read fails, the other clickstack_table read answers */
   failRoutes?: boolean
   /** the alert list reads, the detail of each does not */
@@ -102,12 +103,12 @@ type World = {
 const spanRow = (span: string, bucket: string, p95: number, spans = 400) => ({
   SpanName: span,
   __hdx_time_bucket: bucket,
-  'quantileIf(0.95)(toFloat64OrDefault(toString(divide(Duration, 1000000.))))': p95,
-  'countIf(equals(ServiceName, x))': String(spans),
+  quantile: p95,
+  count: String(spans),
 })
 
 const SPAN_DAYS_START = '2026-11-28T00:00:00.000Z'
-/** One span's p95 per day from 28 November, as the probe's timeseries reports it. */
+/** One span's p95 per day from 28 November, as the span read reports it. */
 const flatSpans = (p95: number[]) =>
   p95.map((v, i) => ({
     ...spanRow('GET /orders', '', v),
@@ -154,15 +155,17 @@ function hdxFor(world: World) {
           summary: { trend: { bucketInterval: '1 day' } },
           patterns: (world.patterns?.[name] ?? []).map((p) => ({ ...p, estimatedCount: 1 })),
         })
-      case 'clickstack_timeseries':
-        return ok({ result: { data: world.spans?.[name] ?? [] } })
       case 'clickstack_table': {
         if (args.having !== undefined) {
-          const rows = (world.bounds?.[name] ?? []).filter((r) => {
+          if (world.failSpans) throw new Error('span read unreachable')
+          const rows = (world.spans?.[name] ?? []).filter((r) => {
             const day = (r as { __hdx_time_bucket: string }).__hdx_time_bucket
-            return day >= String(args.startTime).slice(0, 10) && day <= String(args.endTime).slice(0, 10)
+            return (
+              day.slice(0, 10) >= String(args.startTime).slice(0, 10) &&
+              day.slice(0, 10) <= String(args.endTime).slice(0, 10)
+            )
           })
-          return world.trimmedBounds
+          return world.trimmedSpans
             ? ok({ result: { data: rows, __hdx_trimmed: true }, trimNotes: ['result.data: cut'] })
             : ok({ result: { data: rows } })
         }
@@ -338,9 +341,10 @@ describe('gather', () => {
     const health = asked.filter((a) => a.tool === 'clickstack_service_health')
     expect(health).toHaveLength(4) // server and root spans, weekly and probe
     for (const a of health) filtered(a.args)
-    const timeseries = asked.find((a) => a.tool === 'clickstack_timeseries')!.args
-    filtered(timeseries)
-    expect(timeseries.where).toBe(`ServiceName = '${API}' AND SpanKind = 'Server' AND ${EXCLUDED_SPANS_FILTER}`)
+    expect(asked.some((a) => a.tool === 'clickstack_timeseries')).toBe(false)
+    const spanRead = asked.find((a) => a.args.having !== undefined)!.args
+    filtered(spanRead)
+    expect(spanRead.where).toBe(`ServiceName = '${API}' AND SpanKind = 'Server' AND ${EXCLUDED_SPANS_FILTER}`)
     const routes = asked.filter((a) => a.tool === 'clickstack_table' && JSON.stringify(a.args).includes('beforeMs'))
     expect(routes).toHaveLength(1) // weekly only: the probe makes no route-time read
     const args = routes[0]!.args
@@ -427,6 +431,58 @@ describe('gather', () => {
     expect(bundle.unavailable).toContain('sources')
     expect(asked).toHaveLength(1)
     expect(decide(bundle).quiet).toBe(false)
+  })
+
+  test.each([
+    ['top-level trim notes', { services: [], trimNotes: ['services: cut to the first 10'] }],
+    ['a trimmed result', { result: { data: [], __hdx_trimmed: true } }],
+  ])('an answer of any tool with %s is a failed read', async (_name, answer) => {
+    const reader = createReader(async () => ok(answer), 1)
+    const tools = [
+      'clickstack_list_sources',
+      'clickstack_service_health',
+      'clickstack_emerging_signals',
+      'clickstack_event_patterns',
+      'clickstack_table',
+      'clickstack_get_alert',
+      'clickstack_get_saved_search',
+    ]
+    for (const tool of tools) expect((await reader.read(tool, {})).ok).toBe(false)
+    expect(reader.records().map((r) => [r.ok, r.error])).toEqual(
+      tools.map(() => [false, 'ClickStack trimmed the answer']),
+    )
+  })
+
+  test('a probe reads the route-days of 20 spans or more, under short names, a week a call, and keeps every one', async () => {
+    // 22 November to 5 December: one route-day a day, over three calls (the last day starts the third week)
+    const days = Array.from({ length: 14 }, (_, i) =>
+      spanRow(
+        'GET /orders',
+        new Date(Date.parse('2026-11-22T00:00:00.000Z') + i * 86_400_000).toISOString().slice(0, 10),
+        40,
+      ),
+    )
+    const { port, asked } = hdxFor({ patterns: { [API]: [] }, spans: { [API]: days } })
+    const window = { from: '2026-11-29T00:00:00.000Z', to: '2026-12-06T00:00:00.000Z' }
+    const bundle = await gather({ ...probe, window }, { hdx: port, git: noGit })
+    const calls = asked.filter((a) => a.args.having !== undefined)
+    expect(calls.map((a) => [a.tool, a.args.startTime, a.args.endTime])).toEqual([
+      ['clickstack_table', '2026-11-22T00:00:00.000Z', '2026-11-28T23:59:59.999Z'],
+      ['clickstack_table', '2026-11-29T00:00:00.000Z', window.to],
+    ])
+    expect(calls[0]!.args).toMatchObject({
+      having: 'count >= 20',
+      select: [{ alias: 'quantile' }, { alias: 'count' }],
+    })
+    expect(bundle.services[0]?.spans?.rows[0]?.daily).toHaveLength(14)
+    expect(bundle.services[0]?.bound).toBeNull()
+  })
+
+  test('a route with no solid day at the end of the window does not stand above on its older days', async () => {
+    // 2x40 ms then two slow days, then nothing for the last two: the read leaves out days under 20 spans
+    const { port } = hdxFor({ patterns: { [API]: [] }, spans: { [API]: flatSpans([40, 42, 41, 40, 180, 190]) } })
+    const bundle = await gather(probe, { hdx: port, git: noGit })
+    expect(bundle.services[0]?.spans?.rows[0]?.standsAbove).toBe(false)
   })
 
   test('a truncated or error answer is a failed read', async () => {
@@ -600,7 +656,7 @@ describe('decide', () => {
   })
 
   test('a probe that could not read its spans is not quiet', async () => {
-    const { port } = hdxFor({ patterns: { [API]: [] }, fail: ['clickstack_timeseries'] })
+    const { port } = hdxFor({ patterns: { [API]: [] }, failSpans: true })
     const bundle = await gather(probe, { hdx: port, git: noGit })
     expect(decide(bundle).quiet).toBe(false)
   })
@@ -682,8 +738,7 @@ describe('the bound', () => {
   ])('a %s with a route past the bound is not quiet and names it', async (_trigger, request) => {
     const { port } = hdxFor({
       patterns: { [API]: [] },
-      spans: { [API]: flatSpans([40, 42, 41, 40, 43, 41, 44, 42]) },
-      bounds: { [API]: stepped },
+      spans: { [API]: stepped },
     })
     const bundle = await gather(request, { hdx: port, git: noGit })
     expect(bundle.services[0]?.bound?.breached).toEqual([{ span: 'GET /orders', median: 100, last: [700, 700] }])
@@ -693,8 +748,8 @@ describe('the bound', () => {
     })
   })
 
-  test('the same week with no bound makes no bound read and is as quiet as before', async () => {
-    const { port, asked } = hdxFor({ bounds: { [API]: stepped } })
+  test('the same week with no bound makes no span read and is as quiet as before', async () => {
+    const { port, asked } = hdxFor({ spans: { [API]: stepped } })
     const bundle = await gather({ ...weekly, bound: null }, { hdx: port, git: noGit })
     expect(asked.filter((a) => a.args.having !== undefined)).toEqual([])
     expect(bundle.services[0]?.bound).toBeNull()
@@ -702,7 +757,7 @@ describe('the bound', () => {
   })
 
   test('the bound read asks a week a call for the solid route-days, under the span filter, and the agent gets its spans', async () => {
-    const { port, asked } = hdxFor({ bounds: { [API]: rows('GET /orders', [100, 100, 100, 100, 100, 100, 100, 100]) } })
+    const { port, asked } = hdxFor({ spans: { [API]: rows('GET /orders', [100, 100, 100, 100, 100, 100, 100, 100]) } })
     const bundle = await gather(bounded, { hdx: port, git: noGit })
     const calls = asked.filter((a) => a.args.having !== undefined).map((a) => a.args)
     expect(calls.map((a) => [a.startTime, a.endTime])).toEqual([
@@ -729,15 +784,19 @@ describe('the bound', () => {
   })
 
   test.each([
-    ['fails', { fail: ['clickstack_timeseries'], trimmedBounds: true }],
-    ['comes back trimmed', { trimmedBounds: true, bounds: { [API]: stepped } }],
-  ] satisfies [string, World][])('a bound read that %s leaves the run not quiet', async (_name, world) => {
-    const { port } = hdxFor(world)
-    const bundle = await gather(bounded, { hdx: port, git: noGit })
-    expect(bundle.services[0]?.bound).toBeNull()
-    expect(bundle.queries.find((q) => q.error === 'ClickStack trimmed the answer')?.ok).toBe(false)
-    expect(decide(bundle)).toEqual({ quiet: false, reason: `the bound reads of ${API} could not be read` })
-  })
+    ['fails', { failSpans: true }, 'span read unreachable'],
+    ['comes back trimmed', { trimmedSpans: true, spans: { [API]: stepped } }, 'ClickStack trimmed the answer'],
+  ] satisfies [string, World, string][])(
+    'a bound read that %s leaves the run not quiet',
+    async (_name, world, error) => {
+      const { port } = hdxFor(world)
+      const bundle = await gather(bounded, { hdx: port, git: noGit })
+      expect(bundle.services[0]?.bound).toBeNull()
+      expect(bundle.services[0]?.spans).toBeNull()
+      expect(bundle.queries.find((q) => q.error === error)?.ok).toBe(false)
+      expect(decide(bundle)).toEqual({ quiet: false, reason: `the bound reads of ${API} could not be read` })
+    },
+  )
 
   test('the request: bound may be null or absent, and a factor under 1.1 is refused', () => {
     const input = fixture.telemetryReview.input
