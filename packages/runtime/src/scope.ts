@@ -50,6 +50,8 @@ export type Refusal = { refused: unknown }
 export type ScopeHost = {
   journal: Journal
   host: AgentHost | null
+  /** `RuntimeOptions.stepTraceparent`, or null. */
+  stepTraceparent: ((runId: string, stepId: string) => string | undefined) | null
   /** The task message an agent step sends: `RuntimeOptions.agentPrompt`, never throwing. */
   agentPrompt(args: { agent: string; prompt: string }): Promise<string>
   /** `{ refused }` with whatever a hook threw (the step then fails as `middleware`), or null. */
@@ -357,9 +359,13 @@ export class RunScope {
     }
   }
 
-  /** The step's attribution, from the run row: absent project, workspace and trace stay absent. */
+  /**
+   * The step's attribution, from the run row: absent project, workspace and trace stay absent. The step span's
+   * traceparent wins over the run's stored one (the caller's), because that span already descends from it.
+   */
   private attribution(stepId: string): Attribution {
     const run = this.run
+    const traceparent = this.rt.stepTraceparent?.(run.id, stepId) ?? run.traceparent
     return {
       runId: run.id,
       rootId: run.root_id,
@@ -369,7 +375,7 @@ export class RunScope {
       origin: originOf(run),
       ...(run.project ? { project: run.project } : {}),
       ...(run.workspace ? { workspace: run.workspace } : {}),
-      ...(run.traceparent ? { traceparent: run.traceparent } : {}),
+      ...(traceparent ? { traceparent } : {}),
     }
   }
 

@@ -132,7 +132,8 @@ host could not answer in full.
   pending, or a run refused before telemetry's `runPre`. A short span carries the outcome (`agw.run.outcome_only`),
   linked to the admission span.
 - **`telemetry.traceparent(runId, stepId)`** gives the step span's W3C header. The OpenCode host sends it on every
-  request, so OpenCode's `http.server` spans join the step (S2 §5).
+  request, so OpenCode's `http.server` spans join the step (S2 §5). The host also wires it as the runtime's
+  `stepTraceparent`, so a model call inside a step sends it and the gateway's span hangs under that step.
 
 ## Flush contract
 

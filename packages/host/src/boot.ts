@@ -435,12 +435,9 @@ export async function bootProcess(
       usage: { machine: config.machine },
     })
     closers.push(() => platform.close())
-    owned = options.agentHost
-      ? undefined
-      : lazyOpenCodeHost(env, (runId, stepId) => platform.telemetry.traceparent(runId, stepId) ?? undefined, {
-          agents,
-          stateDir,
-        })
+    const stepTraceparent = (runId: string, stepId: string) =>
+      platform.telemetry.traceparent(runId, stepId) ?? undefined
+    owned = options.agentHost ? undefined : lazyOpenCodeHost(env, stepTraceparent, { agents, stateDir })
     const agentHost = options.agentHost ?? owned
     const lazy = owned
     if (lazy) closers.push(() => lazy.close())
@@ -463,6 +460,7 @@ export async function bootProcess(
       processName: name,
       foreign: [...(definition.foreign?.() ?? [])],
       host: agentHost,
+      stepTraceparent,
       // Active learned facts follow the task message, never AGENTS.md, whose prefix stays cacheable.
       agentPrompt: async ({ agent, prompt }) => withLearnedFacts(prompt, await learnings.activeFor(agent)),
       middleware: [...platform.middleware, wallet, cap],
