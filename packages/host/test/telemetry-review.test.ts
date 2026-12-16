@@ -75,6 +75,8 @@ const service = (name: string, requests: number, flags: string[] = []) => ({
 
 type World = {
   services?: unknown[]
+  /** the answer of the root-span health read */
+  roots?: unknown[]
   /** the error-log patterns, by service */
   patterns?: Record<string, { pattern: string; trend: { ts: string; count: number }[] }[]>
   /** the per-span p95 rows of the probe's timeseries, by service */
@@ -124,6 +126,7 @@ function hdxFor(world: World) {
           ],
         })
       case 'clickstack_service_health':
+        if (args.spanKind === 'all') return ok({ summary: {}, services: world.roots ?? [] })
         return ok({ summary: {}, services: world.services ?? [service(API, 70_000)] })
       case 'clickstack_emerging_signals':
         return ok({
@@ -261,6 +264,45 @@ describe('gather', () => {
     expect(health.whereLanguage).toBe('sql')
   })
 
+  test('a service with no server spans is kept by its root spans, and its span reads are over them', async () => {
+    const WORKER = 'example-app'
+    const { port, asked } = hdxFor({
+      services: [service(API, 70_000), service(MAILER, 120)],
+      roots: [
+        service(API, 90_000),
+        service(MAILER, 7_000, ['error_rate_up']),
+        service(WORKER, 33_120),
+        service('quiet', 70),
+      ],
+    })
+    const bundle = await gather(weekly, { hdx: port, git: noGit })
+    expect(bundle.services.map((s) => [s.name, s.trafficFrom, s.requestsPerDay, s.health.flags])).toEqual([
+      [API, 'server spans', 10_000, []],
+      [MAILER, 'root spans', 1_000, ['error_rate_up']],
+      [WORKER, 'root spans', 4_731, []],
+    ])
+    expect(bundle.dropped).toEqual([{ service: 'quiet', reason: 'under 500 requests a day (10)' }])
+    const [, root] = asked.filter((a) => a.tool === 'clickstack_service_health')
+    expect(root!.args).toMatchObject({ spanKind: 'all', comparison: 'last_week' })
+    expect(root!.args.where).toBe(
+      `ParentSpanId = '' AND SpanKind IN ('Server', 'Internal') AND ResourceAttributes['service.namespace'] = 'example-app' AND ${EXCLUDED_SPANS_FILTER}`,
+    )
+    const routes = asked
+      .filter((a) => a.tool === 'clickstack_table' && JSON.stringify(a.args).includes('beforeMs'))
+      .map((a) => a.args.where)
+    expect(routes[2]).toBe(
+      `ServiceName = '${WORKER}' AND ParentSpanId = '' AND SpanKind IN ('Server', 'Internal') AND ${EXCLUDED_SPANS_FILTER}`,
+    )
+  })
+
+  test('a root-span count that cannot be read makes the bundle unavailable', async () => {
+    const { port } = hdxFor({})
+    const failRoots: HdxPort = async (tool, args) =>
+      args.spanKind === 'all' ? { isError: true, text: 'bad', truncated: false } : port(tool, args)
+    const bundle = await gather(weekly, { hdx: failRoots, git: noGit })
+    expect(bundle.unavailable).toContain('root spans')
+  })
+
   test('the request names its services: they are asked for, and the namespace filter is not', async () => {
     const { port, asked } = hdxFor({})
     await gather({ ...weekly, services: [API, 'has "quote"'] }, { hdx: port, git: noGit })
@@ -280,7 +322,7 @@ describe('gather', () => {
       expect(args.whereLanguage).toBe('sql')
     }
     const health = asked.filter((a) => a.tool === 'clickstack_service_health')
-    expect(health).toHaveLength(2)
+    expect(health).toHaveLength(4) // server and root spans, weekly and probe
     for (const a of health) filtered(a.args)
     const timeseries = asked.find((a) => a.tool === 'clickstack_timeseries')!.args
     filtered(timeseries)
@@ -474,7 +516,7 @@ describe('decide', () => {
         a.tool === 'clickstack_service_health' ||
         (a.tool === 'clickstack_table' && JSON.stringify(a.args).includes('beforeMs')),
     )
-    expect(spanReads).toHaveLength(2)
+    expect(spanReads).toHaveLength(3) // server health, root health, route time
     for (const a of spanReads)
       expect(String(a.args.where)).toContain("SpanAttributes['user_agent.name'] != 'HeadlessChrome'")
     expect(decide(bundle).quiet).toBe(true)
@@ -751,7 +793,7 @@ describe('telemetry-review workflow', () => {
     expect(result.output).toEqual({
       status: 'quiet',
       findings: [],
-      read: { services: [], queries: 2 },
+      read: { services: [], queries: 3 },
       reason: 'no traffic',
     })
     expect(host.sessions.size).toBe(0)

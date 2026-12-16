@@ -22,7 +22,7 @@ const P95_MIN_DELTA_MS = 50
 const P95_MIN_SPANS = 20
 /** A route is faulty when its time rose to this multiple of the comparison window's ... */
 export const ROUTE_TIME_FACTOR = 3
-/** ... and it holds this share of the service's server-span time ... */
+/** ... and it holds this share of the service's span time ... */
 export const ROUTE_TIME_SHARE = 0.1
 /** ... over at least this many calls (a new operation, with no time before it, counts). */
 export const ROUTE_MIN_CALLS = P95_MIN_SPANS
@@ -36,6 +36,8 @@ const MAX_ROUTE_ROWS = 10
 export const EXCLUDED_SPANS_FILTER =
   "SpanAttributes['user_agent.name'] != 'HeadlessChrome' AND SpanName NOT LIKE '%/health%' " +
   "AND SpanAttributes['basalt.http.stream'] != 'true'"
+/** The spans that stand for a service with no server spans to count: entry points of their own trace, never a client call. */
+export const ROOT_SPANS_FILTER = "ParentSpanId = '' AND SpanKind IN ('Server', 'Internal')"
 /** A last, partial day under this share of a day is left out of the daily reads. */
 const MIN_DAY_COVERAGE = 0.25
 const MAX_PATTERNS = 10
@@ -153,22 +155,26 @@ export interface RouteTimeRead {
   thisMs: number
   beforeMs: number
   calls: number
-  /** this window's time of the route over the service's server-span time */
+  /** this window's time of the route over the service's span time */
   share: number
   /** thisMs over beforeMs, null when the route had no time before (a new operation) */
   factor: number | null
   faulty: boolean
 }
 
+/** Which spans a service's traffic, health and span reads are over. */
+export type TrafficFrom = 'server spans' | 'root spans'
+
 export interface ServiceRead {
   name: string
+  trafficFrom: TrafficFrom
   requestsPerDay: number
   health: Health
   emerging: { emerging: Emerging[]; disappeared: Emerging[]; q: string } | null
   patterns: { rows: PatternRead[]; q: string } | null
   anonymous: { errorRows: number; withoutEvent: number; share: number; q: string } | null
   spans: { rows: SpanRead[]; q: string } | null
-  /** weekly only: the 10 routes with the most server-span time; null when the read failed (or the trigger is probe) */
+  /** weekly only: the 10 routes with the most span time (of `trafficFrom`); null when the read failed (or the trigger is probe) */
   routeTime: { rows: RouteTimeRead[]; q: string } | null
   alerts: AlertRead[]
   /** covering alerts whose history was not read (the read failed, or past the cap): the run cannot be quiet over them */
@@ -553,8 +559,9 @@ export interface GatherDeps {
   onCall?: () => void
 }
 
-/** The SQL filter of a service's server spans: the name is isSafeName-checked before it gets here. */
-const serverSpans = (service: string) => `ServiceName = '${service}' AND SpanKind = 'Server'`
+/** The SQL filter of the spans a service's traffic is from: the name is isSafeName-checked before it gets here. */
+const serviceSpans = (service: string, from: TrafficFrom) =>
+  `ServiceName = '${service}' AND ${from === 'root spans' ? ROOT_SPANS_FILTER : "SpanKind = 'Server'"}`
 
 const lucene = (service: string, extra = '') => `ServiceName:"${service}"${extra}`
 
@@ -626,17 +633,39 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
     bundle.unavailable = 'the service health of ClickStack could not be read'
     return finish()
   }
-  const found = parseHealth(health.data, health.id)
-  const kept: { name: string; health: Health; perDay: number }[] = []
-  for (const service of found) {
-    const perDay = (service.health.current.requests ?? 0) / windowDays
+  // service_health counts server spans only: a service whose traffic is root spans (a worker, a socket server) is in none
+  const rootHealth = await reader.read(
+    'clickstack_service_health',
+    { ...healthArgs, spanKind: 'all', where: `${ROOT_SPANS_FILTER} AND ${String(healthArgs.where)}` },
+    ['services'],
+  )
+  if (!rootHealth.ok) {
+    bundle.unavailable = 'the root spans of ClickStack could not be counted'
+    return finish()
+  }
+  type Found = { name: string; health: Health; perDay: number; trafficFrom: TrafficFrom }
+  const found = new Map<string, Found>()
+  const count = (data: unknown, q: string, trafficFrom: TrafficFrom) => {
+    for (const service of parseHealth(data, q)) {
+      const perDay = (service.health.current.requests ?? 0) / windowDays
+      const prior = found.get(service.name)
+      // the server count stands unless it is under the floor and the root spans are more
+      if (!prior || (prior.perDay < MIN_REQUESTS_PER_DAY && perDay > prior.perDay))
+        found.set(service.name, { ...service, perDay, trafficFrom })
+    }
+  }
+  count(health.data, health.id, 'server spans')
+  count(rootHealth.data, rootHealth.id, 'root spans')
+  const kept: Found[] = []
+  for (const service of found.values()) {
+    const { perDay } = service
     if (!isSafeName(service.name)) bundle.dropped.push({ service: service.name.slice(0, 100), reason: 'unsafe name' })
     else if (perDay < MIN_REQUESTS_PER_DAY)
       bundle.dropped.push({
         service: service.name,
         reason: `under ${MIN_REQUESTS_PER_DAY} requests a day (${Math.round(perDay)})`,
       })
-    else kept.push({ ...service, perDay })
+    else kept.push(service)
   }
 
   // the alerts and saved searches the registry's read tools list, once
@@ -659,9 +688,10 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
   const lookbackDays = Math.min(30, Math.max(8, Math.ceil(2 * windowDays)))
   const lookbackStart = new Date(startOfDay(toMs - lookbackDays * DAY_MS)).toISOString()
   const errors = (service: string) => lucene(service, ' AND SeverityText:error')
-  for (const { name, health: h, perDay } of kept) {
+  for (const { name, health: h, perDay, trafficFrom } of kept) {
     const read: ServiceRead = {
       name,
+      trafficFrom,
       requestsPerDay: Math.round(perDay),
       health: h,
       emerging: null,
@@ -761,7 +791,7 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
             },
             { aggFn: 'count', alias: 'calls', where: inWindow(fromMs, toMs), whereLanguage: 'sql' },
           ],
-          where: `${serverSpans(name)} AND ${EXCLUDED_SPANS_FILTER}`,
+          where: `${serviceSpans(name, trafficFrom)} AND ${EXCLUDED_SPANS_FILTER}`,
           whereLanguage: 'sql',
           groupBy: 'SpanName',
           orderBy: 'thisMs DESC',
@@ -780,7 +810,7 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
         {
           sourceId: trace,
           select: [{ aggFn: 'quantile', level: '0.95', valueExpression: 'Duration / 1e6' }, { aggFn: 'count' }],
-          where: `${serverSpans(name)} AND ${EXCLUDED_SPANS_FILTER}`,
+          where: `${serviceSpans(name, trafficFrom)} AND ${EXCLUDED_SPANS_FILTER}`,
           whereLanguage: 'sql',
           groupBy: 'SpanName',
           granularity: '1 day',
@@ -845,7 +875,7 @@ export function decide(bundle: Bundle): Decision {
   if (bundle.services.length === 0) return { quiet: true, reason: 'no traffic' }
   const names = bundle.services.map((s) => s.name)
   if (bundle.trigger === 'probe') {
-    // A service over the traffic floor has server spans: none read back means the read is wrong, not that the service is flat.
+    // A service over the traffic floor has spans of its `trafficFrom`: none read back means the read is wrong, not that the service is flat.
     const unread = bundle.services
       .filter((s) => !s.patterns || !s.spans || s.spans.rows.length === 0)
       .map((s) => s.name)

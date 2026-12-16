@@ -25,7 +25,8 @@ A finding is one thing the factory can file as an Issue. Five types:
 
 Start from the bundle: it already holds health, patterns, spans, alerts and commits. Read the code at a path before you
 claim what it does. Run your own `hdx_query` only to check or to go deeper than the bundle (`hdx_tools` lists the tools
-and their input; `hdx_guide` is ClickStack's own guidance). Each of your queries is numbered `a1`, `a2`, ... in the answer
+and their input; `hdx_guide` is ClickStack's own guidance). A service with `trafficFrom: root spans` has too few server
+spans to count, so query it over `ParentSpanId = '' AND SpanKind IN ('Server', 'Internal')`, not server spans. Each of your queries is numbered `a1`, `a2`, ... in the answer
 you get back.
 
 `clickstack_timeseries` takes `aggFn` values `avg`, `count`, `count_distinct`, `last_value`, `max`, `min`, `quantile`, `sum`, `none` and `increase` (`increase` on metric sources only). A percentile is `aggFn: quantile` with a `level` such as `"0.95"` and a `valueExpression`; a `p95` aggFn is rejected with an enum error.
