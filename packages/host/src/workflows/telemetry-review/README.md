@@ -32,8 +32,7 @@ retried step prefixes its attempt, `q2.<n>`, like the otel workflow). A failed, 
 | error-log patterns, this window against the one before, daily trend, onset day | `clickstack_event_patterns`, daily buckets over a lookback of twice the window (at least 8 days) | each service |
 | share of error rows with no `event.name` | `clickstack_table` | each service |
 | route time (weekly only): this window's and the comparison window's summed time and calls per route (server spans, or root spans for a service counted by them), the 10 largest kept | `clickstack_table` on the trace source, by `SpanName`, the synthetic-traffic filter | each service |
-| span p95 per day (probe only), same spans as route time | `clickstack_timeseries`, `1 day`, by `SpanName`, the synthetic-traffic filter | each service |
-| span p95 per day against the plan's bound (both triggers, only when the request states `bound`) | `clickstack_table` by `SpanName` and day, days of 20 spans or more, a week a call, the synthetic-traffic filter | each service |
+| span p95 per day (a probe, and both triggers when the request states `bound`), same spans as route time | `clickstack_table` by `SpanName` and day, days of 20 spans or more, a week a call, the synthetic-traffic filter | each service |
 | alerts | `clickstack_get_alert` (the list, then the detail of each alert whose name, text or tags name the service: fires, flapping) | once, then per match |
 | saved searches | `clickstack_get_saved_search` (the list, matched by name or tags) | once |
 | code | `git log --since window.from --until window.to` on `ref`, at most 200 lines (a commit line, a line per path) | once |
@@ -42,8 +41,8 @@ Every span read (service health, route time, the probe's span p95) carries one S
 leaves out spans with `user_agent.name = HeadlessChrome` (the owner's monitors and screenshot jobs), spans whose name holds
 `/health` (a health probe), and a streamed response's server span (`basalt.http.stream = true`, set by basalt-server's
 `requestSpan`; its duration is the stream's lifetime). A span with none of these passes, so the filter changes nothing for a
-service that sets none of them. A server that has not adopted the release has no stream mark, so its streams still count. The requests counted by service health, and so the 500 a day floor, are the filtered ones. ClickStack trims an answer over 50,000 characters: the bound read asks only for the days that count under short column
-names, a week a call, and a trimmed answer fails it. The comparison window of the
+service that sets none of them. A server that has not adopted the release has no stream mark, so its streams still count. The requests counted by service health, and so the 500 a day floor, are the filtered ones. ClickStack trims an answer over 50,000 characters and says so only inside it: a trimmed answer of any tool is a failed
+read, and the span p95 read asks only for the days that count under short column names, a week a call. The comparison window of the
 route-time read is the one service health uses. A service's weeks before the attribute existed carry their headless traffic
 unfiltered, so a route's earlier time reads larger for the first reviews.
 
@@ -66,8 +65,8 @@ The drop reason names both counts.
 - **probe** → `quiet` unless some error pattern's count, or some span's p95, stands above its seven-day baseline on both of the
   last two daily reads. A pattern stands above at twice its baseline mean and at least 5 rows a day; a span p95 at 1.5 times and 50 ms
   over its baseline (service_health's `latency_up` thresholds), counting days of at least 20 spans. A last day the window ends part-way
-  through is scaled to a day (pattern counts) and left out under a quarter of one. A service whose span read returns no rows is an
-  incomplete read, not a flat one.
+  through is scaled to a day (pattern counts) and left out under a quarter of one. A service whose span read returns no rows (a wrong
+  read, or no route with 20 spans on any day) is an incomplete read, not a flat one.
 - **weekly** → `quiet` with no fault flag (`error_rate_up, high_error_rate, latency_up, traffic_drop, missing_service, new_errors,
   new_service`; `traffic_spike` and `low_volume` are context), no covering alert that fired in its recorded history or fires now, no
   covering alert left unread (a failed detail read, no history in the answer, or more than 20 for one service), and an anonymous-row
