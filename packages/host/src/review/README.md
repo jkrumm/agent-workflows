@@ -66,6 +66,10 @@ edits cannot decide a later round's tier), the stat paths, the output, the `tran
 non-test code lines or > 3 packages → deep; a manifest → standard; ≤ 40 code lines in ≤ 3 files → light; else standard.
 `--min` raises afterwards (`decidedBy: caller`).
 
+**Byte copies.** A file deleted whole whose blob a file the range does not touch still holds (a vendored copy of a spec)
+adds nothing to either line count; its file still counts, and the sensitive, package and manifest rules see it as before.
+A move is not a copy. The rule then ends with `(N deleted lines of byte copies not counted)`, which `stats` drops.
+
 **Fix round.** A round 2+ whose thread already holds a submitted deep round does not go deep again for a sensitive path
 alone: `prepare` passes `threadDeep` and `decide` re-evaluates the other rules with the sensitive hits ignored. Deep by
 size or packages stays deep (that rule's text); anything else is `standard` (the floor for a sensitive hit, never

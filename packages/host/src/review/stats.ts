@@ -1,6 +1,6 @@
 // `agw review stats`: the ledger's quality numbers, aggregated in code. No model reads a finding to produce them.
 import type { StatsFinding, StatsJob } from './ledger.ts'
-import { TIERS } from './route.ts'
+import { COPIES, TIERS } from './route.ts'
 import { DISPOSITIONS, type StatsMetricsValue, type StatsOutputValue } from './schema.ts'
 
 type By = StatsOutputValue['by']
@@ -9,12 +9,13 @@ const RAISED = / \(raised by caller from [a-z]+\)$/
 const FIX_ROUND = ' (fix round, thread already deep)'
 
 /**
- * A rule text without its specifics, so a group is stable: `sensitive path: x (+2)` → `sensitive path`, a fix round →
+ * A rule text without its specifics (the byte-copy note is dropped first), so a group is stable: `sensitive path: x (+2)` → `sensitive path`, a fix round →
  * `sensitive path (fix round)`, `N changed non-test code lines > 800` → `size`, `N packages > 3: …` → `cross-package`,
  * `small: …` → `small`, `<rule> (raised by caller from X)` → `<base> (raised by caller)`, anything else the text before
  * its first `:`.
  */
 export function normalizeRule(rule: string): string {
+  if (COPIES.test(rule)) return normalizeRule(rule.replace(COPIES, ''))
   if (RAISED.test(rule)) return `${normalizeRule(rule.replace(RAISED, ''))} (raised by caller)`
   if (rule.startsWith('sensitive path:'))
     return rule.endsWith(FIX_ROUND) ? 'sensitive path (fix round)' : 'sensitive path'
