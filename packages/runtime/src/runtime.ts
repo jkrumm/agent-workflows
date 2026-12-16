@@ -62,6 +62,11 @@ export type RuntimeOptions = {
   agentPrompt?: (args: { agent: string; prompt: string }) => string | Promise<string>
   /** Ordered; called around every run, step and tool call. */
   middleware?: Middleware[]
+  /**
+   * The W3C `traceparent` of the step's open span, sent as the step's attribution in place of the run's: the host hands
+   * it in from its telemetry (the runtime may not import middleware). Unset or `undefined`: the run's stored one.
+   */
+  stepTraceparent?: (runId: string, stepId: string) => string | undefined
   /** Top-level runs this process drives at once; also the size of the lease connection budget. Default 16. */
   maxConcurrentRuns?: number
   /** Journal connection pool, separate from the leases. Default 10. */
@@ -218,6 +223,7 @@ export class Runtime {
     this.scopeHost = {
       journal: this.journal,
       host: this.host,
+      stepTraceparent: options.stepTraceparent ?? null,
       agentPrompt: async (args) => {
         if (!options.agentPrompt) return args.prompt
         try {

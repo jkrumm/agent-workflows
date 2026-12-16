@@ -96,6 +96,30 @@ describe('a step scope passed to a capability reaches the gateway as attribution
     }
   })
 
+  test('a step traceparent source wins over the run trace, on every step', async () => {
+    const STEP = '00-0123456789abcdef0123456789abcdef-fedcba9876543210-01'
+    const asked: string[] = []
+    const rt = testRuntime({
+      schema: db.schema,
+      workflows: [parent, child],
+      stepTraceparent: (runId, stepId) => {
+        asked.push(`${runId}:${stepId}`)
+        return STEP
+      },
+    })
+    await rt.open()
+    try {
+      const { runId } = await rt.start(parent, {}, { purpose: 'prod', traceparent: TRACEPARENT })
+      expect((await rt.wait(runId)).status).toBe('done')
+      expect(headers(0).traceparent).toBe(STEP)
+      expect(headers(1).traceparent).toBe(STEP)
+      expect(asked).toContain(`${runId}:name`)
+      expect(asked).toContain(`${headers(1)['x-agw-run-id']}:title`)
+    } finally {
+      await rt.close()
+    }
+  })
+
   test('origin is the root run caller, on a child run too; a run the host started says eval or host', async () => {
     const rt = testRuntime({ schema: db.schema, workflows: [parent, child] })
     await rt.open()
