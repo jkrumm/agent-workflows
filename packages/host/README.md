@@ -3,7 +3,7 @@
 The `host` process (concept §8): light workflows, capabilities and the HTTP API in one process, bound to `127.0.0.1`. The `agw` CLI is generated from the OpenAPI document it serves (concept §9).
 
 ```ts
-const host = createHost({ runtime, registry, workflows, secret, version })
+const host = createHost({ runtime, registry, workflows, logger, secret, version })
 Bun.serve({ hostname: '127.0.0.1', port: 7791, idleTimeout: 255, fetch: host.fetch })
 await host.openapi() // OpenAPI 3.1 for the whole process, info['x-contract-sha'] included
 ```

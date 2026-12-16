@@ -15,7 +15,7 @@ const host = new OpenCodeHost({
   agents: [{ name: 'reviewer', agentsMd, skills: { 'diff/SKILL.md': skill }, route: 'research.agent' }],
   traceparent: (runId, stepId) => platform.telemetry.traceparent(runId, stepId),
 })
-const runtime = new Runtime({ connectionString, workflows, host, middleware })
+const runtime = new Runtime({ connectionString, workflows, host, logger, middleware })
 // on shutdown: runtime.close(); host.close(); server.close() (the server keeps running for the next process)
 ```
 
