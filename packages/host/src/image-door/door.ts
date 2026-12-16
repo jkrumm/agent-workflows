@@ -444,7 +444,11 @@ export function createImageDoor(deps: ImageDoorDeps): ImageDoor {
     path: string,
     server?: ServerHandle,
   ): Promise<Response> {
-    if (!deps.isOpen()) return failureResponse(doorFailure(503, 'service is shutting down', 'proxy_error'))
+    if (!deps.isOpen()) {
+      return failureResponse(doorFailure(503, 'service is shutting down', 'proxy_error'), {
+        'retry-after': String(RETRY_AFTER_S),
+      })
+    }
     const caller = auth(request.headers.get('authorization'))
     if (!caller) {
       return Response.json(doorFailure(401, 'unauthorized', 'invalid_request_error').body, {

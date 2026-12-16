@@ -36,7 +36,8 @@ try {
 }
 console.log(`[agw-audio] listening on 127.0.0.1:${started.port} (${version})`)
 
-// Deploys need no drain (concept §3): runs stay `running` and the next process resumes them.
+// Runs need no drain (concept §3): they stay `running` and the next process resumes them. Door requests in flight, whose
+// clients hold the connection, finish first (`packages/host/src/drain.ts`).
 installLifecycle({
   shutdown: () => started.shutdown(),
   log: (message, meta) => console.error(`[agw-audio] ${message}`, meta ?? ''),

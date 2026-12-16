@@ -1,5 +1,7 @@
-/** Longer than the runtime's body grace (30 s) plus the server's 5 s drain: past it, the process is stuck. */
-const HARD_EXIT_MS = 45_000
+import { DOOR_DRAIN_CAP_MS } from './drain.ts'
+
+/** The door drain plus the server's 5 s and a margin, just under launchd's 60 s kill: past it, the process is stuck. */
+const HARD_EXIT_MS = DOOR_DRAIN_CAP_MS + 12_000
 
 /** A repeat signal this soon after the first is the same stop arriving twice (a supervisor's TERM plus its wrapper's forward). */
 const REPEAT_GRACE_MS = 2_000

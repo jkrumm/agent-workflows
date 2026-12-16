@@ -373,4 +373,7 @@ The run observes, it never gates:
 - A start that fails (a bad purpose header, the journal down) is logged as `door request not recorded` with the run
   id; the request is answered as if nothing happened, and its `agw-run-id` then names no run (a lookup is a
   not-found; the log line says why).
-- A request cut by a restart: the next process resumes its run, finds no sink and fails it as lost; it never hangs.
+- A deploy does not cut a request: it waits, up to 180 s, for none in flight before it restarts, and a stopping process
+  refuses new ones with a retryable 503 while it finishes the rest, up to 45 s (`packages/host` §Deploy, §Process).
+- A request cut anyway (that cap, a crash): the next process resumes its run, finds no sink and fails it as lost; it
+  never hangs.

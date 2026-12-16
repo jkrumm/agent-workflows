@@ -359,7 +359,7 @@ export function createDoor(options: DoorOptions): Door {
   }
 
   async function serve(endpoint: DoorEndpoint, request: Request, path: string): Promise<Response> {
-    if (!options.isOpen()) return doorError(503, 'service is shutting down', 'proxy_error')
+    if (!options.isOpen()) return doorError(503, 'service is shutting down', 'proxy_error', { 'retry-after': '5' })
     const caller = auth(request.headers.get('authorization'))
     if (!caller) return doorError(401, 'unauthorized', 'invalid_request_error', BEARER_CHALLENGE)
 

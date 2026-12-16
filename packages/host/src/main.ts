@@ -27,5 +27,6 @@ const running = await boot(config, { door: { tokens } }).catch((error: unknown) 
 })
 console.log(`[agw-host] listening on 127.0.0.1:${running.port} (${config.version})`)
 
-// Deploys need no drain (concept §3): runs stay `running` and the next process resumes them.
+// Runs need no drain (concept §3): they stay `running` and the next process resumes them. Door requests in flight, whose
+// clients hold the connection, finish first (`drain.ts`).
 installLifecycle({ shutdown: () => running.shutdown() })

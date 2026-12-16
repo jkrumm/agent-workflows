@@ -4,6 +4,7 @@
 
 **Where to look:** workflow shape §3, middleware §4, porting a skill or a Hermes path §10, phase order §11.
 
+> **v3.19, 2026-12-16:** §3 a deploy drains synchronous door requests (§Retro log). Runs still need no drain.
 > **v3.18, 2026-12-01:** §8 a shell agent's commands run under a macOS sandbox profile it names (`packages/opencode-host/README.md` §Shell sandbox; §Retro log). Narrows v3.2's accepted risk.
 > **v3.17, 2026-11-16:** docs brought to the code, no design change. N8: the wallet gate's launch pause (`AGW_WALLET_PAUSED_UNTIL`, default 2026-11-02) is removed; the spend check is the only gate.
 > **v3.17, 2026-11-03:** review v1 deleted (§Retro log). Review is the v4 host operations (`agw review prepare|request|submit|dispose|status|route|covered`, no LLM in agw): the `review` workflow, its angle agents, router, adversary and synthesis, OCR, react-doctor, the `review.*` routes, the legacy eval harness and `agw eval import` are gone. The v3.16 command rule stays: it is the CLI contract, argv-safe and tested, and a future parent command without positionals needs it; reverting it would be churn for no gain. No decision reversed.
@@ -112,6 +113,7 @@ export default defineWorkflow({
 - **Failure split** (from DeepSeek Harness): a failing step is fatal. A failing child workflow in a fan-out returns `null`, and the parent decides.
 - **Our own journal, decided by S1** (`docs/spikes/s1-runtime/REPORT.md`): two Postgres tables, `runs` and `steps` keyed `(run_id, step_id)`, a lease per top-level run held as a Postgres advisory lock (released the moment the holder's connection dies, no heartbeat; the lease needs its own connection budget and fencing, `docs/spikes/s1-runtime/REPORT.md` §Wave 2 must), children driven by their parent's step. It passed every kill and deploy scenario. DBOS strands in-flight runs on a code change unless the old version drains them; Vercel Workflow's Postgres world fails a run with `CORRUPTED_EVENT_LOG` when a step is inserted before recorded ones, and after a mid-step crash leaves it behind a job lock graphile-worker expires only after 4 h.
 - **Replay is by step id, so a deploy needs no drain:** SIGTERM, restart, continue on the new code. The rule that keeps this safe: **a change to a step's meaning or output shape takes a new step id.** `runs.version_started` and `version_finished` show which runs crossed a deploy. Step ids are literals; fan-out adds an index.
+- **Door requests are drained.** A synchronous door request (the audio and image doors: an OpenAI-compatible call whose client holds the connection) cannot resume: a cut one is lost to its caller. On SIGTERM a process refuses new requests with a retryable 503 and lets the door requests in flight finish, up to 45 s, before it closes the runtime (launchd kills a user agent 60 s after SIGTERM). The long wait is `make deploy`'s: up to 180 s for none in flight before it restarts, while requests are still served. One port and one launchd label mean the next process cannot listen while the old one drains.
 - **Re-attach order:** create the session, journal its handle, then prompt; on resume, a handle with a prompt sent waits, a handle without one prompts (the send checks the session's messages first), no handle opens a new session.
 
 ## 4. Middleware
@@ -720,3 +722,9 @@ One entry per phase: what we learned, what changed on this page, and why.
 
 - **Changed.** v3.18: a shell agent's boundary was its prompt, over text that can come from outside (issues, CI output, web pages). Now every shell command runs under `sandbox-exec`, through the server's one `shell` wrapper, which refuses a session without a grant. Not a plugin: one that fails to load would leave the shell open.
 - **Measured.** A profile that denies process inspection still let `sysctl` read another process's environment (the host's, with every secret); `kern.procargs` has its own deny. Loopback is no boundary by itself: the OpenCode API, and a factory CLI that resolves the owner token where it can read secrets, so reading agents reach the factory only through a GET-only port.
+
+### Door requests drained on deploy, 2026-12-16
+
+- **Changed.** v3.19: "a deploy needs no drain" held for runs, not for callers. A deploy cut MacWhisper's meeting transcription mid-request: the run resumed, found no request to answer and failed, and the owner had to retry by hand. The deploy now waits for door requests in flight before it restarts, and a stopping process finishes what arrived after.
+- **Measured.** launchd holds a user agent's exit timeout to 60 s whatever `ExitTimeOut` says (a throwaway job set to 240 was killed after 60), so a SIGTERM drain alone cannot cover a long request.
+- **Kept.** Durable runs still resume; held `Prefer: wait` and capability calls are cut as before, since their callers resume them by run id or idempotency key.

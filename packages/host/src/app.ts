@@ -50,6 +50,8 @@ export interface HostOptions {
   version: string
   /** False while the runtime is not open (before `open()`, after `close()`): `/health` is degraded and every other route is a 503. */
   isOpen?: () => boolean
+  /** Door requests in flight: `/health` names them (`inFlight`) while there are any, and the deploy waits for them. */
+  doorsInFlight?: () => number
   /**
    * The friction job's state, reported by `/health` (informational: it never makes the probe degraded). `/health` is
    * unauthenticated, so this is a state and never a reason.
@@ -74,6 +76,9 @@ export interface Host {
 }
 
 type Document = Record<string, unknown>
+
+/** A process that is starting or stopping is back within seconds. */
+const RETRY_AFTER_S = '5'
 
 /** The host's own envelopes (auth, contract, readiness) are never `defined`: only errors a procedure declares are. */
 const json = (status: number, code: string, message: string, data?: unknown) =>
@@ -221,9 +226,11 @@ export function createHost(options: HostOptions): Host {
     } finally {
       clearTimeout(timer)
     }
+    const inFlight = options.doorsInFlight?.() ?? 0
     return Response.json({
       status: 'ok',
       version: options.version,
+      ...(inFlight > 0 ? { inFlight } : {}),
       ...(options.friction ? { friction: options.friction } : {}),
     })
   }
@@ -266,7 +273,11 @@ export function createHost(options: HostOptions): Host {
 
   async function answer(request: Request, pathname: string): Promise<Response> {
     if (!bearerMatches(request.headers.get('authorization'), secret)) return unauthorized()
-    if (!isOpen()) return json(503, 'SERVICE_UNAVAILABLE', 'The runtime is not open')
+    if (!isOpen()) {
+      const refused = json(503, 'SERVICE_UNAVAILABLE', 'The runtime is not open')
+      refused.headers.set('retry-after', RETRY_AFTER_S)
+      return refused
+    }
 
     try {
       const { body, sha } = await build()

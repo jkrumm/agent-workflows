@@ -211,7 +211,7 @@ defineWorkflow({ id: 'research.report', scorer: draftScorer, async run(ctx, inpu
   journaled, so a crash between the two re-sends it on resume: exactly-once delivery relies on
   `AgentHost.prompt` being idempotent (it checks the session's messages first, concept §3). A failed attempt's
   handle is cleared from the journal at once, so a crash during the retry backoff opens a fresh session.
-- **Deploys need no drain:** SIGTERM → `runtime.close()` (rows stay `running`, agent sessions keep going) →
+- **Deploys need no drain** (runs; door requests in flight are drained by the host, `packages/host` §Process): SIGTERM → `runtime.close()` (rows stay `running`, agent sessions keep going) →
   the next process re-attaches and continues on the new code. `version_started` / `version_finished` show runs
   that crossed a deploy.
 - Recovery ticks every `recoveryIntervalMs`, backing off on failure, and claims pending and orphaned runs whose

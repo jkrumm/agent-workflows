@@ -91,6 +91,9 @@ ENV_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/agw/env"
 API_SECRET_REF="op://mini/agent-workflows/API_SECRET"
 # A cold start migrates the journal; the OpenCode server starts lazily, not at boot: 120 s is generous.
 HEALTH_WAIT_SECS="${HEALTH_WAIT_SECS:-120}"
+# How long the switch waits for door requests in flight. Longer than a process could drain on its SIGTERM: launchd
+# kills it 60 s after (packages/host/src/drain.ts).
+DOOR_DRAIN_SECS="${DOOR_DRAIN_SECS:-180}"
 SELF="${0:A}"
 SELF_DIR="${SELF:h}"
 LOCK="$DATA_DIR/deploy.lock"
@@ -221,9 +224,37 @@ tail_logs() {
   done
 }
 
+# Door requests in flight over both release processes: `/health` names them (`inFlight`) while there are any.
+doors_in_flight() {
+  local p n total=0
+  for p in $RELEASE_PROCESSES; do
+    n=$(curl -s --max-time 2 "$(health_url "$p")" 2>/dev/null | jq -r '.inFlight // 0' 2>/dev/null)
+    total=$(( total + ${n:-0} ))
+  done
+  print $total
+}
+
+# A synchronous door request (an OpenAI-compatible call whose client holds the connection) loses its answer when its
+# process stops: no resume gives it back. So the switch waits for none in flight, while new requests are still served;
+# the processes drain what arrives after this on their SIGTERM.
+wait_doors_idle() {
+  local n
+  n=$(doors_in_flight)
+  (( n > 0 )) || return 0
+  log "waiting up to ${DOOR_DRAIN_SECS}s for $n door request(s) in flight before the switch"
+  local deadline=$(( EPOCHREALTIME + DOOR_DRAIN_SECS ))
+  while (( EPOCHREALTIME < deadline )); do
+    sleep 1
+    n=$(doors_in_flight)
+    (( n == 0 )) && { log "no door request in flight"; return 0; }
+  done
+  log "$n door request(s) still in flight after ${DOOR_DRAIN_SECS}s: switching anyway"
+}
+
 loaded() { launchctl print "gui/$(id -u)/${LABELS[$1]}" >/dev/null 2>&1; }  # $1 process
 
-# SIGTERM shutdown may take up to the plist's ExitTimeOut before launchd kills a process: wait that long and a bit.
+# SIGTERM shutdown may take up to the plist's ExitTimeOut before launchd kills a process (at most 60 s for a user
+# agent, whatever the plist says): wait that long and a bit.
 unload_wait_secs() {
   local t
   t=$(plutil -extract ExitTimeOut raw -o - "$1" 2>/dev/null)
@@ -731,6 +762,7 @@ main() {
       render_plist "$(template_of "$repo_root" "$p")" "$release" "$sha"
     done
     dry_run_gateway "$repo_root" "$sha"
+    act "wait up to ${DOOR_DRAIN_SECS}s for no door request in flight (inFlight of the host's and audio's /health)"
     act "launchctl bootout ${LABELS[host]} ${LABELS[audio]}${DRY_GW_RESTART:+ then ${LABELS[gateway]}}, waiting up to $(unload_wait_secs "$(template_of "$repo_root" host)")s for each unload (ExitTimeOut + 10)"
     [[ -n "$DRY_GW_RESTART" ]] && act "start the gateway first: bootstrap ${LABELS[gateway]}, wait up to ${HEALTH_WAIT_SECS}s for $(health_url gateway) = ok, build ${DRY_GW_RESTART}; only then host and audio"
     for p in $PROCESSES; do act launchctl bootstrap "gui/$(id -u)" "$(plist_of "$p")"; done
@@ -826,6 +858,7 @@ main() {
   [[ -n "$old" && "$old" != "$sha" ]] && prev="$old"
 
   # --- switch
+  wait_doors_idle
   log "deploying ${sha[1,12]} (live: ${old:-none}), stopping ${PROCESSES[*]}"
   T0=$EPOCHREALTIME
   probe_start
