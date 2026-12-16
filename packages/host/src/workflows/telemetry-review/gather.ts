@@ -20,6 +20,20 @@ const P95_FACTOR = 1.5
 const P95_MIN_DELTA_MS = 50
 /** A span-day with fewer spans than this says nothing about its p95. */
 const P95_MIN_SPANS = 20
+/** A route is faulty when its time rose to this multiple of the comparison window's ... */
+export const ROUTE_TIME_FACTOR = 3
+/** ... and it holds this share of the service's server-span time ... */
+export const ROUTE_TIME_SHARE = 0.1
+/** ... over at least this many calls (a new operation, with no time before it, counts). */
+export const ROUTE_MIN_CALLS = P95_MIN_SPANS
+/** The routes a service's route-time read keeps, the largest by time. */
+const MAX_ROUTE_ROWS = 10
+/**
+ * What every span read leaves out: headless Chrome (the owner's monitors and screenshot jobs) and any health probe (a span
+ * whose name holds /health). A span with no `user_agent.name` passes. Fixed text: it never holds a request value.
+ */
+export const SYNTHETIC_TRAFFIC_FILTER =
+  "SpanAttributes['user_agent.name'] != 'HeadlessChrome' AND SpanName NOT LIKE '%/health%'"
 /** A last, partial day under this share of a day is left out of the daily reads. */
 const MIN_DAY_COVERAGE = 0.25
 const MAX_PATTERNS = 10
@@ -132,6 +146,18 @@ export interface CommitRef {
   paths: string[]
 }
 
+export interface RouteTimeRead {
+  route: string
+  thisMs: number
+  beforeMs: number
+  calls: number
+  /** this window's time of the route over the service's server-span time */
+  share: number
+  /** thisMs over beforeMs, null when the route had no time before (a new operation) */
+  factor: number | null
+  faulty: boolean
+}
+
 export interface ServiceRead {
   name: string
   requestsPerDay: number
@@ -140,6 +166,8 @@ export interface ServiceRead {
   patterns: { rows: PatternRead[]; q: string } | null
   anonymous: { errorRows: number; withoutEvent: number; share: number; q: string } | null
   spans: { rows: SpanRead[]; q: string } | null
+  /** weekly only: the 10 routes with the most server-span time; null when the read failed (or the trigger is probe) */
+  routeTime: { rows: RouteTimeRead[]; q: string } | null
   alerts: AlertRead[]
   /** covering alerts whose history was not read (the read failed, or past the cap): the run cannot be quiet over them */
   alertsUnread: number
@@ -425,6 +453,41 @@ export function parseSpans(data: unknown, q: string, toMs: number): SpanRead[] {
     .slice(0, 20)
 }
 
+/**
+ * The `clickstack_table` answer of the route-time read: per route, the time of the assessed window, of the comparison
+ * window and the calls. A route is faulty at ROUTE_MIN_CALLS calls, ROUTE_TIME_FACTOR times its earlier time (none before
+ * counts) and ROUTE_TIME_SHARE of the service's time. null when a row has no readable time: the read says nothing.
+ */
+export function parseRouteTimes(data: unknown, q: string): NonNullable<ServiceRead['routeTime']> | null {
+  const parsed: { route: string; thisMs: number; beforeMs: number; calls: number }[] = []
+  for (const row of rowsOf(data, ['data'])) {
+    const r = rec(row)
+    const route = str(r.SpanName)
+    const thisMs = num(r.thisMs)
+    const beforeMs = num(r.beforeMs)
+    const calls = num(r.calls)
+    if (!route || thisMs === null || beforeMs === null || calls === null) return null
+    parsed.push({ route: route.slice(0, 200), thisMs, beforeMs, calls })
+  }
+  const total = parsed.reduce((sum, r) => sum + r.thisMs, 0)
+  const rows = parsed
+    .map((r): RouteTimeRead => {
+      const share = total > 0 ? r.thisMs / total : 0
+      const factor = r.beforeMs > 0 ? r.thisMs / r.beforeMs : null
+      return {
+        ...r,
+        thisMs: round(r.thisMs),
+        beforeMs: round(r.beforeMs),
+        share: round(share, 4),
+        factor: factor === null ? null : round(factor),
+        faulty: r.calls >= ROUTE_MIN_CALLS && r.thisMs >= ROUTE_TIME_FACTOR * r.beforeMs && share >= ROUTE_TIME_SHARE,
+      }
+    })
+    .sort((a, b) => b.thisMs - a.thisMs)
+    .slice(0, MAX_ROUTE_ROWS)
+  return { rows, q }
+}
+
 /** `git log` output of `GIT_LOG_FORMAT --name-only`, within `MAX_GIT_LINES` lines (a commit line and a line per path). */
 export function parseGitLog(output: string): { lines: number; truncated: boolean; commits: CommitRef[] } {
   const commits: CommitRef[] = []
@@ -488,6 +551,9 @@ export interface GatherDeps {
   onCall?: () => void
 }
 
+/** The SQL filter of a service's server spans: the name is isSafeName-checked before it gets here. */
+const serverSpans = (service: string) => `ServiceName = '${service}' AND SpanKind = 'Server'`
+
 const lucene = (service: string, extra = '') => `ServiceName:"${service}"${extra}`
 
 /**
@@ -542,9 +608,12 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
     comparison,
     topN: 40,
     topErrorsPerService: 5,
-    ...(wanted.length > 0
-      ? { services: wanted }
-      : { where: `ResourceAttributes.service.namespace:"${request.product}"`, whereLanguage: 'lucene' }),
+    where:
+      wanted.length > 0
+        ? SYNTHETIC_TRAFFIC_FILTER
+        : `ResourceAttributes['service.namespace'] = '${request.product}' AND ${SYNTHETIC_TRAFFIC_FILTER}`,
+    whereLanguage: 'sql',
+    ...(wanted.length > 0 ? { services: wanted } : {}),
   }
   if (wanted.length === 0 && !namespace) {
     bundle.unavailable = 'the product name cannot be used as a service namespace'
@@ -597,6 +666,7 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
       patterns: null,
       anonymous: null,
       spans: null,
+      routeTime: null,
       alerts: [],
       alertsUnread: 0,
       savedSearches: [],
@@ -664,14 +734,52 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
         }
     }
 
+    if (request.trigger === 'weekly') {
+      const inWindow = (from: number, to: number) =>
+        `Timestamp >= parseDateTime64BestEffort('${new Date(from).toISOString()}') AND Timestamp < parseDateTime64BestEffort('${new Date(to).toISOString()}')`
+      const before = comparison === 'last_week' ? [fromMs - 7 * DAY_MS, toMs - 7 * DAY_MS] : [fromMs - lenMs, fromMs]
+      const routes = await reader.read(
+        'clickstack_table',
+        {
+          sourceId: trace,
+          select: [
+            {
+              aggFn: 'sum',
+              valueExpression: 'Duration / 1e6',
+              alias: 'thisMs',
+              where: inWindow(fromMs, toMs),
+              whereLanguage: 'sql',
+            },
+            {
+              aggFn: 'sum',
+              valueExpression: 'Duration / 1e6',
+              alias: 'beforeMs',
+              where: inWindow(before[0]!, before[1]!),
+              whereLanguage: 'sql',
+            },
+            { aggFn: 'count', alias: 'calls', where: inWindow(fromMs, toMs), whereLanguage: 'sql' },
+          ],
+          where: `${serverSpans(name)} AND ${SYNTHETIC_TRAFFIC_FILTER}`,
+          whereLanguage: 'sql',
+          groupBy: 'SpanName',
+          orderBy: 'thisMs DESC',
+          limit: 200,
+          startTime: new Date(before[0]!).toISOString(),
+          endTime: request.window.to,
+        },
+        ['data'],
+      )
+      if (routes.ok) read.routeTime = parseRouteTimes(routes.data, routes.id)
+    }
+
     if (request.trigger === 'probe') {
       const spans = await reader.read(
         'clickstack_timeseries',
         {
           sourceId: trace,
           select: [{ aggFn: 'quantile', level: '0.95', valueExpression: 'Duration / 1e6' }, { aggFn: 'count' }],
-          where: lucene(name, ' AND SpanKind:"Server"'),
-          whereLanguage: 'lucene',
+          where: `${serverSpans(name)} AND ${SYNTHETIC_TRAFFIC_FILTER}`,
+          whereLanguage: 'sql',
           groupBy: 'SpanName',
           granularity: '1 day',
           startTime: lookbackStart,
@@ -727,7 +835,8 @@ export type Decision = { quiet: true; reason: string } | { quiet: false; reason:
  * the run not quiet. A probe is quiet when no service has an error pattern or a span whose last two daily reads both stand
  * above the seven days before, and no service's span read came back empty; a weekly run when no service has a fault flag,
  * no covering alert fired within its recorded history (ClickStack keeps about the last 20 evaluations) or is unread, and no
- * service's error rows are anonymous at 10 % or more.
+ * service's error rows are anonymous at 10 % or more, every service has a route-time read, and no route is faulty (see
+ * `parseRouteTimes`).
  */
 export function decide(bundle: Bundle): Decision {
   if (bundle.unavailable) return { quiet: false, reason: bundle.unavailable }
@@ -762,5 +871,17 @@ export function decide(bundle: Bundle): Decision {
   const anonymous = bundle.services.filter((s) => s.anonymous!.share >= ANONYMOUS_SHARE_LIMIT)
   if (anonymous.length > 0)
     return { quiet: false, reason: `${anonymous.map((s) => s.name).join(', ')} have anonymous error rows` }
-  return { quiet: true, reason: `no flag, alert fire or anonymous error rows in ${names.join(', ')}` }
+  const noRouteTime = bundle.services.filter((s) => !s.routeTime).map((s) => s.name)
+  if (noRouteTime.length > 0)
+    return { quiet: false, reason: `the route time reads of ${noRouteTime.join(', ')} could not be read` }
+  const slow = bundle.services.flatMap((s) =>
+    s
+      .routeTime!.rows.filter((r) => r.faulty)
+      .map((r) => {
+        const rose = r.factor === null ? 'is new' : `took ${r.factor}x its time`
+        return `${s.name} ${r.route} ${rose} and holds ${round(r.share * 100, 1)}% of the service's time`
+      }),
+  )
+  if (slow.length > 0) return { quiet: false, reason: slow.join('; ') }
+  return { quiet: true, reason: `no flag, alert fire, anonymous error rows or route time fault in ${names.join(', ')}` }
 }

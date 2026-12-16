@@ -10,7 +10,9 @@ import {
   type HdxAnswer,
   type HdxPort,
   parseGitLog,
+  parseRouteTimes,
   p95StandsAbove,
+  SYNTHETIC_TRAFFIC_FILTER,
 } from '../src/workflows/telemetry-review/gather.ts'
 import { guardReview } from '../src/workflows/telemetry-review/guard.ts'
 import { createTelemetryReview, gitLog, type TelemetryReviewDeps } from '../src/workflows/telemetry-review/index.ts'
@@ -82,6 +84,10 @@ type World = {
   alerts?: unknown[] | 'fail'
   history?: string[]
   fail?: string[]
+  /** the route-time rows of the weekly read, by service */
+  routes?: Record<string, unknown[]>
+  /** the route-time read fails, the other clickstack_table read answers */
+  failRoutes?: boolean
   /** the alert list reads, the detail of each does not */
   failAlertDetail?: boolean | 'no-history'
 }
@@ -143,6 +149,10 @@ function hdxFor(world: World) {
       case 'clickstack_timeseries':
         return ok({ result: { data: world.spans?.[name] ?? [] } })
       case 'clickstack_table': {
+        if (JSON.stringify(args).includes('beforeMs')) {
+          if (world.failRoutes) throw new Error('route time unreachable')
+          return ok({ result: { data: world.routes?.[name] ?? [] } })
+        }
         const [total, none] = world.anonymous ?? [100, 2]
         return ok({ result: { data: [{ 'countIf(x)': String(total), 'sumIf(y)': none }], rows: 1 } })
       }
@@ -247,7 +257,8 @@ describe('gather', () => {
     })
     const health = asked.find((a) => a.tool === 'clickstack_service_health')!.args
     expect(health).toMatchObject({ sourceId: TRACES, comparison: 'last_week' })
-    expect(health.where).toBe(`ResourceAttributes.service.namespace:"example-app"`)
+    expect(health.where).toBe(`ResourceAttributes['service.namespace'] = 'example-app' AND ${SYNTHETIC_TRAFFIC_FILTER}`)
+    expect(health.whereLanguage).toBe('sql')
   })
 
   test('the request names its services: they are asked for, and the namespace filter is not', async () => {
@@ -255,7 +266,56 @@ describe('gather', () => {
     await gather({ ...weekly, services: [API, 'has "quote"'] }, { hdx: port, git: noGit })
     const health = asked.find((a) => a.tool === 'clickstack_service_health')!.args
     expect(health.services).toEqual([API])
-    expect(health.where).toBeUndefined()
+    expect(health.where).toBe(SYNTHETIC_TRAFFIC_FILTER)
+    expect(health.whereLanguage).toBe('sql')
+  })
+
+  test('the three span reads leave out headless Chrome and health probes, and the route-time read names its windows', async () => {
+    const { port, asked } = hdxFor({ patterns: { [API]: [] }, spans: {} })
+    await gather(weekly, { hdx: port, git: noGit })
+    await gather(probe, { hdx: port, git: noGit })
+    const filtered = (args: Record<string, unknown>) => {
+      expect(String(args.where)).toContain(SYNTHETIC_TRAFFIC_FILTER)
+      expect(args.whereLanguage).toBe('sql')
+    }
+    const health = asked.filter((a) => a.tool === 'clickstack_service_health')
+    expect(health).toHaveLength(2)
+    for (const a of health) filtered(a.args)
+    const timeseries = asked.find((a) => a.tool === 'clickstack_timeseries')!.args
+    filtered(timeseries)
+    expect(timeseries.where).toBe(`ServiceName = '${API}' AND SpanKind = 'Server' AND ${SYNTHETIC_TRAFFIC_FILTER}`)
+    const routes = asked.filter((a) => a.tool === 'clickstack_table' && JSON.stringify(a.args).includes('beforeMs'))
+    expect(routes).toHaveLength(1) // weekly only: the probe makes no route-time read
+    const args = routes[0]!.args
+    filtered(args)
+    expect(args).toMatchObject({
+      sourceId: TRACES,
+      groupBy: 'SpanName',
+      orderBy: 'thisMs DESC',
+      limit: 200,
+      startTime: '2026-11-22T00:00:00.000Z',
+      endTime: weekly.window.to,
+    })
+    expect(args.where).toBe(`ServiceName = '${API}' AND SpanKind = 'Server' AND ${SYNTHETIC_TRAFFIC_FILTER}`)
+    const select = args.select as { alias: string; where?: string }[]
+    expect(select.map((s) => s.alias)).toEqual(['thisMs', 'beforeMs', 'calls'])
+    expect(select[0]!.where).toBe(
+      "Timestamp >= parseDateTime64BestEffort('2026-11-29T00:00:00.000Z') AND Timestamp < parseDateTime64BestEffort('2026-12-06T00:00:00.000Z')",
+    )
+    expect(select[1]!.where).toBe(
+      "Timestamp >= parseDateTime64BestEffort('2026-11-22T00:00:00.000Z') AND Timestamp < parseDateTime64BestEffort('2026-11-29T00:00:00.000Z')",
+    )
+  })
+
+  test('a window over a week compares with the window before it', async () => {
+    const { port, asked } = hdxFor({})
+    await gather(
+      { ...weekly, window: { from: '2026-11-22T00:00:00.000Z', to: '2026-12-06T00:00:00.000Z' } },
+      { hdx: port, git: noGit },
+    )
+    const args = asked.find((a) => a.tool === 'clickstack_table' && JSON.stringify(a.args).includes('beforeMs'))!.args
+    expect(args.startTime).toBe('2026-11-08T00:00:00.000Z')
+    expect((args.select as { where: string }[])[1]!.where).toContain("'2026-11-08T00:00:00.000Z'")
   })
 
   test('a retried gather numbers its queries apart', async () => {
@@ -368,6 +428,74 @@ describe('decide', () => {
     expect(decide(bundle).quiet).toBe(false)
   })
 
+  const route = (name: string, thisMs: number, beforeMs: number, calls = 500) => ({
+    SpanName: name,
+    thisMs,
+    beforeMs,
+    calls: String(calls),
+  })
+
+  test('a weekly in which one new operation takes 30 % of the time is not quiet and names it', async () => {
+    const { port } = hdxFor({
+      routes: { [API]: [route('GET /orders', 7000, 7000), route('GET /finance/api/*', 3000, 0, 300)] },
+    })
+    const bundle = await gather(weekly, { hdx: port, git: noGit })
+    expect(bundle.services[0]?.routeTime?.rows[0]).toMatchObject({ route: 'GET /orders', faulty: false })
+    expect(bundle.services[0]?.routeTime?.rows[1]).toMatchObject({
+      route: 'GET /finance/api/*',
+      faulty: true,
+      factor: null,
+      share: 0.3,
+    })
+    const decision = decide(bundle)
+    expect(decision.quiet).toBe(false)
+    expect(decision.reason).toContain(`${API} GET /finance/api/* is new`)
+    expect(decision.reason).toContain('30%')
+  })
+
+  test('a route that took 3x its time names the factor', async () => {
+    const { port } = hdxFor({
+      routes: { [API]: [route('GET /orders', 7000, 7000), route('GET /calendar', 3000, 1000)] },
+    })
+    const decision = decide(await gather(weekly, { hdx: port, git: noGit }))
+    expect(decision.quiet).toBe(false)
+    expect(decision.reason).toContain('GET /calendar took 3x its time')
+  })
+
+  test('a bundle whose only change is headless traffic is quiet: the filter is in every span read', async () => {
+    // The port answers what the filtered reads return: the routes did not move once the headless calls are left out.
+    const { port, asked } = hdxFor({
+      routes: { [API]: [route('GET /orders', 7000, 7000), route('GET /calendar', 3000, 2900)] },
+    })
+    const bundle = await gather(weekly, { hdx: port, git: noGit })
+    const spanReads = asked.filter(
+      (a) =>
+        a.tool === 'clickstack_service_health' ||
+        (a.tool === 'clickstack_table' && JSON.stringify(a.args).includes('beforeMs')),
+    )
+    expect(spanReads).toHaveLength(2)
+    for (const a of spanReads)
+      expect(String(a.args.where)).toContain("SpanAttributes['user_agent.name'] != 'HeadlessChrome'")
+    expect(decide(bundle).quiet).toBe(true)
+  })
+
+  test('a failed route-time read is not quiet', async () => {
+    const { port } = hdxFor({ failRoutes: true })
+    const bundle = await gather(weekly, { hdx: port, git: noGit })
+    expect(bundle.services[0]?.routeTime).toBeNull()
+    expect(decide(bundle)).toEqual({ quiet: false, reason: `the route time reads of ${API} could not be read` })
+  })
+
+  test('a probe makes no route-time read and its decision does not need one', async () => {
+    const { port } = hdxFor({
+      patterns: { [API]: [] },
+      spans: { [API]: flatSpans([40, 42, 41, 40, 43, 41, 44, 42]) },
+    })
+    const bundle = await gather(probe, { hdx: port, git: noGit })
+    expect(bundle.services[0]?.routeTime).toBeNull()
+    expect(decide(bundle).quiet).toBe(true)
+  })
+
   const above = trend(SPAN_DAYS_START, [2, 3, 2, 2, 3, 2, 40, 45])
   const flatSecond = trend(SPAN_DAYS_START, [2, 3, 2, 2, 3, 2, 40, 3])
 
@@ -458,6 +586,56 @@ describe('decide', () => {
         { value: 105, spans: 3 },
       ]),
     ).toBe(false)
+  })
+})
+
+describe('parseRouteTimes', () => {
+  /** One route under test next to a filler that fixes the service's total time and stays flat. */
+  const faulty = (target: { thisMs: number; beforeMs: number; calls: number }, total: number) => {
+    const rows = [
+      { SpanName: 'GET /target', ...target, calls: String(target.calls) },
+      { SpanName: 'GET /filler', thisMs: total - target.thisMs, beforeMs: total - target.thisMs, calls: '1000' },
+    ]
+    return parseRouteTimes({ result: { data: rows } }, 'q1')!.rows.find((r) => r.route === 'GET /target')!.faulty
+  }
+
+  test('the factor: exactly 3x is faulty, 2.9x is not', () => {
+    expect(faulty({ thisMs: 300, beforeMs: 100, calls: 50 }, 3000)).toBe(true)
+    expect(faulty({ thisMs: 290, beforeMs: 100, calls: 50 }, 2900)).toBe(false)
+  })
+
+  test('the share: 10 % of the service is faulty, 9.9 % is not', () => {
+    expect(faulty({ thisMs: 300, beforeMs: 100, calls: 50 }, 3000)).toBe(true)
+    expect(faulty({ thisMs: 300, beforeMs: 100, calls: 50 }, 3030)).toBe(false)
+  })
+
+  test('the calls: 20 count, 19 do not', () => {
+    expect(faulty({ thisMs: 300, beforeMs: 100, calls: 20 }, 3000)).toBe(true)
+    expect(faulty({ thisMs: 300, beforeMs: 100, calls: 19 }, 3000)).toBe(false)
+  })
+
+  test('a route with no time before it is a new operation and counts', () => {
+    expect(faulty({ thisMs: 300, beforeMs: 0, calls: 20 }, 3000)).toBe(true)
+  })
+
+  test('keeps the 10 largest rows, largest first, with the query id', () => {
+    const rows = Array.from({ length: 15 }, (_, i) => ({
+      SpanName: `GET /r${i}`,
+      thisMs: 100 + i,
+      beforeMs: 100,
+      calls: '30',
+    }))
+    const read = parseRouteTimes({ result: { data: rows } }, 'q7')!
+    expect(read.q).toBe('q7')
+    expect(read.rows.map((r) => r.route)).toEqual(Array.from({ length: 10 }, (_, i) => `GET /r${14 - i}`))
+  })
+
+  test('a row with no readable time leaves the read unread', () => {
+    expect(parseRouteTimes({ result: { data: [{ SpanName: 'GET /x', calls: '30' }] } }, 'q1')).toBeNull()
+  })
+
+  test('no rows is a read of an empty service, not a failed one', () => {
+    expect(parseRouteTimes({ result: { data: [] } }, 'q1')).toEqual({ rows: [], q: 'q1' })
   })
 })
 
