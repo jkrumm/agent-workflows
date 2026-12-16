@@ -28,7 +28,7 @@ import { loadAgentDefinitions } from './agents.ts'
 import { createHost } from './app.ts'
 import { createCapabilityWorkflows } from './capability-runs.ts'
 import type { HostConfig, ProcessConfig } from './config.ts'
-import { createDoorDrain, DOOR_DRAIN_CAP_MS } from './drain.ts'
+import { createDoorDrain, DOOR_DRAIN_CAP_MS, RUNTIME_CLOSE_BY_MS } from './drain.ts'
 import {
   type FrictionSettings,
   type FrictionStatus,
@@ -108,6 +108,19 @@ const RUNAWAY_FLOORS = {
 export const hostRunawayCap = (options: Pick<RunawayCapOptions, 'connectionString' | 'schema' | 'logger'>) =>
   runawayCap({ ...options, ceilings: STATIC_CEILINGS, floors: RUNAWAY_FLOORS })
 const SHUTDOWN_GRACE_MS = 5000
+
+/** Whether `work` ended within `ms`; its rejection is the caller's. */
+async function settledWithin(ms: number, work: Promise<unknown>): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<boolean>((resolve) => {
+    timer = setTimeout(resolve, ms, false)
+  })
+  try {
+    return await Promise.race([work.then(() => true), late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /** A process's logger: its console, every line tagged `[agw-<name>]`. */
 export function processLogger(name: string): Logger {
@@ -354,8 +367,10 @@ export async function bootProcess(
   // signal does, in reverse order, so a half-started process never keeps pools, timers or leases.
   const closers: (() => Promise<void>)[] = [() => logs.shutdown()]
   let closing: Promise<void> | undefined
+  let closingSince = 0
   const shutdown = () =>
     (closing ??= (async () => {
+      closingSince = Date.now()
       const failures: unknown[] = []
       for (const close of closers.toReversed()) {
         await close().catch((error: unknown) => {
@@ -475,7 +490,10 @@ export async function bootProcess(
       // call a recorded `cap.*` run with purpose eval or drift (judge.ts). Review and check never judge.
       judge: scorerJudge({ registry, workflows: capabilityWorkflows, runtime: () => runtime }),
     })
-    closers.push(() => runtime.close())
+    closers.push(async () => {
+      const closed = await settledWithin(closingSince + RUNTIME_CLOSE_BY_MS - Date.now(), runtime.close())
+      if (!closed) logger.warn('the runtime did not close in time; its runs resume in the next process')
+    })
 
     let open = false
     const processRuntime: ProcessRuntime = {

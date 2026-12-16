@@ -8,6 +8,12 @@ import { isTerminal, type RunStatus } from './store.ts'
 
 /** Above a meeting track (15 to 40 s for 32 minutes of audio), under launchd's 60 s. */
 export const DOOR_DRAIN_CAP_MS = 45_000
+/**
+ * A shutdown stops waiting for `runtime.close()` this long after it began, so that the telemetry flush still runs
+ * before the hard exit (`lifecycle.ts`): a step body slow to settle holds the close for the 30 s body grace. The run
+ * stays `running` either way, and the lease dies with the process.
+ */
+export const RUNTIME_CLOSE_BY_MS = DOOR_DRAIN_CAP_MS + 7_000
 const POLL_MIN_MS = 25
 const POLL_MAX_MS = 500
 /** A run id still unknown this long after its answer was never recorded (the door logs why). */
