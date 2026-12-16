@@ -607,7 +607,9 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
     x.onCut = () => {
       finish(tee.finish(), 'aborted')
       void reader.cancel().catch(() => {})
-      stream?.error(x.abort.signal.reason)
+      // No reason: Bun dumps one it is given to stderr, and the caller's connection is reset either way. The row and
+      // the span already say the stream was cut.
+      stream?.error()
     }
     return new ReadableStream<Uint8Array>(
       {
