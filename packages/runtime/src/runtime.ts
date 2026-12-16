@@ -117,7 +117,7 @@ export type RuntimeOptions = {
    * the hooks. Default 30 s.
    */
   liveCheckMs?: number | null
-  logger?: Logger
+  logger: Logger
   /**
    * The capability caller a scorer gets as `judge` for an LLM-judged sub-score: regression and drift always, the
    * inline gate only with `scorer.judgeInline`. Unset: no scorer can judge (the default scorers never do).
@@ -136,11 +136,6 @@ export type ScoreRunOptions = {
   args?: Json
   /** First writer wins: an already scored run is left alone and `null` returned. Drift sets it. */
   onlyUnscored?: boolean
-}
-
-const consoleLogger: Logger = {
-  warn: (message, meta) => console.warn(`[agw-runtime] ${message}`, meta ?? ''),
-  error: (message, meta) => console.error(`[agw-runtime] ${message}`, meta ?? ''),
 }
 
 const TERMINAL = new Set(['done', 'failed', 'cancelled'])
@@ -199,7 +194,7 @@ export class Runtime {
       this.foreign.set(wf.id, wf)
     }
     this.middleware = options.middleware ?? []
-    this.logger = options.logger ?? consoleLogger
+    this.logger = options.logger
     this.host = options.host ?? null
     this.recoveryDelay = options.recoveryIntervalMs ?? 2000
     this.pool = new Pool({

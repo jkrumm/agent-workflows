@@ -9,7 +9,7 @@ import { createCheckWorkflows } from '../src/workflows/check/index.ts'
 import { createEvalWorkflows, sweepCaseTrees, wireEval } from '../src/workflows/eval/index.ts'
 import { hostModules, suitesOf } from '../src/workflows/index.ts'
 import { testPlatform } from '@agent-workflows/testing/platform'
-import { captureLogger, freshSchema, inspector, testRuntime, until } from '@agent-workflows/testing/pg'
+import { captureLogger, freshSchema, inspector, testRuntime, until, silentLogger } from '@agent-workflows/testing/pg'
 
 const HOST_SUITES = suitesOf(await hostModules())
 
@@ -108,7 +108,7 @@ function boot(
     exec: counting,
     casePollMs: CASE_POLL_MS,
     ...(options.recordSettleMs === undefined ? {} : { recordSettleMs: options.recordSettleMs }),
-    ...(options.logger ? { logger: options.logger } : {}),
+    logger: options.logger ?? silentLogger(),
   })
   const rt = testRuntime({
     schema: db.schema,
@@ -129,7 +129,7 @@ function boot(
     driftCandidates: rt.driftCandidates.bind(rt),
     ...overrides(rt),
   }
-  wireEval({ runtime: view, workflows: [...check, ...evals], env })
+  wireEval({ logger: silentLogger(), runtime: view, workflows: [...check, ...evals], env })
   return { rt, evalRun: (evals[0] as (typeof evals)[0]).workflow }
 }
 
@@ -392,7 +392,7 @@ describe('eval.run resume and cancel', () => {
     }
     const wiring = wireEval({
       runtime: runtime as never,
-      workflows: createEvalWorkflows(HOST_SUITES, { env, tmpRoot: root }),
+      workflows: createEvalWorkflows(HOST_SUITES, { logger: silentLogger(), env, tmpRoot: root }),
       env: { AGW_DRIFT_RATE: '0' },
       logger: { warn: () => {}, error: () => {} },
     })

@@ -16,6 +16,7 @@ import {
   hostModules,
   suitesOf,
 } from '../src/workflows/index.ts'
+import { silentLogger } from '@agent-workflows/testing/pg'
 
 // Fixture trees: `ok` (a module with a plain suite and its route group), and one broken tree per boot failure.
 const FIXTURES = join(import.meta.dir, 'fixtures/registry')
@@ -24,7 +25,7 @@ const at = (...parts: string[]) => join(FIXTURES, ...parts)
 const registry = createRegistry(createCapabilities({ transports: fakeTransports({}), env: {} }))
 // Never opened: a gate touches nothing on disk until a workflow grants a step.
 const toolGate = new ToolGate({ stateDir: '/nonexistent/agw-registry', call: async () => null })
-const deps = { registry, toolGate }
+const deps = { logger: silentLogger(), registry, toolGate }
 /** The message a promise rejects with (support.ts has one, but it needs Postgres). */
 async function rejection(promise: Promise<unknown>): Promise<string> {
   const error = await promise.then(

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { createWorkflows } from '../src/workflows/index.ts'
 import { ToolGate } from '../src/tool-gate/index.ts'
 import { startTestHost, type TestHost } from './support.ts'
+import { silentLogger } from '@agent-workflows/testing/pg'
 
 // `prose.write` and `narrative.compose` are metered seats whose guards (lint, review, the keep gate) live in their
 // workflows: a door caller must not reach them bare.
@@ -51,7 +52,7 @@ describe('internal capabilities at the host door', () => {
     const stateDir = mkdtempSync(join(tmpdir(), 'agw-internal-gate-'))
     const gate = new ToolGate({ stateDir, call: async () => ({ ok: true }) })
     try {
-      await createWorkflows({ registry: t.registry, toolGate: gate }, [])
+      await createWorkflows({ logger: silentLogger(), registry: t.registry, toolGate: gate }, [])
       for (const id of INTERNAL) {
         expect(() => gate.open({ runId: 'r', stepId: 's', tools: { opus: id } })).toThrow(
           `tool grant refused: opus -> ${id} is not a capability of this host`,

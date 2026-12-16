@@ -64,11 +64,6 @@ export type LimitDecision = CapDecision | WalletDecision
 
 export type DecisionSink = (decision: LimitDecision) => void
 
-export const consoleLogger: Logger = {
-  warn: (message, meta) => console.warn(`[agw-limits] ${message}`, meta ?? ''),
-  error: (message, meta) => console.error(`[agw-limits] ${message}`, meta ?? ''),
-}
-
 /** Wraps `onDecision` so a throwing (or rejecting) sink is logged and never refuses or fails anything. */
 export function isolatedSink(sink: DecisionSink | undefined, logger: Logger): DecisionSink {
   if (!sink) return () => {}

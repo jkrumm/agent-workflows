@@ -17,7 +17,7 @@ import { brainScorer } from '../src/workflows/brain/scorer.ts'
 import { BRAIN_TOOLS, brainGrant, evidence } from '../src/workflows/brain/tools.ts'
 import { readSuite } from '../src/workflows/eval/suites.ts'
 import { type HostRegistry, hostModules, suitesOf } from '../src/workflows/index.ts'
-import { freshSchema, inspector, testRuntime } from '@agent-workflows/testing/pg'
+import { freshSchema, inspector, testRuntime, silentLogger } from '@agent-workflows/testing/pg'
 import { memoryToolLedger, pgToolLedger } from '../src/workflows/research/ledger.ts'
 
 const HOST_SUITES = suitesOf(await hostModules())
@@ -63,7 +63,7 @@ const answer = (citations: { path: string; claim: string }[], extra: Record<stri
   JSON.stringify({ found: true, answer: 'Two billing lanes.', citations, ...extra })
 
 const ledger = pgToolLedger(sql.pool, db.schema)
-const deps = { registry: {} as HostRegistry, toolGate: gate }
+const deps = { logger: silentLogger(), registry: {} as HostRegistry, toolGate: gate }
 const [brainEntry] = createBrainWorkflows(deps, { ledger, agentBackoffMs: 10 })
 const brain = brainEntry?.workflow as NonNullable<typeof brainEntry>['workflow']
 

@@ -3,12 +3,13 @@ import { buildCommands } from '../../cli/src/spec.ts'
 import { createEvalWorkflows } from '../src/workflows/eval/index.ts'
 import { hostModules, suitesOf } from '../src/workflows/index.ts'
 import { startTestHost, type TestHost } from './support.ts'
+import { silentLogger } from '@agent-workflows/testing/pg'
 
 const HOST_SUITES = suitesOf(await hostModules())
 
 let t: TestHost
 beforeAll(async () => {
-  t = await startTestHost({ prefix: 'evalcli', extra: createEvalWorkflows(HOST_SUITES) })
+  t = await startTestHost({ prefix: 'evalcli', extra: createEvalWorkflows(HOST_SUITES, { logger: silentLogger() }) })
 })
 afterAll(async () => {
   await t.close()

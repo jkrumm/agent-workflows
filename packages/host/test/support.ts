@@ -9,7 +9,7 @@ import type { HostOperation, HostWorkflow } from '../src/operations.ts'
 import { type RunStore, runtimeRunStore } from '../src/store.ts'
 import { createSmokePing } from '../src/workflows/smoke/index.ts'
 import { FakeUsage, testPlatform } from '@agent-workflows/testing/platform'
-import { freshSchema, PG_URL, testRuntime } from '@agent-workflows/testing/pg'
+import { freshSchema, PG_URL, testRuntime, silentLogger } from '@agent-workflows/testing/pg'
 
 export { captureLogger, freshSchema, inspector, PG_URL, until } from '@agent-workflows/testing/pg'
 
@@ -185,7 +185,7 @@ export async function startTestHost(
       reads: options.reads,
       capabilityWorkflows,
       store,
-      logger: options.logger,
+      logger: options.logger ?? silentLogger(),
       secret: options.secret ?? SECRET,
       version: '1.2.3',
       isOpen: options.isOpen ?? (() => open),

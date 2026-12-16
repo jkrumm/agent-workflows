@@ -50,7 +50,7 @@ export interface WorkflowDeps {
 }
 
 /** What the host builds its workflows from: `WorkflowDeps` plus its one tool gate, which a workflow that gives its agent tools opens a grant on. Two gates would fight over one `gate.json`, so there is no per-workflow fallback. */
-export type HostDeps = WorkflowDeps & { toolGate: ToolGate }
+export type HostDeps = WorkflowDeps & { toolGate: ToolGate; logger: Logger }
 
 let discovered: Promise<readonly DiscoveredModule[]> | undefined
 

@@ -9,7 +9,7 @@ import { createCheckWorkflows } from '../src/workflows/check/index.ts'
 import { DriftJob, driftOptionsFromEnv, wireEval, createEvalWorkflows } from '../src/workflows/eval/index.ts'
 import { hostModules, suitesOf } from '../src/workflows/index.ts'
 import { testPlatform } from '@agent-workflows/testing/platform'
-import { freshSchema, inspector, testRuntime, until } from '@agent-workflows/testing/pg'
+import { freshSchema, inspector, testRuntime, until, silentLogger } from '@agent-workflows/testing/pg'
 
 const HOST_SUITES = suitesOf(await hostModules())
 
@@ -54,7 +54,7 @@ const host = new FakeAgentHost(async () => ({
   usage: { model: 'm', tokens: { input: 100, output: 10, cacheRead: 0, reasoning: 0 }, cost: 0.02, toolCalls: 3 },
 }))
 const check = createCheckWorkflows()
-const evals = createEvalWorkflows(HOST_SUITES, { env, tmpRoot })
+const evals = createEvalWorkflows(HOST_SUITES, { logger: silentLogger(), env, tmpRoot })
 const [evalRun, evalCompare] = evals.map((e) => e.workflow) as [
   (typeof evals)[0]['workflow'],
   (typeof evals)[1]['workflow'],
@@ -81,7 +81,7 @@ beforeAll(async () => {
     host,
     middleware: platform.middleware,
   })
-  wiring = wireEval({ runtime: rt, workflows: [...check, ...evals], env })
+  wiring = wireEval({ logger: silentLogger(), runtime: rt, workflows: [...check, ...evals], env })
   await rt.open()
   wiring.start()
 })

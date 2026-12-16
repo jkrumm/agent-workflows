@@ -36,19 +36,14 @@ export interface EvalRunOptions {
   exec?: Exec
   /** Where materialized clones go. Default: the OS temp dir. */
   tmpRoot?: string
-  /** Warnings about a case cost that is only a lower bound. Default: the console. */
-  logger?: Logger
+  /** Warnings about a case cost that is only a lower bound. */
+  logger: Logger
   /** Overrides {@link RECORD_SETTLE_MS} (tests). */
   recordSettleMs?: number
   /** Overrides {@link NOT_CLAIMED_MS} (tests). */
   notClaimedMs?: number
   /** Overrides the case-run poll interval (tests). */
   casePollMs?: number
-}
-
-const consoleLogger: Logger = {
-  warn: (message, meta) => console.warn(`[agw-eval] ${message}`, meta ?? ''),
-  error: (message, meta) => console.error(`[agw-eval] ${message}`, meta ?? ''),
 }
 
 /** Plain JSON from the wire; the runtime refuses anything else on the run input. */
@@ -249,7 +244,7 @@ export function summarize(cases: CaseResult[]) {
  * written, so this run's `cost` (its children's summed by the record) is the eval's spend. Without `--yes` it answers
  * the plan and an estimate and spends nothing.
  */
-export function createEvalRun(slot: EvalSlot, suites: Suites, options: EvalRunOptions = {}): HostWorkflow {
+export function createEvalRun(slot: EvalSlot, suites: Suites, options: EvalRunOptions): HostWorkflow {
   const ids = suiteIds(suites)
   slot.tmpRoot = options.tmpRoot
   const env = options.env ?? process.env
@@ -302,7 +297,7 @@ export function createEvalRun(slot: EvalSlot, suites: Suites, options: EvalRunOp
             exec,
             home,
             tmpRoot: options.tmpRoot,
-            logger: options.logger ?? consoleLogger,
+            logger: options.logger,
             recordSettleMs: options.recordSettleMs ?? RECORD_SETTLE_MS,
             notClaimedMs: options.notClaimedMs ?? NOT_CLAIMED_MS,
             casePollMs: options.casePollMs ?? CASE_POLL_MS,

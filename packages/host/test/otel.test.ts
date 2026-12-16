@@ -20,7 +20,7 @@ import {
   UNTRUSTED,
 } from '../src/workflows/otel/schema.ts'
 import { isGrounded, OTEL_TOOLS, recordOf, returnedRows, rowsOf, runCalls } from '../src/workflows/otel/tools.ts'
-import { freshSchema, inspector, testRuntime } from '@agent-workflows/testing/pg'
+import { freshSchema, inspector, testRuntime, silentLogger } from '@agent-workflows/testing/pg'
 
 const db = freshSchema('otel')
 const sql = inspector(db.schema)
@@ -111,7 +111,10 @@ const answer = (over: Partial<Draft> = {}) =>
     ...over,
   })
 
-const workflows = createOtelWorkflows({ registry: {} as HostRegistry, toolGate: gate }, { agentBackoffMs: 10 })
+const workflows = createOtelWorkflows(
+  { logger: silentLogger(), registry: {} as HostRegistry, toolGate: gate },
+  { agentBackoffMs: 10 },
+)
 const otel = workflows[0]?.workflow as NonNullable<(typeof workflows)[0]>['workflow']
 
 async function run(input: Record<string, Json>, host: FakeAgentHost) {

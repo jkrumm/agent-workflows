@@ -14,7 +14,6 @@ import {
   type CapBasis,
   type CapDecision,
   type Caps,
-  consoleLogger,
   type DecisionSink,
   isolatedSink,
   METRICS,
@@ -87,7 +86,7 @@ export type RunawayCapOptions = {
    * that became an agent after hundreds of single calls).
    */
   floors?: Record<string, Partial<Metrics>>
-  logger?: Logger
+  logger: Logger
   onDecision?: DecisionSink
 }
 
@@ -130,7 +129,7 @@ export function runawayCap(options: RunawayCapOptions): RunawayCap {
   const timeoutMs = options.queryTimeoutMs ?? 5000
   const floor = { ...DEFAULT_FLOOR, ...options.floor }
   const defaultCeiling = { ...DEFAULT_CEILING, ...options.defaultCeiling }
-  const logger = options.logger ?? consoleLogger
+  const logger = options.logger
   const emit = isolatedSink(options.onDecision, logger)
 
   const pool = new Pool({

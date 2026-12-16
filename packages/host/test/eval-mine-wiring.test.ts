@@ -7,6 +7,7 @@ import { pgLabelStepCosts } from '../src/workflows/eval-mine/history.ts'
 import type { HostRegistry } from '../src/workflows/index.ts'
 import evalMine from '../src/workflows/eval-mine/module.ts'
 import { gate, startTestHost, type TestHost } from './support.ts'
+import { silentLogger } from '@agent-workflows/testing/pg'
 
 /** The module as the host builds it: `deps.costHistory` is the journal query on the read pool, as `boot.ts` wires it. */
 
@@ -64,6 +65,7 @@ beforeAll(async () => {
   process.env.AGW_EVAL_OWNER_EMAILS = 'me@example.com'
   const extra = evalMine.create(
     {
+      logger: silentLogger(),
       registry: {} as HostRegistry,
       toolGate: gate() as never,
       costHistory: { labelStepCosts: (options) => pgLabelStepCosts(t.pool, t.schema)(options) },
