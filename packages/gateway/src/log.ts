@@ -1,7 +1,10 @@
+import type { Context } from '@opentelemetry/api'
+
 export interface Logger {
-  info(message: string, fields?: Record<string, unknown>): void
-  warn(message: string, fields?: Record<string, unknown>): void
-  error(message: string, fields?: Record<string, unknown>): void
+  /** `context` is the request span's: a shipped record links to that trace; the stderr line ignores it. */
+  info(message: string, fields?: Record<string, unknown>, context?: Context): void
+  warn(message: string, fields?: Record<string, unknown>, context?: Context): void
+  error(message: string, fields?: Record<string, unknown>, context?: Context): void
 }
 
 const line = (level: string, message: string, fields?: Record<string, unknown>): string =>

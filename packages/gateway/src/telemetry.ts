@@ -1,4 +1,12 @@
-import { type Attributes, type Context, ROOT_CONTEXT, type Span, SpanKind, SpanStatusCode } from '@opentelemetry/api'
+import {
+  type Attributes,
+  type Context,
+  ROOT_CONTEXT,
+  type Span,
+  SpanKind,
+  SpanStatusCode,
+  trace,
+} from '@opentelemetry/api'
 import { type ExportResult, ExportResultCode, W3CTraceContextPropagator } from '@opentelemetry/core'
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto'
 import { resourceFromAttributes } from '@opentelemetry/resources'
@@ -10,7 +18,10 @@ const SERVICE_NAME = 'agw-gateway'
 
 export interface RequestSpan {
   set(attributes: Attributes): void
-  end(error: boolean): void
+  /** `message` is the status message of a failed span: a code or a class, never an upstream's text. */
+  end(error: boolean, message?: string): void
+  /** The context holding this span, for a log record to link to the trace. */
+  context(): Context
 }
 
 export interface Telemetry {
@@ -85,10 +96,11 @@ export function createTelemetry(options: {
       const span: Span = tracer.startSpan(name, { kind: SpanKind.SERVER }, parentOf(headers))
       return {
         set: (attributes) => void span.setAttributes(attributes),
-        end(error) {
-          if (error) span.setStatus({ code: SpanStatusCode.ERROR })
+        end(error, message) {
+          if (error) span.setStatus({ code: SpanStatusCode.ERROR, ...(message === undefined ? {} : { message }) })
           span.end()
         },
+        context: () => trace.setSpan(ROOT_CONTEXT, span),
       }
     },
     shutdown: () => provider.shutdown(),

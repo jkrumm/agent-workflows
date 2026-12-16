@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import type { Context } from '@opentelemetry/api'
 import { Ledger, type PickRow, type RecordRow } from '../src/ledger.ts'
 import { Outbox, pgUsageSink } from '../src/outbox.ts'
 import type { Logger } from '../src/log.ts'
@@ -18,10 +19,12 @@ export const MODELPICK_TOKEN = 'e'.repeat(32)
 export const IU_KEY = 'fake-iu-key'
 export const POOL_KEY = 'fake-pool-key'
 
-export const silentLogger = (): Logger & { lines: { level: string; message: string; fields?: unknown }[] } => {
-  const lines: { level: string; message: string; fields?: unknown }[] = []
-  const at = (level: string) => (message: string, fields?: Record<string, unknown>) =>
-    void lines.push({ level, message, fields })
+export const silentLogger = (): Logger & {
+  lines: { level: string; message: string; fields?: unknown; context?: Context }[]
+} => {
+  const lines: { level: string; message: string; fields?: unknown; context?: Context }[] = []
+  const at = (level: string) => (message: string, fields?: Record<string, unknown>, context?: Context) =>
+    void lines.push({ level, message, fields, context })
   return { lines, info: at('info'), warn: at('warn'), error: at('error') }
 }
 

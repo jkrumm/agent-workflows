@@ -4,9 +4,10 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { BALANCE_MARKER, claudeRate, costFromUsage, isBalanceFailure, resolveModelAlias } from '@agent-workflows/routes'
 import { routeRate } from '@agent-workflows/routes/rates'
-import { SpanStatusCode } from '@opentelemetry/api'
+import { SpanStatusCode, trace } from '@opentelemetry/api'
 import { InMemorySpanExporter } from '@opentelemetry/sdk-trace'
 import { Ledger } from '../src/ledger.ts'
+import { routeTemplate } from '../src/proxy.ts'
 import { createTelemetry } from '../src/telemetry.ts'
 import {
   API_SECRET,
@@ -2059,6 +2060,130 @@ describe('span', () => {
     expect(span?.attributes['agw.gateway.request_id']).toBe(response.headers.get('x-agw-request-id') ?? '')
     expect(span?.attributes['agw.cost.usd']).toBeGreaterThan(0)
     expect(span?.attributes['agw.gateway.ttft_ms']).toBeGreaterThanOrEqual(0)
+    expect(span?.name).toBe('gateway POST /anthropic/v1/messages')
+    expect(span?.attributes).toMatchObject({
+      'http.request.method': 'POST',
+      'http.route': MESSAGES,
+      'http.response.status_code': 200,
+    })
+  })
+
+  test.each([
+    ['/gemini/v1beta/models/gemini-3.8-flash-tts:generateContent', '/gemini/v1beta/models/{model}:generateContent'],
+    [
+      '/replicate/v1/models/ibm-granite/granite-speech-3.3-8b/predictions',
+      '/replicate/v1/models/{owner}/{name}/predictions',
+    ],
+    ['/anthropic/v1/models/some-model', '/anthropic/v1/models/{model}'],
+    ['/openai/v1/models/gpt-x', '/openai/v1/models/{model}'],
+    ['/gemini/v1beta/models/gemini-x', '/gemini/v1beta/models/{model}'],
+    ['/anthropic/v1/messages', '/anthropic/v1/messages'],
+    ['/openai/v1/audio/transcriptions', '/openai/v1/audio/transcriptions'],
+    ['/decisions/v1/systemone', '/decisions/v1/systemone'],
+    ['/openai/v1/models', '/openai/v1/models'],
+  ])('routeTemplate(%s) is %s', (path, template) => {
+    expect(routeTemplate(path)).toBe(template)
+  })
+
+  const spanFor = async (path: string, init: RequestInit & { token?: string } = {}) => {
+    const exporter = new InMemorySpanExporter()
+    const telemetry = createTelemetry({ env: {}, logger: silentLogger(), exporter, scheduledDelayMillis: 1 })
+    const gw = start({ registry: [pool('iu')], telemetry })
+    await (await gw.call(path, init)).text()
+    for (let i = 0; i < 100 && exporter.getFinishedSpans().length === 0; i++) await Bun.sleep(5)
+    return exporter.getFinishedSpans()[0]
+  }
+
+  test.each([
+    [
+      'POST',
+      '/gemini/v1beta/models/gemini-3.8-flash-tts:generateContent',
+      'gateway POST /gemini/v1beta/models/{model}:generateContent',
+    ],
+    [
+      'POST',
+      '/replicate/v1/models/ibm-granite/granite-speech-3.3-8b/predictions',
+      'gateway POST /replicate/v1/models/{owner}/{name}/predictions',
+    ],
+    ['GET', '/openai/v1/models/gpt-x', 'gateway GET /openai/v1/models/{model}'],
+  ])('a %s %s span has a bounded name and the http attributes', async (method, path, name) => {
+    iu.reply(() => Response.json({ ok: true }))
+    const span = await spanFor(path, { method, ...(method === 'POST' ? jsonBody({ input: 'x' }) : {}) })
+    expect(span?.name).toBe(name)
+    expect(span?.attributes).toMatchObject({
+      'http.request.method': method,
+      'http.route': name.slice(name.indexOf(' ', 8) + 1),
+      'http.response.status_code': 200,
+      'agw.gateway.status': 200,
+    })
+  })
+
+  describe('the cause of a failed 5xx', () => {
+    const TRANSCRIBE = '/openai/v1/audio/transcriptions'
+    const post = { ...jsonBody({ model: 'whisper' }) }
+
+    test('a LiteLLM-shaped body names its code, on the attribute and as the status message', async () => {
+      iu.reply(() =>
+        Response.json({ error: { message: 'secret detail', type: 'None', param: null, code: '503' } }, { status: 503 }),
+      )
+      const span = await spanFor(TRANSCRIBE, post)
+      expect(span?.status).toEqual({ code: SpanStatusCode.ERROR, message: '503' })
+      expect(span?.attributes['agw.gateway.upstream_error']).toBe('503')
+      expect(JSON.stringify(span?.attributes)).not.toContain('secret detail')
+    })
+
+    test('a body that names a type and no code gives the type', async () => {
+      iu.reply(() => Response.json({ error: { message: 'x', type: 'server_error' } }, { status: 500 }))
+      const span = await spanFor(TRANSCRIBE, post)
+      expect(span?.attributes['agw.gateway.upstream_error']).toBe('server_error')
+      expect(span?.status.message).toBe('server_error')
+    })
+
+    test('an HTML 502 is unclassified with its media type', async () => {
+      iu.reply(
+        () =>
+          new Response('<html>bad gateway</html>', {
+            status: 502,
+            headers: { 'content-type': 'text/html; charset=utf-8' },
+          }),
+      )
+      const span = await spanFor(TRANSCRIBE, post)
+      expect(span?.attributes['agw.gateway.upstream_error']).toBe('unclassified:text/html')
+      expect(span?.status).toEqual({ code: SpanStatusCode.ERROR, message: 'unclassified:text/html' })
+    })
+
+    test('a 5xx without a content-type is unclassified:none', async () => {
+      iu.reply(() => new Response(null, { status: 500 }))
+      const span = await spanFor(TRANSCRIBE, post)
+      expect(span?.attributes['agw.gateway.upstream_error']).toBe('unclassified:none')
+    })
+
+    test('a 4xx the caller caused is no Error span and names no cause', async () => {
+      iu.reply(() => Response.json({ error: { code: '422', message: 'x' } }, { status: 422 }))
+      const span = await spanFor(TRANSCRIBE, post)
+      expect(span?.status.code).toBe(SpanStatusCode.UNSET)
+      expect(span?.attributes['agw.gateway.upstream_error']).toBeUndefined()
+    })
+
+    test('the modelpick probe stays exempt', async () => {
+      iu.reply(() => Response.json({ error: { code: '503', message: 'x' } }, { status: 503 }))
+      const span = await spanFor(TRANSCRIBE, { ...post, token: MODELPICK_TOKEN })
+      expect(span?.status.code).toBe(SpanStatusCode.UNSET)
+      expect(span?.attributes['agw.gateway.upstream_error']).toBeUndefined()
+    })
+  })
+
+  test('a warn log of the request carries its span context', async () => {
+    anthropic.reply(() => Response.json(BALANCE_REFUSAL, { status: 400 }))
+    const exporter = new InMemorySpanExporter()
+    const telemetry = createTelemetry({ env: {}, logger: silentLogger(), exporter, scheduledDelayMillis: 1 })
+    const gw = start({ registry: [pool('a')], telemetry })
+    await (await gw.call(MESSAGES, jsonBody(request()))).text()
+    for (let i = 0; i < 100 && exporter.getFinishedSpans().length === 0; i++) await Bun.sleep(5)
+    const context = gw.logger.lines.find((line) => line.message === 'pool refused')?.context
+    const span = exporter.getFinishedSpans()[0]
+    expect(context).toBeDefined()
+    expect(trace.getSpanContext(context ?? (undefined as never))).toEqual(span?.spanContext())
   })
 })
 

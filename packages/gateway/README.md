@@ -61,7 +61,7 @@ Project and workspace values over 200 characters are dropped. `x-agw-fallback`, 
 | `AGW_DOOR_CALLERS_FILE` | no | door tokens, mode 0600; default `~/.agent-workflows/data/door-tokens` |
 | `AGW_GATEWAY_PORT` | no | default 7794 |
 | `USAGE_PG_URL` | no | unset turns the flush loop off; rows stay in the ledger and `/health` says so |
-| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` | no | span and log export (warn and error lines, `logs.ts`); off without an endpoint |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` | no | span and log export (warn and error lines, `logs.ts`, linked to their request's trace); off without an endpoint. A span is named `gateway <method> <route template>` (model ids and Replicate owner and name are `{model}`, `{owner}`, `{name}`) with `http.route`, `http.request.method` and `http.response.status_code`; a failed 5xx carries `agw.gateway.upstream_error` (the body's error code or type, else `unclassified:<media type>`). `docs/gateway.md` §Usage and telemetry |
 | `AGW_MACHINE`, `AGW_VERSION`, `AGW_GATEWAY_BUILD` | no | row and `/health` labels; the last two default to `dev` |
 
 A bad config exits 78 and names every problem, never a value. Pool keys resolve at start through `secrets-run read`
