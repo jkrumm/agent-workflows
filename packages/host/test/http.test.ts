@@ -88,6 +88,50 @@ describe('auth', () => {
   })
 })
 
+describe('server span', () => {
+  test('one span per request, named by the route template, with the status answered; /health has none', async () => {
+    const spans: { name: string; traceparent: string | null; status?: number }[] = []
+    let open = true
+    const traced = await startTestHost({
+      prefix: 'span',
+      isOpen: () => open,
+      serverSpan: ({ method, route, traceparent }) => {
+        const span: (typeof spans)[number] = { name: `${method} ${route}`, traceparent }
+        spans.push(span)
+        return { end: (status) => void (span.status = status) }
+      },
+    })
+    try {
+      const traceparent = `00-${'a'.repeat(32)}-${'b'.repeat(16)}-01`
+      await traced.call('/health', { auth: null })
+      await traced.call('/openapi.json', { headers: { traceparent } })
+      await traced.call('/runs/abc?secret=1')
+      await traced.call('/runs/abc/wait', { method: 'POST', body: {} })
+      await traced.call('/workflows/echo/say', { body: { text: 'x' } })
+      await traced.call('/llm/title', { body: { text: 'x' }, auth: 'wrong' })
+      await traced.call('/routes', { headers: { 'x-agw-contract': 'stale' } })
+      await traced.call('/nope/abc', { auth: null })
+      await traced.call('/nope/abc')
+      open = false
+      await traced.call('/runs/abc')
+      expect(spans.map((s) => [s.name, s.status])).toEqual([
+        ['GET /openapi.json', 200],
+        ['GET /runs/{runId}', 404],
+        ['POST /runs/{runId}/wait', 404],
+        ['POST /workflows/echo/say', 202],
+        ['POST /llm/title', 401],
+        ['GET /routes', 412],
+        ['GET unmatched', 401],
+        ['GET unmatched', 404],
+        ['GET /runs/{runId}', 503],
+      ])
+      expect(spans.map((s) => s.traceparent)).toEqual([traceparent, ...Array<null>(8).fill(null)])
+    } finally {
+      await traced.close()
+    }
+  })
+})
+
 describe('health', () => {
   test('ok with the version when the runtime is open and Postgres answers', async () => {
     const response = await t.call('/health', { auth: null })

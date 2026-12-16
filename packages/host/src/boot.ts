@@ -497,6 +497,7 @@ export async function bootProcess(
       version: config.version,
       isOpen: () => open,
       logger,
+      serverSpan: (input) => platform.telemetry.serverSpan(input),
       ...(definition.serveCapabilities ? { serveRoutes: true } : {}),
       ...(definition.friction ? { friction: { enabled: frictionState.enabled, state: frictionState.state } } : {}),
     })

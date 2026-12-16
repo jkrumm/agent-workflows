@@ -268,6 +268,30 @@ export class Telemetry {
     })
   }
 
+  /**
+   * The span of one HTTP request: kind SERVER, named by method and route template, a child of the caller's span when
+   * `traceparent` parses, else a root. `route` must be a bounded name, never a path with ids in it. A status of 500 or
+   * more makes it an error span; a 4xx is the caller's and leaves the status unset.
+   */
+  serverSpan(input: { method: string; route: string; traceparent: string | null }): { end: (status: number) => void } {
+    const caller = parseTraceparent(input.traceparent)
+    const span = this.tracer.startSpan(
+      `${input.method} ${input.route}`,
+      { kind: SpanKind.SERVER, attributes: { 'http.request.method': input.method, 'http.route': input.route } },
+      caller ? remoteParent(caller.traceId, caller.spanId) : ROOT_CONTEXT,
+    )
+    return {
+      end: (status) => {
+        span.setAttribute('http.response.status_code', status)
+        if (status >= 500) {
+          span.setAttribute('error.type', String(status))
+          span.setStatus({ code: SpanStatusCode.ERROR })
+        }
+        span.end()
+      },
+    }
+  }
+
   /** W3C `traceparent` of a running step's span (or the run's), for an outbound call such as the OpenCode host. */
   traceparent(runId: string, stepId?: string): string | null {
     const span = stepId ? this.steps.get(`${runId}:${stepId}`) : this.runs.get(runId)?.span
