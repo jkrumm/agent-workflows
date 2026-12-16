@@ -1,42 +1,19 @@
+import type { HostRegistry } from '../../../../host/src/workflows/index.ts'
+import type { CallOf } from '../../capability-call.ts'
 import type { BrainPort } from './ports.ts'
 
 // The vault through the platform's capabilities `brain.search` and `brain.read`, called in-process (`call`): the same
 // validation and path containment (`wiki/`, `Areas/`, `Projects/`, no dotfiles, real path inside the vault) as for an
-// agent behind the tool gate. Typed structurally on the two calls, so the adapter takes whatever registry holds them.
-
-interface SearchCall {
-  call(
-    input: { query: string; maxResults?: number },
-    options?: { signal?: AbortSignal },
-  ): Promise<{
-    matches: { path: string; line: number; snippet: string }[]
-    warnings: string[]
-  }>
-}
-
-interface ReadCall {
-  call(
-    input: { note: string; maxChars?: number },
-    options?: { signal?: AbortSignal },
-  ): Promise<
-    | { found: true; path: string; frontmatter: string; body: string; truncated: boolean }
-    | { found: false; reason: string }
-  >
-}
+// agent behind the tool gate. Typed by the registry: the calls carry the capabilities' declared input and output.
 
 export interface BrainCapabilities {
-  search: SearchCall
-  read: ReadCall
+  search: CallOf<'brain.search'>
+  read: CallOf<'brain.read'>
 }
 
-/** The two vault capabilities out of a capability list (`createCapabilities()` or a host registry's). */
-export function brainCapabilities(capabilities: readonly { id: string }[]): BrainCapabilities {
-  const find = (id: string) => {
-    const found = capabilities.find((c) => c.id === id)
-    if (!found) throw new Error(`capability ${id} is not registered`)
-    return found
-  }
-  return { search: find('brain.search') as unknown as SearchCall, read: find('brain.read') as unknown as ReadCall }
+/** The two vault capabilities out of the host's registry. */
+export function brainCapabilities(registry: Pick<HostRegistry, 'get'>): BrainCapabilities {
+  return { search: registry.get('brain.search'), read: registry.get('brain.read') }
 }
 
 export function brainPort(capabilities: BrainCapabilities): BrainPort {

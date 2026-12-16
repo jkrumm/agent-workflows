@@ -1,9 +1,10 @@
 import { join } from 'node:path'
 import { z } from 'zod'
 import { artifactDir } from '@agent-workflows/host/artifacts'
-import type { CallContext, Ctx, Json, Logger, Usage } from '@agent-workflows/runtime'
+import type { Ctx, Json, Logger, Usage } from '@agent-workflows/runtime'
 import { defineWorkflow, WorkflowError } from '@agent-workflows/runtime'
 import type { PatchInput } from '@agent-workflows/routes'
+import type { CallOf } from '../../capability-call.ts'
 import { audioRoutes } from '../../routes.ts'
 import { stepsTraced } from '../../run/index.ts'
 import type { AudioDeps } from '../../scope.ts'
@@ -93,13 +94,8 @@ export type AbsResult = z.output<typeof Abs>
 export type PublishResult = z.output<typeof Publish>
 export type BrainNoteResult = z.output<typeof BrainNote>
 
-/** The image capability (`image.generate`), structurally: called in-process, its usage on the cover step. */
-export interface CoverCall {
-  call(
-    input: { prompt: string; size: string; quality: 'medium'; n: number },
-    options: CallContext,
-  ): Promise<{ images: { b64: string }[] }>
-}
+/** The image capability (`image.generate`), called in-process, its usage on the cover step. */
+export type CoverCall = CallOf<'image.generate'>
 
 /** The parts of the effects tests replace: never a network or a real vault lock by default in a test. */
 export interface EffectDeps {

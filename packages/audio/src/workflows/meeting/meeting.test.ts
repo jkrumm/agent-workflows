@@ -136,7 +136,7 @@ describe('audio.meeting', () => {
     const record: RecordCall = {
       call: async (input, context) => {
         inputs.push(input)
-        context.addUsage({
+        context?.addUsage?.({
           model: 'fake',
           tokens: { input: 100, output: 10, cacheRead: 0, reasoning: 0 },
           cost: 0.005,

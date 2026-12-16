@@ -80,11 +80,27 @@ const COVER_B64 = Buffer.from(png.stdout).toString('base64')
 const coverCalls: string[] = []
 const coverAttributions: unknown[] = []
 const cover: NonNullable<ProduceDeps['cover']> = {
-  async call(input, { addUsage, attribution }) {
+  async call(input, options) {
     coverCalls.push(input.prompt)
-    coverAttributions.push(attribution)
-    addUsage({ model: 'image-test', tokens: { input: 10, output: 100, cacheRead: 0, reasoning: 0 }, cost: 0.04 })
-    return { images: [{ b64: COVER_B64 }] }
+    coverAttributions.push(options?.attribution)
+    options?.addUsage?.({
+      model: 'image-test',
+      tokens: { input: 10, output: 100, cacheRead: 0, reasoning: 0 },
+      cost: 0.04,
+      costSource: 'rate',
+    })
+    return {
+      id: 'image-test',
+      model: 'image-test',
+      size: input.size ?? '1024x1024',
+      quality: input.quality ?? 'medium',
+      background: 'auto',
+      edit: false,
+      images: [{ b64: COVER_B64, bytes: COVER_B64.length, width: 1024, height: 1024, hasAlpha: false }],
+      rejected: [],
+      cost: { usd: 0.04, source: 'rate' },
+      latencyMs: 1,
+    }
   },
 }
 

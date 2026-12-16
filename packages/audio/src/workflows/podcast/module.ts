@@ -37,7 +37,7 @@ export default defineWorkflowModule({
     const podcast = createPodcastWorkflow({
       history: postgresHistory(journal.db, journal.schema),
       journal: postgresJournal(journal.db, journal.schema),
-      brain: brainPort(brainCapabilities(deps.registry.capabilities)),
+      brain: brainPort(brainCapabilities(deps.registry)),
       ...(research ? { research: researchClient(research) } : {}),
       ...(produce ? { produce } : {}),
       ...(deps.logger ? { logger: deps.logger } : {}),
