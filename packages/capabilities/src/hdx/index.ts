@@ -237,7 +237,7 @@ export function createHdxCapabilities(deps: HdxDeps = {}) {
   const write = defineCapability({
     id: 'hdx.write',
     summary:
-      'CLI only, never granted to an agent. Change ClickStack: call a mutating tool (`tool` + `args`), or a REST v2 write (`method` + `path` + `body`); also the read tools kept from agents (clickstack_sql, clickstack_get_webhook). The tools hdx.query runs are refused here: use hdx.query',
+      'CLI only, never granted to an agent. Change ClickStack: call a mutating tool (`tool` + `args`), or a REST v2 write (`method` + `path` + `body`); also the read tools kept from agents (clickstack_sql, clickstack_describe_table, clickstack_get_webhook). The tools hdx.query runs are refused here: use hdx.query',
     input: z
       .object({
         env: envField,
