@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { RunPreArgs, StepUsage } from '@agent-workflows/runtime'
-import { diag } from '@opentelemetry/api'
+import { diag, SpanKind, SpanStatusCode } from '@opentelemetry/api'
 import { InMemorySpanExporter } from '@opentelemetry/sdk-trace'
 import { redactForSpan, Telemetry } from '../src/index.ts'
 import { captureLogger } from './support.ts'
@@ -177,6 +177,33 @@ describe('telemetry', () => {
     expect(await t.flush()).toBe(true)
     expect(exported).toEqual(['agw.run t.wf'])
     expect(logger.lines).toEqual([])
+    await t.shutdown()
+  })
+
+  test('serverSpan is a child of the caller span, else a root; only a status from 500 makes it an error', async () => {
+    const { t, spans } = telemetry()
+    const traceId = 'a'.repeat(32)
+    const spanId = 'b'.repeat(16)
+    t.serverSpan({ method: 'POST', route: '/llm/title', traceparent: `00-${traceId}-${spanId}-01` }).end(200)
+    t.serverSpan({ method: 'GET', route: '/runs/{runId}', traceparent: null }).end(404)
+    t.serverSpan({ method: 'GET', route: 'unmatched', traceparent: 'garbage' }).end(500)
+    await t.flush()
+    const [child, root, failed] = spans.getFinishedSpans()
+    expect(child?.name).toBe('POST /llm/title')
+    expect(child?.kind).toBe(SpanKind.SERVER)
+    expect(child?.spanContext().traceId).toBe(traceId)
+    expect(child?.parentSpanContext?.spanId).toBe(spanId)
+    expect(child?.attributes).toEqual({
+      'http.request.method': 'POST',
+      'http.route': '/llm/title',
+      'http.response.status_code': 200,
+    })
+    expect(root?.parentSpanContext).toBeUndefined()
+    expect(root?.spanContext().traceId).not.toBe(traceId)
+    expect(root?.status.code).toBe(SpanStatusCode.UNSET)
+    expect(failed?.parentSpanContext).toBeUndefined()
+    expect(failed?.status.code).toBe(SpanStatusCode.ERROR)
+    expect(failed?.attributes['error.type']).toBe('500')
     await t.shutdown()
   })
 

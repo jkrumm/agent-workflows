@@ -3,7 +3,7 @@ import { startFakeGateway, chatStream, messageResponse, type FakeGateway } from 
 import { defineWorkflow, type Logger, type Middleware, type Runtime } from '@agent-workflows/runtime'
 import { Pool } from 'pg'
 import { z } from 'zod'
-import { createHost, type Host } from '../src/app.ts'
+import { createHost, type Host, type HostOptions } from '../src/app.ts'
 import { createCapabilityWorkflows } from '../src/capability-runs.ts'
 import type { HostOperation, HostWorkflow } from '../src/operations.ts'
 import { type RunStore, runtimeRunStore } from '../src/store.ts'
@@ -114,6 +114,7 @@ export async function startTestHost(
     iu?: FakeGateway
     ping?: () => Promise<void>
     healthTimeoutMs?: number
+    serverSpan?: HostOptions['serverSpan']
     wrapStore?: (store: RunStore) => RunStore
     logger?: Logger
     /** Runs behind the platform middleware with an in-memory usage sink, as in production. */
@@ -189,6 +190,7 @@ export async function startTestHost(
       version: '1.2.3',
       isOpen: options.isOpen ?? (() => open),
       healthTimeoutMs: options.healthTimeoutMs,
+      serverSpan: options.serverSpan,
       serveRoutes: true,
     })
   } catch (error) {

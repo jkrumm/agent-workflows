@@ -6,6 +6,7 @@ import {
   type RequestContext,
   type RouterNode,
 } from '@agent-workflows/capabilities'
+import type { Telemetry } from '@agent-workflows/middleware'
 import type { FrictionStatus } from './friction/settings.ts'
 import type { Logger, Runtime } from '@agent-workflows/runtime'
 import { OpenAPIGenerator } from '@orpc/openapi'
@@ -15,6 +16,7 @@ import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4'
 import { assertSecret, bearerMatches, resolveWho, stampWho, WhoHeaderError } from './auth.ts'
 import { CONTRACT_FIELD, contractSha } from './canonical.ts'
 import { type CapabilityWorkflows, capabilityRuns } from './capability-runs.ts'
+import { routeMatcher } from './route-template.ts'
 import {
   assertNoReservedFlags,
   type HostContext,
@@ -60,6 +62,8 @@ export interface HostOptions {
   serveRoutes?: boolean
   /** Upper bound of the Postgres probe behind `/health`. Default 2 s. */
   healthTimeoutMs?: number
+  /** Opens the server span of one request (`Telemetry.serverSpan`); absent, no request is traced. */
+  serverSpan?: Telemetry['serverSpan']
   logger?: Logger
 }
 
@@ -168,6 +172,7 @@ export function createHost(options: HostOptions): Host {
     if (reserved in registry.router)
       throw new Error(`capability ids may not start with "${reserved}." (reserved by the host)`)
   }
+  const routeOf = routeMatcher([...operations.map(({ op }) => op), { method: 'GET', path: '/openapi.json' }])
   const router = {
     ...registry.router,
     workflows: Object.fromEntries(workflows.map(({ entry, op }) => [entry.workflow.id, op.procedure])),
@@ -245,9 +250,26 @@ export function createHost(options: HostOptions): Host {
     })
   }
 
+  /** Every request but the `/health` probe the monitors poll leaves one server span, whatever it is answered. */
   async function serve(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url)
     if (request.method === 'GET' && pathname === '/health') return health()
+    const span = options.serverSpan?.({
+      method: request.method,
+      route: routeOf(request.method, pathname),
+      traceparent: request.headers.get('traceparent'),
+    })
+    let status = 500 // what the server answers if `answer` throws
+    try {
+      const response = await answer(request, pathname)
+      status = response.status
+      return response
+    } finally {
+      span?.end(status)
+    }
+  }
+
+  async function answer(request: Request, pathname: string): Promise<Response> {
     if (!bearerMatches(request.headers.get('authorization'), secret)) return unauthorized()
     if (!isOpen()) return json(503, 'SERVICE_UNAVAILABLE', 'The runtime is not open')
 
