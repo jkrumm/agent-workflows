@@ -12,7 +12,7 @@ import {
   parseGitLog,
   parseRouteTimes,
   p95StandsAbove,
-  SYNTHETIC_TRAFFIC_FILTER,
+  EXCLUDED_SPANS_FILTER,
 } from '../src/workflows/telemetry-review/gather.ts'
 import { guardReview } from '../src/workflows/telemetry-review/guard.ts'
 import { createTelemetryReview, gitLog, type TelemetryReviewDeps } from '../src/workflows/telemetry-review/index.ts'
@@ -257,7 +257,7 @@ describe('gather', () => {
     })
     const health = asked.find((a) => a.tool === 'clickstack_service_health')!.args
     expect(health).toMatchObject({ sourceId: TRACES, comparison: 'last_week' })
-    expect(health.where).toBe(`ResourceAttributes['service.namespace'] = 'example-app' AND ${SYNTHETIC_TRAFFIC_FILTER}`)
+    expect(health.where).toBe(`ResourceAttributes['service.namespace'] = 'example-app' AND ${EXCLUDED_SPANS_FILTER}`)
     expect(health.whereLanguage).toBe('sql')
   })
 
@@ -266,16 +266,17 @@ describe('gather', () => {
     await gather({ ...weekly, services: [API, 'has "quote"'] }, { hdx: port, git: noGit })
     const health = asked.find((a) => a.tool === 'clickstack_service_health')!.args
     expect(health.services).toEqual([API])
-    expect(health.where).toBe(SYNTHETIC_TRAFFIC_FILTER)
+    expect(health.where).toBe(EXCLUDED_SPANS_FILTER)
     expect(health.whereLanguage).toBe('sql')
   })
 
-  test('the three span reads leave out headless Chrome and health probes, and the route-time read names its windows', async () => {
+  test('the three span reads leave out headless Chrome, health probes and streamed responses, and the route-time read names its windows', async () => {
     const { port, asked } = hdxFor({ patterns: { [API]: [] }, spans: {} })
     await gather(weekly, { hdx: port, git: noGit })
     await gather(probe, { hdx: port, git: noGit })
     const filtered = (args: Record<string, unknown>) => {
-      expect(String(args.where)).toContain(SYNTHETIC_TRAFFIC_FILTER)
+      expect(String(args.where)).toContain(EXCLUDED_SPANS_FILTER)
+      expect(String(args.where)).toContain("SpanAttributes['basalt.http.stream'] != 'true'")
       expect(args.whereLanguage).toBe('sql')
     }
     const health = asked.filter((a) => a.tool === 'clickstack_service_health')
@@ -283,7 +284,7 @@ describe('gather', () => {
     for (const a of health) filtered(a.args)
     const timeseries = asked.find((a) => a.tool === 'clickstack_timeseries')!.args
     filtered(timeseries)
-    expect(timeseries.where).toBe(`ServiceName = '${API}' AND SpanKind = 'Server' AND ${SYNTHETIC_TRAFFIC_FILTER}`)
+    expect(timeseries.where).toBe(`ServiceName = '${API}' AND SpanKind = 'Server' AND ${EXCLUDED_SPANS_FILTER}`)
     const routes = asked.filter((a) => a.tool === 'clickstack_table' && JSON.stringify(a.args).includes('beforeMs'))
     expect(routes).toHaveLength(1) // weekly only: the probe makes no route-time read
     const args = routes[0]!.args
@@ -296,7 +297,7 @@ describe('gather', () => {
       startTime: '2026-11-22T00:00:00.000Z',
       endTime: weekly.window.to,
     })
-    expect(args.where).toBe(`ServiceName = '${API}' AND SpanKind = 'Server' AND ${SYNTHETIC_TRAFFIC_FILTER}`)
+    expect(args.where).toBe(`ServiceName = '${API}' AND SpanKind = 'Server' AND ${EXCLUDED_SPANS_FILTER}`)
     const select = args.select as { alias: string; where?: string }[]
     expect(select.map((s) => s.alias)).toEqual(['thisMs', 'beforeMs', 'calls'])
     expect(select[0]!.where).toBe(

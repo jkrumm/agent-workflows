@@ -36,10 +36,11 @@ retried step prefixes its attempt, `q2.<n>`, like the otel workflow). A failed, 
 | saved searches | `clickstack_get_saved_search` (the list, matched by name or tags) | once |
 | code | `git log --since window.from --until window.to` on `ref`, at most 200 lines (a commit line, a line per path) | once |
 
-Every span read (service health, route time, the probe's span p95) carries one SQL filter, `SYNTHETIC_TRAFFIC_FILTER`: it
-leaves out spans with `user_agent.name = HeadlessChrome` (the owner's monitors and screenshot jobs) and spans whose name holds
-`/health` (a health probe). A span with no `user_agent.name` passes, so the filter changes nothing for a service that does not
-set it. The requests counted by service health, and so the 500 a day floor, are the filtered ones. The comparison window of the
+Every span read (service health, route time, the probe's span p95) carries one SQL filter, `EXCLUDED_SPANS_FILTER`: it
+leaves out spans with `user_agent.name = HeadlessChrome` (the owner's monitors and screenshot jobs), spans whose name holds
+`/health` (a health probe), and a streamed response's server span (`basalt.http.stream = true`, set by basalt-server's
+`requestSpan`; its duration is the stream's lifetime). A span with none of these passes, so the filter changes nothing for a
+service that sets none of them. A server that has not adopted the release has no stream mark, so its streams still count. The requests counted by service health, and so the 500 a day floor, are the filtered ones. The comparison window of the
 route-time read is the one service health uses. A service's weeks before the attribute existed carry their headless traffic
 unfiltered, so a route's earlier time reads larger for the first reviews.
 
