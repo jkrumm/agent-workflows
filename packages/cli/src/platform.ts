@@ -194,9 +194,9 @@ export class Platform {
   }
 
   /**
-   * Sends the command to the process that declared it. A shared run command tries the next process only when the
-   * connection to the last was never opened: the journal answers for every run, so any process gives the same answer,
-   * and a request that may have landed is never sent twice. Only the last owner waits out a restart (`rideRestart`):
+   * Sends the command to the process that declared it. A shared run command tries the next process only when the last
+   * ran nothing (`Unreachable`: a connection never opened, or a refusal as not run): the journal answers for every run,
+   * so any process gives the same answer, and a request that may have landed is never sent twice. Only the last owner waits out a restart (`rideRestart`):
    * before that, another process that is up answers sooner than the one being restarted comes back.
    */
   async call(
