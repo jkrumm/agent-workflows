@@ -18,6 +18,7 @@
 # lane_detail, a priced cost, billing api_credit on a pool /health names or api_key personal, never api_credit with no
 # eligible pool), and, once the host outbox synced the run's usage steps, no `source='agent-workflows'` row, within the
 # same 120 s. It never waits on the Anthropic cost API (it lags 20-70 min).
+# The hdx allowlist must match the live ClickStack's read-only tools (the prod drift test of the deployed release).
 # Prints the run ids and the gateway's request ids.
 
 set -u
@@ -41,13 +42,13 @@ AGW_ENV_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/agw/env"
 USAGE_PG_PASSWORD_REF="op://mini/vps-dev/SHARED_USAGE_DB_PASSWORD"
 GATEWAY_POLL_SECS="${GATEWAY_POLL_SECS:-120}"
 
-export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH="$HOME/.local/bin:$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 fail() { print -u2 "verify: FAIL: $*"; exit 1; }
 ok() { print "verify: ok: $*"; }
 skip() { print "verify: SKIP: $*"; }
 
-for tool in git curl jq psql secrets-run agw; do
+for tool in git curl jq psql secrets-run agw bun; do
   command -v "$tool" >/dev/null 2>&1 || fail "$tool not found on PATH"
 done
 
@@ -73,6 +74,18 @@ running=$(tr -d '[:space:]' < "$RUNNING_FILE" 2>/dev/null)
 running="${running:-$deployed}"
 [[ "$version" == "$running" ]] || fail "the running host reports ${version[1,12]}, it was started for ${running[1,12]} (deployed ${deployed[1,12]})"
 ok "deployed sha is origin/master (${deployed[1,12]}); processes run ${running[1,12]}"
+
+# 2b. the hdx allowlist matches the live ClickStack: a read-only tool no list classifies (a ClickStack upgrade adds one) or a
+# listed one the server no longer calls read-only fails here. Prod only; it reads tools/list and clickstack_list_sources.
+hdx_out=$(cd "$ROOT/current" && AGW_LIVE_HDX=prod secrets-run run --env-file=.env.tpl -- bun test packages/capabilities/src/hdx/hdx.live.test.ts 2>&1)
+hdx_rc=$?
+if (( hdx_rc == 0 )); then
+  ok "hdx allowlist matches the live ClickStack"
+else
+  hdx_line=$(print -r -- "$hdx_out" | grep -m1 -E 'expect|Received|error:')
+  hdx_names=$(print -r -- "$hdx_out" | grep -E '^[+-] +"' | tr -s ' ' | tr '\n' ' ')
+  fail "hdx allowlist drift (exit $hdx_rc): ${hdx_line:-${hdx_out[1,300]}} ${hdx_names}"
+fi
 
 password=$(secrets-run read "$PG_PASSWORD_REF" 2>/dev/null)
 [[ -n "$password" ]] || fail "cannot read $PG_PASSWORD_REF through secrets-run"

@@ -1,8 +1,8 @@
 /**
  * The ClickStack MCP tools `hdx.query` will run, and so the only ones an agent can reach: read-only by the server's
- * own `readOnlyHint` annotation, listed by name (checked against the live `tools/list`, 2026-10-29), minus
+ * own `readOnlyHint` annotation, listed by name (checked against the live `tools/list`, 2026-12-16), minus
  * `CLI_ONLY_READ_TOOLS`. An allowlist, not a denylist: a tool added by a ClickStack upgrade is refused until it is read
- * and added here. `hdx.live.test.ts` compares the lists with the live annotations.
+ * and added here. `hdx.live.test.ts` compares the lists with the live annotations; `make verify` runs it against prod.
  */
 export const AGENT_READ_TOOLS = [
   'clickstack_list_sources',
@@ -30,10 +30,11 @@ export const AGENT_READ_TOOLS = [
 /**
  * Annotated read-only by the server, but kept from agents: `clickstack_sql` runs raw ClickHouse SQL under the
  * connection's credentials, and the annotation is the server's claim, not a guarantee the database enforces (it reaches
- * any table, system tables included); `clickstack_get_webhook` is the webhook destinations, the channel configuration an
- * alert notifies through. Reachable through `hdx.write` (CLI only).
+ * any table, system tables included); `clickstack_describe_table` reads table rows outside the registered sources
+ * (`sampleRows` of any table), the same class as `clickstack_sql`; `clickstack_get_webhook` is the webhook destinations,
+ * the channel configuration an alert notifies through. Reachable through `hdx.write` (CLI only).
  */
-export const CLI_ONLY_READ_TOOLS = ['clickstack_sql', 'clickstack_get_webhook'] as const
+export const CLI_ONLY_READ_TOOLS = ['clickstack_sql', 'clickstack_describe_table', 'clickstack_get_webhook'] as const
 
 export type AgentReadTool = (typeof AGENT_READ_TOOLS)[number]
 
