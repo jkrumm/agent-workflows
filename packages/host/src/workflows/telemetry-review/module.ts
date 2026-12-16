@@ -26,7 +26,7 @@ export const telemetrySuite: Suite = {
     })),
 }
 
-/** `suite`: the six cases of `eval/cases.jsonl` over `eval/fixture`, each with the ClickStack answers and commits it recorded. */
+/** `suite`: the cases of `eval/cases.jsonl` over `eval/fixture`, each with the ClickStack answers and commits it recorded. */
 export default defineWorkflowModule({
   id: 'telemetry-review',
   create: (deps) => [createTelemetryReview({ registry: deps.registry, toolGate: deps.toolGate })],

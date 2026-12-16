@@ -26,6 +26,8 @@ export const ROUTE_TIME_FACTOR = 3
 export const ROUTE_TIME_SHARE = 0.1
 /** ... over at least this many calls (a new operation, with no time before it, counts). */
 export const ROUTE_MIN_CALLS = P95_MIN_SPANS
+/** The span names a service's p95 read keeps for the agent. */
+const MAX_SPAN_ROWS = 20
 /** The routes a service's route-time read keeps, the largest by time. */
 const MAX_ROUTE_ROWS = 10
 /**
@@ -38,6 +40,12 @@ export const EXCLUDED_SPANS_FILTER =
   "AND SpanAttributes['basalt.http.stream'] != 'true'"
 /** The spans that stand for a service with no server spans to count: entry points of their own trace, never a client call. */
 export const ROOT_SPANS_FILTER = "ParentSpanId = '' AND SpanKind IN ('Server', 'Internal')"
+/** The routes past the plan's bound one service's read records. */
+const MAX_BREACHED_ROUTES = 10
+/** The bound needs this many solid days before its last reads: fewer and no claim is made. */
+const BOUND_MIN_BASELINE_DAYS = 3
+/** The days one bound read covers: ClickStack trims an answer over 50,000 characters, and about 200 route-days fill 32,000. */
+const BOUND_CHUNK_DAYS = 7
 /** A last, partial day under this share of a day is left out of the daily reads. */
 const MIN_DAY_COVERAGE = 0.25
 const MAX_PATTERNS = 10
@@ -133,6 +141,14 @@ export interface SpanRead {
   daily: { day: string; p95Ms: number; spans: number }[]
   standsAbove: boolean
 }
+export type Bound = NonNullable<TelemetryReviewRequest['bound']>
+export interface BreachedRoute {
+  span: string
+  /** the median p95 in ms of the days before the last reads */
+  median: number
+  /** the p95 in ms of the last reads */
+  last: number[]
+}
 export interface AlertRead {
   id: string
   name: string
@@ -176,6 +192,8 @@ export interface ServiceRead {
   spans: { rows: SpanRead[]; q: string } | null
   /** weekly only: the 10 routes with the most span time (of `trafficFrom`); null when the read failed (or the trigger is probe) */
   routeTime: { rows: RouteTimeRead[]; q: string } | null
+  /** the routes past the plan's bound; null when the request states no bound or the read failed */
+  bound?: { breached: BreachedRoute[]; q: string } | null
   alerts: AlertRead[]
   /** covering alerts whose history was not read (the read failed, or past the cap): the run cannot be quiet over them */
   alertsUnread: number
@@ -187,6 +205,7 @@ export interface Bundle {
   product: string
   trigger: 'weekly' | 'probe'
   window: { from: string; to: string }
+  bound?: Bound | null
   services: ServiceRead[]
   dropped: { service: string; reason: string }[]
   /** whether the registry's read tools list alerts; the agent is told when they do not */
@@ -216,6 +235,9 @@ const startOfDay = (ms: number) => ms - (ms % DAY_MS)
 const mean = (values: number[]) => (values.length === 0 ? 0 : values.reduce((a, b) => a + b, 0) / values.length)
 const round = (value: number, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits
 
+/** ClickStack trims a long answer and says so only inside it: `truncated` of the port stays false. */
+const isTrimmed = (data: unknown) => rec(data).trimNotes !== undefined || rec(rec(data).result).__hdx_trimmed === true
+
 /** The standard `{ result: { data } }`, a bare array or a `{ <key>: [...] }` answer, as rows. */
 function rowsOf(data: unknown, keys: string[]): unknown[] {
   if (Array.isArray(data)) return data
@@ -239,6 +261,8 @@ export function createReader(port: HdxPort, attempt: number, onCall?: () => void
     tool: string,
     args: Record<string, unknown>,
     keys: string[] = ['data', 'rows', 'results', 'services', 'patterns'],
+    /** a read that means nothing in part: a trimmed answer fails it */
+    whole = false,
   ): Promise<{ id: string; ok: boolean; data: unknown }> {
     const id = `q${attempt > 1 ? `${attempt}.` : ''}${++n}`
     onCall?.()
@@ -264,6 +288,10 @@ export function createReader(port: HdxPort, attempt: number, onCall?: () => void
       data = JSON.parse(answer.text)
     } catch {
       record.error = 'the answer is not JSON'
+      return { id, ok: false, data: null }
+    }
+    if (whole && isTrimmed(data)) {
+      record.error = 'ClickStack trimmed the answer'
       return { id, ok: false, data: null }
     }
     record.ok = true
@@ -395,6 +423,62 @@ export function p95StandsAbove(reads: readonly { value: number; spans: number }[
   return solid.slice(-2).every((r) => r.value > P95_FACTOR * baseline && r.value - baseline >= P95_MIN_DELTA_MS)
 }
 
+const median = (values: number[]) => {
+  const sorted = [...values].sort((a, b) => a - b)
+  const middle = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2
+}
+
+type DailyP95 = { value: number; spans: number }
+
+/**
+ * The figures of a route past the bound, or null: its last `reads` days are all solid and each above `factor` times the
+ * median of the up to `medianDays` solid days before them. Under `reads` + 3 solid days there is no claim.
+ */
+function boundFigures(reads: readonly DailyP95[], bound: Bound): { median: number; last: number[] } | null {
+  const solid = reads.filter((r) => r.spans >= P95_MIN_SPANS)
+  if (solid.length < bound.reads + BOUND_MIN_BASELINE_DAYS) return null
+  if (reads.slice(-bound.reads).some((r) => r.spans < P95_MIN_SPANS)) return null
+  const before = median(
+    solid
+      .slice(0, -bound.reads)
+      .slice(-bound.medianDays)
+      .map((r) => r.value),
+  )
+  const last = solid.slice(-bound.reads).map((r) => r.value)
+  return last.every((value) => value > bound.factor * before) ? { median: before, last } : null
+}
+
+export const boundBreached = (reads: readonly DailyP95[], bound: Bound) => boundFigures(reads, bound) !== null
+
+/**
+ * The solid route-days of the bound reads, as each route's daily series and the routes past the bound. A day with no row
+ * (under 20 spans, or none) stands as zero spans, so the last reads are the window's last days, never older ones.
+ */
+export function parseBound(
+  rows: readonly unknown[],
+  bound: Bound,
+  range: { fromMs: number; toMs: number },
+): { spans: SpanRead[]; breached: BreachedRoute[] } {
+  const days: string[] = []
+  for (let ts = startOfDay(range.fromMs); (range.toMs - ts) / DAY_MS >= MIN_DAY_COVERAGE; ts += DAY_MS)
+    days.push(day(ts))
+  const byRoute = new Map(parseSpans(rows, '', range.toMs, Number.POSITIVE_INFINITY).map((r) => [r.span, r.daily]))
+  const routes = [...byRoute].map(([span, daily]) => {
+    const byDay = new Map(daily.map((d) => [d.day, d]))
+    const series = days.map((d) => ({ value: byDay.get(d)?.p95Ms ?? 0, spans: byDay.get(d)?.spans ?? 0 }))
+    const figures = boundFigures(series, bound)
+    const read: SpanRead = { span, daily: [...byDay.values()], standsAbove: p95StandsAbove(series) }
+    return { read, figures }
+  })
+  const breached = routes
+    .flatMap(({ read, figures }) => (figures ? [{ span: read.span, ...figures }] : []))
+    .sort((a, b) => Math.max(...b.last) / b.median - Math.max(...a.last) / a.median)
+    .slice(0, MAX_BREACHED_ROUTES)
+  const spans = routes.map((r) => r.read).sort((a, b) => Number(b.standsAbove) - Number(a.standsAbove))
+  return { spans: spans.slice(0, MAX_SPAN_ROWS), breached }
+}
+
 /** The patterns of an `clickstack_event_patterns` answer with daily trends, as reads against the window. */
 export function parsePatterns(
   data: unknown,
@@ -432,7 +516,7 @@ export function parsePatterns(
 }
 
 /** The per-span, per-day p95 of a `clickstack_timeseries` answer (a quantile and a count per span and day). */
-export function parseSpans(data: unknown, q: string, toMs: number): SpanRead[] {
+export function parseSpans(data: unknown, q: string, toMs: number, keep = MAX_SPAN_ROWS): SpanRead[] {
   const bySpan = new Map<string, { ts: number; p95: number; spans: number }[]>()
   for (const row of rowsOf(data, ['data'])) {
     const r = rec(row)
@@ -458,7 +542,7 @@ export function parseSpans(data: unknown, q: string, toMs: number): SpanRead[] {
       }
     })
     .sort((a, b) => Number(b.standsAbove) - Number(a.standsAbove))
-    .slice(0, 20)
+    .slice(0, keep)
 }
 
 /**
@@ -580,6 +664,7 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
     product: request.product,
     trigger: request.trigger,
     window: { from: request.window.from, to: request.window.to },
+    bound: request.bound ?? null,
     services: [],
     dropped: [],
     alerts: { listed: false, count: 0, note: null },
@@ -644,10 +729,12 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
     return finish()
   }
   type Found = { name: string; health: Health; perDay: number; trafficFrom: TrafficFrom }
+  const counted: Record<TrafficFrom, Map<string, number>> = { 'server spans': new Map(), 'root spans': new Map() }
   const found = new Map<string, Found>()
   const count = (data: unknown, q: string, trafficFrom: TrafficFrom) => {
     for (const service of parseHealth(data, q)) {
       const perDay = (service.health.current.requests ?? 0) / windowDays
+      counted[trafficFrom].set(service.name, perDay)
       const prior = found.get(service.name)
       // the server count stands unless it is under the floor and the root spans are more
       if (!prior || (prior.perDay < MIN_REQUESTS_PER_DAY && perDay > prior.perDay))
@@ -659,11 +746,12 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
   const kept: Found[] = []
   for (const service of found.values()) {
     const { perDay } = service
+    const perDayBy = (from: TrafficFrom) => Math.round(counted[from].get(service.name) ?? 0)
     if (!isSafeName(service.name)) bundle.dropped.push({ service: service.name.slice(0, 100), reason: 'unsafe name' })
     else if (perDay < MIN_REQUESTS_PER_DAY)
       bundle.dropped.push({
         service: service.name,
-        reason: `under ${MIN_REQUESTS_PER_DAY} requests a day (${Math.round(perDay)})`,
+        reason: `under ${MIN_REQUESTS_PER_DAY} requests a day (${perDayBy('server spans')}, root spans ${perDayBy('root spans')})`,
       })
     else kept.push(service)
   }
@@ -688,6 +776,46 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
   const lookbackDays = Math.min(30, Math.max(8, Math.ceil(2 * windowDays)))
   const lookbackStart = new Date(startOfDay(toMs - lookbackDays * DAY_MS)).toISOString()
   const errors = (service: string) => lucene(service, ' AND SeverityText:error')
+  /**
+   * The bound's own p95 read, for both triggers: only solid route-days, under short column names, a week a call, so ClickStack
+   * does not trim it. A failed or trimmed week leaves the service's `bound` null.
+   */
+  async function readBound(read: ServiceRead, bound: Bound) {
+    const days = Math.max(lookbackDays, bound.medianDays + bound.reads + 2)
+    const firstMs = startOfDay(toMs - days * DAY_MS)
+    const rows: unknown[] = []
+    const ids: string[] = []
+    for (let from = firstMs; from < toMs; from += BOUND_CHUNK_DAYS * DAY_MS) {
+      const next = from + BOUND_CHUNK_DAYS * DAY_MS
+      const answer = await reader.read(
+        'clickstack_table',
+        {
+          sourceId: trace,
+          select: [
+            { aggFn: 'quantile', level: '0.95', valueExpression: 'round(Duration / 1e6, 2)', alias: 'quantile' },
+            { aggFn: 'count', alias: 'count' },
+          ],
+          where: `${serviceSpans(read.name, read.trafficFrom)} AND ${EXCLUDED_SPANS_FILTER}`,
+          whereLanguage: 'sql',
+          groupBy: 'SpanName, toDate(Timestamp) AS __hdx_time_bucket',
+          having: `count >= ${P95_MIN_SPANS}`,
+          limit: 10_000,
+          startTime: new Date(from).toISOString(),
+          endTime: next < toMs ? new Date(next - 1).toISOString() : request.window.to,
+        },
+        ['data'],
+        true,
+      )
+      if (!answer.ok) return
+      rows.push(...rowsOf(answer.data, ['data']))
+      ids.push(answer.id)
+    }
+    const q = ids.join(', ')
+    const { spans, breached } = parseBound(rows, bound, { fromMs: firstMs, toMs })
+    read.bound = { breached, q }
+    // the agent's spans of a weekly run; a probe keeps its own read
+    if (request.trigger === 'weekly') read.spans = { rows: spans, q }
+  }
   for (const { name, health: h, perDay, trafficFrom } of kept) {
     const read: ServiceRead = {
       name,
@@ -699,6 +827,7 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
       anonymous: null,
       spans: null,
       routeTime: null,
+      bound: null,
       alerts: [],
       alertsUnread: 0,
       savedSearches: [],
@@ -822,6 +951,8 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
       if (spans.ok) read.spans = { rows: parseSpans(spans.data, spans.id, toMs), q: spans.id }
     }
 
+    if (request.bound) await readBound(read, request.bound)
+
     // the alerts whose texts name the service: their history is the fires and the noise
     if (alertList?.ok) {
       const covering = alerts.filter((a) => matchesService(a, name))
@@ -865,7 +996,8 @@ export type Decision = { quiet: true; reason: string } | { quiet: false; reason:
 /**
  * Whether anything is worth a session, from the bundle alone. Quiet only when it can be shown: a read that failed leaves
  * the run not quiet. A probe is quiet when no service has an error pattern or a span whose last two daily reads both stand
- * above the seven days before, and no service's span read came back empty; a weekly run when no service has a fault flag,
+ * above the seven days before, and no service's span read came back empty; a route
+ * past the request's bound is not quiet for either trigger, nor is a bound read that failed; a weekly run when no service has a fault flag,
  * no covering alert fired within its recorded history (ClickStack keeps about the last 20 evaluations) or is unread, and no
  * service's error rows are anonymous at 10 % or more, every service has a route-time read, and no route is faulty (see
  * `parseRouteTimes`).
@@ -874,6 +1006,20 @@ export function decide(bundle: Bundle): Decision {
   if (bundle.unavailable) return { quiet: false, reason: bundle.unavailable }
   if (bundle.services.length === 0) return { quiet: true, reason: 'no traffic' }
   const names = bundle.services.map((s) => s.name)
+  if (bundle.bound) {
+    const { factor, medianDays, reads } = bundle.bound
+    for (const service of bundle.services) {
+      const route = service.bound?.breached[0]
+      if (route)
+        return {
+          quiet: false,
+          reason: `${service.name} route ${route.span} above ${factor} times its ${medianDays}-day median for ${reads} daily reads`,
+        }
+    }
+    const unbounded = bundle.services.filter((s) => !s.bound).map((s) => s.name)
+    if (unbounded.length > 0)
+      return { quiet: false, reason: `the bound reads of ${unbounded.join(', ')} could not be read` }
+  }
   if (bundle.trigger === 'probe') {
     // A service over the traffic floor has spans of its `trafficFrom`: none read back means the read is wrong, not that the service is flat.
     const unread = bundle.services

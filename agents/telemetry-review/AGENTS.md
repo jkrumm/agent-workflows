@@ -23,6 +23,9 @@ A finding is one thing the factory can file as an Issue. Five types:
 - **query**: a ClickStack query (`query.tool` and `query.arguments`) that would have caught a fault earlier; it runs as given.
 - **fix**: a code change the telemetry points at; `paths` names the files or areas it touches (at least one).
 
+A service's `bound.breached` names routes past the upkeep plan's bound (`bundle.bound`):
+the last daily p95 reads against the median before them.
+
 Start from the bundle: it already holds health, patterns, spans, alerts and commits. Read the code at a path before you
 claim what it does. Run your own `hdx_query` only to check or to go deeper than the bundle (`hdx_tools` lists the tools
 and their input; `hdx_guide` is ClickStack's own guidance). A service with `trafficFrom: root spans` has too few server

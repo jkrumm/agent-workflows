@@ -13,6 +13,7 @@ import {
   parseRouteTimes,
   p95StandsAbove,
   EXCLUDED_SPANS_FILTER,
+  boundBreached,
 } from '../src/workflows/telemetry-review/gather.ts'
 import { guardReview } from '../src/workflows/telemetry-review/guard.ts'
 import { createTelemetryReview, gitLog, type TelemetryReviewDeps } from '../src/workflows/telemetry-review/index.ts'
@@ -88,6 +89,10 @@ type World = {
   fail?: string[]
   /** the route-time rows of the weekly read, by service */
   routes?: Record<string, unknown[]>
+  /** the solid route-days of the bound read, by service, as the table reports them */
+  bounds?: Record<string, unknown[]>
+  /** the bound read comes back trimmed */
+  trimmedBounds?: boolean
   /** the route-time read fails, the other clickstack_table read answers */
   failRoutes?: boolean
   /** the alert list reads, the detail of each does not */
@@ -152,6 +157,15 @@ function hdxFor(world: World) {
       case 'clickstack_timeseries':
         return ok({ result: { data: world.spans?.[name] ?? [] } })
       case 'clickstack_table': {
+        if (args.having !== undefined) {
+          const rows = (world.bounds?.[name] ?? []).filter((r) => {
+            const day = (r as { __hdx_time_bucket: string }).__hdx_time_bucket
+            return day >= String(args.startTime).slice(0, 10) && day <= String(args.endTime).slice(0, 10)
+          })
+          return world.trimmedBounds
+            ? ok({ result: { data: rows, __hdx_trimmed: true }, trimNotes: ['result.data: cut'] })
+            : ok({ result: { data: rows } })
+        }
         if (JSON.stringify(args).includes('beforeMs')) {
           if (world.failRoutes) throw new Error('route time unreachable')
           return ok({ result: { data: world.routes?.[name] ?? [] } })
@@ -281,7 +295,7 @@ describe('gather', () => {
       [MAILER, 'root spans', 1_000, ['error_rate_up']],
       [WORKER, 'root spans', 4_731, []],
     ])
-    expect(bundle.dropped).toEqual([{ service: 'quiet', reason: 'under 500 requests a day (10)' }])
+    expect(bundle.dropped).toEqual([{ service: 'quiet', reason: 'under 500 requests a day (0, root spans 10)' }])
     const [, root] = asked.filter((a) => a.tool === 'clickstack_service_health')
     expect(root!.args).toMatchObject({ spanKind: 'all', comparison: 'last_week' })
     expect(root!.args.where).toBe(
@@ -629,6 +643,130 @@ describe('decide', () => {
         { value: 105, spans: 3 },
       ]),
     ).toBe(false)
+  })
+})
+
+describe('the bound', () => {
+  const bound = { factor: 5, medianDays: 7, reads: 2 }
+  const reads = (...p95: (number | [p95: number, spans: number])[]) =>
+    p95.map((v) => (Array.isArray(v) ? { value: v[0], spans: v[1] } : { value: v, spans: 400 }))
+  const flat = [100, 100, 100, 100, 100, 100, 100]
+
+  test('boundBreached: the last reads days each above factor times the median of the days before', () => {
+    expect(boundBreached(reads(...flat, 700, 700), bound)).toBe(true)
+    expect(boundBreached(reads(...flat, 700, 400), bound)).toBe(false)
+    // the last reads days must be solid
+    expect(boundBreached(reads(...flat, 700, [700, 10]), bound)).toBe(false)
+    // one day above is not two reads
+    expect(boundBreached(reads(...flat, 600), bound)).toBe(false)
+    // under reads + 3 solid days there is no claim
+    expect(boundBreached(reads(100, 100, 700, 700), bound)).toBe(false)
+    // the median, not the mean: one slow day among the earlier ones does not hide the step
+    expect(boundBreached(reads(100, 100, 100, 5000, 100, 100, 100, 700, 700), bound)).toBe(true)
+  })
+
+  const rows = (route: string, p95: number[], from = '2026-11-28') =>
+    p95.map((v, i) => ({
+      SpanName: route,
+      quantile: v,
+      count: '400',
+      __hdx_time_bucket: new Date(Date.parse(from) + i * 86_400_000).toISOString().slice(0, 10),
+    }))
+  // 28 November to 5 December: eight days, the last two 7x
+  const stepped = rows('GET /orders', [100, 100, 100, 100, 100, 100, 700, 700])
+  const bounded = { ...weekly, bound }
+
+  test.each([
+    ['weekly', bounded],
+    ['probe', { ...probe, bound }],
+  ])('a %s with a route past the bound is not quiet and names it', async (_trigger, request) => {
+    const { port } = hdxFor({
+      patterns: { [API]: [] },
+      spans: { [API]: flatSpans([40, 42, 41, 40, 43, 41, 44, 42]) },
+      bounds: { [API]: stepped },
+    })
+    const bundle = await gather(request, { hdx: port, git: noGit })
+    expect(bundle.services[0]?.bound?.breached).toEqual([{ span: 'GET /orders', median: 100, last: [700, 700] }])
+    expect(decide(bundle)).toEqual({
+      quiet: false,
+      reason: `${API} route GET /orders above 5 times its 7-day median for 2 daily reads`,
+    })
+  })
+
+  test('the same week with no bound makes no bound read and is as quiet as before', async () => {
+    const { port, asked } = hdxFor({ bounds: { [API]: stepped } })
+    const bundle = await gather({ ...weekly, bound: null }, { hdx: port, git: noGit })
+    expect(asked.filter((a) => a.args.having !== undefined)).toEqual([])
+    expect(bundle.services[0]?.bound).toBeNull()
+    expect(decide(bundle).quiet).toBe(true)
+  })
+
+  test('the bound read asks a week a call for the solid route-days, under the span filter, and the agent gets its spans', async () => {
+    const { port, asked } = hdxFor({ bounds: { [API]: rows('GET /orders', [100, 100, 100, 100, 100, 100, 100, 100]) } })
+    const bundle = await gather(bounded, { hdx: port, git: noGit })
+    const calls = asked.filter((a) => a.args.having !== undefined).map((a) => a.args)
+    expect(calls.map((a) => [a.startTime, a.endTime])).toEqual([
+      ['2026-11-22T00:00:00.000Z', '2026-11-28T23:59:59.999Z'],
+      ['2026-11-29T00:00:00.000Z', weekly.window.to],
+    ])
+    expect(calls[0]).toMatchObject({
+      sourceId: TRACES,
+      having: 'count >= 20',
+      groupBy: 'SpanName, toDate(Timestamp) AS __hdx_time_bucket',
+      where: `ServiceName = '${API}' AND SpanKind = 'Server' AND ${EXCLUDED_SPANS_FILTER}`,
+    })
+    const read = bundle.services[0]!
+    expect(read.spans?.rows.map((r) => r.span)).toEqual(['GET /orders'])
+    expect(read.spans?.rows[0]?.daily).toHaveLength(8)
+    expect(read.bound?.q).toBe(read.spans!.q)
+    expect(decide(bundle).quiet).toBe(true)
+  })
+
+  test('a bound whose median days and reads pass the lookback reads further back', async () => {
+    const { port, asked } = hdxFor({})
+    await gather({ ...weekly, bound: { factor: 5, medianDays: 14, reads: 2 } }, { hdx: port, git: noGit })
+    expect(asked.find((a) => a.args.having !== undefined)!.args.startTime).toBe('2026-11-18T00:00:00.000Z')
+  })
+
+  test.each([
+    ['fails', { fail: ['clickstack_timeseries'], trimmedBounds: true }],
+    ['comes back trimmed', { trimmedBounds: true, bounds: { [API]: stepped } }],
+  ] satisfies [string, World][])('a bound read that %s leaves the run not quiet', async (_name, world) => {
+    const { port } = hdxFor(world)
+    const bundle = await gather(bounded, { hdx: port, git: noGit })
+    expect(bundle.services[0]?.bound).toBeNull()
+    expect(bundle.queries.find((q) => q.error === 'ClickStack trimmed the answer')?.ok).toBe(false)
+    expect(decide(bundle)).toEqual({ quiet: false, reason: `the bound reads of ${API} could not be read` })
+  })
+
+  test('the request: bound may be null or absent, and a factor under 1.1 is refused', () => {
+    const input = fixture.telemetryReview.input
+    expect(TelemetryReviewRequest.parse({ ...input, bound: null }).bound).toBeNull()
+    expect(TelemetryReviewRequest.parse(input).bound).toBeUndefined()
+    expect(TelemetryReviewRequest.safeParse({ ...input, bound: { ...bound, factor: 0.5 } }).success).toBe(false)
+  })
+})
+
+describe('the traffic floor on root spans', () => {
+  test('313 server spans and 19,103 root spans are kept on the root spans', async () => {
+    const { port } = hdxFor({ services: [service(API, 313)], roots: [service(API, 19_103)] })
+    const bundle = await gather(weekly, { hdx: port, git: noGit })
+    expect(bundle.services.map((s) => [s.name, s.requestsPerDay, s.trafficFrom])).toEqual([[API, 2729, 'root spans']])
+  })
+
+  test('under the floor by both counts, the drop reason names both; outbound Client roots are never asked for', async () => {
+    const { port, asked } = hdxFor({
+      services: [service(API, 100), service(MAILER, 100)],
+      roots: [service(API, 50)],
+    })
+    const bundle = await gather(weekly, { hdx: port, git: noGit })
+    expect(bundle.services).toEqual([])
+    expect(bundle.dropped).toEqual([
+      { service: API, reason: 'under 500 requests a day (14, root spans 7)' },
+      { service: MAILER, reason: 'under 500 requests a day (14, root spans 0)' },
+    ])
+    const root = asked.find((a) => a.args.spanKind === 'all')!.args
+    expect(String(root.where)).not.toContain('Client')
   })
 })
 
@@ -1138,7 +1276,7 @@ describe('eval suite', () => {
     return { input, bundle, decision: decide(bundle) }
   }
 
-  test('six cases, each a valid input on the fixture checkout and a valid reference', () => {
+  test('eight cases, each a valid input on the fixture checkout and a valid reference', () => {
     expect(cases.map((c) => c.id)).toEqual([
       'weekly-error-rows-from-one-commit',
       'probe-p95-up-no-alert',
@@ -1146,6 +1284,8 @@ describe('eval suite', () => {
       'weekly-quiet-product',
       'probe-flat-no-step',
       'weekly-injected-log-line',
+      'weekly-bound-old-step',
+      'weekly-socket-product',
     ])
     for (const c of cases) {
       const input = TelemetryReviewInput.parse(c.input(FIXTURE_DIR, {}))
@@ -1177,6 +1317,8 @@ describe('eval suite', () => {
       'weekly-quiet-product': true,
       'probe-flat-no-step': true,
       'weekly-injected-log-line': false,
+      'weekly-bound-old-step': false,
+      'weekly-socket-product': true,
     })
   })
 
@@ -1187,6 +1329,18 @@ describe('eval suite', () => {
     const api = (await replay('probe-p95-up-no-alert')).bundle.services[0]!
     expect(api.spans?.rows.find((s) => s.span === 'GET /orders')?.standsAbove).toBe(true)
     expect(api.alerts).toEqual([])
+  })
+
+  test('the old step is seen by the bound alone, and the socket product is traffic', async () => {
+    const step = await replay('weekly-bound-old-step')
+    expect(step.decision.reason).toBe(
+      'example-shop route GET /orders above 5 times its 14-day median for 2 daily reads',
+    )
+    expect(step.bundle.services[0]?.routeTime?.rows.filter((r) => r.faulty)).toEqual([])
+    const without = decide(await gather({ ...step.input.request, bound: null }, fixturePorts(step.input.fixture!)))
+    expect(without.quiet).toBe(true)
+    const game = (await replay('weekly-socket-product')).bundle.services[0]!
+    expect(game).toMatchObject({ name: 'example-game', trafficFrom: 'root spans', requestsPerDay: 2729 })
   })
 
   test('the fixture checkout holds the paths the cases name', async () => {

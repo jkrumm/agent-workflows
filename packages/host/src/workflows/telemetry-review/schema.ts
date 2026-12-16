@@ -38,6 +38,15 @@ export const TelemetryReviewRequest = z.object({
   maxCostUsd: z.number().positive(),
   /** path prefixes or areas the product's upkeep plan excludes; no finding touches one */
   noGos: z.array(z.string().min(1).max(300)).max(20),
+  /** the upkeep plan's bound: no route above `factor` times its `medianDays`-day median for `reads` daily reads */
+  bound: z
+    .object({
+      factor: z.number().min(1.1).max(100),
+      medianDays: z.number().int().min(1).max(28),
+      reads: z.number().int().min(1).max(7),
+    })
+    .nullable()
+    .optional(),
 })
 export type TelemetryReviewRequest = z.output<typeof TelemetryReviewRequest>
 
