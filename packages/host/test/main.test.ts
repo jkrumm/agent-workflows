@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { boot, lazyOpenCodeHost } from '../src/boot.ts'
 import { loadConfig } from '../src/config.ts'
 import { Pool } from 'pg'
+import { messageResponse, startFakeGateway } from '@agent-workflows/testing/gateway'
 import { freshSchema, PG_URL, rejection, SECRET, until } from './support.ts'
 
 const MAIN = new URL('../src/main.ts', import.meta.url).pathname
@@ -347,6 +348,32 @@ describe('process entry', () => {
     } finally {
       await iu.stop(true)
       await pool.end()
+      await fresh.drop()
+    }
+  }, 60_000)
+
+  test('a model call in a step of the running process carries a traceparent though its caller sent none', async () => {
+    const fresh = freshSchema('boottrace')
+    const iu = startFakeGateway({
+      messages: () => messageResponse('A Title', { input_tokens: 3, output_tokens: 2 }),
+    })
+    try {
+      const child = start(valid(fresh.schema, { AGW_GATEWAY_URL: iu.url }))
+      const port = await listening(child)
+      const answer = await fetch(`http://127.0.0.1:${port}/llm/title`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${SECRET}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ text: 'a sentence' }),
+      })
+      expect(answer.status).toBe(200)
+      // Only the step span's source, wired in `bootProcess`, can put a header on a run with no caller trace.
+      expect(iu.requests.map((request) => new Headers(request.headers).get('traceparent'))).toEqual([
+        expect.stringMatching(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/),
+      ])
+      child.kill('SIGTERM')
+      await child.exited
+    } finally {
+      iu.stop()
       await fresh.drop()
     }
   }, 60_000)
