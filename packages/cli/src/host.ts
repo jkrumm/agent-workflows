@@ -413,7 +413,7 @@ export class Host {
       try {
         return await this.attempt({ method, url, path, headers, options, deadlineS })
       } catch (error) {
-        const refused = error instanceof Unreachable || (error instanceof AgwError && error.details.notRun === true)
+        const refused = error instanceof Unreachable
         const status = error instanceof AgwError ? error.details.status : undefined
         const again =
           refused ||
@@ -496,13 +496,13 @@ export class Host {
         ? withFirstIssue(error.message, error.data)
         : `HTTP ${response.status}${text ? `: ${text.slice(0, 200)}` : ''}`
     const retryAfter = response.headers.get('retry-after')
-    throw new AgwError(kind, message, {
+    // A process that is starting or stopping says it ran nothing: as safe to send again as a refused connection.
+    const Refusal = response.status === 503 && response.headers.has(NOT_RUN_HEADER) ? Unreachable : AgwError
+    throw new Refusal(kind === 'general' && Refusal === Unreachable ? 'network' : kind, message, {
       code,
       hint: hintFor(kind, this.env, options.command, retryAfter),
       details: {
         status: response.status,
-        // A process that is starting or stopping says it ran nothing: as safe to send again as a refused connection.
-        ...(response.status === 503 && response.headers.has(NOT_RUN_HEADER) ? { notRun: true } : {}),
         ...asRecord(error.data),
         ...(retryAfter && Number.isFinite(Number(retryAfter)) ? { retryAfterS: Number(retryAfter) } : {}),
       },
