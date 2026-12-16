@@ -112,11 +112,68 @@ describe('cap.web.fetch span attributes', () => {
     })
     const { seen, outcome } = await runCap(id, {}, failing)
     expect(outcome).toBe('failed')
-    expect(seen.map((s) => s.attributes)).toEqual(answer ? [{ 'agw.error.answer': true }] : [])
+    expect(seen.filter((s) => 'agw.error.answer' in s.attributes).map((s) => s.attributes)).toEqual(
+      answer ? [{ 'agw.error.answer': true }] : [],
+    )
   })
 
   test('another capability is left alone', async () => {
     const { seen } = await runCap('web.search', { query: 'x' })
     expect(seen).toEqual([])
+  })
+})
+
+describe('cap.hdx.query span attributes', () => {
+  const hdxQuery = defineCapability({
+    id: 'hdx.query',
+    summary: 'fake',
+    input: z.object({
+      env: z.enum(['local', 'prod']),
+      tool: z.string(),
+      args: z.record(z.string(), z.unknown()).default({}),
+    }),
+    output: z.object({ env: z.enum(['local', 'prod']), tool: z.string(), isError: z.boolean(), text: z.string() }),
+    handler: ({ env, tool, args }) => {
+      if (env === 'prod' && tool === 'clickstack_list_sources')
+        throw fail('NOT_CONFIGURED', 'hdx prod unavailable: HYPERDX_DOMAIN is not set')
+      return { env, tool, isError: args.broken === true, text: 'rows of SECRET-ROW' }
+    },
+  })
+  const args = { sourceId: 'SECRET-SOURCE', where: 'SECRET-WHERE', broken: true }
+
+  test('a tool that answers an error carries its tool, environment and is_error true; the run is still done', async () => {
+    const { seen, outcome } = await runCap('hdx.query', { env: 'prod', tool: 'clickstack_table', args }, hdxQuery)
+    expect(outcome).toBe('ok')
+    expect(seen).toEqual([
+      {
+        runId: 'run-1',
+        attributes: { 'agw.hdx.tool': 'clickstack_table', 'agw.hdx.env': 'prod', 'agw.hdx.is_error': true },
+      },
+    ])
+    expect(JSON.stringify(seen)).not.toMatch(/SECRET/)
+  })
+
+  test('a tool that answers normally carries is_error false', async () => {
+    const { seen } = await runCap(
+      'hdx.query',
+      { env: 'local', tool: 'clickstack_table', args: { ...args, broken: false } },
+      hdxQuery,
+    )
+    expect(seen.map((s) => s.attributes)).toEqual([
+      { 'agw.hdx.tool': 'clickstack_table', 'agw.hdx.env': 'local', 'agw.hdx.is_error': false },
+    ])
+    expect(JSON.stringify(seen)).not.toMatch(/SECRET/)
+  })
+
+  test('a call that failed with a typed error carries its tool and environment and no is_error', async () => {
+    const { seen, outcome } = await runCap(
+      'hdx.query',
+      { env: 'prod', tool: 'clickstack_list_sources', args: {} },
+      hdxQuery,
+    )
+    expect(outcome).toBe('failed')
+    expect(seen.map((s) => s.attributes)).toEqual([
+      { 'agw.hdx.tool': 'clickstack_list_sources', 'agw.hdx.env': 'prod', 'agw.hdx.is_error': undefined },
+    ])
   })
 })
