@@ -200,6 +200,8 @@ const RESTART_BACKOFF_MAX_MS = 2000
 const RESTART_NOTICE_AFTER_MS = 1000
 /** Answers of a process that is up but not serving yet (a gateway in front of it, a boot): safe to repeat with a key. */
 const RESTART_STATUS = new Set([502, 503, 504])
+/** `NOT_RUN_HEADER` of the host (`packages/host/src/app.ts`). */
+const NOT_RUN_HEADER = 'agw-not-run'
 
 const pause = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -411,12 +413,13 @@ export class Host {
       try {
         return await this.attempt({ method, url, path, headers, options, deadlineS })
       } catch (error) {
-        const refused = error instanceof Unreachable
+        const refused = error instanceof Unreachable || (error instanceof AgwError && error.details.notRun === true)
         const status = error instanceof AgwError ? error.details.status : undefined
         const again =
           refused ||
           (retriesLost && (error instanceof LostAnswer || (typeof status === 'number' && RESTART_STATUS.has(status))))
-        if (error instanceof LostAnswer || (typeof status === 'number' && status >= 500)) mayHaveLanded = true
+        if (!refused && (error instanceof LostAnswer || (typeof status === 'number' && status >= 500)))
+          mayHaveLanded = true
         if (!rides || !again || options.signal?.aborted) throw giveUp(error)
         bound ??= (({ boundS, deploying }) => ({ boundMs: boundS * 1000, deploying }))(
           restartBoundS(this.env, this.target ? `com.jkrumm.agent-workflows-${this.target.name}` : HOST_LABEL),
@@ -498,6 +501,8 @@ export class Host {
       hint: hintFor(kind, this.env, options.command, retryAfter),
       details: {
         status: response.status,
+        // A process that is starting or stopping says it ran nothing: as safe to send again as a refused connection.
+        ...(response.status === 503 && response.headers.has(NOT_RUN_HEADER) ? { notRun: true } : {}),
         ...asRecord(error.data),
         ...(retryAfter && Number.isFinite(Number(retryAfter)) ? { retryAfterS: Number(retryAfter) } : {}),
       },

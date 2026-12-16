@@ -321,6 +321,8 @@ export interface FakeHostOptions {
   downAfterLost?: boolean
   /** Answers the first n workflow starts with this status before anything is recorded (a process that is up but not serving). */
   refuseStarts?: { count: number; status: number }
+  /** The first `n` POSTs are refused as a host that is starting or stopping refuses them: 503 with `agw-not-run`. */
+  notRun?: number
 }
 
 export interface FakeHost {
@@ -449,6 +451,7 @@ export async function startFakeHost(options: FakeHostOptions = {}): Promise<Fake
 
   let lostAnswers = options.lostAnswers ?? 0
   let refused = options.refuseStarts?.count ?? 0
+  let notRun = options.notRun ?? 0
   const server = Bun.serve({
     port: options.port ?? 0,
     hostname: '127.0.0.1',
@@ -465,6 +468,12 @@ export async function startFakeHost(options: FakeHostOptions = {}): Promise<Fake
       if (url.pathname === '/health') return Response.json({ status: 'ok', version: '0.0.0' })
       if (request.headers.get('authorization') !== `Bearer ${secret}`)
         return errorBody('UNAUTHORIZED', 401, 'Unauthorized')
+      if (request.method === 'POST' && notRun > 0) {
+        notRun--
+        const refusal = errorBody('SERVICE_UNAVAILABLE', 503, 'The runtime is not open')
+        refusal.headers.set('agw-not-run', '1')
+        return refusal
+      }
       if (runIntercept && url.pathname.startsWith('/runs/')) {
         const answered = await runIntercept(request)
         if (answered) return answered

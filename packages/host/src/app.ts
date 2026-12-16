@@ -79,6 +79,8 @@ type Document = Record<string, unknown>
 
 /** A process that is starting or stopping is back within seconds. */
 const RETRY_AFTER_S = '5'
+/** Says a refusal ran nothing, so a client sends the same request again, keyed or not (`packages/cli`). */
+const NOT_RUN_HEADER = 'agw-not-run'
 
 /** The host's own envelopes (auth, contract, readiness) are never `defined`: only errors a procedure declares are. */
 const json = (status: number, code: string, message: string, data?: unknown) =>
@@ -276,6 +278,7 @@ export function createHost(options: HostOptions): Host {
     if (!isOpen()) {
       const refused = json(503, 'SERVICE_UNAVAILABLE', 'The runtime is not open')
       refused.headers.set('retry-after', RETRY_AFTER_S)
+      refused.headers.set(NOT_RUN_HEADER, '1')
       return refused
     }
 

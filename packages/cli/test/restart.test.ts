@@ -195,6 +195,21 @@ describe('a start whose answer is lost', () => {
     expect(runs.size).toBe(1)
   })
 
+  test('a call with no key is retried too when the refusal says nothing ran', async () => {
+    const host = await startFakeHost({ notRun: 2 })
+    try {
+      const result = await agw(sandbox({ deploying: true }), host.url, ['llm', 'title', 'Release notes'], {
+        AGW_API_SECRET: host.secret,
+      })
+      expect(result.code).toBe(0)
+      const calls = host.requests.filter((r) => r.method === 'POST')
+      expect(calls).toHaveLength(3)
+      expect(calls[0]?.headers['idempotency-key']).toBeUndefined()
+    } finally {
+      await host.stop()
+    }
+  })
+
   test('a 500 is the request failing, not a restart: no retry, and the agent still gets the key to retry with', async () => {
     const host = await startFakeHost()
     try {
