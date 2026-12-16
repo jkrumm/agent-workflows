@@ -28,6 +28,7 @@ import { loadAgentDefinitions } from './agents.ts'
 import { createHost } from './app.ts'
 import { createCapabilityWorkflows } from './capability-runs.ts'
 import type { HostConfig, ProcessConfig } from './config.ts'
+import { createDoorDrain, DOOR_DRAIN_CAP_MS } from './drain.ts'
 import {
   type FrictionSettings,
   type FrictionStatus,
@@ -123,7 +124,10 @@ export interface RunningHost {
    * in this process and its log.
    */
   friction: FrictionStatus & { reason?: string }
-  /** Stop accepting, close the runtime (runs stay `running`), flush telemetry, release pools. Idempotent. */
+  /**
+   * Refuse new requests, let the door requests in flight finish (capped), stop accepting, close the runtime (runs stay
+   * `running`), flush telemetry, release pools. Idempotent.
+   */
   shutdown(): Promise<void>
 }
 
@@ -139,6 +143,8 @@ export interface BootOptions {
   stateDir?: string
   /** Replaces the `gh` CLI the friction job opens issues through (tests). */
   gh?: GhPort
+  /** How long a shutdown waits for door requests in flight. Default: `DOOR_DRAIN_CAP_MS`. */
+  drainCapMs?: number
 }
 
 /**
@@ -483,6 +489,7 @@ export async function bootProcess(
 
     // The journal reads behind the HTTP bodies go through the runtime's own pool (`runtime.getRun`): a poll is one
     // indexed primary-key read, backed off to 250 ms, so held waits cost the journal far less than the run writes.
+    const doors = createDoorDrain({ status: async (runId) => (await runtime.getRun(runId))?.status ?? null })
     const host = createHost({
       runtime,
       registry: definition.serveCapabilities
@@ -495,6 +502,7 @@ export async function bootProcess(
       version: config.version,
       isOpen: () => open,
       logger,
+      doorsInFlight: () => doors.inFlight(),
       serverSpan: (input) => platform.telemetry.serverSpan(input),
       ...(definition.serveCapabilities ? { serveRoutes: true } : {}),
       ...(definition.friction ? { friction: { enabled: frictionState.enabled, state: frictionState.state } } : {}),
@@ -506,7 +514,8 @@ export async function bootProcess(
         const url = new URL(request.url)
         for (const route of routes) {
           const answer = route(request, url, handle)
-          if (answer) return answer
+          // A door refuses once shutdown began: nothing new to wait for.
+          if (answer) return open ? doors.track(answer) : answer
         }
       }
       return host.fetch(request)
@@ -521,6 +530,10 @@ export async function bootProcess(
       fetch: serve,
     })
     closers.push(async () => {
+      // The listener stays up while door requests finish, so a new request reads a retryable 503, never a refused or a
+      // cut connection (`open` is false by now).
+      const { drained, cut } = await doors.drain(options.drainCapMs ?? DOOR_DRAIN_CAP_MS)
+      if (drained + cut > 0) logger.warn('door requests drained before the stop', { drained, cut })
       // Stop accepting; give held `Prefer: wait` requests a moment to answer, then cut them (the CLI resumes).
       const draining = server.stop().catch((error: unknown) => {
         logger.error('graceful stop failed', { error: error instanceof Error ? error.message : String(error) })

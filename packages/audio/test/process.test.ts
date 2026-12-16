@@ -105,19 +105,23 @@ async function start(
   fetch?: Fetch,
   /** `null`: the door's default grace. */
   summaryGraceMs: number | null = TEST_GRACE_MS,
+  drainCapMs?: number,
 ): Promise<RunningHost & { url: string }> {
-  const running = await bootAudio({
-    audio: AUDIO,
-    config: config(),
-    handlers,
-    // agw-opencode is in the file but gateway-only: the door must refuse it.
-    tokens: new Map([
-      ['hermes', HERMES],
-      ['agw-opencode', GATEWAY_ONLY],
-    ]),
-    ...(fetch ? { fetch } : {}),
-    ...(summaryGraceMs === null ? {} : { summaryGraceMs }),
-  })
+  const running = await bootAudio(
+    {
+      audio: AUDIO,
+      config: config(),
+      handlers,
+      // agw-opencode is in the file but gateway-only: the door must refuse it.
+      tokens: new Map([
+        ['hermes', HERMES],
+        ['agw-opencode', GATEWAY_ONLY],
+      ]),
+      ...(fetch ? { fetch } : {}),
+      ...(summaryGraceMs === null ? {} : { summaryGraceMs }),
+    },
+    drainCapMs === undefined ? {} : { drainCapMs },
+  )
   return { ...running, url: `http://127.0.0.1:${running.port}` }
 }
 
@@ -653,7 +657,8 @@ describe('the audio process', () => {
     const hold = new Promise<void>((resolve) => {
       release = resolve
     })
-    const first = await start(stubHandlers(hold))
+    // A request still running at the drain's cap is the cut one.
+    const first = await start(stubHandlers(hold), undefined, TEST_GRACE_MS, 100)
     let second: (RunningHost & { url: string }) | undefined
     try {
       const body = JSON.stringify({ model: 'tts-1', input: 'Hallo', voice: 'Charon' })

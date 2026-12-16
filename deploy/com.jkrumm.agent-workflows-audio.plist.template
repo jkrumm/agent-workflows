@@ -43,7 +43,9 @@
   <!-- A fail-closed launch (exit 78) or a refused start retries at this pace, not in a tight loop. -->
   <key>ThrottleInterval</key>
   <integer>30</integer>
-  <!-- SIGTERM shutdown (runtime close, telemetry flush) must finish before SIGKILL; the process's own backstop is 45 s. -->
+  <!-- SIGTERM shutdown (door requests drained for up to 45 s, then runtime close and telemetry flush) must finish
+       before SIGKILL. launchd holds a user agent to 60 s whatever this says (measured 2026-12-16); the process's own
+       backstop is 57 s. deploy.sh reads this value to bound its wait for the unload. -->
   <key>ExitTimeOut</key>
   <integer>120</integer>
 
