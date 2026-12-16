@@ -1,3 +1,4 @@
+import { median } from '@agent-workflows/eval'
 import type { TelemetryReviewRequest } from './schema.ts'
 import { UNTRUSTED } from './schema.ts'
 
@@ -423,12 +424,6 @@ export function p95StandsAbove(reads: readonly { value: number; spans: number }[
   return solid.slice(-2).every((r) => r.value > P95_FACTOR * baseline && r.value - baseline >= P95_MIN_DELTA_MS)
 }
 
-const median = (values: number[]) => {
-  const sorted = [...values].sort((a, b) => a - b)
-  const middle = Math.floor(sorted.length / 2)
-  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2
-}
-
 type DailyP95 = { value: number; spans: number }
 
 /**
@@ -439,12 +434,9 @@ function boundFigures(reads: readonly DailyP95[], bound: Bound): { median: numbe
   const solid = reads.filter((r) => r.spans >= P95_MIN_SPANS)
   if (solid.length < bound.reads + BOUND_MIN_BASELINE_DAYS) return null
   if (reads.slice(-bound.reads).some((r) => r.spans < P95_MIN_SPANS)) return null
-  const before = median(
-    solid
-      .slice(0, -bound.reads)
-      .slice(-bound.medianDays)
-      .map((r) => r.value),
-  )
+  const earlier = solid.slice(0, -bound.reads).slice(-bound.medianDays)
+  // the guard above leaves at least three earlier solid days, so there is a median
+  const before = median(earlier.map((r) => r.value))!
   const last = solid.slice(-bound.reads).map((r) => r.value)
   return last.every((value) => value > bound.factor * before) ? { median: before, last } : null
 }
