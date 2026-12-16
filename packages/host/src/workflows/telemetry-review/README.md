@@ -27,11 +27,12 @@ retried step prefixes its attempt, `q2.<n>`, like the otel workflow). A failed, 
 |-|-|-|
 | sources | `clickstack_list_sources` | once |
 | services and health against last week | `clickstack_service_health`, `comparison last_week` (`previous_period` for a window over a week), with `services` or the namespace filter, and the synthetic-traffic filter | once |
+| services that have no server spans to count | `clickstack_service_health` again with `spanKind: all` over root spans only (no parent, kind `Server` or `Internal`, never `Client`) | once |
 | emerging and disappeared error patterns against the seven days before | `clickstack_emerging_signals` | each service |
 | error-log patterns, this window against the one before, daily trend, onset day | `clickstack_event_patterns`, daily buckets over a lookback of twice the window (at least 8 days) | each service |
 | share of error rows with no `event.name` | `clickstack_table` | each service |
-| route time (weekly only): this window's and the comparison window's summed server-span time and calls per route, the 10 largest kept | `clickstack_table` on the trace source, by `SpanName`, the synthetic-traffic filter | each service |
-| span p95 per day (probe only) | `clickstack_timeseries`, `1 day`, by `SpanName`, the synthetic-traffic filter | each service |
+| route time (weekly only): this window's and the comparison window's summed time and calls per route (server spans, or root spans for a service counted by them), the 10 largest kept | `clickstack_table` on the trace source, by `SpanName`, the synthetic-traffic filter | each service |
+| span p95 per day (probe only), same spans as route time | `clickstack_timeseries`, `1 day`, by `SpanName`, the synthetic-traffic filter | each service |
 | alerts | `clickstack_get_alert` (the list, then the detail of each alert whose name, text or tags name the service: fires, flapping) | once, then per match |
 | saved searches | `clickstack_get_saved_search` (the list, matched by name or tags) | once |
 | code | `git log --since window.from --until window.to` on `ref`, at most 200 lines (a commit line, a line per path) | once |
@@ -50,7 +51,9 @@ evaluations (about 20), so `fires` counts entries into ALERT inside that history
 
 ## The quiet exit
 
-A service under 500 requests a day is dropped. `decide` then says, from the bundle alone:
+A service under 500 requests a day is dropped. A request is a server span; a service under the floor by those (or with none)
+is counted by its root spans and, at the floor, kept with `trafficFrom: root spans`, its health and span reads over them.
+`decide` then says, from the bundle alone:
 
 - **no service left** → `quiet`, reason `no traffic`.
 - **probe** → `quiet` unless some error pattern's count, or some span's p95, stands above its seven-day baseline on both of the
@@ -62,7 +65,7 @@ A service under 500 requests a day is dropped. `decide` then says, from the bund
   new_service`; `traffic_spike` and `low_volume` are context), no covering alert that fired in its recorded history or fires now, no
   covering alert left unread (a failed detail read, no history in the answer, or more than 20 for one service), and an anonymous-row
   share under 10 % in every service, no route-time fault, and a route-time read in every service. A route is faulty at 20 calls or
-  more, 3 times its time of the comparison window (a route with none then is new and counts) and 10 % of the service's server-span
+  more, 3 times its time of the comparison window (a route with none then is new and counts) and 10 % of the service's span
   time; the bundle names it.
 
 Quiet is shown, never assumed: a read that failed (alerts, error counts, spans) leaves the run not quiet. If the sources or the
