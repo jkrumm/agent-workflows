@@ -26,14 +26,22 @@ retried step prefixes its attempt, `q2.<n>`, like the otel workflow). A failed, 
 | Read | Tool | Of |
 |-|-|-|
 | sources | `clickstack_list_sources` | once |
-| services and health against last week | `clickstack_service_health`, `comparison last_week` (`previous_period` for a window over a week), with `services` or the namespace filter | once |
+| services and health against last week | `clickstack_service_health`, `comparison last_week` (`previous_period` for a window over a week), with `services` or the namespace filter, and the synthetic-traffic filter | once |
 | emerging and disappeared error patterns against the seven days before | `clickstack_emerging_signals` | each service |
 | error-log patterns, this window against the one before, daily trend, onset day | `clickstack_event_patterns`, daily buckets over a lookback of twice the window (at least 8 days) | each service |
 | share of error rows with no `event.name` | `clickstack_table` | each service |
-| span p95 per day (probe only) | `clickstack_timeseries`, `1 day`, by `SpanName` | each service |
+| route time (weekly only): this window's and the comparison window's summed server-span time and calls per route, the 10 largest kept | `clickstack_table` on the trace source, by `SpanName`, the synthetic-traffic filter | each service |
+| span p95 per day (probe only) | `clickstack_timeseries`, `1 day`, by `SpanName`, the synthetic-traffic filter | each service |
 | alerts | `clickstack_get_alert` (the list, then the detail of each alert whose name, text or tags name the service: fires, flapping) | once, then per match |
 | saved searches | `clickstack_get_saved_search` (the list, matched by name or tags) | once |
 | code | `git log --since window.from --until window.to` on `ref`, at most 200 lines (a commit line, a line per path) | once |
+
+Every span read (service health, route time, the probe's span p95) carries one SQL filter, `SYNTHETIC_TRAFFIC_FILTER`: it
+leaves out spans with `user_agent.name = HeadlessChrome` (the owner's monitors and screenshot jobs) and spans whose name holds
+`/health` (a health probe). A span with no `user_agent.name` passes, so the filter changes nothing for a service that does not
+set it. The requests counted by service health, and so the 500 a day floor, are the filtered ones. The comparison window of the
+route-time read is the one service health uses. A service's weeks before the attribute existed carry their headless traffic
+unfiltered, so a route's earlier time reads larger for the first reviews.
 
 The onset day of a pattern is the first day in the window that stands above its own earlier days (twice the mean of up to seven
 earlier days and at least 5 rows); the commits of that UTC day sit with the pattern. An alert's history holds only its last
@@ -52,7 +60,9 @@ A service under 500 requests a day is dropped. `decide` then says, from the bund
 - **weekly** → `quiet` with no fault flag (`error_rate_up, high_error_rate, latency_up, traffic_drop, missing_service, new_errors,
   new_service`; `traffic_spike` and `low_volume` are context), no covering alert that fired in its recorded history or fires now, no
   covering alert left unread (a failed detail read, no history in the answer, or more than 20 for one service), and an anonymous-row
-  share under 10 % in every service.
+  share under 10 % in every service, no route-time fault, and a route-time read in every service. A route is faulty at 20 calls or
+  more, 3 times its time of the comparison window (a route with none then is new and counts) and 10 % of the service's server-span
+  time; the bundle names it.
 
 Quiet is shown, never assumed: a read that failed (alerts, error counts, spans) leaves the run not quiet. If the sources or the
 service list cannot be read the run ends `unavailable` with that cause, and the factory retries.
