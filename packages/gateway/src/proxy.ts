@@ -8,6 +8,7 @@ import type { IuUpstream } from './config.ts'
 import { isRecord } from './json.ts'
 import type { Attribution, Ledger, RecordRow } from './ledger.ts'
 import { errorMessage, type Logger } from './log.ts'
+import { createModelsCache } from './models-cache.ts'
 import { isClaudeCodeShaped, type Pick, type Pools, sessionId } from './pools/index.ts'
 import { isSpendLimitFailure } from './spend-limit.ts'
 import { decodeBody, type TeeResult, UsageTee } from './tee.ts'
@@ -93,6 +94,8 @@ export interface ProxyOptions {
   anthropicBase: string
   machine: string
   hangGuardMs?: number
+  /** The model list cache's clock, in ms. */
+  now?: () => number
 }
 
 export interface GatewayProxy {
@@ -363,6 +366,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
   const hangGuardMs = options.hangGuardMs ?? HANG_GUARD_MS
   const auth = callerAuth({ tokens: options.doorTokens, secret: options.apiSecret })
   const inflight = new Map<Exchange, Promise<void>>()
+  const models = createModelsCache(options.now ?? Date.now)
 
   const callerOf = (headers: Headers, query: URLSearchParams): string | null => {
     const bearer = auth(headers.get('authorization'))
@@ -910,17 +914,37 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
     }
   }
 
-  const servePassthrough = async (x: Exchange, url: string, record: boolean): Promise<Response> => {
+  const servePassthrough = async (
+    x: Exchange,
+    url: string,
+    record: boolean,
+    bodyOf: (upstream: Response) => ReadableStream<Uint8Array> | null = (upstream) => upstream.body,
+  ): Promise<Response> => {
     const label: PickLabel = { pool: IU_API, reason: PASSTHROUGH }
     x.span.set({ 'agw.gateway.pool': IU_API, 'agw.gateway.pick_reason': PASSTHROUGH })
     const target: Target = { label: IU_API, url, credential: ['authorization', `Bearer ${iu.apiKey}`] }
     awaitingUpstream(x, label, record)
     try {
       const upstream = await send(x, target)
-      return answer(x, upstream, upstream.body, label, record)
+      return answer(x, upstream, bodyOf(upstream), label, record)
     } catch (error) {
       return unreachable(x, label, record, error)
     }
+  }
+
+  /** The model list is the same for every caller: a 200 answer of IU is served again from the cache. No row, no pick. */
+  const serveModels = (x: Exchange, url: string): Response | Promise<Response> => {
+    const key = models.keyOf(url, x.inbound)
+    if (key === null) return servePassthrough(x, url, false)
+    const hit = models.get(key)
+    if (hit === null) {
+      return servePassthrough(x, url, false, ({ status, headers, body }) =>
+        status === 200 && body !== null ? models.keep(key, headers, body) : body,
+      )
+    }
+    x.span.set({ 'agw.gateway.pool': IU_API, 'agw.gateway.pick_reason': PASSTHROUGH, 'agw.gateway.cache': 'hit' })
+    close(x, 200, false)
+    return new Response(hit.body, { headers: responseHeaders(hit.headers, x, IU_API) })
   }
 
   /** The caller left before its request was read: nothing went upstream, so no row and (unless cut here) no Error. */
@@ -1054,7 +1078,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       if (x.closed) return errorResponse(CALLER_LEFT, 'invalid_request_error', 'request not read')
       const parsed = bytes === undefined ? null : parseBody(bytes, request.headers.get('content-type'), anthropic)
       prepare(x, bytes, parsed, anthropic)
-      if (route.kind === 'models') return servePassthrough(x, route.url, false)
+      if (route.kind === 'models') return serveModels(x, route.url)
       // A catalog read is a GET like `/anthropic/v1/models`: no row. A POST to `models/<id>:generateContent` is a call.
       const catalogRead = route.kind === 'iu' && route.catalog && request.method === 'GET'
       if (route.kind === 'iu') return servePassthrough(x, route.url, !catalogRead && !callerWritesUsage(x))
