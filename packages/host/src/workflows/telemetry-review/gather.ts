@@ -29,11 +29,13 @@ export const ROUTE_MIN_CALLS = P95_MIN_SPANS
 /** The routes a service's route-time read keeps, the largest by time. */
 const MAX_ROUTE_ROWS = 10
 /**
- * What every span read leaves out: headless Chrome (the owner's monitors and screenshot jobs) and any health probe (a span
- * whose name holds /health). A span with no `user_agent.name` passes. Fixed text: it never holds a request value.
+ * What every span read leaves out: headless Chrome (the owner's monitors and screenshot jobs), any health probe (a span
+ * whose name holds /health) and a streamed response's server span (basalt-server's basalt.http.stream mark, whose duration
+ * is the stream's lifetime). A span with none of them passes. Fixed text: it never holds a request value.
  */
-export const SYNTHETIC_TRAFFIC_FILTER =
-  "SpanAttributes['user_agent.name'] != 'HeadlessChrome' AND SpanName NOT LIKE '%/health%'"
+export const EXCLUDED_SPANS_FILTER =
+  "SpanAttributes['user_agent.name'] != 'HeadlessChrome' AND SpanName NOT LIKE '%/health%' " +
+  "AND SpanAttributes['basalt.http.stream'] != 'true'"
 /** A last, partial day under this share of a day is left out of the daily reads. */
 const MIN_DAY_COVERAGE = 0.25
 const MAX_PATTERNS = 10
@@ -610,8 +612,8 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
     topErrorsPerService: 5,
     where:
       wanted.length > 0
-        ? SYNTHETIC_TRAFFIC_FILTER
-        : `ResourceAttributes['service.namespace'] = '${request.product}' AND ${SYNTHETIC_TRAFFIC_FILTER}`,
+        ? EXCLUDED_SPANS_FILTER
+        : `ResourceAttributes['service.namespace'] = '${request.product}' AND ${EXCLUDED_SPANS_FILTER}`,
     whereLanguage: 'sql',
     ...(wanted.length > 0 ? { services: wanted } : {}),
   }
@@ -759,7 +761,7 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
             },
             { aggFn: 'count', alias: 'calls', where: inWindow(fromMs, toMs), whereLanguage: 'sql' },
           ],
-          where: `${serverSpans(name)} AND ${SYNTHETIC_TRAFFIC_FILTER}`,
+          where: `${serverSpans(name)} AND ${EXCLUDED_SPANS_FILTER}`,
           whereLanguage: 'sql',
           groupBy: 'SpanName',
           orderBy: 'thisMs DESC',
@@ -778,7 +780,7 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
         {
           sourceId: trace,
           select: [{ aggFn: 'quantile', level: '0.95', valueExpression: 'Duration / 1e6' }, { aggFn: 'count' }],
-          where: `${serverSpans(name)} AND ${SYNTHETIC_TRAFFIC_FILTER}`,
+          where: `${serverSpans(name)} AND ${EXCLUDED_SPANS_FILTER}`,
           whereLanguage: 'sql',
           groupBy: 'SpanName',
           granularity: '1 day',
