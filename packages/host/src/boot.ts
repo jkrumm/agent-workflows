@@ -104,7 +104,7 @@ const RUNAWAY_FLOORS = {
   podcast: PODCAST_CAPS,
 }
 /** The host's runaway rule, with the ceilings and floors above. */
-export const hostRunawayCap = (options: Pick<RunawayCapOptions, 'connectionString' | 'schema'>) =>
+export const hostRunawayCap = (options: Pick<RunawayCapOptions, 'connectionString' | 'schema' | 'logger'>) =>
   runawayCap({ ...options, ceilings: STATIC_CEILINGS, floors: RUNAWAY_FLOORS })
 const SHUTDOWN_GRACE_MS = 5000
 
@@ -344,7 +344,6 @@ export async function bootProcess(
     machine: config.machine,
   })
   const logger = logs.wrap(processLogger(name))
-  const tag = `[agw-${name}]`
   // Every resource registers its closer as it is created; a failure at any point runs the same teardown as a
   // signal does, in reverse order, so a half-started process never keeps pools, timers or leases.
   const closers: (() => Promise<void>)[] = [() => logs.shutdown()]
@@ -355,7 +354,7 @@ export async function bootProcess(
       for (const close of closers.toReversed()) {
         await close().catch((error: unknown) => {
           failures.push(error)
-          console.error(`${tag} close failed:`, error instanceof Error ? error.message : error)
+          logger.error('close failed', { error: error instanceof Error ? error.message : String(error) })
         })
       }
       if (failures.length > 0) throw failures[0]
@@ -371,7 +370,7 @@ export async function bootProcess(
       query_timeout: 30_000,
       statement_timeout: 30_000,
     })
-    readPool.on('error', (err) => console.warn(`${tag} read pool: idle connection error`, err.message))
+    readPool.on('error', (err) => logger.warn('read pool: idle connection error', { error: err.message }))
     closers.push(() => readPool.end())
     const learnings = pgLearningsStore(readPool, config.schema)
     // One tool gate per process: every workflow that gives an agent tools opens its grants on it.
@@ -411,7 +410,7 @@ export async function bootProcess(
     const frictionSettings = definition.friction?.settings
     const frictionState = frictionStatus(frictionSettings)
     if (frictionSettings && frictionState.state !== 'on') {
-      console.warn(`${tag} friction job ${frictionState.state}: ${frictionState.reason ?? 'no reason given'}`)
+      logger.warn(`friction job ${frictionState.state}: ${frictionState.reason ?? 'no reason given'}`)
     }
     const platform = platformMiddleware({
       connectionString: config.pgUrl,
@@ -445,11 +444,12 @@ export async function bootProcess(
     const agentHost = options.agentHost ?? owned
     const lazy = owned
     if (lazy) closers.push(() => lazy.close())
-    const cap = hostRunawayCap({ connectionString: config.pgUrl, schema: config.schema })
+    const cap = hostRunawayCap({ connectionString: config.pgUrl, schema: config.schema, logger })
     closers.push(() => cap.close())
     // Optional expensive work is its own workflow, refused at admission by the wallet gate (concept §4).
     const wallet = walletGate({
       workflows: workflows.filter((entry) => entry.optionalExpensive).map((entry) => entry.workflow.id),
+      logger,
     })
     // Recovery, leases, post-hook redelivery and drift sampling only ever touch runs of the workflows given here
     // (`Journal.claimable`, `postHooksPending`, `driftCandidates` filter by them): processes on one journal never take
@@ -466,6 +466,7 @@ export async function bootProcess(
       // Active learned facts follow the task message, never AGENTS.md, whose prefix stays cacheable.
       agentPrompt: async ({ agent, prompt }) => withLearnedFacts(prompt, await learnings.activeFor(agent)),
       middleware: [...platform.middleware, wallet, cap],
+      logger,
       // A scorer's judged sub-scores (research: `web.fetch` + `decide`, `web.package`): allowlisted capabilities, each
       // call a recorded `cap.*` run with purpose eval or drift (judge.ts). Review and check never judge.
       judge: scorerJudge({ registry, workflows: capabilityWorkflows, runtime: () => runtime }),
@@ -523,7 +524,7 @@ export async function bootProcess(
     closers.push(async () => {
       // Stop accepting; give held `Prefer: wait` requests a moment to answer, then cut them (the CLI resumes).
       const draining = server.stop().catch((error: unknown) => {
-        console.error(`${tag} graceful stop failed:`, error instanceof Error ? error.message : error)
+        logger.error('graceful stop failed', { error: error instanceof Error ? error.message : String(error) })
       })
       await Promise.race([draining, Bun.sleep(SHUTDOWN_GRACE_MS)])
       await server.stop(true)
@@ -538,7 +539,7 @@ export async function bootProcess(
     jobs?.start()
 
     if (frictionSettings?.enabled) {
-      const frictionDb = new JournalDb({ connectionString: config.pgUrl, schema: config.schema, poolSize: 1 }, console)
+      const frictionDb = new JournalDb({ connectionString: config.pgUrl, schema: config.schema, poolSize: 1 }, logger)
       const recounter = frictionRecounter({ db: frictionDb, logger, source: frictionSource })
       const job = startFrictionJob({
         db: frictionDb,
@@ -572,7 +573,9 @@ export async function bootProcess(
       flushing = true
       platform.outbox
         .flush()
-        .catch((err: unknown) => console.error(`${tag} outbox flush failed`, err instanceof Error ? err.message : err))
+        .catch((err: unknown) =>
+          logger.error('outbox flush failed', { error: err instanceof Error ? err.message : String(err) }),
+        )
         .finally(() => {
           flushing = false
         })
@@ -630,7 +633,7 @@ export function hostProcess(config: HostConfig, door?: ImageDoorOptions): Proces
         statement_timeout: 30_000,
       })
       ledgerPool.on('error', (err) =>
-        console.warn('[agw-host] research ledger pool: idle connection error', err.message),
+        logger.warn('research ledger pool: idle connection error', { error: err.message }),
       )
       onClose(() => ledgerPool.end())
       // `--auto` of eval.mine reads usage.records (the IU total, past runs' spend) and the gateway /health (eval credit).
@@ -644,7 +647,7 @@ export function hostProcess(config: HostConfig, door?: ImageDoorOptions): Proces
             statement_timeout: 30_000,
           })
         : undefined
-      usagePool?.on('error', (err) => console.warn('[agw-host] usage pool: idle connection error', err.message))
+      usagePool?.on('error', (err) => logger.warn('usage pool: idle connection error', { error: err.message }))
       if (usagePool) onClose(() => usagePool.end())
       // Review v4's ledger (`agw review prepare|submit|…`): its own small pool, jobs beside the review clones in the state dir.
       const reviewPool = new Pool({
@@ -654,7 +657,7 @@ export function hostProcess(config: HostConfig, door?: ImageDoorOptions): Proces
         query_timeout: 30_000,
         statement_timeout: 30_000,
       })
-      reviewPool.on('error', (err) => console.warn('[agw-host] review ledger pool: idle connection error', err.message))
+      reviewPool.on('error', (err) => logger.warn('review ledger pool: idle connection error', { error: err.message }))
       onClose(() => reviewPool.end())
       const quota = fleet.fleet.quota
       const reviewService = createReviewService({
@@ -668,7 +671,7 @@ export function hostProcess(config: HostConfig, door?: ImageDoorOptions): Proces
           return reading ? { fiveHour: reading.five_hour_pct, sevenDay: reading.seven_day_pct } : null
         },
       })
-      reviewOps = reviewOperations(reviewService)
+      reviewOps = reviewOperations(reviewService, logger)
       // The audio process's suites and scorers: `agw eval run|compare` replay its workflows, which it drives.
       const tree = await loadForeignTree(AUDIO_MODULES_DIR, logger)
       foreign = tree.workflows

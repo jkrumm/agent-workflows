@@ -2,6 +2,7 @@
 import { type ResolvedCliSpec, withCli } from '@agent-workflows/capabilities'
 import { ORPCError, os } from '@orpc/server'
 import type { z } from 'zod'
+import type { Logger } from '@agent-workflows/runtime'
 import type { HostContext, HostOperation } from '../operations.ts'
 import type { ReviewService } from './index.ts'
 import {
@@ -51,7 +52,7 @@ function isConnectionExhausted(error: unknown): boolean {
  * the operation and its stack, then answered as the opaque 500: the access log line carries only the message.
  */
 const answer =
-  <I, O>(name: Name, work: (input: I) => Promise<O>) =>
+  <I, O>(name: Name, work: (input: I) => Promise<O>, logger?: Logger) =>
   async ({ input }: { input: I }): Promise<O> => {
     try {
       return await work(input)
@@ -63,7 +64,14 @@ const answer =
           cause: error,
         })
       }
-      console.error(`[agw-host] review ${name} failed`, error)
+      if (logger) {
+        logger.error(`review ${name} failed`, {
+          error: error instanceof Error ? error.message : String(error),
+          ...(error instanceof Error && error.stack ? { stack: error.stack } : {}),
+        })
+      } else {
+        console.error(`[agw-host] review ${name} failed`, error)
+      }
       throw error
     }
   }
@@ -80,7 +88,10 @@ const OPERATION_IDS = {
   stats: 'reviewStats',
 } as const satisfies Record<Name, string>
 
-export function reviewOperations(service: ReviewService): Record<(typeof OPERATION_IDS)[Name], HostOperation> {
+export function reviewOperations(
+  service: ReviewService,
+  logger?: Logger,
+): Record<(typeof OPERATION_IDS)[Name], HostOperation> {
   const op = <I extends z.ZodType, O extends z.ZodType>(
     name: Name,
     spec: { summary: string; description?: string; cli?: Partial<ResolvedCliSpec>; input: I; output: O },
@@ -107,7 +118,7 @@ export function reviewOperations(service: ReviewService): Record<(typeof OPERATI
         .input(spec.input)
         .output(spec.output)
         // the zod types are checked at each call of `op`; oRPC's generic inference does not see through this helper
-        .handler(answer(name, work) as never),
+        .handler(answer(name, work, logger) as never),
     }
   }
 
