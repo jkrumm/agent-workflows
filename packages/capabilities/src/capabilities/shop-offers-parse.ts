@@ -54,6 +54,17 @@ export const offerSchema = z.object({
   paymentMethods: z.array(z.string()),
   prepaymentOnly: z.boolean().describe('Every payment method the offer lists is prepayment (Vorkasse, Überweisung)'),
   delivery: z.string().nullable().describe('Delivery date or stock text, as the page prints it'),
+  deliveryBy: z
+    .string()
+    .nullable()
+    .optional()
+    .describe(
+      'The latest day the delivery text names ("bis Mo. 28.12."), ISO YYYY-MM-DD, the year taken from the read date; null when the text names no date (stock text, a span of working days); absent where the site has none',
+    ),
+  deliveryUnknown: z
+    .literal(true)
+    .optional()
+    .describe('Set by --deliver-by on an offer kept although its delivery date is not known'),
   inStock: z
     .boolean()
     .nullable()
@@ -293,13 +304,52 @@ function idealoDelivery(block: string): string | null {
   return dates ? `${textOf(dates[1]!)} ${textOf(dates[2]!)}`.trim() : null
 }
 
+const GERMAN_DAY = /(?<!\d)(\d{1,2})\.(\d{1,2})\.(\d{4})?(?!\d)/g
+/** A delivery date this many days before the read date is the next year's ("bis Mi. 06.01." read in December). */
+const ROLL_AFTER_DAYS = 60
+
+const isoDay = (year: number, month: number, day: number): string | null => {
+  const at = new Date(Date.UTC(year, month - 1, day))
+  return at.getUTCFullYear() === year && at.getUTCMonth() === month - 1 && at.getUTCDate() === day
+    ? at.toISOString().slice(0, 10)
+    : null
+}
+
+/**
+ * The latest day a delivery text names: "Lieferung: bis Mo. 28.12." → "2026-12-28". A day without a year takes the read
+ * date's year, or the next when that day lies more than ${ROLL_AFTER_DAYS} days before the read date (a December read, a
+ * January date); with no read date it is null, never a guess. Text with no day (stock text, "1-3 Werktage") is null, and a
+ * "Stand: <date>" note (geizhals' stock time) is no delivery date.
+ */
+export function deliveryByDate(text: string | null, readDate: string | null): string | null {
+  if (!text) return null
+  const read = readDate && /^\d{4}-\d{2}-\d{2}$/.test(readDate) ? readDate : null
+  const days: string[] = []
+  for (const m of text.split(/Stand:/)[0]!.matchAll(GERMAN_DAY)) {
+    const month = Number(m[2])
+    const day = Number(m[1])
+    if (m[3]) {
+      const iso = isoDay(Number(m[3]), month, day)
+      if (iso) days.push(iso)
+      continue
+    }
+    if (!read) continue
+    const readYear = Number(read.slice(0, 4))
+    const cutoff = new Date(Date.parse(read) - ROLL_AFTER_DAYS * 86_400_000).toISOString().slice(0, 10)
+    const same = isoDay(readYear, month, day)
+    const iso = same && same >= cutoff ? same : isoDay(readYear + 1, month, day)
+    if (iso) days.push(iso)
+  }
+  return days.length === 0 ? null : days.reduce((a, b) => (a > b ? a : b))
+}
+
 const ratingOf = (text: string | undefined, decimal: RegExp) => (text ? Number(text.replace(decimal, '.')) : null)
 
 /** The shop id of an offer: the `sid` of its relocator (click-out) link, present on every offer. */
 const idealoShopId = (block: string): string | undefined =>
   block.match(/relocator\/relocate\?[^"]*?(?:&amp;|&)sid=(\d+)/)?.[1]
 
-function idealoOffer(block: string): Offer {
+function idealoOffer(block: string, readDate: string | null): Offer {
   const { shop, marketplace, jsonPrice } = idealoShop(block.slice(0, block.indexOf('>') + 1))
   const shopId = idealoShopId(block)
   const price = euro(block.match(/class="productOffers-listItemOfferPrice"[^>]*>([\s\S]*?)<\/a>/)?.[1]) ?? jsonPrice
@@ -323,6 +373,7 @@ function idealoOffer(block: string): Offer {
     paymentMethods: methods,
     prepaymentOnly: prepaymentOnly(methods),
     delivery,
+    deliveryBy: deliveryByDate(delivery, readDate),
     inStock: /nicht (?:lieferbar|verfügbar)|ausverkauft/i.test(delivery ?? '') ? false : null,
   }
 }
@@ -338,10 +389,13 @@ export function parseIdealoProduct(html: string, finalUrl: string): ProductPage 
   if (!name || listAt < 0) throw new Error('unrecognized idealo product page layout')
   const list = html.slice(listAt, elementEnd(html, listAt, 'ul'))
   const starts = [...list.matchAll(/<li class="productOffers-listItem row/g)].map((m) => m.index)
-  const offers = starts.map((start, i) => idealoOffer(list.slice(start, starts[i + 1] ?? list.length)))
+  const time = decode(html.match(/data-import-time="([^"]*)"/)?.[1] ?? '').match(GERMAN_DATA_TIME)
+  const dataTime = time ? `${time[3]}-${time[2]}-${time[1]}T${time[4]}:${time[5]}` : null
+  const offers = starts.map((start, i) =>
+    idealoOffer(list.slice(start, starts[i + 1] ?? list.length), dataTime?.slice(0, 10) ?? null),
+  )
   const topAt = html.search(/class="oopStage-productInfoTopItems/)
   const overview = topAt < 0 ? '' : textOf(html.slice(topAt, elementEnd(html, html.lastIndexOf('<div', topAt), 'div')))
-  const time = decode(html.match(/data-import-time="([^"]*)"/)?.[1] ?? '').match(GERMAN_DATA_TIME)
   const titles = [...list.matchAll(/productOffers-listItemTitleInner\s*"\s+title="([^"]*)"/g)].map((m) =>
     decode(m[1]!)
       .replace(/\u00ad/g, '')
@@ -357,7 +411,7 @@ export function parseIdealoProduct(html: string, finalUrl: string): ProductPage 
       gtin: null,
       memory: parseMemory(overview),
       offerCount: Number(html.match(/"offerCount":(\d+)/)?.[1] ?? offers.length),
-      dataTime: time ? `${time[3]}-${time[2]}-${time[1]}T${time[4]}:${time[5]}` : null,
+      dataTime,
     },
     offers,
     titles,
@@ -506,6 +560,8 @@ function geizhalsOffer(block: string): Offer & { time: string | null } {
   )
   const methods = dedupe([...pay.methods, ...icons])
   const merchant = block.match(/<[a-z]+\b[^>]*data-merchant-name="[^"]*"[^>]*>/)?.[0]
+  const delivery = textOf(block.match(/class="offer__delivery-time">([\s\S]*?)<\/div>/)?.[1] ?? '') || null
+  const time = block.match(/<time datetime="([^"]*)"/)?.[1] ?? null
   return {
     shop: merchant ? (attr(merchant, 'data-merchant-name') ?? null) : null,
     marketplace: null,
@@ -515,9 +571,10 @@ function geizhalsOffer(block: string): Offer & { time: string | null } {
     ratingCount: parseCount(block.match(/stars-rating-label-bottom[^>]*>\s*([\d.]+)\s*Bewertung/)?.[1]),
     paymentMethods: methods,
     prepaymentOnly: prepaymentOnly(methods),
-    delivery: textOf(block.match(/class="offer__delivery-time">([\s\S]*?)<\/div>/)?.[1] ?? '') || null,
+    delivery,
+    deliveryBy: deliveryByDate(delivery, time?.slice(0, 10) ?? null),
     inStock: /\boffer--unavailable\b/.test(block.slice(0, block.indexOf('>') + 1)) ? false : null,
-    time: block.match(/<time datetime="([^"]*)"/)?.[1] ?? null,
+    time,
   }
 }
 
