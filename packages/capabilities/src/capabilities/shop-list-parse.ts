@@ -141,8 +141,11 @@ function germanNumber(text: string | undefined): number | null {
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000
 
-/** The part number in the brackets that end a name: "… (CMK48GX5M2B5600C40)". */
-const mpnOfName = (name: string): string | null => name.match(/\(([^()]+)\)\s*$/)?.[1]?.trim() || null
+/** The part number in the brackets that end a name: "… (CMK48GX5M2B5600C40)"; a model year "(2026)" is no part number. */
+const mpnOfName = (name: string): string | null => {
+  const mpn = name.match(/\(([^()]+)\)\s*$/)?.[1]?.trim() || null
+  return mpn !== null && /^\d{4}$/.test(mpn) ? null : mpn
+}
 
 /** The value of the first `data-testid` element: its inner HTML up to the matching close of a div. */
 function testIdInner(html: string, testId: string): string | undefined {

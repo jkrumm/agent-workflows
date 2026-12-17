@@ -137,8 +137,11 @@ export const normMpn = (mpn: string): string => mpn.toUpperCase().replace(/[^A-Z
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
-/** "Corsair Vengeance 48GB Kit DDR5-5600 CL40 (CMK48GX5M2B5600C40)" → "CMK48GX5M2B5600C40" */
-const mpnOfName = (name: string): string | null => name.match(/\(([^()]+)\)\s*$/)?.[1]?.trim() || null
+/** "Corsair Vengeance 48GB Kit DDR5-5600 CL40 (CMK48GX5M2B5600C40)" → "CMK48GX5M2B5600C40"; a model year "(2026)" is no part number. */
+const mpnOfName = (name: string): string | null => {
+  const mpn = name.match(/\(([^()]+)\)\s*$/)?.[1]?.trim() || null
+  return mpn !== null && /^\d{4}$/.test(mpn) ? null : mpn
+}
 
 const memoryOf = (modules: number, moduleGb: number): Memory | null =>
   modules >= 1 && moduleGb > 0 ? { modules, moduleGb, totalGb: round2(modules * moduleGb) } : null
