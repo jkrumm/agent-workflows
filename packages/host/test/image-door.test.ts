@@ -276,9 +276,14 @@ describe('auth', () => {
       const res = await fetch(`${base}${path}`, { method, headers: bearer(STUDIO) })
       expect({ path, status: res.status }).toEqual({ path, status: 401 })
     }
+    // /health names door requests still in flight; the earlier tests' runs end a moment after their answers.
+    const idle = await until(async () => {
+      const body = (await (await fetch(`${base}/health`)).json()) as { inFlight?: number }
+      return body.inFlight === undefined ? body : null
+    }, 'earlier door requests to end')
     const health = await fetch(`${base}/health`, { headers: bearer(STUDIO) })
     expect(health.status).toBe(200)
-    expect(await health.json()).toEqual(await (await fetch(`${base}/health`)).json())
+    expect(await health.json()).toEqual(idle)
   })
 
   test('the door accepts no API path: everything else under /door is a 404, with or without a credential', async () => {
