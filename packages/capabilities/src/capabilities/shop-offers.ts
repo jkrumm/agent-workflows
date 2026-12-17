@@ -38,6 +38,7 @@ import {
   idealoHistoryUrl,
   idealoProductId,
   idealoSearchUrl,
+  idealoShopUrl,
   normMpn,
   OFFER_SOURCES,
   type Offer,
@@ -47,6 +48,7 @@ import {
   parseGeizhalsSearch,
   parseIdealoHistory,
   parseIdealoProduct,
+  parseIdealoShopName,
   pageNamesMpn,
   parseIdealoSearch,
   type Product,
@@ -286,7 +288,8 @@ async function readFixedSource(
   if (mpn !== null && page.product.mpn === null)
     page = { ...page, product: { ...page.product, mpn, mpnBasis: 'offer titles' } }
   const history = args.history && args.source === 'idealo' ? await readHistory(shop, page.product.id, args, ctx) : null
-  const offers = [...page.offers].sort(cheapestFirst)
+  const named = args.source === 'idealo' ? await nameIdealoShops(shop, page.offers, ctx) : page.offers
+  const offers = [...named].sort(cheapestFirst)
   const totals = offers.map((o) => o.totalEur).filter((t): t is number => t !== null)
   return {
     source: args.source,
@@ -297,6 +300,44 @@ async function readFixedSource(
     cached,
     fetchedAt,
   }
+}
+
+/**
+ * The offers with the shop names the offer blocks left out filled in from idealo's Shop pages: the name kept for the shop id,
+ * else one read of the shop's page, kept (shop-names.ts). A shop id is read at most once a call, and a page that cannot be
+ * read (the daily cap, a wall) leaves the name null: the offer still carries `shopId`.
+ */
+async function nameIdealoShops(shop: ShopFetch, offers: Offer[], ctx: PageCtx): Promise<Offer[]> {
+  const { names } = shop
+  const unknown = [...new Set(offers.flatMap((o) => (o.shop === null && o.shopId ? [o.shopId] : [])))]
+  if (!names || unknown.length === 0) return offers
+  const found = new Map<string, string>()
+  for (const sid of unknown) {
+    const kept = await names.get(sid)
+    if (kept) {
+      found.set(sid, kept)
+      continue
+    }
+    try {
+      const read = await shop.page(
+        {
+          url: idealoShopUrl(sid),
+          ttlMs: OFFERS_TTL_MS,
+          fresh: false,
+          label: `the idealo shop page ${sid}`,
+          parse: parseIdealoShopName,
+        },
+        ctx,
+      )
+      found.set(sid, read.value)
+      await names.put(sid, read.value)
+    } catch (error) {
+      if (ctx.signal.aborted) throw error
+    }
+  }
+  return offers.map((o) =>
+    o.shop === null && o.shopId && found.has(o.shopId) ? { ...o, shop: found.get(o.shopId)! } : o,
+  )
 }
 
 async function readHistory(shop: ShopFetch, id: string, args: ReadArgs, ctx: PageCtx): Promise<History> {
@@ -356,7 +397,7 @@ function renderOffers(results: SourceResult[]): string {
         money(o.totalEur),
         money(o.priceEur),
         money(o.shippingEur),
-        `${o.shop ?? '-'}${o.marketplace ? ' (marketplace)' : ''}`,
+        `${o.shop ?? (o.shopId ? `sid ${o.shopId}` : '-')}${o.marketplace ? ' (marketplace)' : ''}`,
         o.rating === null ? '-' : `${o.rating} (${o.ratingCount ?? '?'})`,
         `${o.paymentMethods.join('/') || '-'}${o.prepaymentOnly ? ' [prepayment only]' : ''}`,
         `${clip(o.delivery ?? '-', 60)}${o.inStock === false ? ' [unavailable]' : ''}`,

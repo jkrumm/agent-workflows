@@ -3,6 +3,7 @@ import { BrowserFailure, BrowserRefused } from '../web/browser.ts'
 import { type ResolvedWebDeps, webUsage, within } from '../web/deps.ts'
 import { assertPublicUrl, publicOnlyPolicy } from '../web/ssrf.ts'
 import type { ReadBudget, ReadCount } from './shop-budget.ts'
+import type { ShopNames } from './shop-names.ts'
 import { AMAZON_ORIGIN, type BlockKind, detectBlock } from './shop-parse.ts'
 import { SHOPIFY_HOSTS } from './shop-shopify-parse.ts'
 
@@ -114,7 +115,7 @@ export interface PageRead<T> {
 }
 
 /** `budget` counts the network reads per host and day and refuses past a host's cap (docs/shop.md §Conduct); without one nothing is counted. */
-export function createShopFetch(web: ResolvedWebDeps, pace: ShopPace = {}, budget?: ReadBudget) {
+export function createShopFetch(web: ResolvedWebDeps, pace: ShopPace = {}, budget?: ReadBudget, names?: ShopNames) {
   const sleep = pace.sleep ?? defaultSleep
   const random = pace.random ?? Math.random
   const now = pace.now ?? Date.now
@@ -328,6 +329,8 @@ export function createShopFetch(web: ResolvedWebDeps, pace: ShopPace = {}, budge
   }
 
   return {
+    /** The kept names of idealo shops by shop id (shop-names.ts); undefined when this fetcher keeps none. */
+    names,
     /** The reads of `host` so far today (cache hits excluded) and its daily cap; null when this fetcher keeps no count. */
     reads(host: string): Promise<ReadCount> | null {
       return budget?.today(host) ?? null
