@@ -16,6 +16,7 @@ import {
   parseIdealoHistory,
   parseIdealoProduct,
   parseIdealoSearch,
+  deliveryByDate,
   parseIdealoShopName,
 } from './shop-offers-parse.ts'
 import { createShopNames, NAME_TTL_MS } from './shop-names.ts'
@@ -98,6 +99,7 @@ describe('idealo parsers', () => {
       paymentMethods: ['Rechnung', 'Vorkasse', 'PayPal', 'Visa', 'Mastercard', 'Klarna'],
       prepaymentOnly: false,
       delivery: 'Lieferung: bis Do. 19.11.',
+      deliveryBy: '2026-11-19',
       inStock: null,
     })
     // A marketplace seller is marked in the shop name or by the shop type; the suffix is not part of the name.
@@ -661,5 +663,88 @@ describe('idealo shop names', () => {
     const out = await r.offers.call({ product: IDEALO_FARPOINT }, r.options)
     expect(out.results[0]!.offers.every((o) => o.shop === null && o.shopId)).toBe(true)
     expect(out.text).toContain('sid 285450')
+  })
+})
+
+describe('delivery dates', () => {
+  test('a day with no year takes the year of the read date, the next when it lies far before it', () => {
+    expect(deliveryByDate('Lieferung: bis Mo. 28.12.', '2026-12-17')).toBe('2026-12-28')
+    expect(deliveryByDate('Lieferung: bis Mi. 06.01.', '2026-12-17')).toBe('2027-01-06')
+    expect(deliveryByDate('Lieferung: bis Sa. 19.12.', '2026-12-17')).toBe('2026-12-19')
+    expect(deliveryByDate('bis Di. 29.12.', '2026-12-31')).toBe('2026-12-29')
+    expect(deliveryByDate('bis Do. 02.01.', '2026-12-28')).toBe('2027-01-02')
+    expect(deliveryByDate('bis Fr. 20.11.', '2026-11-17')).toBe('2026-11-20')
+  })
+
+  test('a year in the text wins; the latest day of a span; no read date, no guess', () => {
+    expect(deliveryByDate('Lieferung 21.12.2026', '2026-12-17')).toBe('2026-12-21')
+    expect(deliveryByDate('Lieferung 21.12. - 23.12.', '2026-12-17')).toBe('2026-12-23')
+    expect(deliveryByDate('bis Mo. 28.12.', null)).toBeNull()
+    expect(deliveryByDate('bis Mo. 31.02.', '2026-12-17')).toBeNull()
+  })
+
+  test('stock text, working days and a geizhals "Stand" time name no day', () => {
+    for (const text of ['Auf Lager', 'lagernd', '1-3 Werktage', 'Lieferzeit: 2-4 Tage', null])
+      expect(deliveryByDate(text, '2026-12-17')).toBeNull()
+    expect(deliveryByDate('Lagernd, Lieferung 2-3 Werktage Stand: 17.11.2026, 16:12', '2026-11-17')).toBeNull()
+  })
+
+  test('idealo: the Farpoint page read on 2026-12-17 gives the dates, the stock offer none; the raw text stays', async () => {
+    const { offers } = parseIdealoProduct(await fixture('idealo-product-farpoint'), IDEALO_FARPOINT)
+    expect(offers.filter((o) => o.deliveryBy === '2026-12-28').map((o) => o.shop)).toEqual([
+      'VerticalExtreme.de',
+      'VerticalExtreme.de',
+    ])
+    expect(offers.filter((o) => o.deliveryBy === '2026-12-28')).toHaveLength(2)
+    expect(offers.filter((o) => o.deliveryBy === '2026-12-29')[0]).toMatchObject({
+      shop: 'outnorth.de',
+      delivery: 'Lieferung: bis Di. 29.12.',
+    })
+    expect(offers.filter((o) => o.deliveryBy === '2026-12-21')).toHaveLength(10)
+    const stock = offers.filter((o) => o.deliveryBy === null)
+    expect(stock).toHaveLength(1)
+  })
+
+  test('geizhals: working-day texts give no date', async () => {
+    const { offers } = parseGeizhalsProduct(await fixture('geizhals-product-cmk'), GEIZHALS_CMK)
+    expect(offers.length).toBeGreaterThan(0)
+    expect(offers.every((o) => o.deliveryBy === null)).toBe(true)
+  })
+
+  const farpoint = async (swap?: (html: string) => string) => {
+    const html = await fixture('idealo-product-farpoint')
+    return rig({ pages: { [IDEALO_FARPOINT]: { html: swap ? swap(html) : html, finalUrl: IDEALO_FARPOINT } } })
+  }
+
+  test('--deliver-by drops the later offers and reports the count; an offer with no date stays, flagged', async () => {
+    const r = await farpoint()
+    const all = await r.offers.call({ product: IDEALO_FARPOINT }, r.options)
+    const cut = await r.offers.call({ product: IDEALO_FARPOINT, deliverBy: '2026-12-23' }, r.options)
+    const before = all.results[0]!.offers
+    const after = cut.results[0]!.offers
+    expect(all.deliveryFilter).toBeNull()
+    expect(before.some((o) => o.deliveryBy === '2026-12-28')).toBe(true)
+    expect(after.every((o) => o.deliveryBy == null || o.deliveryBy <= '2026-12-23')).toBe(true)
+    expect(after.some((o) => o.deliveryBy === '2026-12-28' || o.deliveryBy === '2026-12-29')).toBe(false)
+    expect(cut.deliveryFilter).toEqual({ deliverBy: '2026-12-23', dropped: 3, unknown: 1 })
+    expect(after).toHaveLength(before.length - 3)
+    expect(after.filter((o) => o.deliveryUnknown)).toHaveLength(1)
+    expect(after.filter((o) => o.deliveryUnknown)[0]!.deliveryBy).toBeNull()
+    expect(cut.results[0]!.lowestTotalEur).toBe(Math.min(...after.map((o) => o.totalEur!)))
+    expect(cut.text).toContain('--deliver-by 2026-12-23: 3 offers dropped')
+    expect(cut.text).toContain('[delivery date unknown]')
+  })
+
+  test('"bis Mi. 06.01." read in December is January of the next year and --deliver-by drops it', async () => {
+    const r = await farpoint((html) => html.replace(/bis Di\. 29\.12\./g, 'bis Mi. 06.01.'))
+    const out = await r.offers.call({ product: IDEALO_FARPOINT, deliverBy: '2026-12-23' }, r.options)
+    const dropped = (await r.offers.call({ product: IDEALO_FARPOINT }, r.options)).results[0]!.offers
+    expect(dropped.find((o) => o.delivery === 'Lieferung: bis Mi. 06.01.')!.deliveryBy).toBe('2027-01-06')
+    expect(out.deliveryFilter).toMatchObject({ dropped: 3 })
+  })
+
+  test('a malformed --deliver-by is refused', async () => {
+    const r = await farpoint()
+    await expect(r.offers.call({ product: IDEALO_FARPOINT, deliverBy: '23.12.2026' }, r.options)).rejects.toThrow()
   })
 })

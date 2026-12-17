@@ -90,11 +90,26 @@ const offersInput = z.object({
     .optional()
     .describe('Also return the idealo price series for 3 months, 6 months or a year (one more read)'),
   fresh: z.boolean().default(false).describe('Read the pages again even if this process read them within the hour'),
+  deliverBy: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD')
+    .optional()
+    .describe(
+      'Drop the offers whose delivery date (deliveryBy) is later than this day, YYYY-MM-DD; an offer with no date is kept and flagged deliveryUnknown',
+    ),
 })
 
 const offersOutput = z.object({
   query: z.string(),
   results: z.array(sourceResultSchema),
+  deliveryFilter: z
+    .object({
+      deliverBy: z.string(),
+      dropped: z.int().describe('Offers dropped for a delivery date later than deliverBy'),
+      unknown: z.int().describe('Offers kept with no delivery date (deliveryUnknown)'),
+    })
+    .nullable()
+    .describe('What --deliver-by did; null without the flag'),
   errors: z
     .array(z.object({ source: anySourceSchema, code: z.string(), message: z.string() }))
     .describe('Sources that could not answer while another did (`source: all`); a call that no source answers fails'),
@@ -355,6 +370,29 @@ async function readHistory(shop: ShopFetch, id: string, args: ReadArgs, ctx: Pag
   return read.value
 }
 
+/** The result with the offers that arrive after `deliverBy` dropped; an offer with no date stays, flagged. */
+function filterDelivery(
+  result: SourceResult,
+  deliverBy: string,
+): { result: SourceResult; dropped: number; unknown: number } {
+  let unknown = 0
+  const offers: Offer[] = []
+  for (const offer of result.offers) {
+    if (offer.deliveryBy && offer.deliveryBy > deliverBy) continue
+    if (offer.deliveryBy) offers.push(offer)
+    else {
+      unknown += 1
+      offers.push({ ...offer, deliveryUnknown: true })
+    }
+  }
+  const totals = offers.map((o) => o.totalEur).filter((t): t is number => t !== null)
+  return {
+    result: { ...result, offers, lowestTotalEur: totals.length === 0 ? null : Math.min(...totals) },
+    dropped: result.offers.length - offers.length,
+    unknown,
+  }
+}
+
 const money = (n: number | null) => (n === null ? '-' : n.toFixed(2).replace('.', ','))
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
@@ -380,41 +418,46 @@ function storeFacts(product: Product): string[] {
 }
 
 /** Plain columns, no drawing characters: total, item, shipping, shop, rating, payment, delivery. */
-function renderOffers(results: SourceResult[]): string {
-  return results
-    .map((r) => {
-      const memory = describeMemory(r.product)
-      const head = [
-        `${r.product.name} [${r.source}]`,
-        `part number ${r.product.mpn ?? 'not stated'}${r.product.mpnBasis ? ' (named in the offer titles)' : ''}${r.product.gtin ? `, GTIN ${r.product.gtin}` : ''}`,
-        ...(memory ? [`memory ${memory}`] : []),
-        `${r.product.offerCount} offers (${r.offers.length} listed)`,
-        ...(r.product.dataTime ? [`data from ${r.product.dataTime}`] : []),
-        ...storeFacts(r.product),
-        r.product.url,
-      ].join('\n')
-      const rows = r.offers.map((o) => [
-        money(o.totalEur),
-        money(o.priceEur),
-        money(o.shippingEur),
-        `${o.shop ?? (o.shopId ? `sid ${o.shopId}` : '-')}${o.marketplace ? ' (marketplace)' : ''}`,
-        o.rating === null ? '-' : `${o.rating} (${o.ratingCount ?? '?'})`,
-        `${o.paymentMethods.join('/') || '-'}${o.prepaymentOnly ? ' [prepayment only]' : ''}`,
-        `${clip(o.delivery ?? '-', 60)}${o.inStock === false ? ' [unavailable]' : ''}`,
-      ])
-      const header = ['Total', 'Item', 'Ship', 'Shop', 'Rating', 'Payment', 'Delivery']
-      const widths = header.map((h, c) => Math.max(h.length, ...rows.map((row) => row[c]!.length)))
-      const line = (cells: string[]) =>
-        cells
-          .map((cell, c) => cell.padEnd(widths[c]!))
-          .join('  ')
-          .trimEnd()
-      const history = r.history
-        ? `\nhistory ${r.history.period}: ${r.history.points.length} days, low ${money(r.history.lowestEur)}, avg ${money(r.history.averageEur)}, high ${money(r.history.highestEur)}`
-        : ''
-      return [head, line(header), ...rows.map(line)].join('\n') + history
-    })
-    .join('\n\n')
+function renderOffers(results: SourceResult[], filter: z.infer<typeof offersOutput>['deliveryFilter']): string {
+  const note = filter
+    ? `\n\n--deliver-by ${filter.deliverBy}: ${filter.dropped} offers dropped for a later delivery date, ${filter.unknown} kept with no delivery date`
+    : ''
+  return (
+    results
+      .map((r) => {
+        const memory = describeMemory(r.product)
+        const head = [
+          `${r.product.name} [${r.source}]`,
+          `part number ${r.product.mpn ?? 'not stated'}${r.product.mpnBasis ? ' (named in the offer titles)' : ''}${r.product.gtin ? `, GTIN ${r.product.gtin}` : ''}`,
+          ...(memory ? [`memory ${memory}`] : []),
+          `${r.product.offerCount} offers (${r.offers.length} listed)`,
+          ...(r.product.dataTime ? [`data from ${r.product.dataTime}`] : []),
+          ...storeFacts(r.product),
+          r.product.url,
+        ].join('\n')
+        const rows = r.offers.map((o) => [
+          money(o.totalEur),
+          money(o.priceEur),
+          money(o.shippingEur),
+          `${o.shop ?? (o.shopId ? `sid ${o.shopId}` : '-')}${o.marketplace ? ' (marketplace)' : ''}`,
+          o.rating === null ? '-' : `${o.rating} (${o.ratingCount ?? '?'})`,
+          `${o.paymentMethods.join('/') || '-'}${o.prepaymentOnly ? ' [prepayment only]' : ''}`,
+          `${clip(o.delivery ?? '-', 60)}${o.inStock === false ? ' [unavailable]' : ''}${o.deliveryUnknown ? ' [delivery date unknown]' : ''}`,
+        ])
+        const header = ['Total', 'Item', 'Ship', 'Shop', 'Rating', 'Payment', 'Delivery']
+        const widths = header.map((h, c) => Math.max(h.length, ...rows.map((row) => row[c]!.length)))
+        const line = (cells: string[]) =>
+          cells
+            .map((cell, c) => cell.padEnd(widths[c]!))
+            .join('  ')
+            .trimEnd()
+        const history = r.history
+          ? `\nhistory ${r.history.period}: ${r.history.points.length} days, low ${money(r.history.lowestEur)}, avg ${money(r.history.averageEur)}, high ${money(r.history.highestEur)}`
+          : ''
+        return [head, line(header), ...rows.map(line)].join('\n') + history
+      })
+      .join('\n\n') + note
+  )
 }
 
 /** The sources a call reads: a URL names its own; `all`, `shops` and `everything` are groups; else one listed source. */
@@ -443,7 +486,7 @@ export const createShopOffers = (shop: ShopFetch) =>
     input: offersInput,
     output: offersOutput,
     cli: { positional: ['product'], defaultFormat: 'plain', plainField: 'text' },
-    async handler({ product, source, history, fresh }, ctx) {
+    async handler({ product, source, history, fresh, deliverBy }, ctx) {
       const sources = sourcesOf(product, source)
       if (history && !sources.includes('idealo'))
         throw fail(
@@ -461,15 +504,26 @@ export const createShopOffers = (shop: ShopFetch) =>
         }
       }
       if (results.length === 0) throw (failures.find((f) => isBlockedError(f.error)) ?? failures[0])!.error
+      const filtered = deliverBy ? results.map((r) => filterDelivery(r, deliverBy)) : null
+      const kept = filtered ? filtered.map((f) => f.result) : results
+      const deliveryFilter =
+        deliverBy && filtered
+          ? {
+              deliverBy,
+              dropped: filtered.reduce((n, f) => n + f.dropped, 0),
+              unknown: filtered.reduce((n, f) => n + f.unknown, 0),
+            }
+          : null
       return {
         query: product,
-        results,
+        results: kept,
+        deliveryFilter,
         errors: failures.map(({ source: s, error }) => ({
           source: s,
           code: error instanceof CapabilityError ? error.code : 'UPSTREAM_ERROR',
           message: error instanceof Error ? error.message : String(error),
         })),
-        text: renderOffers(results),
+        text: renderOffers(kept, deliveryFilter),
       }
     },
   })
