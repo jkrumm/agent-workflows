@@ -91,7 +91,9 @@ export const listedProductSchema = z.object({
   mpn: z
     .string()
     .nullable()
-    .describe('The part number in brackets at the end of the name; null when the name has none'),
+    .describe(
+      'The part number in brackets at the end of the name; null when the name has none or only a four-digit model year such as "(2025)"',
+    ),
   kind: z
     .enum(['variant', 'parent', 'unknown'])
     .describe(
