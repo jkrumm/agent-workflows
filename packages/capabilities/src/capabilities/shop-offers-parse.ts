@@ -53,6 +53,20 @@ export const offerSchema = z.object({
   ratingCount: z.int().nullable(),
   paymentMethods: z.array(z.string()),
   prepaymentOnly: z.boolean().describe('Every payment method the offer lists is prepayment (Vorkasse, Überweisung)'),
+  title: z
+    .string()
+    .nullable()
+    .optional()
+    .describe(
+      'The title the shop gives the product in its offer (idealo), soft hyphens removed; null when the block has none; absent where the site has none',
+    ),
+  variant: z
+    .string()
+    .nullable()
+    .optional()
+    .describe(
+      'The colour or variant the title adds beyond the product name ("Antique Blue", "black"), as the title spells it; null when it adds none; absent where the site has none',
+    ),
   delivery: z.string().nullable().describe('Delivery date or stock text, as the page prints it'),
   deliveryBy: z
     .string()
@@ -349,7 +363,47 @@ const ratingOf = (text: string | undefined, decimal: RegExp) => (text ? Number(t
 const idealoShopId = (block: string): string | undefined =>
   block.match(/relocator\/relocate\?[^"]*?(?:&amp;|&)sid=(\d+)/)?.[1]
 
-function idealoOffer(block: string, readDate: string | null): Offer {
+const VARIANT_SEPARATORS = /\s[-–—|]\s|[,|;]/
+/** A part with more words left than this is a sentence of marketing text, not a variant. */
+const VARIANT_MAX_WORDS = 4
+/** Words that name the kind of product or its audience, never its colour (the heuristic's one list: German and English). */
+const VARIANT_FILLER =
+  /^(?:men|mens|women|womens|herren|damen|unisex|kinder|für|fuer|for|and|und|mit|with|modell|model|polyester|nylon|[\p{L}]*(?:rucksack|rucksäcke|backpack|tasche|bag|pack)|(?:handgepäck|reise|trage|laptop|persönliche|kultur)[\p{L}]*)$/iu
+/** Sizes and years: "40", "40L", "40 l", "2026", "One Size", "Einheitsgröße". */
+const VARIANT_SIZE =
+  /^(?:\d+(?:x\d+)?(?:[.,]\d+)?(?:l|liter|cm|mm|gb|tb|mhz)?|l|liter|one|size|einheitsgröße|einheitsgrösse|onesize)$/iu
+
+const wordsOf = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .replace(/'s\b/g, '')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+
+/**
+ * The colour or variant an offer title adds beyond the product name, by string extraction alone: the title is cut at its
+ * separators (" - ", ",", "|"; text in brackets is dropped), and in each part the words of the product name, sizes, years and the words that name the
+ * kind of product or its audience are dropped; the first part with 1 to 4 words left is the variant, as the title spells it.
+ * "Osprey Farpoint 40 - Reiserucksack / Reisetasche Antique Blue 40 l" gives "Antique Blue". null when no part keeps a word.
+ */
+export function variantOfTitle(title: string | null, productName: string): string | null {
+  if (!title) return null
+  const named = new Set(wordsOf(productName))
+  const plain = (w: string) => named.has(w) || VARIANT_FILLER.test(w) || VARIANT_SIZE.test(w)
+  for (const part of title.replace(/\([^)]*\)/g, ' ').split(VARIANT_SEPARATORS)) {
+    const kept: string[] = []
+    for (const token of part.replace(/\s*\/\s*/g, '/').split(/[\s-]+/)) {
+      const word = token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+      if (wordsOf(word).every(plain)) continue
+      if (kept.at(-1)?.toLowerCase() === word.toLowerCase()) continue
+      kept.push(word)
+    }
+    if (kept.length > 0 && kept.length <= VARIANT_MAX_WORDS) return kept.join(' ')
+  }
+  return null
+}
+
+function idealoOffer(block: string, readDate: string | null, productName: string): Offer {
   const { shop, marketplace, jsonPrice } = idealoShop(block.slice(0, block.indexOf('>') + 1))
   const shopId = idealoShopId(block)
   const price = euro(block.match(/class="productOffers-listItemOfferPrice"[^>]*>([\s\S]*?)<\/a>/)?.[1]) ?? jsonPrice
@@ -357,9 +411,12 @@ function idealoOffer(block: string, readDate: string | null): Offer {
   const total = /inkl\.\s*Versand/i.test(totalText) ? parsePrice(totalText.match(/[\d.]+,\d{2}\s*€/)?.[0]) : null
   const methods = idealoMethods(block)
   const delivery = idealoDelivery(block)
+  const title = idealoTitle(block)
   return {
     shop,
     ...(shopId ? { shopId } : {}),
+    title,
+    variant: variantOfTitle(title, productName),
     marketplace,
     priceEur: price,
     shippingEur: total !== null && price !== null ? Math.max(0, round2(total - price)) : null,
@@ -378,6 +435,18 @@ function idealoOffer(block: string, readDate: string | null): Offer {
   }
 }
 
+const TITLE_PATTERN = /productOffers-listItemTitleInner\s*"\s+title="([^"]*)"/
+
+/** The title of an offer block, soft hyphens removed. */
+const idealoTitle = (block: string): string | null => {
+  const raw = block.match(TITLE_PATTERN)?.[1]
+  return raw === undefined
+    ? null
+    : decode(raw)
+        .replace(/\u00ad/g, '')
+        .trim() || null
+}
+
 /** An idealo product page: the product and the offers listed on it (the first page of a longer list). */
 export function parseIdealoProduct(html: string, finalUrl: string): ProductPage {
   const url = bare(finalUrl)
@@ -392,11 +461,11 @@ export function parseIdealoProduct(html: string, finalUrl: string): ProductPage 
   const time = decode(html.match(/data-import-time="([^"]*)"/)?.[1] ?? '').match(GERMAN_DATA_TIME)
   const dataTime = time ? `${time[3]}-${time[2]}-${time[1]}T${time[4]}:${time[5]}` : null
   const offers = starts.map((start, i) =>
-    idealoOffer(list.slice(start, starts[i + 1] ?? list.length), dataTime?.slice(0, 10) ?? null),
+    idealoOffer(list.slice(start, starts[i + 1] ?? list.length), dataTime?.slice(0, 10) ?? null, name),
   )
   const topAt = html.search(/class="oopStage-productInfoTopItems/)
   const overview = topAt < 0 ? '' : textOf(html.slice(topAt, elementEnd(html, html.lastIndexOf('<div', topAt), 'div')))
-  const titles = [...list.matchAll(/productOffers-listItemTitleInner\s*"\s+title="([^"]*)"/g)].map((m) =>
+  const titles = [...list.matchAll(new RegExp(TITLE_PATTERN, 'g'))].map((m) =>
     decode(m[1]!)
       .replace(/\u00ad/g, '')
       .trim(),

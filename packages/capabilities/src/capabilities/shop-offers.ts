@@ -421,7 +421,7 @@ function storeFacts(product: Product): string[] {
   return facts.filter((f): f is string => f !== null)
 }
 
-/** Plain columns, no drawing characters: total, item, shipping, shop, rating, payment, delivery. */
+/** Plain columns, no drawing characters: total, item, shipping, shop, variant (when a title names one), rating, payment, delivery. */
 function renderOffers(results: SourceResult[], filter: z.infer<typeof offersOutput>['deliveryFilter']): string {
   const note = filter
     ? `\n\n--deliver-by ${filter.deliverBy}: ${filter.dropped} offers dropped for a later delivery date, ${filter.unknown} kept with no delivery date`
@@ -439,16 +439,27 @@ function renderOffers(results: SourceResult[], filter: z.infer<typeof offersOutp
           ...storeFacts(r.product),
           r.product.url,
         ].join('\n')
+        const withVariant = r.offers.some((o) => o.variant)
         const rows = r.offers.map((o) => [
           money(o.totalEur),
           money(o.priceEur),
           money(o.shippingEur),
           `${o.shop ?? (o.shopId ? `sid ${o.shopId}` : '-')}${o.marketplace ? ' (marketplace)' : ''}`,
+          ...(withVariant ? [clip(o.variant ?? '-', 32)] : []),
           o.rating === null ? '-' : `${o.rating} (${o.ratingCount ?? '?'})`,
           `${o.paymentMethods.join('/') || '-'}${o.prepaymentOnly ? ' [prepayment only]' : ''}`,
           `${clip(o.delivery ?? '-', 60)}${o.inStock === false ? ' [unavailable]' : ''}${o.deliveryUnknown ? ' [delivery date unknown]' : ''}`,
         ])
-        const header = ['Total', 'Item', 'Ship', 'Shop', 'Rating', 'Payment', 'Delivery']
+        const header = [
+          'Total',
+          'Item',
+          'Ship',
+          'Shop',
+          ...(withVariant ? ['Variant'] : []),
+          'Rating',
+          'Payment',
+          'Delivery',
+        ]
         const widths = header.map((h, c) => Math.max(h.length, ...rows.map((row) => row[c]!.length)))
         const line = (cells: string[]) =>
           cells
