@@ -120,6 +120,45 @@ describe('triage', () => {
     expect(prompt).not.toContain('\ud83d')
   })
 
+  test('without topics the prompt carries no topic field and the answer no topic', async () => {
+    iu.on('messages', () => messageResponse(JSON.stringify({ ...GOOD, topic: 'Deploys' }), tokens))
+    const out = await call()
+    expect(out).not.toHaveProperty('topic')
+    const sent = sentPrompt(0)
+    expect(sent).not.toContain('## Topics')
+    expect(sent).not.toContain('topic')
+    expect(buildTriagePrompt({ ...input, topics: [] })).toBe(buildTriagePrompt(input))
+  })
+
+  test('topics go into the prompt as data and the answer carries the matching name', async () => {
+    iu.on('messages', () => messageResponse(JSON.stringify({ ...GOOD, topic: 'Deploys' }), tokens))
+    const out = await call({ ...input, topics: ['Deploys', 'Finanzen'] })
+    expect(out.topic).toBe('Deploys')
+    const sent = sentPrompt(0)
+    expect(sent).toContain('## Topics\n- Deploys\n- Finanzen')
+    expect(sent.indexOf('## Topics')).toBeLessThan(sent.indexOf('## Output contract'))
+    expect(sent).toContain('"topic"')
+  })
+
+  test('a topic that matches no given name, or is null or blank, is dropped, not returned', async () => {
+    for (const topic of ['Gesundheit', 'deploys', null, '  ', undefined]) {
+      iu.on('messages', () => messageResponse(JSON.stringify({ ...GOOD, topic }), tokens))
+      const out = await call({ ...input, topics: ['Deploys', 'Finanzen'] })
+      expect(out).not.toHaveProperty('topic')
+      expect(out.headline).toBe(GOOD.headline)
+      expect(out.attempts).toBe(1)
+    }
+  })
+
+  test('a topic padded with whitespace answers the given name', async () => {
+    iu.on('messages', () => messageResponse(JSON.stringify({ ...GOOD, topic: ' Finanzen ' }), tokens))
+    expect((await call({ ...input, topics: ['Deploys', 'Finanzen'] })).topic).toBe('Finanzen')
+  })
+
+  test('an empty topic name is a BAD_REQUEST', async () => {
+    expect(await caught(call({ ...input, topics: [''] }))).toMatchObject({ code: 'BAD_REQUEST' })
+  })
+
   test('an empty destination is a BAD_REQUEST', async () => {
     expect(await caught(call({ ...input, destination: '' }))).toMatchObject({ code: 'BAD_REQUEST' })
   })
