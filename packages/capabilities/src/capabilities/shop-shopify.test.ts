@@ -248,7 +248,7 @@ describe('shop.offers from a Shopify store', () => {
     const out = await r.offers.call({ product: PRODUCT_URL }, r.options)
     expect(r.requests).toEqual([productJsUrl(HOST, HANDLE)])
     expect(out.results[0]!.source).toBe(SOURCE)
-    expect(out.results[0]!.product.mpn).toBeNull()
+    expect(out.results[0]!.product!.mpn).toBeNull()
   })
 
   test('only the listed stores are read', async () => {
