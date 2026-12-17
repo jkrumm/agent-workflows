@@ -280,11 +280,16 @@ export async function readSource(shop: ShopFetch, args: ReadArgs, ctx: PageCtx):
   return readFixedSource(shop, { ...args, source: args.source }, ctx)
 }
 
-async function readFixedSource(
+/**
+ * The product page of ONE exact product on a fixed site: located by part number or URL, the part number checked against the
+ * page's own (or its offer titles'). Reads the page and nothing else (no shop names, no history), so a door that wants only the
+ * page, `shop.specs`, costs the reads the page costs.
+ */
+export async function readProductPage(
   shop: ShopFetch,
   args: ReadArgs & { source: OfferSource },
   ctx: PageCtx,
-): Promise<SourceResult> {
+): Promise<{ page: ProductPage; cached: boolean; fetchedAt: string }> {
   const mpn = isUrl(args.ref) ? (args.expectMpn ?? null) : args.ref
   const located = await locate(shop, args, ctx)
   const tries = located.probes ?? [{ url: located.url, name: '' }]
@@ -322,6 +327,15 @@ async function readFixedSource(
   // The page names no part number of its own: the offers' titles named the one asked, and the output says so.
   if (mpn !== null && page.product.mpn === null)
     page = { ...page, product: { ...page.product, mpn, mpnBasis: 'offer titles' } }
+  return { page, cached, fetchedAt }
+}
+
+async function readFixedSource(
+  shop: ShopFetch,
+  args: ReadArgs & { source: OfferSource },
+  ctx: PageCtx,
+): Promise<SourceResult> {
+  const { page, cached, fetchedAt } = await readProductPage(shop, args, ctx)
   const history = args.history && args.source === 'idealo' ? await readHistory(shop, page.product.id, args, ctx) : null
   const named = args.source === 'idealo' ? await nameIdealoShops(shop, page.offers, ctx) : page.offers
   const offers = [...named].sort(cheapestFirst)

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { attr, decode, elementEnd, parseCount, parsePrice, textOf } from './shop-parse.ts'
+import { parseIdealoSpecs, type Specs } from './shop-specs-parse.ts'
 
 // The price-comparison parsers: pure functions from the HTML string of an idealo.de or geizhals.de page (as the research
 // Chrome rendered it) to typed data. No network, no model, no clock. Every selector was read off a real page
@@ -151,6 +152,8 @@ export interface ProductPage {
   offers: Offer[]
   /** idealo: the titles the shops give the product in their offers, which is where a part number the name lacks is printed. */
   titles?: string[]
+  /** idealo: what the page's product overview states (size, weight, volume); read by `shop.specs`, not part of the offers output. */
+  specs?: Specs
 }
 
 export type SearchPage = { kind: 'list'; candidates: SearchCandidate[] } | { kind: 'product'; page: ProductPage }
@@ -465,7 +468,8 @@ export function parseIdealoProduct(html: string, finalUrl: string): ProductPage 
     idealoOffer(list.slice(start, starts[i + 1] ?? list.length), dataTime?.slice(0, 10) ?? null, name),
   )
   const topAt = html.search(/class="oopStage-productInfoTopItems/)
-  const overview = topAt < 0 ? '' : textOf(html.slice(topAt, elementEnd(html, html.lastIndexOf('<div', topAt), 'div')))
+  const overviewHtml = topAt < 0 ? '' : html.slice(topAt, elementEnd(html, html.lastIndexOf('<div', topAt), 'div'))
+  const overview = textOf(overviewHtml)
   const titles = offers.flatMap((o) => (o.title ? [o.title] : []))
   return {
     product: {
@@ -481,6 +485,7 @@ export function parseIdealoProduct(html: string, finalUrl: string): ProductPage 
     },
     offers,
     titles,
+    specs: parseIdealoSpecs(overviewHtml),
   }
 }
 
