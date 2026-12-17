@@ -163,8 +163,10 @@ describe('triage', () => {
   test('the wire schema requires topic as string or null', async () => {
     iu.on('messages', () => messageResponse(JSON.stringify({ ...GOOD, topic: null }), tokens))
     await call({ ...input, topics: ['Deploys'] })
-    const sent = sentPrompt(0)
-    expect(sent).toContain('"required": [\n    "headline",\n    "detail",\n    "spoken",\n    "topic"\n  ]')
+    const config = iu.requests[0]?.body.output_config as { format: { schema: Record<string, unknown> } }
+    const format = config.format
+    expect(format.schema.required).toEqual(['headline', 'detail', 'spoken', 'topic'])
+    expect(format.schema.properties).toMatchObject({ topic: { type: ['string', 'null'] } })
   })
 
   test('an empty topic name is a BAD_REQUEST', async () => {
