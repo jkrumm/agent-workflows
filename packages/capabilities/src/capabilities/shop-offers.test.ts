@@ -733,6 +733,7 @@ describe('delivery dates', () => {
     expect(cut.results[0]!.lowestTotalEur).toBe(Math.min(...after.map((o) => o.totalEur!)))
     expect(cut.text).toContain('--deliver-by 2026-12-23: 3 offers dropped')
     expect(cut.text).toContain('[delivery date unknown]')
+    expect(cut.text).toContain(`(${after.length} kept by --deliver-by)`)
   })
 
   test('"bis Mi. 06.01." read in December is January of the next year and --deliver-by drops it', async () => {
