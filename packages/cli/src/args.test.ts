@@ -86,6 +86,43 @@ describe('a command with commands below it', () => {
   })
 })
 
+describe('a flag that is a list of strings', () => {
+  const runs = {
+    name: 'contextRuns',
+    flag: 'context-runs',
+    in: 'body',
+    schema: { type: 'array', items: { type: 'string' } },
+    required: false,
+  } as unknown as Field
+
+  test('takes comma-separated values, trimmed, empties dropped', () => {
+    expect(coerce(runs, 'a,b')).toEqual(['a', 'b'])
+    expect(coerce(runs, ' a , ,b,')).toEqual(['a', 'b'])
+  })
+
+  test('still takes a JSON array', () => {
+    expect(coerce(runs, '["a","b"]')).toEqual(['a', 'b'])
+  })
+
+  test('refuses a value that looks like JSON but is not an array, and an empty value', () => {
+    expect(() => coerce(runs, '["a","b"')).toThrow('must be a JSON array, comma-separated values, or @file')
+    expect(() => coerce(runs, '{"a":1}')).toThrow('must be a JSON array')
+    expect(() => coerce(runs, ' , ')).toThrow('must be a JSON array')
+  })
+
+  test('a single plain value is a one-item list, numbers included', () => {
+    expect(coerce(runs, 'run_1')).toEqual(['run_1'])
+    expect(coerce(runs, '42')).toEqual(['42'])
+  })
+
+  test("takes @file's JSON; a missing @file names both forms", () => {
+    const path = join(dir, 'runs.json')
+    writeFileSync(path, '["a","b"]')
+    expect(coerce(runs, `@${path}`)).toEqual(['a', 'b'])
+    expect(() => coerce(runs, '@missing.json')).toThrow('must be a JSON array, comma-separated values, or @file')
+  })
+})
+
 describe('a positional that is a list of strings', () => {
   const sheet = {
     words: ['image-sheet'],

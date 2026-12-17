@@ -76,7 +76,35 @@ function parseBoolean(label: string, raw: string): boolean {
 /** The host is another process: a `cwd` it receives must not depend on the caller's working directory. */
 const pathAware = (field: Field, raw: string) => (field.name === 'cwd' && raw !== '' ? resolve(raw) : raw)
 
+/** A string list takes a JSON array, `@file` (its JSON), or a plain value split on commas: `--context-runs a,b`. */
+function stringList(raw: string, label: string): unknown {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (Array.isArray(parsed)) return parsed
+  } catch {
+    // not JSON: a plain value, split below
+  }
+  const refuse = () =>
+    usage(
+      `${label} must be a JSON array, comma-separated values, or @file, got: ${raw}`,
+      `${BIN} schema <command…> prints the input schema`,
+    )
+  if (raw.startsWith('@')) {
+    const file = jsonFile(label, raw.slice(1))
+    if (!file.found) throw refuse()
+    return file.value
+  }
+  if (/^\s*[[{]/.test(raw)) throw refuse()
+  const items = raw
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item !== '')
+  if (items.length === 0) throw refuse()
+  return items
+}
+
 export function coerce(field: Field, raw: string, label = `--${field.flag}`): unknown {
+  if (isStringList(field.schema)) return stringList(raw, label)
   const bad = (why: string) => usage(`${label} ${why}, got: ${raw}`, `${BIN} schema <command…> prints the input schema`)
   switch (fieldType(field.schema)) {
     case 'string':
