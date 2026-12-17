@@ -35,9 +35,8 @@ serve agent steps inside workflows and research, and the gateway holds them: agw
 3. `/review` — review v4 (below): `agw review prepare` → the reviewer agent → `agw review submit` → `dispose` every
    finding. The router picks the tier from `REVIEW.md`'s globs; `--min deep` for the runtime, middleware, CLI contract
    and anything security-adjacent.
-4. `/code-review high` on core packages and on every cross-package interface.
-5. `make check-fast` after each change (CI's `make check` is the full gate on the pull request head); `make check` after every rebase.
-6. After a deploy on the mini, `@verifier` proves the wiring live: run record in Postgres, spans in ClickStack,
+4. `make check-fast` after each change (CI's `make check` is the full gate on the pull request head).
+5. After a deploy on the mini, `@verifier` proves the wiring live: run record in Postgres, spans in ClickStack,
    usage rows in the `usage` schema, the CLI end to end.
 
 Review v4 is the only review: host operations `agw review prepare|submit|dispose|status|route|covered|cancel|stats` over a Postgres ledger, routed by `REVIEW.md`'s globs. The ledger, the repeat-`prepare` and `a..b` rules, and what `covered` proves: `docs/review-v4.md`. The reviewer agent's live definition: dotfiles `agents/reviewer.md`.
