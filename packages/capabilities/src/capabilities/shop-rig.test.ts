@@ -115,6 +115,7 @@ export function rig({ pages = {}, env = {}, directFetch, watch, browser = true, 
     list: caps[5],
     watch: caps[6],
     store: caps[7],
+    specs: caps[8],
     usage,
     options,
   }
