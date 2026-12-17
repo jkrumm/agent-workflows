@@ -11,8 +11,9 @@ export interface Seat {
 export const SEATS: Record<Tier, Seat | null> = {
   none: null,
   // light runs on Haiku at high since the 2026-12-08 trial, kept on its 7-day read (docs/evals/2026-12-review-light-haiku.md)
+  // standard runs on Haiku at high since 2026-12-17: 1,319 of 1,335 standard reviews of the 7 days before ran there through the factory's override
   light: { model: 'haiku', effort: 'high' },
-  standard: { model: 'sonnet', effort: 'medium' },
+  standard: { model: 'haiku', effort: 'high' },
   deep: { model: 'sonnet', effort: 'high', vote: 1 },
 }
 
@@ -40,7 +41,7 @@ export interface ReviewConfig {
   sensitive: string[]
   nits: number
 }
-export const DEFAULT_REVIEW_CONFIG: ReviewConfig = { none: [], sensitive: [], nits: 3 }
+export const DEFAULT_REVIEW_CONFIG: ReviewConfig = { none: [], sensitive: [], nits: 1 }
 
 const isGlobList = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((g) => typeof g === 'string')
