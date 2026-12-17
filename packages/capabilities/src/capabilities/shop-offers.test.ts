@@ -407,6 +407,16 @@ describe('shop.offers', () => {
     expect(error.code).toBe('NOT_FOUND')
   })
 
+  test('--source all with one source not listing it and the other failing is the failure, not NOT_FOUND', async () => {
+    const pages = {
+      [idealoSearchUrl('ZZQ9NOSUCHMPN77')]: { fail: 'the page answered HTTP 404' },
+      [geizhalsSearchUrl('ZZQ9NOSUCHMPN77')]: { fail: 'the page answered HTTP 500' },
+    }
+    const r = rig({ pages })
+    const error = await failure(r.offers.call({ product: 'ZZQ9NOSUCHMPN77', source: 'all' }, r.options))
+    expect(error.code).toBe('UPSTREAM_ERROR')
+  })
+
   test('a source with no product keeps its place under --deliver-by and adds no dropped or unknown offer', async () => {
     const pages = {
       ...(await idealoPages()),
