@@ -15,6 +15,7 @@ import {
   parseGeizhalsSearch,
   parseIdealoHistory,
   parseIdealoProduct,
+  variantOfTitle,
   parseIdealoSearch,
   deliveryByDate,
   parseIdealoShopName,
@@ -101,6 +102,10 @@ describe('idealo parsers', () => {
       delivery: 'Lieferung: bis Do. 19.11.',
       deliveryBy: '2026-11-19',
       inStock: null,
+      title:
+        '✔️ Corsair Vengeance DDR5 48GB (2x24GB) 5600MHz C40 Intel-Optimierter Desktop-Speicher (Onboard-Spannungsregelung, Benutzerdefinierte XMP 3.0-Profile, Kompakt Formfaktor) Schwarz, CMK48GX5M2B5600C40',
+      // A sentence of marketing text names no variant.
+      variant: null,
     })
     // A marketplace seller is marked in the shop name or by the shop type; the suffix is not part of the name.
     const byShop = (name: string) => offers.find((o) => o.shop === name)
@@ -703,6 +708,44 @@ describe('delivery dates', () => {
     expect(offers.filter((o) => o.deliveryBy === '2026-12-21')).toHaveLength(10)
     const stock = offers.filter((o) => o.deliveryBy === null)
     expect(stock).toHaveLength(1)
+  })
+
+  test('idealo: each Farpoint offer carries its title and the colour its title adds beyond the product name', async () => {
+    const { offers } = parseIdealoProduct(await fixture('idealo-product-farpoint'), IDEALO_FARPOINT)
+    expect(offers).toHaveLength(20)
+    expect(offers.every((o) => typeof o.title === 'string' && !o.title.includes('\u00ad'))).toBe(true)
+    expect(offers.map((o) => o.variant)).toEqual([
+      'Black',
+      'cascade blue',
+      'antique blue',
+      'cascade blue',
+      'antique blue',
+      'Antique Blue',
+      'nachtblau',
+      'blaugrün türkis',
+      'Antique Blue/Blau',
+      'schwarz kohlefarben',
+      'schwarz',
+      'blau',
+      'black',
+      'Cascade Blue/Türkis',
+      'Schwarz',
+      'petrol',
+      'Blau',
+      'Cascade Blue/Torrent Blue',
+      'Blau',
+      'Black',
+    ])
+    const byTitle = (needle: string) => offers.find((o) => o.title?.includes(needle))!
+    expect(byTitle('Antique Blue 40 l').variant).toContain('Antique Blue')
+    expect(byTitle('black 40 l').variant).toContain('black')
+  })
+
+  test('variantOfTitle: words of the product name, sizes and product-kind words are not the variant', () => {
+    expect(variantOfTitle("Osprey Men's Farpoint 40 Black One Size", 'Osprey Farpoint 40 (2026)')).toBe('Black')
+    expect(variantOfTitle('Osprey Farpoint 40 (2026)', 'Osprey Farpoint 40 (2026)')).toBeNull()
+    expect(variantOfTitle(null, 'Osprey Farpoint 40 (2026)')).toBeNull()
+    expect(variantOfTitle('Rucksack 40 l', 'Osprey Farpoint 40 (2026)')).toBeNull()
   })
 
   test('geizhals: working-day texts give no date', async () => {
