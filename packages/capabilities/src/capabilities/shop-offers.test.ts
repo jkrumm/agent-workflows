@@ -307,7 +307,7 @@ describe('shop.offers', () => {
       pages: { ...pages, [idealoSearchUrl('pvv532g600c30k')]: pages[idealoSearchUrl('PVV532G600C30K')]! },
     })
     const out = await r.offers.call({ product: 'pvv532g600c30k' }, r.options)
-    expect(out.results[0]!.product.memory).toEqual({ modules: 2, moduleGb: 16, totalGb: 32 })
+    expect(out.results[0]!.product!.memory).toEqual({ modules: 2, moduleGb: 16, totalGb: 32 })
     expect(out.text).toContain('2 x 16 GB (32 GB)')
     expect(out.text).not.toContain('64')
   })
@@ -360,7 +360,7 @@ describe('shop.offers', () => {
   test('a product URL names its own site; a URL of another shop is refused', async () => {
     const r = rig({ pages: await idealoPages() })
     const out = await r.offers.call({ product: IDEALO_PVV }, r.options)
-    expect(out.results[0]!.product.id).toBe('204432987')
+    expect(out.results[0]!.product!.id).toBe('204432987')
     expect(r.chrome.reads).toEqual([IDEALO_PVV])
     const refused = await failure(r.offers.call({ product: 'https://www.example.com/x' }, r.options))
     expect(refused.code).toBe('INVALID_INPUT')
@@ -382,15 +382,43 @@ describe('shop.offers', () => {
     expect(refused.code).toBe('INVALID_INPUT')
   })
 
-  test('--source all returns the site that answered and names the one that did not', async () => {
+  test('--source all returns the site that answered and, for the one that found no product, a result with the reason', async () => {
     const pages = {
       ...(await idealoPages()),
       [geizhalsSearchUrl('CMK48GX5M2B5600C40')]: { html: await fixture('geizhals-search-fuzzy') },
     }
     const r = rig({ pages })
     const out = await r.offers.call({ product: 'CMK48GX5M2B5600C40', source: 'all' }, r.options)
-    expect(out.results.map((x) => x.source)).toEqual(['idealo'])
-    expect(out.errors).toEqual([expect.objectContaining({ source: 'geizhals', code: 'NOT_FOUND' })])
+    expect(out.results.map((x) => x.source)).toEqual(['idealo', 'geizhals'])
+    expect(out.results[0]).toMatchObject({ reason: null, product: expect.objectContaining({ source: 'idealo' }) })
+    expect(out.results[1]).toMatchObject({ source: 'geizhals', product: null, offers: [], lowestTotalEur: null })
+    expect(out.results[1]!.reason).toContain('geizhals has no product with part number CMK48GX5M2B5600C40')
+    expect(out.errors).toEqual([])
+    expect(out.text).toContain('[geizhals] no product: geizhals has no product with part number CMK48GX5M2B5600C40')
+  })
+
+  test('--source all where no source has the product is still NOT_FOUND', async () => {
+    const pages = {
+      [idealoSearchUrl('ZZQ9NOSUCHMPN77')]: { fail: 'the page answered HTTP 404' },
+      [geizhalsSearchUrl('ZZQ9NOSUCHMPN77')]: { html: await fixture('geizhals-search-fuzzy') },
+    }
+    const r = rig({ pages })
+    const error = await failure(r.offers.call({ product: 'ZZQ9NOSUCHMPN77', source: 'all' }, r.options))
+    expect(error.code).toBe('NOT_FOUND')
+  })
+
+  test('a source with no product keeps its place under --deliver-by and adds no dropped or unknown offer', async () => {
+    const pages = {
+      ...(await idealoPages()),
+      [geizhalsSearchUrl('CMK48GX5M2B5600C40')]: { html: await fixture('geizhals-search-fuzzy') },
+    }
+    const r = rig({ pages })
+    const out = await r.offers.call(
+      { product: 'CMK48GX5M2B5600C40', source: 'all', deliverBy: '2099-01-01' },
+      r.options,
+    )
+    expect(out.results[1]).toMatchObject({ source: 'geizhals', product: null, offers: [] })
+    expect(out.deliveryFilter!.dropped).toBe(0)
   })
 
   test('a wall ends the call as blocked (<reason>); no retry, and the cooldown holds only that host', async () => {

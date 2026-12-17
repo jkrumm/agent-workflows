@@ -235,7 +235,7 @@ describe('shop.offers from the tech shops', () => {
     const out = await r.offers.call({ product: 'CMK48GX5M2B5600C40', source: 'alternate' }, r.options)
     expect(r.direct).toEqual([alternateSearchUrl('CMK48GX5M2B5600C40'), ALTERNATE_CMK])
     expect(r.chrome.reads).toEqual([])
-    expect(out.results[0]!.product.mpn).toBe('CMK48GX5M2B5600C40')
+    expect(out.results[0]!.product!.mpn).toBe('CMK48GX5M2B5600C40')
     expect(out.results[0]!.lowestTotalEur).toBe(737.99)
     expect(out.text).toContain('Alternate')
     expect(out.text).toContain('[unavailable]')
@@ -272,11 +272,12 @@ describe('shop.offers from the tech shops', () => {
     expect(error.code).toBe('NOT_FOUND')
   })
 
-  test('`shops` reads the three, and one that does not list the part number is a field of the answer', async () => {
+  test('`shops` reads the three, and one that does not list the part number is a result with a reason', async () => {
     const r = await shopRig()
     const out = await r.offers.call({ product: 'CMK48GX5M2B5600C40', source: 'shops' }, r.options)
-    expect(out.results.map((x) => x.source)).toEqual(['alternate', 'mindfactory'])
-    expect(out.errors).toEqual([expect.objectContaining({ source: 'caseking', code: 'NOT_FOUND' })])
+    expect(out.results.map((x) => x.source)).toEqual(['alternate', 'mindfactory', 'caseking'])
+    expect(out.results[2]).toMatchObject({ product: null, offers: [], reason: expect.stringContaining('caseking') })
+    expect(out.errors).toEqual([])
   })
 
   test('`all` stays the two aggregators, `everything` reads all five', async () => {

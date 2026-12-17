@@ -72,6 +72,18 @@ const sourceResultSchema = z.object({
 })
 export type SourceResult = z.infer<typeof sourceResultSchema>
 
+/** What a call returns per source: a product read, or (`product` null) a source that found none, with the `reason`. */
+const offerResultSchema = sourceResultSchema.extend({
+  product: productSchema
+    .nullable()
+    .describe('The product read; null when the source found no product for the query (see `reason`)'),
+  reason: z
+    .string()
+    .nullable()
+    .describe('Why the source returned no product (`offers` is empty); null when a product was read'),
+})
+type OfferResult = z.infer<typeof offerResultSchema>
+
 const offersInput = z.object({
   product: z
     .string()
@@ -101,7 +113,7 @@ const offersInput = z.object({
 
 const offersOutput = z.object({
   query: z.string(),
-  results: z.array(sourceResultSchema),
+  results: z.array(offerResultSchema),
   deliveryFilter: z
     .object({
       deliverBy: z.string(),
@@ -112,7 +124,9 @@ const offersOutput = z.object({
     .describe('What --deliver-by did; null without the flag'),
   errors: z
     .array(z.object({ source: anySourceSchema, code: z.string(), message: z.string() }))
-    .describe('Sources that could not answer while another did (`source: all`); a call that no source answers fails'),
+    .describe(
+      'Sources that could not answer while another did (`source: all`): a wall, an upstream error; a call that no source answers fails. A source that found no product is a result with a reason, not an error',
+    ),
   text: z.string().describe('The offers as plain text, for `--format plain`'),
 })
 
@@ -377,9 +391,9 @@ async function readHistory(shop: ShopFetch, id: string, args: ReadArgs, ctx: Pag
 
 /** The result with the offers that arrive after `deliverBy` dropped; an offer with no date stays, flagged. */
 function filterDelivery(
-  result: SourceResult,
+  result: OfferResult,
   deliverBy: string,
-): { result: SourceResult; dropped: number; unknown: number } {
+): { result: OfferResult; dropped: number; unknown: number } {
   let unknown = 0
   const offers: Offer[] = []
   for (const offer of result.offers) {
@@ -396,6 +410,18 @@ function filterDelivery(
     unknown,
   }
 }
+
+/** The result of a source that found no product: no offers, and why. */
+const noProduct = (source: AnySource, reason: string): OfferResult => ({
+  source,
+  product: null,
+  offers: [],
+  lowestTotalEur: null,
+  history: null,
+  cached: false,
+  fetchedAt: new Date().toISOString(),
+  reason,
+})
 
 const money = (n: number | null) => (n === null ? '-' : n.toFixed(2).replace('.', ','))
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
@@ -422,22 +448,24 @@ function storeFacts(product: Product): string[] {
 }
 
 /** Plain columns, no drawing characters: total, item, shipping, shop, variant (when a title names one), rating, payment, delivery. */
-function renderOffers(results: SourceResult[], filter: z.infer<typeof offersOutput>['deliveryFilter']): string {
+function renderOffers(results: OfferResult[], filter: z.infer<typeof offersOutput>['deliveryFilter']): string {
   const note = filter
     ? `\n\n--deliver-by ${filter.deliverBy}: ${filter.dropped} offers dropped for a later delivery date, ${filter.unknown} kept with no delivery date`
     : ''
   return (
     results
       .map((r) => {
-        const memory = describeMemory(r.product)
+        const { product } = r
+        if (!product) return `[${r.source}] no product: ${r.reason}`
+        const memory = describeMemory(product)
         const head = [
-          `${r.product.name} [${r.source}]`,
-          `part number ${r.product.mpn ?? 'not stated'}${r.product.mpnBasis ? ' (named in the offer titles)' : ''}${r.product.gtin ? `, GTIN ${r.product.gtin}` : ''}`,
+          `${product.name} [${r.source}]`,
+          `part number ${product.mpn ?? 'not stated'}${product.mpnBasis ? ' (named in the offer titles)' : ''}${product.gtin ? `, GTIN ${product.gtin}` : ''}`,
           ...(memory ? [`memory ${memory}`] : []),
-          `${r.product.offerCount} offers (${r.offers.length} ${filter ? 'kept by --deliver-by' : 'listed'})`,
-          ...(r.product.dataTime ? [`data from ${r.product.dataTime}`] : []),
-          ...storeFacts(r.product),
-          r.product.url,
+          `${product.offerCount} offers (${r.offers.length} ${filter ? 'kept by --deliver-by' : 'listed'})`,
+          ...(product.dataTime ? [`data from ${product.dataTime}`] : []),
+          ...storeFacts(product),
+          product.url,
         ].join('\n')
         const withVariant = r.offers.some((o) => o.variant)
         const rows = r.offers.map((o) => [
@@ -508,17 +536,25 @@ export const createShopOffers = (shop: ShopFetch) =>
           'INVALID_INPUT',
           'shop.offers: --history reads the idealo price series; geizhals has none that is readable',
         )
-      const results: SourceResult[] = []
+      const results: OfferResult[] = []
       const failures: { source: AnySource; error: unknown }[] = []
+      let read = 0
       for (const one of sources) {
         try {
-          results.push(await readSource(shop, { source: one, ref: product, history, fresh }, ctx))
+          results.push({
+            ...(await readSource(shop, { source: one, ref: product, history, fresh }, ctx)),
+            reason: null,
+          })
+          read += 1
         } catch (error) {
           if (sources.length === 1 || ctx.signal.aborted) throw error
           failures.push({ source: one, error })
+          // A source that finds no product is an answer, kept in place among the results with its reason.
+          if (error instanceof CapabilityError && error.code === 'NOT_FOUND')
+            results.push(noProduct(one, error.message.replace(/^shop\.offers: /, '')))
         }
       }
-      if (results.length === 0) throw (failures.find((f) => isBlockedError(f.error)) ?? failures[0])!.error
+      if (read === 0) throw (failures.find((f) => isBlockedError(f.error)) ?? failures[0])!.error
       const filtered = deliverBy ? results.map((r) => filterDelivery(r, deliverBy)) : null
       const kept = filtered ? filtered.map((f) => f.result) : results
       const deliveryFilter =
@@ -533,11 +569,13 @@ export const createShopOffers = (shop: ShopFetch) =>
         query: product,
         results: kept,
         deliveryFilter,
-        errors: failures.map(({ source: s, error }) => ({
-          source: s,
-          code: error instanceof CapabilityError ? error.code : 'UPSTREAM_ERROR',
-          message: error instanceof Error ? error.message : String(error),
-        })),
+        errors: failures
+          .filter(({ error }) => !(error instanceof CapabilityError && error.code === 'NOT_FOUND'))
+          .map(({ source: s, error }) => ({
+            source: s,
+            code: error instanceof CapabilityError ? error.code : 'UPSTREAM_ERROR',
+            message: error instanceof Error ? error.message : String(error),
+          })),
         text: renderOffers(kept, deliveryFilter),
       }
     },
