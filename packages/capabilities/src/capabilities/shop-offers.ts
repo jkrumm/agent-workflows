@@ -151,6 +151,12 @@ const SITES = {
   },
 } as const
 
+/** The cheapest total with shipping among the offers, null when none states one. */
+const lowestTotal = (offers: Offer[]): number | null => {
+  const totals = offers.map((o) => o.totalEur).filter((t): t is number => t !== null)
+  return totals.length === 0 ? null : Math.min(...totals)
+}
+
 const cheapestFirst = (a: Offer, b: Offer) =>
   (a.totalEur ?? Number.POSITIVE_INFINITY) - (b.totalEur ?? Number.POSITIVE_INFINITY)
 
@@ -305,12 +311,11 @@ async function readFixedSource(
   const history = args.history && args.source === 'idealo' ? await readHistory(shop, page.product.id, args, ctx) : null
   const named = args.source === 'idealo' ? await nameIdealoShops(shop, page.offers, ctx) : page.offers
   const offers = [...named].sort(cheapestFirst)
-  const totals = offers.map((o) => o.totalEur).filter((t): t is number => t !== null)
   return {
     source: args.source,
     product: page.product,
     offers,
-    lowestTotalEur: totals.length === 0 ? null : Math.min(...totals),
+    lowestTotalEur: lowestTotal(offers),
     history,
     cached,
     fetchedAt,
@@ -385,9 +390,8 @@ function filterDelivery(
       offers.push({ ...offer, deliveryUnknown: true })
     }
   }
-  const totals = offers.map((o) => o.totalEur).filter((t): t is number => t !== null)
   return {
-    result: { ...result, offers, lowestTotalEur: totals.length === 0 ? null : Math.min(...totals) },
+    result: { ...result, offers, lowestTotalEur: lowestTotal(offers) },
     dropped: result.offers.length - offers.length,
     unknown,
   }
@@ -430,7 +434,7 @@ function renderOffers(results: SourceResult[], filter: z.infer<typeof offersOutp
           `${r.product.name} [${r.source}]`,
           `part number ${r.product.mpn ?? 'not stated'}${r.product.mpnBasis ? ' (named in the offer titles)' : ''}${r.product.gtin ? `, GTIN ${r.product.gtin}` : ''}`,
           ...(memory ? [`memory ${memory}`] : []),
-          `${r.product.offerCount} offers (${r.offers.length} listed)`,
+          `${r.product.offerCount} offers (${r.offers.length} ${filter ? 'kept by --deliver-by' : 'listed'})`,
           ...(r.product.dataTime ? [`data from ${r.product.dataTime}`] : []),
           ...storeFacts(r.product),
           r.product.url,
