@@ -186,6 +186,8 @@ describe('other classes: the spec line as text is enough', () => {
     const first = page.products[0]!
     expect(first).toMatchObject({ name: 'be quiet! Pure Power 13 M', kind: 'unknown', class: 'other', offerCount: 239 })
     expect(first.specText).toStartWith('PC-Netzteil, ATX12V 3.1, vollmodular')
+    expect(page.products.some((p) => p.name === 'Corsair RMe (2025)')).toBe(true)
+    expect(page.products.some((p) => p.mpn !== null && /^\d{4}$/.test(p.mpn))).toBe(false)
     expect(first.memory).toBeNull()
     expect(first.ssd).toBeNull()
     expect(page.products.every((p) => p.offerCount !== null && p.lowestPriceEur !== null)).toBe(true)

@@ -596,6 +596,11 @@ describe('idealo shop names', () => {
     expect(offers.every((o) => o.shop === null && o.shopId)).toBe(true)
   })
 
+  test('a model year in brackets is no part number', async () => {
+    const { product } = parseIdealoProduct(await fixture('idealo-product-farpoint'), IDEALO_FARPOINT)
+    expect(product).toMatchObject({ name: 'Osprey Farpoint 40 (2026)', mpn: null })
+  })
+
   test('the shop page names the shop in its one h1', async () => {
     const shopUrl = idealoShopUrl('316627')
     expect(parseIdealoShopName(await fixture('idealo-shop-316627'), shopUrl)).toBe('skitreff.de')
