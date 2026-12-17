@@ -554,7 +554,13 @@ export const createShopOffers = (shop: ShopFetch) =>
             results.push(noProduct(one, error.message.replace(/^shop\.offers: /, '')))
         }
       }
-      if (read === 0) throw (failures.find((f) => isBlockedError(f.error)) ?? failures[0])!.error
+      // Nothing was read: a wall first, then an error that is no "not listed", and a NOT_FOUND only when every source said so.
+      if (read === 0) {
+        const isMissing = (error: unknown) => error instanceof CapabilityError && error.code === 'NOT_FOUND'
+        throw (failures.find((f) => isBlockedError(f.error)) ??
+          failures.find((f) => !isMissing(f.error)) ??
+          failures[0])!.error
+      }
       const filtered = deliverBy ? results.map((r) => filterDelivery(r, deliverBy)) : null
       const kept = filtered ? filtered.map((f) => f.result) : results
       const deliveryFilter =
