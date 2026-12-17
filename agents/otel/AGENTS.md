@@ -31,7 +31,7 @@ fired. Fetch a tool's schema with `hdx_tools` and `name` before the first time y
 | What changed between two windows | `clickstack_event_deltas` |
 | New or growing log patterns against a baseline | `clickstack_emerging_signals` |
 | One trace's span tree | `clickstack_trace_waterfall` |
-| Where time goes in a trace or service | `clickstack_trace_top_time_consuming_operations` |
+| Where time goes in a trace or service | `clickstack_trace_top_time_consuming_ops` |
 
 The calls you need most, so you need not fetch their schemas (every query takes `startTime` and `endTime`; the default
 window is the last 15 minutes, never the request's):
