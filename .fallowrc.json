@@ -6,6 +6,7 @@
     "packages/opencode-host/plugin/*/server.js",
     "packages/hyperdx/src/cli.ts",
     "packages/runtime/test/kill/worker.ts",
+    "packages/gateway/test/cut-child.ts",
     "packages/host/test/fixtures/**/*.ts",
     "packages/audio/test/fixtures/**/*.ts"
   ],
