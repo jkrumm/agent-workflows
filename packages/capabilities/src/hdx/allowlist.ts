@@ -24,7 +24,7 @@ export const AGENT_READ_TOOLS = [
   'clickstack_emerging_signals',
   'clickstack_get_saved_search',
   'clickstack_trace_waterfall',
-  'clickstack_trace_top_time_consuming_operations',
+  'clickstack_trace_top_time_consuming_ops',
 ] as const
 
 /**

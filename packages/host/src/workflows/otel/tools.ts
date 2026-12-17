@@ -26,7 +26,7 @@ export const DATA_TOOLS: ReadonlySet<string> = new Set([
   'clickstack_emerging_signals',
   'clickstack_service_health',
   'clickstack_trace_waterfall',
-  'clickstack_trace_top_time_consuming_operations',
+  'clickstack_trace_top_time_consuming_ops',
   'clickstack_query_tile',
   'clickstack_query_tiles',
 ])
