@@ -1,6 +1,6 @@
 # @agent-workflows/hyperdx
 
-The HyperDX dashboard **`agw`** and its seven alerts, kept as code. Prod ClickStack holds them in Mongo, which has no
+The HyperDX dashboard **`agw`** and its six alerts, kept as code. Prod ClickStack holds them in Mongo, which has no
 backup: `definitions/` is the backup and the only way to rebuild them.
 
 ```sh
@@ -30,7 +30,6 @@ The `agw` objects there are a copy; this directory is the one that gets applied.
 | failed web runs | Failed root runs per web capability | 1h | a `cap.web.*` capability has >= 20 failed root runs that are no answer (`agw.error.answer`) |
 | gateway errors | Gateway error spans | 15m | >= 5 error spans, caller `modelpick` excluded; a pool refusal (402, eval 403) is no error span |
 | error logs | Error logs / 15 min | 15m | >= 3 error-level logs of `agw`, `agw-gateway`, `agw-audio`; the runtime's, limits' and the host's own error-level lines (`runPost threw`, outbox flush, review failure, close failure, `onDecision threw`) count since they ship through the host's logger; warn lines (`lease connection lost`, `recovery tick failed`, wallet and runaway refusals) ship too but stay below the alert |
-| cost | Cost, rolling 24 h | 1h | root-run `agw.cost.usd` of the last 24 h, purpose `eval` left out, above 30 USD |
 | dead workflow | Workflows with every run failed in 6 h | 1h | a workflow with >= 3 root runs in 6 h failed every one, refused vault writes left out of the count |
 
 The gateway marks no refusal of its own pick as an Error (`docs/gateway.md` §Usage and telemetry): on 2026-11-30, with every
@@ -39,9 +38,8 @@ pool out, the 402 handoff to the callers' route fallback was all 129 non-probe e
 A failed root run is `agw.run` span with `agw.run.id = agw.run.root_id`, `agw.run.status = 'failed'`, purpose not `verify`
 or `eval` (the deploy's probes fail on purpose: 136 of the 14 days' failures are `door.speech` probes). A run that ends in a capability's `NOT_FOUND` (`"code":"NOT_FOUND"` in `agw.error.message`) is not a failed run of the per-workflow tile either: asking for a part number or package nobody lists is the lookup's answer, not a breakage (2026-11-17: 23 `cap.shop.offers` runs in four minutes, every one "idealo has no product with part number …"). `NOT_RUNNING` is not counted there either: the local ClickStack is on demand, so `agw hdx query --env local` while it is down is the caller's missing step, answered with the command that starts it (2026-11-29: three such calls from two sessions fired the alert). The reason table (`Web capability failures by reason`) covers `cap.web.*` only. For any workflow, read the reasons with `agw hdx query clickstack_search` on the Traces source (its id from `clickstack_list_sources`), `whereLanguage` `sql`, `where` `SpanAttributes['agw.workflow.id'] = '<workflow>' AND SpanAttributes['agw.run.id'] = SpanAttributes['agw.run.root_id'] AND SpanAttributes['agw.run.status'] = 'failed' AND SpanAttributes['agw.purpose'] NOT IN ('verify', 'eval')`, `columns` `SpanAttributes['agw.error.message'] AS error`, and a `startTime` an hour back; it lists `NOT_FOUND` and `NOT_RUNNING` too. The dead-workflow alert still fires when every run of a workflow fails with `NOT_FOUND` or `NOT_RUNNING`, so a parser that stopped finding anything is not hidden.
 
-A request the vault write port refused (`cap.brain.write` ending in `INVALID_INPUT`, `VAULT_CLASS_REFUSED`, `VAULT_HASH_MISMATCH` or `VAULT_CAP_REACHED`) is counted by neither alert, as a run or as a failure: the gate judged the request and the port works (2026-12-08: four such refusals were the port's only runs and fired the dead-workflow alert). `VAULT_LOCKED` and `VAULT_LINT_FAILED` count. The cost and
-dead-workflow tiles are raw SQL with a fixed window anchored at `{endDateMilliseconds}`, so they hold the same number
-on the dashboard and in the alert. To silence one: `agw hdx write clickstack_save_alert` with its id and a changed
+A request the vault write port refused (`cap.brain.write` ending in `INVALID_INPUT`, `VAULT_CLASS_REFUSED`, `VAULT_HASH_MISMATCH` or `VAULT_CAP_REACHED`) is counted by neither alert, as a run or as a failure: the gate judged the request and the port works (2026-12-08: four such refusals were the port's only runs and fired the dead-workflow alert). `VAULT_LOCKED` and `VAULT_LINT_FAILED` count. The dead-workflow tile is raw SQL with a fixed window anchored at `{endDateMilliseconds}`, so it holds the same number
+on the dashboard and in its alert. To silence one: `agw hdx write clickstack_save_alert` with its id and a changed
 threshold, or delete the file and the live alert; `agw hdx query clickstack_get_alert '{}'` finds the id.
 
 The web tile counts no run that carries `agw.error.answer`. A research sweep guessing addresses ends many reads in one minute with a 404, a wall or a 429, all of them the right answer (2026-12-11 07:10: 22 `cap.web.fetch` runs, 17 gone pages, 4 sign-in walls, 1 rate limit, beside 293 that read). The reason table still lists them. A wave of walls that turns every read of a capability away is still seen by the dead-workflow alert.
@@ -52,7 +50,7 @@ turned the read away (every `blocked (<reason>)` but `no-text` and `unsupported-
 `agw.error.answer` and `agw.error.kind`, and no `error.type`, so the fleet's error-class query (in vps,
 another repo: `docs/observability.md`) counts breakages only. A `StatusCode = 'Error'` search does not list them.
 
-The rolling cost tile, and so the alert, leaves out purpose `eval`: an eval is spend somebody started on purpose, and
+The rolling cost tile leaves out purpose `eval`: an eval is spend somebody started on purpose, and
 it fired the alert with nothing to fix (2026-11-17 three Issues, 2026-12-01 one: 13.6 of 31 USD, 11.1 of it 384
 `factory.steward` case runs in one hour). The gateway holds an eval call on its Claude wire to the credit above a pool's
 eval reserve (`docs/gateway.md` §Credit pacing); an eval call on another wire is not held, and no alert counts it. The
@@ -74,7 +72,6 @@ Measured 2026-11-16 on prod spans, 2026-11-02 to 2026-11-16, each window evaluat
 | failed web runs | 2026-11-14 16:00 (`cap.web.read` 61, `cap.web.fetch` 22) and 17:00 (59, 24) | 15:00 on 11-14 is 10 and 8; the highest hour on any other day is 10 (`cap.web.fetch`, 11-07 00:00): 2x margin. Without answers (2026-12-11) 11-14 still fires on `cap.web.read`: 130 of its failures were `INTERNAL_SERVER_ERROR`, while the 43 `cap.web.fetch` 404s drop out |
 | gateway errors | six 15 min windows: 11-02 09:00 (6), 09:15 (5), 09:45 (6), 14:15 (15); 11-03 09:45 (5); 11-13 09:45 (10, caller `agw`, `/anthropic/v1/messages`, the hour `factory.digest` failed) | no window on any other day; 23 non-probe errors in 7 days, none clustered |
 | error logs | never: the stderr files of the 14 days hold 0 error-level lines (133 warn, 272 info) | shipping is live since the 2026-11-16 deploy: no history in ClickStack yet |
-| cost | 11-02 04:00 to 11-03 17:00 (a 160 USD day, 130 USD of it non-eval); measured again 2026-12-01, without eval, over 2026-11-02 to 2026-12-01 | every window after is at most 25.4 (2026-11-17 06:00, a day of 58 research runs) |
 | dead workflow | 2026-11-06 14:00 and 2026-11-09 00:00 to 03:00, both `cap.web.read`, 3 of 3 runs failed in 6 h | no other workflow, no other window (at 5 runs it never fires) |
 
 Two acceptance claims the data does not support:

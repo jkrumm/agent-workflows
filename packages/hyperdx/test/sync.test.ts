@@ -97,7 +97,7 @@ describe('apply', () => {
     const lines = await apply(hdx, await loadDefinitions(DEFINITIONS), { dryRun: true })
     expect(writes).toEqual([])
     expect(lines[0]).toBe('would create dashboard agw')
-    expect(lines).toHaveLength(1 + 7)
+    expect(lines).toHaveLength(1 + 6)
   })
 
   test('a dry run checks a new tile and its alert against the definition, not the live dashboard', async () => {
@@ -128,7 +128,7 @@ describe('apply', () => {
     const sql = dash.tiles.find((t) => (t.config as Obj).configType === 'sql')
     if (sql === undefined) throw new Error('no sql tile')
     expect((sql.config as Obj).connectionId).toBe('c-1')
-    expect(store.alerts).toHaveLength(7)
+    expect(store.alerts).toHaveLength(6)
     for (const alert of store.alerts ?? []) {
       expect(alert.dashboardId).toBe(dash.id)
       expect(dash.tiles.map((t) => t.id)).toContain(alert.tileId)
@@ -146,7 +146,7 @@ describe('apply', () => {
     expect(lines.every((l) => l.startsWith('updated '))).toBe(true)
     expect(writes.every((w) => w.startsWith('PUT '))).toBe(true)
     expect(store.dashboards).toHaveLength(1)
-    expect(store.alerts).toHaveLength(7)
+    expect(store.alerts).toHaveLength(6)
     expect(store).toEqual(before)
   })
 
@@ -202,7 +202,7 @@ describe('exportDefinitions', () => {
     await apply(hdx, defs, { dryRun: false })
     const dir = await mkdtemp(join(tmpdir(), 'hdx-export-'))
     const files = await exportDefinitions(hdx, dir, 'agw', 'agw')
-    expect(files).toHaveLength(1 + 7)
+    expect(files).toHaveLength(1 + 6)
     const back = await loadDefinitions(dir)
     expect(back.dashboard.tiles.map((t) => t.name)).toEqual(defs.dashboard.tiles.map((t) => t.name))
     expect(back.dashboard.tiles.map((t) => (t.config as Obj).source)).toEqual(
