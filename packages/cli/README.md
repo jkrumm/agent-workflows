@@ -54,7 +54,8 @@ The platform runs one `host` process plus own processes for heavy pipelines (con
 | `boolean` | `--loud` or `--no-loud`; inline only `--loud=true\|false` |
 | a union of literals (`anyOf` of `const`s) | an enum: every value in usage and help |
 | a union of scalars (`string\|number`) | the string passes through; the host validates it |
-| objects, arrays, unions with an object or array | one JSON value: `--labels '{"bug":"…"}'` |
+| an array of strings | a JSON array, `@file`, or comma-separated values: `--context-runs a,b` |
+| objects, other arrays, unions with an object or array | one JSON value: `--labels '{"bug":"…"}'` |
 | `x-cli.stdin` | read from stdin only when that field is required, not given otherwise, and stdin is not a TTY. An optional field is never read implicitly, so an inherited open pipe cannot hang the call; given as `-` it is read from stdin |
 | `x-cli.stdinOnly` | the `stdin` field is private: any value on the command line but `-` is a usage error that does not echo it (`agw llm read`); the usage line shows `< field` |
 | `x-cli.envPaths` | input property → env variable: a caller's directory, taken from the variable when no flag gives it and sent absolute (`agw vault write` and `AGW_BRAIN_DIR`) |
