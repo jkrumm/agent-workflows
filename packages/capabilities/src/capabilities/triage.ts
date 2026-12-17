@@ -71,25 +71,27 @@ const excerpt = (text: string) =>
 const topicNames = (input: { topics?: string[] | undefined }) =>
   (input.topics ?? []).filter((name) => name.trim() !== '')
 
-/** The wire schema with an optional `topic`; the model may omit it, the handler drops one that matches no name. */
+/**
+ * The wire schema with `topic` required and nullable: an optional key on the structured-output wire can end up inside
+ * the string written before it. `null` is "no topic"; a name that matches none is dropped by the handler.
+ */
 const schemaWithTopic = {
   ...SUMMARY_JSON_SCHEMA,
-  properties: { ...SUMMARY_JSON_SCHEMA.properties, topic: { type: 'string' } },
+  properties: { ...SUMMARY_JSON_SCHEMA.properties, topic: { type: ['string', 'null'] } },
+  required: [...SUMMARY_JSON_SCHEMA.required, 'topic'],
 } as const
 
-/** The given name the model's `topic` is, or undefined: exact match after trimming, never a name that was not sent. */
+/** The given name the model's `topic` is, or undefined: the given name itself when it equals the answer after trimming, never a name that was not sent. */
 export const matchTopic = (topics: readonly string[], topic: string | null | undefined): string | undefined => {
   const wanted = topic?.trim()
-  return wanted ? topics.find((name) => name === wanted) : undefined
+  return wanted ? topics.find((name) => name.trim() === wanted) : undefined
 }
 
 export function buildTriagePrompt(input: z.output<typeof triageInput>): string {
   const topics = topicNames(input)
   const topicTask =
     topics.length > 0
-      ? [
-          '- topic (optional): the one topic below the memo belongs to, copied exactly; leave the field out when none clearly fits.',
-        ]
+      ? ['- topic: the one topic below the memo belongs to, copied exactly; null when none clearly fits.']
       : []
   const task = [
     'You write the notification for a voice memo that was dictated, routed to a destination and answered.',

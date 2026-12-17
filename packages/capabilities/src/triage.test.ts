@@ -155,6 +155,18 @@ describe('triage', () => {
     expect((await call({ ...input, topics: ['Deploys', 'Finanzen'] })).topic).toBe('Finanzen')
   })
 
+  test('a given name with surrounding spaces answers that name, as sent', async () => {
+    iu.on('messages', () => messageResponse(JSON.stringify({ ...GOOD, topic: 'Finanzen' }), tokens))
+    expect((await call({ ...input, topics: [' Finanzen', 'Deploys'] })).topic).toBe(' Finanzen')
+  })
+
+  test('the wire schema requires topic as string or null', async () => {
+    iu.on('messages', () => messageResponse(JSON.stringify({ ...GOOD, topic: null }), tokens))
+    await call({ ...input, topics: ['Deploys'] })
+    const sent = sentPrompt(0)
+    expect(sent).toContain('"required": [\n    "headline",\n    "detail",\n    "spoken",\n    "topic"\n  ]')
+  })
+
   test('an empty topic name is a BAD_REQUEST', async () => {
     expect(await caught(call({ ...input, topics: [''] }))).toMatchObject({ code: 'BAD_REQUEST' })
   })
