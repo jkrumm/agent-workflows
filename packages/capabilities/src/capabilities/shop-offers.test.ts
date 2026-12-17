@@ -1,8 +1,13 @@
+import { mkdtempSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import {
   geizhalsSearchUrl,
   idealoHistoryUrl,
   idealoSearchUrl,
+  idealoShopUrl,
   normMpn,
   pageNamesMpn,
   parseGeizhalsPayment,
@@ -11,7 +16,9 @@ import {
   parseIdealoHistory,
   parseIdealoProduct,
   parseIdealoSearch,
+  parseIdealoShopName,
 } from './shop-offers-parse.ts'
+import { createShopNames, NAME_TTL_MS } from './shop-names.ts'
 import { readSource } from './shop-offers.ts'
 import { parseItem } from './shop-parse.ts'
 import {
@@ -544,5 +551,110 @@ describe('products whose name carries no part number (SSDs, CPUs)', () => {
       (error: Error) => error.message,
     )
     expect(wrong).toContain('names part number none, not WDS200T2X0X')
+  })
+})
+
+const IDEALO_FARPOINT = 'https://www.idealo.de/preisvergleich/OffersOfProduct/209511973_-farpoint-40-2026-osprey.html'
+
+/** The Farpoint page as idealo serves an offer that names no shop: no tracking data, no error-reporting link. */
+const withoutShopNames = (html: string) =>
+  html.replace(/ data-mtrx-click="[^"]*"/g, '').replace(/ data-error-reporting-overlay-url="[^"]*"/g, '')
+
+const sidsOf = (html: string) => [...new Set([...html.matchAll(/relocate\?[^"]*?sid=(\d+)/g)].map((m) => m[1]!))]
+
+describe('idealo shop names', () => {
+  test('puts at the same time all stay kept', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'shop-names-'))
+    const names = createShopNames({ dir, now: () => 1_000 })
+    await Promise.all(['1', '2', '3'].map((sid) => names.put(sid, `shop-${sid}.de`)))
+    expect(await Promise.all(['1', '2', '3'].map((sid) => names.get(sid)))).toEqual([
+      'shop-1.de',
+      'shop-2.de',
+      'shop-3.de',
+    ])
+    expect(await createShopNames({ dir, now: () => 1_000 + NAME_TTL_MS }).get('1')).toBeNull()
+  })
+
+  test('every offer carries the shop id of its relocator link, and a voucher offer is named by its error-reporting link', async () => {
+    const html = await fixture('idealo-product-farpoint')
+    const { offers } = parseIdealoProduct(html, IDEALO_FARPOINT)
+    expect(offers).toHaveLength(20)
+    expect(offers.every((o) => /^\d+$/.test(o.shopId ?? ''))).toBe(true)
+    expect(offers.map((o) => o.shop)).not.toContain(null)
+    expect(offers.slice(0, 5).map((o) => [o.shop, o.shopId])).toEqual([
+      ['outnorth.de', '285450'],
+      ['skitreff.de', '316627'],
+      ['skitreff.de', '316627'],
+      ['sportsonline.de', '327024'],
+      ['sportsonline.de', '327024'],
+    ])
+    expect(offers.at(-1)).toMatchObject({ shop: 'Amazon', shopId: '4640' })
+  })
+
+  test('an offer block that names no shop is null with its shop id', async () => {
+    const { offers } = parseIdealoProduct(withoutShopNames(await fixture('idealo-product-farpoint')), IDEALO_FARPOINT)
+    expect(offers.every((o) => o.shop === null && o.shopId)).toBe(true)
+  })
+
+  test('the shop page names the shop in its one h1', async () => {
+    const shopUrl = idealoShopUrl('316627')
+    expect(parseIdealoShopName(await fixture('idealo-shop-316627'), shopUrl)).toBe('skitreff.de')
+    expect(() => parseIdealoShopName('<html><body>nothing</body></html>', shopUrl)).toThrow('unrecognized')
+    expect(() =>
+      parseIdealoShopName('<h1>x</h1>', 'https://www.idealo.de/preisvergleich/ProductCategory/4552.html'),
+    ).toThrow('not an idealo shop page')
+  })
+
+  test('names kept for the shop ids fill every null shop; no Shop page is read', async () => {
+    const html = withoutShopNames(await fixture('idealo-product-farpoint'))
+    const sids = sidsOf(html)
+    const r = rig({ pages: { [IDEALO_FARPOINT]: { html } } })
+    await writeFile(
+      join(r.dir, 'idealo-shops.json'),
+      JSON.stringify(Object.fromEntries(sids.map((sid) => [sid, { name: `shop-${sid}.de`, at: r.time.now() }]))),
+    )
+    const out = await r.offers.call({ product: IDEALO_FARPOINT }, r.options)
+    const offers = out.results[0]!.offers
+    expect(offers.every((o) => o.shop === `shop-${o.shopId}.de`)).toBe(true)
+    expect(r.chrome.reads).toEqual([IDEALO_FARPOINT])
+  })
+
+  test('an unknown shop id costs one Shop page read, kept for the next call', async () => {
+    const html = withoutShopNames(await fixture('idealo-product-farpoint'))
+    const sids = sidsOf(html)
+    const shopPage = await fixture('idealo-shop-316627')
+    const pages = {
+      [IDEALO_FARPOINT]: { html },
+      ...Object.fromEntries(
+        sids.map((sid) => [idealoShopUrl(sid), { html: shopPage.replace('>skitreff.de<', `>shop-${sid}.de<`) }]),
+      ),
+    }
+    const first = rig({ pages })
+    const out = await first.offers.call({ product: IDEALO_FARPOINT }, first.options)
+    expect(out.results[0]!.offers.every((o) => o.shop === `shop-${o.shopId}.de`)).toBe(true)
+    // one read of the product page, then one of each shop's page, never two of the same
+    expect(first.chrome.reads).toHaveLength(1 + sids.length)
+    expect(new Set(first.chrome.reads).size).toBe(first.chrome.reads.length)
+    // every one of them counted against the idealo budget
+    const counts = JSON.parse(await Bun.file(join(first.dir, 'reads.json')).text()) as Record<
+      string,
+      Record<string, number>
+    >
+    expect(Object.values(counts)[0]!['www.idealo.de']).toBe(1 + sids.length)
+    // a later call in a new process (same directory): the product page is read again, no Shop page
+    const second = rig({ pages, dir: first.dir })
+    const again = await second.offers.call({ product: IDEALO_FARPOINT }, second.options)
+    expect(again.results[0]!.offers.every((o) => o.shop === `shop-${o.shopId}.de`)).toBe(true)
+    expect(second.chrome.reads).toEqual([IDEALO_FARPOINT])
+  })
+
+  test('a Shop page that cannot be read leaves the name null; the offer keeps its shop id', async () => {
+    const html = withoutShopNames(await fixture('idealo-product-farpoint'))
+    const r = rig({
+      pages: { [IDEALO_FARPOINT]: { html }, 'https://www.idealo.de/preisvergleich/Shop/': { fail: 'gone' } },
+    })
+    const out = await r.offers.call({ product: IDEALO_FARPOINT }, r.options)
+    expect(out.results[0]!.offers.every((o) => o.shop === null && o.shopId)).toBe(true)
+    expect(out.text).toContain('sid 285450')
   })
 })

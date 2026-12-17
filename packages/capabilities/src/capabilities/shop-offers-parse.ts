@@ -32,6 +32,12 @@ type Memory = z.infer<typeof memorySchema>
 
 export const offerSchema = z.object({
   shop: z.string().nullable().describe('The shop or seller as the site names it; null when the offer block names none'),
+  shopId: z
+    .string()
+    .optional()
+    .describe(
+      "idealo: the shop's id (sid of the offer's relocator link), the key of its Shop page; absent where the site has none",
+    ),
   marketplace: z
     .boolean()
     .nullable()
@@ -233,11 +239,17 @@ function idealoShop(open: string): { shop: string | null; marketplace: boolean; 
   let name: string | null = null
   let jsonPrice: number | null = null
   try {
+    // Offers with a voucher carry no tracking data, but their error-reporting link names the shop.
+    name = new URL(attr(open, 'data-error-reporting-overlay-url') ?? '').searchParams.get('shopName')?.trim() || null
+  } catch {
+    // no such link
+  }
+  try {
     const parsed = JSON.parse(attr(open, 'data-mtrx-click') ?? '{}') as {
       shop_name?: string
       products?: { price?: number }[]
     }
-    name = parsed.shop_name?.trim() || null
+    name = parsed.shop_name?.trim() || name
     jsonPrice = typeof parsed.products?.[0]?.price === 'number' ? parsed.products[0].price : null
   } catch {
     // a shop name the markup does not carry stays null
@@ -248,6 +260,17 @@ function idealoShop(open: string): { shop: string | null; marketplace: boolean; 
     marketplace: /\(Marktplatzhändler\)|\bMarketplace\b/i.test(name ?? '') || shopType === 'EBYDE',
     jsonPrice,
   }
+}
+
+export const idealoShopUrl = (shopId: string) => `${IDEALO_ORIGIN}/preisvergleich/Shop/${shopId}.html`
+
+/** The name of a shop as its idealo Shop page prints it (the page's one `h1`); the page read must be a Shop page, not a redirect target. */
+export function parseIdealoShopName(html: string, finalUrl: string): string {
+  if (!/^https:\/\/www\.idealo\.de\/preisvergleich\/Shop\/\d+[^/]*\.html$/.test(bare(finalUrl)))
+    throw new Error('not an idealo shop page URL')
+  const name = textOf(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? '')
+  if (!name) throw new Error('unrecognized idealo shop page layout')
+  return name
 }
 
 /** The ways to pay: the titled text items (Rechnung, Vorkasse, …) and the payment icons' file names. */
@@ -269,8 +292,13 @@ function idealoDelivery(block: string): string | null {
 
 const ratingOf = (text: string | undefined, decimal: RegExp) => (text ? Number(text.replace(decimal, '.')) : null)
 
+/** The shop id of an offer: the `sid` of its relocator (click-out) link, present on every offer. */
+const idealoShopId = (block: string): string | undefined =>
+  block.match(/relocator\/relocate\?[^"]*?(?:&amp;|&)sid=(\d+)/)?.[1]
+
 function idealoOffer(block: string): Offer {
   const { shop, marketplace, jsonPrice } = idealoShop(block.slice(0, block.indexOf('>') + 1))
+  const shopId = idealoShopId(block)
   const price = euro(block.match(/class="productOffers-listItemOfferPrice"[^>]*>([\s\S]*?)<\/a>/)?.[1]) ?? jsonPrice
   const totalText = decode(block.match(/class="productOffers-listItemOfferShippingDetails" title="([^"]*)"/)?.[1] ?? '')
   const total = /inkl\.\s*Versand/i.test(totalText) ? parsePrice(totalText.match(/[\d.]+,\d{2}\s*€/)?.[0]) : null
@@ -278,6 +306,7 @@ function idealoOffer(block: string): Offer {
   const delivery = idealoDelivery(block)
   return {
     shop,
+    ...(shopId ? { shopId } : {}),
     marketplace,
     priceEur: price,
     shippingEur: total !== null && price !== null ? Math.max(0, round2(total - price)) : null,

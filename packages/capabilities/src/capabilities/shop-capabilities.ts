@@ -3,6 +3,7 @@ import { resolveWebDeps, type WebDeps } from '../web/deps.ts'
 import { createImageRead } from './image-read.ts'
 import { createShopFetch, type ShopPace } from './shop-fetch.ts'
 import { createReadBudget, parseDailyCaps, shopDataDir } from './shop-budget.ts'
+import { createShopNames } from './shop-names.ts'
 import { createShopFind } from './shop-find.ts'
 import { createShopItem } from './shop-item.ts'
 import { createShopList } from './shop-list.ts'
@@ -35,7 +36,8 @@ export function createShopCapabilities(llm: LlmDeps, web: WebDeps = {}, shop: Sh
     now: shop.pace?.now ?? Date.now,
     caps: () => parseDailyCaps(resolved.env().AGW_SHOP_DAILY_CAP),
   })
-  const fetcher = createShopFetch(resolved, shop.pace, budget)
+  const names = createShopNames({ dir: shop.dir ?? shopDataDir(env), now: shop.pace?.now ?? Date.now })
+  const fetcher = createShopFetch(resolved, shop.pace, budget, names)
   const imageRead = createImageRead(llm, resolved)
   const search = createShopSearch(fetcher)
   const item = createShopItem(llm, fetcher)
