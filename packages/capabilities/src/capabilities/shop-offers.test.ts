@@ -746,6 +746,13 @@ describe('delivery dates', () => {
     expect(variantOfTitle('Osprey Farpoint 40 (2026)', 'Osprey Farpoint 40 (2026)')).toBeNull()
     expect(variantOfTitle(null, 'Osprey Farpoint 40 (2026)')).toBeNull()
     expect(variantOfTitle('Rucksack 40 l', 'Osprey Farpoint 40 (2026)')).toBeNull()
+    // A part of marketing text decides: no later short part (a part number) is taken for the variant.
+    expect(
+      variantOfTitle(
+        'Osprey Farpoint 40 Intel Optimierter Desktop Speicher Kit, ABC12345',
+        'Osprey Farpoint 40 (2026)',
+      ),
+    ).toBeNull()
   })
 
   test('geizhals: working-day texts give no date', async () => {

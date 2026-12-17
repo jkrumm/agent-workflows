@@ -383,7 +383,7 @@ const wordsOf = (text: string): string[] =>
 /**
  * The colour or variant an offer title adds beyond the product name, by string extraction alone: the title is cut at its
  * separators (" - ", ",", "|"; text in brackets is dropped), and in each part the words of the product name, sizes, years and the words that name the
- * kind of product or its audience are dropped; the first part with 1 to 4 words left is the variant, as the title spells it.
+ * kind of product or its audience are dropped; the first part with words left is the variant as the title spells it, and one with more than 4 words left (marketing text) gives null.
  * "Osprey Farpoint 40 - Reiserucksack / Reisetasche Antique Blue 40 l" gives "Antique Blue". null when no part keeps a word.
  */
 export function variantOfTitle(title: string | null, productName: string): string | null {
@@ -398,7 +398,8 @@ export function variantOfTitle(title: string | null, productName: string): strin
       if (kept.at(-1)?.toLowerCase() === word.toLowerCase()) continue
       kept.push(word)
     }
-    if (kept.length > 0 && kept.length <= VARIANT_MAX_WORDS) return kept.join(' ')
+    if (kept.length > VARIANT_MAX_WORDS) return null
+    if (kept.length > 0) return kept.join(' ')
   }
   return null
 }
@@ -465,11 +466,7 @@ export function parseIdealoProduct(html: string, finalUrl: string): ProductPage 
   )
   const topAt = html.search(/class="oopStage-productInfoTopItems/)
   const overview = topAt < 0 ? '' : textOf(html.slice(topAt, elementEnd(html, html.lastIndexOf('<div', topAt), 'div')))
-  const titles = [...list.matchAll(new RegExp(TITLE_PATTERN, 'g'))].map((m) =>
-    decode(m[1]!)
-      .replace(/\u00ad/g, '')
-      .trim(),
-  )
+  const titles = offers.flatMap((o) => (o.title ? [o.title] : []))
   return {
     product: {
       source: 'idealo',
