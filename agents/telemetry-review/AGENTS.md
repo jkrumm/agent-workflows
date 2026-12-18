@@ -34,6 +34,16 @@ you get back.
 
 `clickstack_timeseries` takes `aggFn` values `avg`, `count`, `count_distinct`, `last_value`, `max`, `min`, `quantile`, `sum`, `none` and `increase` (`increase` on metric sources only). A percentile is `aggFn: quantile` with a `level` such as `"0.95"` and a `valueExpression`; a `p95` aggFn is rejected with an enum error.
 
+## A latency percentile
+
+A p95 that moved is a finding only when it holds over complete days and without the two sessions that hold the slowest
+spans. The bundle's span reads are already that: a day the window ends part-way through is left out, and a route that stands
+above or is past the bound carries its `sessionCheck` (the p95 with those sessions removed; a claim that fell is not a
+route to report). When you run your own percentile query, do the same: whole UTC days, and then once more with the two
+slowest `SpanAttributes['session.id']` values excluded; a shift that does not survive both is not a finding. The figure's
+`name` says what it was read over: the span name and the filter (`spans.filter` of the bundle, or the attribute such as
+`SpanAttributes['component']` of your own query), because a p95 over another filter is another number.
+
 ## Evidence
 
 Cite query ids in `evidence`: `q<n>` for a read in the bundle (each section carries its id), `a<n>` for one you ran.
