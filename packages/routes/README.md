@@ -71,7 +71,7 @@ A text model is chosen once, in `src/table/_shared.ts`, as one of four **tiers**
 | `FAST` | Haiku 5.5, effort none | `cheap.title`, `hermes.title`, `hermes.approval`, `hermes.vision`, `digest.items`, `audio.tts.prep`, `audio.tts.summary` (the prep follows the route's wire), the image enhance planner (effort high); `.agent`: `diagram.agent` |
 | `EASY` | Haiku 5.5, effort high | `cheap.summarize` (the iris gist: below high it ignores the 30-word bound), `cheap.extract`, `overview.classify`, `check`, `brain.agent`, `otel.agent`, `research.agent`, `podcast.metadata`, `hermes.brain`, `hermes.compress`, `factory.errandneeded`, `factory.hygiene`, `factory.triage` (the judge; `docs/evals/2026-12-08-factory-triage-case-file.md`) |
 | `QUICK` | Haiku 5.5, effort low (`EASY.call` with the effort changed, so ceiling, rate and fallback are EASY's); `.call` only | `triage` (iris waits on it; `docs/evals/2026-11-20-iris-effort-arms.md`: quality held at low, 2.0 s p50 against 3.4 s; none lost answers) |
-| `HARD` | Sonnet 5.5, effort medium | `factory.plan`, `factory.telemetry` and `factory.throughput` (at effort high, the three overrides; `factory.throughput` is the throughput judge, an agent with a shell over the packet's checkouts; `factory.plan` is an agent with a shell over the project's checkout: the plan steward, `factory.telemetry` an agent with read tools and three ClickStack reads: the telemetry review), `factory.steward` (an agent with a shell over a stalled Issue's checkout and worktree), `factory.errand` (an agent with a shell that tries an Errand's other way first), the factory judge `factory.screen` (it reads the case file), `prose.write`, `llm.read`, `narrative`, the retro agent, the podcast writers' room (`podcast.research`, `.editorial`, `.outline`, `.write`) |
+| `HARD` | Sonnet 5.5, effort medium | `factory.plan`, `factory.telemetry` and `factory.throughput` (at effort high, the three overrides; `factory.throughput` is the throughput judge, an agent with a shell over the packet's checkouts; `factory.plan` is an agent with a shell over the project's checkout: the plan steward, `factory.telemetry` an agent with read tools and three ClickStack reads: the telemetry review), `factory.steward` (an agent with a shell over a stalled Issue's checkout and worktree), `factory.errand` (an agent with a shell that tries an Errand's other way first), the factory judge `factory.screen` (it reads the case file), `prose.write`, `llm.read`, the retro agent, the podcast writers' room (`podcast.research`, `.editorial`, `.outline`, `.write`) |
 | `DECIDE` | `decision-1` (IU decision API), input-priced, no fallback | `decide` |
 
 A tier holds one entry per step kind, `.call` (a single call) and `.agent` (an OpenCode step), each `{ model, effort, rate, fallback }` (a `.call` also its `maxOutputTokens`); the route picks the kind and owns the wire:
@@ -199,13 +199,13 @@ The capability seats (`src/table/cheap.ts`, `decide.ts`); a workflow's seats are
 | Route | agent-gateway seat | Model | Wire |
 |-|-|-|-|
 | `cheap.summarize` | `overview` (CLASSIFY) | claude-haiku-5-5 (high) | anthropic |
-| `cheap.title` | `narrative` (CLASSIFY) | claude-haiku-5-5 (none) | anthropic |
+| `cheap.title` | none | claude-haiku-5-5 (none) | anthropic |
 | `decide` | `DEFAULT_DECISION_MODEL` | decision-1 | iu-decision |
 | `triage` | `triage` (SINGLE_SHOT) | claude-haiku-5-5 (low, since 2026-11-20) | anthropic |
 
 Deliberate differences from the gateway:
 
-- `cheap.summarize` and `cheap.title` run in the gateway as a Haiku 5.5 OpenCode session. As cheap single-shots they use the native Messages wire with the same model. There is no separate title seat there; `narrative` is the closest.
+- `cheap.summarize` and `cheap.title` run in the gateway as a Haiku 5.5 OpenCode session. As cheap single-shots they use the native Messages wire with the same model. There is no separate title seat there.
 - `maxOutputTokens: 16000` is the floor `single-shot.ts` sends for reasoning models.
 - Not ported: the Max-lane fallback (`fallback: sonnet` on Max), `prose_*`, `read_image` and dispatch seats (`otel` is `otel.agent`). They belong to the Claude runtime or to later waves.
 - The `decide` rate is the UE price list from `decision.ts`. The gateway's default `pplx-decider-v1-27b` is served by IU's "Requesty decision compatibility API" (`x-middleware-forwarded-server`, probed 2026-10-29), so `decide` runs `decision-1` (Microsoft; header "Global Sink Sweden Decisions API"): same wire, request shape and 60k-character cap, input-only rate $0.042/M. Its confidences are calibrated by another model; a caller that thresholds on them re-checks the threshold.
