@@ -81,6 +81,9 @@ A model call's caching is its caller's to arrange.
 - Fixed instructions go in `system`, per-request data in the prompt.
 - Stable parts first, cut with `cacheBreaks`; no per-call random value or timestamp ahead of a break.
 - Minimum cacheable prefix: 512 tokens on Claude, 1,024 on OpenAI.
+- A GPT-5.6 or later model (Terra, Luna: every route's fallback) caches only at a breakpoint: the end of the latest user
+  message or one marked in the request. A prefix that ends mid-message reads nothing, so a call that sends `cacheBreaks`
+  gets them on the `iu-openai` wire as `prompt_cache_breakpoint` parts in explicit-only mode.
 - Enforced by `packages/capabilities/src/cache-shape.test.ts` (every `anthropic` route) and usage-tracker's health check
   (calls with long prompts and zero cache reads).
 - An unavoidable exception goes in that test's `EXEMPT` table with its reason.

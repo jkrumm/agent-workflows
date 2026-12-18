@@ -115,7 +115,7 @@ export interface CompleteArgs {
   prompt: string
   /** Pictures that go with the prompt (see `ChatRequest.images`). */
   images?: ChatRequest['images']
-  /** Cache breakpoints in `prompt` (see `ChatRequest.cacheBreaks`); the Messages wire sends them, the others ignore them. */
+  /** Cache breakpoints in `prompt` (see `ChatRequest.cacheBreaks`); the Messages wire and the chat wire's GPT models send them, the others ignore them. */
   cacheBreaks?: number[]
   json?: boolean
   /** The answer's JSON Schema (`toJsonSchema`); goes to the wire as structured output. `completeJson` derives it from its zod `schema`. */

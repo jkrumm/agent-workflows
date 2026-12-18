@@ -19,8 +19,10 @@ const TERRA_RATE = {
 }
 
 // Rates are USD/M tokens; IU's `usage.cost` wins on the wires that send it, the rate prices a call that lacks it.
-// GPT-6 Luna: in 0.10, cached in 0.01, out 0.50 (OpenAI list price; image-gateway `pricing.ts` TEXT_RATES).
-const LUNA_RATE = { inputPerM: 0.1, outputPerM: 0.5, cacheReadPerM: 0.01 }
+// GPT-6 Luna: in 0.10, cached in 0.01, out 0.50 (OpenAI list price; image-gateway `pricing.ts` TEXT_RATES), cache write 0.125
+// (1.25x input, the 30-minute write rate of every GPT-5.6 and later model: developers.openai.com/api/docs/guides/prompt-caching,
+// 2026-12-18; a call that marks a cache breakpoint writes).
+const LUNA_RATE = { inputPerM: 0.1, outputPerM: 0.5, cacheReadPerM: 0.01, cacheWritePerM: 0.125 }
 // The UE price list in the gateway's decision.ts, input only ($0.042/M, output $0).
 const DECISION_RATE = { inputPerM: 0.042, outputPerM: 0 }
 

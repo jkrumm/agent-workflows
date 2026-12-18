@@ -308,11 +308,80 @@ describe('messages wire details', () => {
     expect(iu.requests).toHaveLength(0)
   })
 
-  test('the iu-openai wire ignores cacheBreaks and sends the whole prompt as one user message', async () => {
+  test('the iu-openai wire sends a GPT model its cacheBreaks as text parts, each breakpoint marked, in explicit-only mode', async () => {
     iu.on('chat', () => chatStream('ok', null))
     const prompt = `0123456789abcdefghijklmno${'#'.repeat(15)}`
-    await iuOpenai({ env: env() }).complete({ ...chatRequest, prompt, cacheBreaks: [10, 25] }, never())
-    expect(iu.requests[0]?.body.messages).toEqual([{ role: 'user', content: prompt }])
+    const port = iuOpenai({ env: env() })
+    for (const model of ['gpt-6-x', 'gpt-6.1-y']) {
+      await port.complete({ ...chatRequest, model, prompt, system: 'be brief', cacheBreaks: [10, 25] }, never())
+    }
+    for (const request of iu.requests) {
+      expect(request.body.messages).toEqual([
+        { role: 'system', content: 'be brief' },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: '0123456789', prompt_cache_breakpoint: { mode: 'explicit' } },
+            { type: 'text', text: 'abcdefghijklmno', prompt_cache_breakpoint: { mode: 'explicit' } },
+            { type: 'text', text: '#'.repeat(15) },
+          ],
+        },
+      ])
+      expect(request.body.prompt_cache_options).toEqual({ mode: 'explicit' })
+    }
+  })
+
+  test('the iu-openai wire sends the whole prompt, and no cache options, without cacheBreaks, with pictures or on another model', async () => {
+    iu.on('chat', () => chatStream('ok', null))
+    const prompt = `0123456789abcdefghijklmno${'#'.repeat(15)}`
+    const port = iuOpenai({ env: env() })
+    await port.complete({ ...chatRequest, model: 'gpt-6-x', prompt }, never())
+    await port.complete({ ...chatRequest, model: 'deepseek-x', prompt, cacheBreaks: [10, 25] }, never())
+    await port.complete(
+      {
+        ...chatRequest,
+        model: 'gpt-6-x',
+        prompt,
+        cacheBreaks: [10],
+        images: [{ mime: 'image/png', base64: 'AA' }],
+      },
+      never(),
+    )
+    for (const request of iu.requests.slice(0, 2)) {
+      expect(request.body.messages).toEqual([{ role: 'user', content: prompt }])
+    }
+    expect(iu.requests[2]?.body.messages).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'image_url', image_url: { url: 'data:image/png;base64,AA' } },
+          { type: 'text', text: prompt },
+        ],
+      },
+    ])
+    for (const request of iu.requests) expect(request.body).not.toHaveProperty('prompt_cache_options')
+  })
+
+  test('a cacheBreaks list that does not ascend inside the prompt rejects before anything is sent on the iu-openai wire too', async () => {
+    iu.on('chat', () => chatStream('ok', null))
+    const port = iuOpenai({ env: env() })
+    const request = { ...chatRequest, model: 'gpt-6-x', prompt: 'x'.repeat(40) }
+    await expect(port.complete({ ...request, cacheBreaks: [25, 10] }, never())).rejects.toThrow('ascend')
+    await expect(port.complete({ ...request, cacheBreaks: [10, 20, 30] }, never())).rejects.toThrow('at most 2')
+    expect(iu.requests).toHaveLength(0)
+  })
+
+  test('the iu-openai wire reports the tokens a breakpoint wrote to the cache', async () => {
+    const reported: { tokens: unknown }[] = []
+    iu.on('chat', () =>
+      chatStream('ok', {
+        prompt_tokens: 3000,
+        completion_tokens: 20,
+        prompt_tokens_details: { cached_tokens: 0, cache_write_tokens: 2800 },
+      }),
+    )
+    await iuOpenai({ env: env() }).complete({ ...chatRequest, model: 'gpt-6-x' }, never(), (u) => reported.push(u))
+    expect(reported[0]?.tokens).toEqual({ input: 3000, output: 20, cacheRead: 0, cacheWrite: 2800, reasoning: 0 })
   })
 
   test('effort turns adaptive thinking on and rides in output_config; max_tokens is the request ceiling', async () => {

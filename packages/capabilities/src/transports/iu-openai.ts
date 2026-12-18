@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { splitAtBreaks } from './cache-breaks.ts'
 import { type Env, gatewayConfig } from './config.ts'
 import { gatewayHeaders } from './headers.ts'
 import { Attempt, DEFAULTS, failedResponse, type HttpOptions, requestFailure, withRetries } from './http.ts'
@@ -19,15 +20,20 @@ const count = (value: unknown) => (typeof value === 'number' && Number.isFinite(
 const obj = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
 
-/** `prompt_tokens` includes cached tokens and `completion_tokens` includes reasoning, as the wire reports them. */
+/**
+ * `prompt_tokens` includes cached tokens and writes, and `completion_tokens` includes reasoning, as the wire reports them.
+ * `cache_write_tokens` is the prefix a breakpoint wrote to the cache this call (priced at the rate's `cacheWritePerM`).
+ */
 function readUsage(raw: unknown): { tokens: Tokens; cost: number | null } | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const u = raw as Record<string, unknown>
+  const cacheWrite = count(obj(u.prompt_tokens_details).cache_write_tokens)
   return {
     tokens: {
       input: count(u.prompt_tokens),
       output: count(u.completion_tokens),
       cacheRead: count(obj(u.prompt_tokens_details).cached_tokens),
+      ...(cacheWrite > 0 ? { cacheWrite } : {}),
       reasoning: count(obj(u.completion_tokens_details).reasoning_tokens),
     },
     cost: typeof u.cost === 'number' && Number.isFinite(u.cost) && u.cost >= 0 ? u.cost : null,
@@ -107,24 +113,44 @@ function responseFormat(request: ChatRequest) {
   return jsonSchema || request.json ? { response_format: { type: 'json_object' } } : {}
 }
 
+/**
+ * The models that take explicit cache breakpoints on IU's chat endpoint: the GPT-6 family (probed 2026-12-18 on its two
+ * text models: the prefix was written at the marked part and read on the next calls). GPT-5.6 and later cache only at a
+ * breakpoint: the end of the latest user message, the end of the initial system block when it is 1,024 tokens or more, or
+ * one marked here. A prefix that ends mid-message, such as a fixed rulebook and case file ahead of a per-request tail, reads
+ * nothing without one. A family is added here after a live probe of its models.
+ */
+const takesCacheBreakpoints = (model: string) => model.startsWith('gpt-6')
+
+const EXPLICIT = { mode: 'explicit' } as const
+
+/**
+ * The user turn. With `cacheBreaks` (no pictures, a model that takes them) the prompt goes as text parts cut at the offsets,
+ * each ahead of a breakpoint marked `explicit`, and the request switches the cache to explicit-only: only the marked
+ * prefixes are written, so the per-request tail after the last one is never charged a cache write.
+ */
 function body(request: ChatRequest) {
+  const breaks = !request.images?.length && takesCacheBreakpoints(request.model) ? request.cacheBreaks : undefined
+  const pieces = breaks?.length ? splitAtBreaks(request.prompt, breaks) : null
+  const content = request.images?.length
+    ? [
+        ...request.images.map((image) => ({
+          type: 'image_url',
+          image_url: { url: `data:${image.mime};base64,${image.base64}` },
+        })),
+        { type: 'text', text: request.prompt },
+      ]
+    : pieces
+      ? pieces.map((text, i) => ({
+          type: 'text',
+          text,
+          ...(i < pieces.length - 1 ? { prompt_cache_breakpoint: EXPLICIT } : {}),
+        }))
+      : request.prompt
   return {
     model: request.model,
-    messages: [
-      ...(request.system ? [{ role: 'system', content: request.system }] : []),
-      {
-        role: 'user',
-        content: request.images?.length
-          ? [
-              ...request.images.map((image) => ({
-                type: 'image_url',
-                image_url: { url: `data:${image.mime};base64,${image.base64}` },
-              })),
-              { type: 'text', text: request.prompt },
-            ]
-          : request.prompt,
-      },
-    ],
+    messages: [...(request.system ? [{ role: 'system', content: request.system }] : []), { role: 'user', content }],
+    ...(pieces ? { prompt_cache_options: EXPLICIT } : {}),
     // Reasoning tokens count against this ceiling.
     max_completion_tokens: request.maxOutputTokens,
     ...(request.effort && request.effort !== 'none' ? { reasoning_effort: request.effort } : {}),
