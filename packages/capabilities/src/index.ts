@@ -155,14 +155,6 @@ export {
   REASON_MAX_CHARS,
   strictLine,
 } from './capabilities/one-line.ts'
-export {
-  MAX_PAGE_CHARS,
-  NARRATIVE_LIMITS,
-  NARRATIVE_SECTIONS,
-  type NarrativeComposeInput,
-  type NarrativeComposeOutput,
-  type NarrativeSections,
-} from './capabilities/narrative-compose.ts'
 export type {
   ProseReviewInput as ProseCritiqueInput,
   ProseReviewOutput as ProseCritiqueOutput,

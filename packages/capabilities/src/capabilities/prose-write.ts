@@ -44,9 +44,9 @@ export function voiceGuidePath(env: Env): string {
 }
 
 /**
- * The voice guide text, capped. `required: false` answers "" for a missing or unreadable file (`narrative` can still
- * write a page); `required: true` is a `NOT_CONFIGURED` naming the variable (the writer has nothing honest to do
- * without the voice, and an unreadable file is configuration, not a verdict on the draft).
+ * The voice guide text, capped. `required: false` answers "" for a missing or unreadable file; `required: true` is a
+ * `NOT_CONFIGURED` naming the variable (the writer has nothing honest to do without the voice, and an unreadable file is
+ * configuration, not a verdict on the draft).
  */
 export async function readVoiceGuide(env: Env, required: boolean): Promise<string> {
   const path = voiceGuidePath(env)
