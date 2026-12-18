@@ -25,7 +25,7 @@ import { grantShell, installShell, pruneGrants, type SandboxKind } from './sandb
 type Env = Record<string, string | undefined>
 
 /**
- * The build the host is verified against (README §Measured). A server reporting another version is refused.
+ * The build the host is verified against (README §Measured). A recorded server of ours reporting another version is restarted.
  * `scripts/install-opencode-bin.sh` reads this line to install the same version (README §Pinned build).
  */
 export const OPENCODE_VERSION = '2.6.3'

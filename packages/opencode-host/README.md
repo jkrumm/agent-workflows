@@ -176,7 +176,7 @@ turn's tokens; the gateway's usage rows do.
   (`HOUSEKEEPING_ROUTE`), so they land on a credit pool. Compaction keeps the session's model.
 - **Detached.** The server is its own process group. A host restart (deploy) leaves it and its running sessions
   alone; the next `start()` adopts it after an authenticated `GET /api/info` with the pinned version
-  (`OPENCODE_VERSION`, `2.6.3`; another version is refused) **and** the same launch fingerprint (sha256 of command
+  (`OPENCODE_VERSION`, `2.6.3`; another version is restarted, logged) **and** the same launch fingerprint (sha256 of command
   and env, config included). A drifted server (new routes, rates, key or binary) is restarted, logged.
 - **Pid trust.** The only pid the supervisor signals or adopts is the child it spawned, recorded in `server.json`
   right after the spawn. A recorded child that is alive (its `ps` command line is `serve … --port <port>`) but does

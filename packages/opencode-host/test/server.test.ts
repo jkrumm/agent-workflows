@@ -302,7 +302,7 @@ describe('OpenCodeServer', () => {
     expect(second.pid).toBe(pid)
   })
 
-  test('a server of another version is refused', async () => {
+  test('a spawned server that reports another version than the pin never boots', async () => {
     const { s } = server(scratch(), {
       expectedVersion: '9.9.9',
       bootTimeoutMs: 1_000,
