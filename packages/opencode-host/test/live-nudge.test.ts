@@ -6,7 +6,7 @@ import { createClient, type Message, type OpenCodeHandle, OpenCodeHost, OpenCode
 import { inputId } from '../src/session.ts'
 import { attributionOf } from './attribution.ts'
 
-// Measures, on the real `opencode` 2.0.32 on the cheapest route, what a synthetic input posted WHILE a turn runs does:
+// Measures, on the real pinned `opencode` on the cheapest route, what a synthetic input posted WHILE a turn runs does:
 // is it read within the running turn (it lands between that turn's tool calls, before the turn's idle), or queued as a
 // separate turn after the current one? Run with:
 //   AGW_LIVE=1 secrets-run run --env-file=.env.tpl -- timeout 600 bun test packages/opencode-host/test/live-nudge.test.ts

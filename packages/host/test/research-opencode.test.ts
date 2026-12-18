@@ -14,7 +14,7 @@ import { ToolGate } from '../src/tool-gate/index.ts'
 import { GATE_TOOLS, RESEARCH_TOOLS, researchGrant } from '../src/workflows/research/tools.ts'
 import { memoryToolLedger } from '../src/workflows/research/ledger.ts'
 
-// The research agent on the real `opencode` 2.0.32 against a scripted fake model (no spend): the plugin in their
+// The research agent on the real pinned `opencode` against a scripted fake model (no spend): the plugin in their
 // location reaches the tool gate with the session id, the gate refuses an ungranted tool, and the route (the HARD tier, Sonnet on the
 // Anthropic leg) keeps the wire rules (thinking blocks passed back verbatim, cache reads recorded and priced). Skipped where no opencode is
 // installed (CI runners).

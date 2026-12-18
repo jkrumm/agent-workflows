@@ -16,7 +16,9 @@ const BOUND = Math.max(...CONTEXT_LIMITS)
 // has the room `COMPACTION_BUFFER` is for. Run with:
 //   AGW_LIVE=1 timeout 300 bun test packages/opencode-host/test/live-context-limit.test.ts
 const live = process.env.AGW_LIVE === '1'
-const BIN = join(homedir(), '.local/share/agent-workflows/opencode-bin/current/node_modules/.bin/opencode')
+const BIN =
+  process.env.AGW_OPENCODE_BIN ??
+  join(homedir(), '.local/share/agent-workflows/opencode-bin/current/node_modules/.bin/opencode')
 
 type Seen = { path: string; body: { model?: string; max_tokens?: number; messages?: unknown[]; system?: unknown } }
 

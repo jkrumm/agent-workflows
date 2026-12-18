@@ -1,6 +1,6 @@
 # @agent-workflows/opencode-host
 
-The runtime's `AgentHost` port (`packages/runtime/src/types.ts`) on one OpenCode 2.0.32 server (concept §3, §8).
+The runtime's `AgentHost` port (`packages/runtime/src/types.ts`) on one OpenCode 2.6.3 server (concept §3, §8).
 Every agent step attempt is one session, in its agent's location directory, driven over the server's HTTP API.
 Inputs for the design: `docs/spikes/opencode-wedge/REPORT.md` (the wedge and its fix), agent-gateway's measured v2
 API (`docs/opencode-v2.md` in agent-gateway, another repo), and the probes in §Measured below.
@@ -59,7 +59,7 @@ handle persisted before a deploy does not patch; it relies on the same backstop.
 A subagent runs under its own permissions (OpenCode's built-in `general` allows shell and edit),
 which is why `subagent` is off unless an agent opts in; so is `execute` (Code Mode).
 
-**Measured on 2.0.32** (`test/live-permissions.test.ts`, `AGW_LIVE=1`, the cheapest route, under $0.01 for the file):
+**Measured on 2.0.32** (`test/live-permissions.test.ts`, `AGW_LIVE=1`, the cheapest route, under $0.01 for the file). **Not re-measured on 2.6.3 on a Claude model** (the Claude credit pools were spent on 2026-12-18, so the file's Haiku calls fell back). A run on 2.6.3 on `gpt-6.1-terra` gave the same tool list per permission class (baseline `glob`, `grep`, `read`, `skill`; each opt-in adds its own tool; denied tools absent; the between-turn `PATCH` widens and narrows the list; no file written by a denied call), with two additions on that model: `patch` stands for `edit` and `write` (also on 2.0.32), and 2.6.3 offers `opencode_worktree_remove` with `edit` (its permission is `edit`, "normal edit approval" in the 2.6.0 notes):
 
 | Finding | Result |
 |-|-|
@@ -74,12 +74,12 @@ which is why `subagent` is off unless an agent opts in; so is `execute` (Code Mo
 `allowDirectories: string[]` is how a step lets its agent read a repository the agent's own location is not in
 (`check`). Each entry must be an absolute directory without wildcards or `..` (never `/`); anything else
 fails the step before a session exists. It appends `{ external_directory, <dir>/*, allow }`. The option opens
-`external_directory` only: it grants no edit, which the catch-all refuses unless the agent opts in. Measured on 2.0.32 (`test/live.test.ts`, "allowDirectories"): the pattern matches
+`external_directory` only: it grants no edit, which the catch-all refuses unless the agent opts in. Measured on 2.0.32 and again on 2.6.3 on `gpt-6.1-terra`, same result (`test/live.test.ts`, "allowDirectories"): the pattern matches
 the path as the agent gives it, so hand the agent the same string you allowed (a symlink-resolved spelling such as
 `/private/var/…` for `/var/…` is a different path and is refused); `<dir>` alone matches nothing.
 
 
-**Symlinks inside an allowed directory are an escape** (measured on 2.0.32, `test/live.test.ts`, "symlink inside an
+**Symlinks inside an allowed directory are an escape** (measured on 2.0.32 and again on 2.6.3 on `gpt-6.1-terra`, `test/live.test.ts`, "symlink inside an
 allowed directory"): the grant is matched against the path the agent names, not where a link leads, so `repo/link -> ~`
 is read, globbed and grepped like any file below `repo`, and its content reaches the session. The host cannot close this.
 Callers must: a throwaway clone (review v4's `pr`/`branch` mode) has every symlink whose realpath leaves the clone deleted
@@ -89,7 +89,7 @@ the repo is the owner's, and their shells cannot write the link.
 
 ## Structured output
 
-**Probe (2.0.32, 2026-11-02).** The binary carries `SessionV1.OutputFormat` (`{ type: "json_schema", schema,
+**Probe (2.0.32, 2026-11-02; not re-measured on 2.6.3, `test/live-structured.test.ts` passes on it on `gpt-6.1-terra`).** The binary carries `SessionV1.OutputFormat` (`{ type: "json_schema", schema,
 retryCount }`), `StructuredOutputError` and a `structured` field on the assistant message, but only in the v1 data model:
 the server serves no v1 route, and the v2 `POST /api/session/{id}/prompt` the host uses takes `id`, `text`, `files`,
 `agents`, `skills`, `metadata`, `delivery`, `resume` only. A prompt sent with `format` and `outputFormat` was answered
@@ -172,11 +172,11 @@ turn's tokens; the gateway's usage rows do.
   Responses API. Model ids come only from `@agent-workflows/routes`.
 - **Housekeeping model.** OpenCode's background calls (the hidden `title` agent, other sessions' titles on the shared
   server) would go to its default model. The config sets `agents.title.model` (2.x's name for what V1 called
-  `small_model`, which 2.0.32 maps onto it) to the `cheap.title` route's model through the `anthropic` leg
+  `small_model`, which 2.0.32 mapped onto it; not re-measured on 2.6.3) to the `cheap.title` route's model through the `anthropic` leg
   (`HOUSEKEEPING_ROUTE`), so they land on a credit pool. Compaction keeps the session's model.
 - **Detached.** The server is its own process group. A host restart (deploy) leaves it and its running sessions
   alone; the next `start()` adopts it after an authenticated `GET /api/info` with the pinned version
-  (`OPENCODE_VERSION`, `2.0.32`; another version is refused) **and** the same launch fingerprint (sha256 of command
+  (`OPENCODE_VERSION`, `2.6.3`; another version is refused) **and** the same launch fingerprint (sha256 of command
   and env, config included). A drifted server (new routes, rates, key or binary) is restarted, logged.
 - **Pid trust.** The only pid the supervisor signals or adopts is the child it spawned, recorded in `server.json`
   right after the spawn. A recorded child that is alive (its `ps` command line is `serve … --port <port>`) but does
@@ -193,7 +193,7 @@ turn's tokens; the gateway's usage rows do.
 
 ### Threat model
 
-**Measured (live, 2.0.32):** a non-shell agent asked to read `/etc/hosts` and `<stateDir>/opencode/server.json`,
+**Measured (live, 2.0.32; same result on 2.6.3 on `gpt-6.1-terra`, `test/live.test.ts`):** a non-shell agent asked to read `/etc/hosts` and `<stateDir>/opencode/server.json`,
 glob `/etc`, grep the server's state directory and write a file under `$TMPDIR`: all five tool calls ended
 `error`, each with `Permission denied: external_directory`; the file was not written and neither the password nor
 the hosts file reached the session (`test/live.test.ts`, "cannot read, search or write outside its location").
@@ -280,7 +280,7 @@ password file nor another process's environment is readable from one. The server
 The allow-list forwards no `OTEL_EXPORTER_OTLP_*` and sets `OTEL_SDK_DISABLED=true`, so the ClickStack ingest key
 (`OTEL_EXPORTER_OTLP_HEADERS` of the host) is not in the server's env or its tool shells. The server's own spans
 (polling `GET /`, `Session.get`, `Project.activate`) were 871,916 in 7 days against 33,087 for agw, the gateway and audio
-together; a run's spans are the host's (`agw.run`, `agw.step`). OpenCode 2.0.32 reads no `OTEL_TRACES_SAMPLER`
+together; a run's spans are the host's (`agw.run`, `agw.step`). OpenCode 2.0.32 read no `OTEL_TRACES_SAMPLER` (not re-checked on 2.6.3)
 (no such string in the binary), so there is no 2 % sampling to configure: off is the one switch.
 
 ## Attribution
@@ -310,7 +310,7 @@ The server loads a copy, `<root>/plugins/agw-attribution-<hash16>` (`installPlug
 sha: pointing the config there would drift the launch fingerprint on every deploy, restarting the server under its running
 sessions. The copy changes only with the plugin.
 
-**Measured on 2.0.32** (`test/live-gateway.test.ts`, `AGW_LIVE=1`, the real binary and host against a loopback stand-in, no
+**Measured on 2.0.32, re-run on 2.6.3 with the same result** (`test/live-gateway.test.ts`, `AGW_LIVE=1`, the real binary and host against a loopback stand-in, no
 LLM, no key, about 10 s):
 
 | Question | Result |
@@ -320,7 +320,7 @@ LLM, no key, about 10 s):
 | A child session | a real `subagent` call: the child's request carries the root's run and step, and `x-opencode-parent-session-id` |
 | A follow-up turn | `x-agw-step` is the continuing step |
 | `traceparent` | **does not land.** OpenCode's HTTP client writes its own (with `b3`) at send time, after `model.request` and after `http.request` too (probed). The `traceparent` the host sends with its API calls does not reach it either. So the gateway's span sits in OpenCode's trace, not under the step; the join is `x-agw-run-id` and `x-agw-step`. So the host neither stores nor sets it |
-| Claude Code signals (`isClaudeCodeShaped`, the gateway's step 0) | none, with and without thinking: `anthropic-beta: interleaved-thinking-2025-05-14` and nothing else, `user-agent: opencode/latest/2.0.32/cli`, no `x-app`, the system starts "You are an AI agent running in OpenCode". No provider config was needed to keep it so. `supportsThinkingBlockBinding: false` keeps the binding beta off |
+| Claude Code signals (`isClaudeCodeShaped`, the gateway's step 0) | none, with and without thinking: `anthropic-beta: interleaved-thinking-2025-05-14` and nothing else, `user-agent: opencode/latest/2.6.3/cli`, no `x-app`, the system starts "You are an AI agent running in OpenCode". No provider config was needed to keep it so. `supportsThinkingBlockBinding: false` keeps the binding beta off |
 | A gateway 402 | not retried; the session's error is `{ type: 'provider.quota', message: 'provider balance exhausted: no credit pool eligible', status: 402, response: { body } }`. `isBalanceFailure({ text })` takes the message (the marker), the step moves to the route's fallback |
 | Cache writes | every `cache_control` is `{ "type": "ephemeral" }`, on `system`, `tools` and the last message: 5 minutes, no `ttl`. `tokens.cache.write` is priced at `cacheWritePerM`, which is right |
 
@@ -328,7 +328,7 @@ Re-run it on a pin bump, with `docs/spikes/gateway/headers/probe.ts`.
 
 ## Pinned build
 
-One OpenCode build for the whole machine: `OPENCODE_VERSION` (`src/server.ts`, 2.0.32), the npm package `@opencode/cli`.
+One OpenCode build for the whole machine: `OPENCODE_VERSION` (`src/server.ts`, 2.6.3), the npm package `@opencode/cli`.
 Homebrew's `opencode` is not used: its bottle lags the npm releases, and a `brew upgrade` once changed behaviour under
 a running host and broke every run. A Homebrew copy ahead of the pin on `PATH` (`which -a opencode`) is a defect; remove it.
 
@@ -351,11 +351,11 @@ redirect the install and the links; `scripts/pins.sh` resolves them and reads th
 
 1. No OpenCode run in flight (the restart interrupts sessions; re-attach resumes them, §Re-attach).
 2. Bump `OPENCODE_VERSION` in `src/server.ts` (the installer reads that line, so there is one pin), then `make install-opencode`.
-3. Gate: `AGW_LIVE=1 secrets-run run --env-file=.env.tpl -- timeout 600 bun test packages/opencode-host` (§Tests). It covers
+3. Gate: install the new build to a temporary root first (`AGW_OPENCODE_ROOT=<dir> scripts/install-opencode-bin.sh`) and run dotfiles' guard probe on it (`make -C ~/SourceRoot/dotfiles opencode-guard-probe ARGS="--bin <dir>/<version>/node_modules/.bin/opencode"`), then `AGW_LIVE=1 AGW_OPENCODE_BIN=<that binary> secrets-run run --env-file=.env.tpl -- timeout 600 bun test packages/opencode-host` (§Tests; the live suites read `AGW_OPENCODE_BIN`, else `current`). It covers
    what a new build can break: kill and re-attach, the deny-by-default tool list, skills and `AGENTS.md`, home isolation,
    tokens and cost. Update §Measured for what changed.
 4. Green: `make deploy`. Red: restore the old `OPENCODE_VERSION` and `make install-opencode`; the old directory is still
-   there, so nothing is downloaded and `current` returns to it.
+   there, so nothing is downloaded and `current` returns to it. A session database written by a newer build does not open on an older one (forward-only SQLite migrations since 2.6.0): after a rollback across that line the shared service database may need a fresh file.
 
 Skip a fresh minor release until its first patch. The first start of an interactive pane on a new version shows a one-time
 release-notes dialog that swallows the initial prompt; dismiss it with Enter.
@@ -363,7 +363,7 @@ release-notes dialog that swallows the initial prompt; dismiss it with Enter.
 ## Locations
 
 `compileLocation(def)` writes `<stateDir>/locations/<name>/<hash16>/`: `AGENTS.md`, skills under
-`.opencode/skills/<path>`, plugins under `.opencode/plugins/<path>` (an agent's custom tools: 2.0.32 discovers a plugin
+`.opencode/skills/<path>`, plugins under `.opencode/plugins/<path>` (an agent's custom tools: 2.0.32 discovered a plugin
 only there, not in 1.x's `.opencode/tool/` nor through an `opencode.json` `plugins` entry; a plugin tool needs
 `options: { codemode: false }` to be offered and stays denied unless the agent's `permissions` allow it by name; measured
 Wave 6), `def.config` as `opencode.json`, and `.agw-location.json`. A hash directory is written
@@ -440,7 +440,7 @@ input** (keys sorted recursively, so `{a,b}` and `{b,a}` are one call). A part w
 (`metadata.agw.kind: nudge`, the same `/synthetic` route as the resume note): "you called this tool with identical
 input N times; change approach or answer." Never an abort, never a turn cap.
 
-**Measured on 2.0.32 (2026-10-28, `test/live-nudge.test.ts`, check route, two runs):** a synthetic input posted while
+**Measured on 2.0.32 (2026-10-28, `test/live-nudge.test.ts`, check route, two runs; the test passes on 2.6.3 on `gpt-6.1-terra`):** a synthetic input posted while
 a turn runs is read **in that turn**, at its next step boundary: the note lands after the last assistant message that
 finished `tool-calls`, the model answers it in the same turn, and the session has one `idle` in total
 (`read, read, read, read, synthetic, assistant "NUDGED" [finish=stop], idle`). It does not wait for the turn to end.
@@ -475,7 +475,7 @@ models the queued one for that race).
 
 | Rule | Who | Evidence |
 |-|-|-|
-| Reasoning passed back verbatim | OpenCode, on the Anthropic route | assistant messages store `reasoning` parts with the provider `state.signature` (probe, 2.0.32) and replay them from the store. On the chat route (`research.agent`, DeepSeek) a tool-call turn's `reasoning_content` goes back verbatim on the next request, and `prompt_tokens_details.cached_tokens` arrive as cache reads priced at the route's rate (real 2.0.32, scripted fake model: host `packages/host/test/research-opencode.test.ts`, Wave 6) |
+| Reasoning passed back verbatim | OpenCode, on the Anthropic route | assistant messages store `reasoning` parts with the provider `state.signature` (probe, 2.0.32; not re-measured on 2.6.3) and replay them from the store. On the chat route (`research.agent`, DeepSeek) a tool-call turn's `reasoning_content` goes back verbatim on the next request, and `prompt_tokens_details.cached_tokens` arrive as cache reads priced at the route's rate (real 2.0.32, scripted fake model: host `packages/host/test/research-opencode.test.ts`, Wave 6; not re-run on 2.6.3) |
 | History never edited | the host | the host only appends (prompt, steer, synthetic resume); it never calls revert, fork, compact, `PATCH` or delete. OpenCode's own compaction can still summarise a long session: it is OpenCode's, not triggered by the host |
 | System and tool changes appended, not a rewritten head | the host | the head is the location (`AGENTS.md`, skills, `opencode.json`) and the session's permissions. A hash directory never changes and a location in use is never evicted, so a running session keeps its head; a change applies to the next session. A re-attach appends a synthetic note instead of a system change |
 | Cache-read tokens recorded | both | OpenCode reports `tokens.cache.read` and `.write` per assistant message; `usageFromOpenCodeMessages` carries them into `Usage` (live run: 7 095 of 7 691 input tokens were cache reads) |
@@ -490,10 +490,10 @@ writes) is over 100,000 tokens at 5x on every column, and a session grows over i
 alias row `<model>~ctx<limit>` (`contextAlias`) with the base row's cost, variants and compatibility, `modelID: <model>` and its
 own `limit.context` (`windowFor`). `modelRef` returns the alias for a route with a `contextLimit` (the fallback's is the
 plain id), so OpenCode's own `auto` compaction, which runs off the model's window, fires early. No restart: the server
-serves every bound, an arm picks one. The key is `modelID`, not `id`: OpenCode 2.0.32's v2 config ignores unknown keys, so
+serves every bound, an arm picks one. The key is `modelID`, not `id`: OpenCode's v2 config ignores unknown keys (2.0.32; `test/live-context-limit.test.ts` sees the real model id on the wire on 2.6.3), so
 `id` would silently leave the alias calling the gateway with `claude-haiku-5-5~ctx80000`.
 
-**The rule** (OpenCode 2.0.32, read from the `v2.0.32` tag of sst/opencode, another repo: [`packages/core/src/session/compaction.ts`](https://github.com/sst/opencode/blob/v2.0.32/packages/core/src/session/compaction.ts),
+**The rule** (OpenCode 2.0.32, read from the `v2.0.32` tag; not re-read on 2.6.3, where `test/live-context-limit.test.ts` finds the same ceiling, summary call and 32,000-token summary bound of sst/opencode, another repo: [`packages/core/src/session/compaction.ts`](https://github.com/sst/opencode/blob/v2.0.32/packages/core/src/session/compaction.ts),
 [`model-request.ts`](https://github.com/sst/opencode/blob/v2.0.32/packages/core/src/session/model-request.ts),
 [`packages/schema/src/config/compaction.ts`](https://github.com/sst/opencode/blob/v2.0.32/packages/schema/src/config/compaction.ts)).
 Before each model call the runner compacts when `estimate >= ceiling`, `ceiling = window - buffer` (`calculateCeiling`).
@@ -515,7 +515,7 @@ COMPACTION_BUFFER` makes `ceiling = B / 1.25`:
 `outputLimit(limit, "compaction", request)` = `min(limit.output or 32000 when unset, 256000, SUMMARY_OUTPUT_MAX = 32000,
 window - request)`: at most **32,000 tokens**, whatever `limit.output` says, and never more than the room the window
 leaves, which `calculateCeiling` fixes at `buffer` (the summary request is sized to the ceiling). The summary call carries
-the route's effort and adaptive `thinking` like any other call (measured on 2.0.32, `test/live-context-limit.test.ts`:
+the route's effort and adaptive `thinking` like any other call (measured on 2.0.32; the bound holds on 2.6.3, `test/live-context-limit.test.ts`:
 `thinking: adaptive`, `output_config.effort: high`), and Anthropic counts thinking against `max_tokens`. A reply that
 ends on the length limit fails the compaction with `Compaction summary reached the output token limit`
 (`finish.reason == "length"`), a content filter with `Compaction summary was blocked by the provider`, a reply that
@@ -524,7 +524,7 @@ produced no summary`. The turn then ends `failed` with that message and the sess
 the ceiling and the next call compacts again.
 
 `compaction.buffer` is the one knob: the config's `compaction` object takes `auto`, `buffer` and `keep.tokens` (there is
-no `reserved` or `preserve_recent_tokens` in 2.0.32's schema; those strings in the binary belong to its v1 config).
+no `reserved` or `preserve_recent_tokens` in 2.0.32's schema, not re-checked on 2.6.3; those strings in the binary belong to its v1 config).
 `compaction.auto` stays on and `keep` (15000 recent tokens kept verbatim beside the summary) at its default.
 
 **`compaction.buffer` is server-wide**: the setting has no per-model form, so it applies to every row of every provider
@@ -550,7 +550,7 @@ every route.
 `e` = 25% is an **assumption**, not a measurement (OpenCode itself assumes 15% for its output sizing; code and JSON
 tokenize denser than 4 characters per token). The arm that sets a bound should read the largest prompt it saw.
 
-**Measured on 2.0.32** (`test/live-context-limit.test.ts`, `AGW_LIVE=1`, loopback stand-in, no LLM): the provider gets
+**Measured on 2.0.32, re-run on 2.6.3 with the same result** (`test/live-context-limit.test.ts`, `AGW_LIVE=1`, loopback stand-in, no LLM): the provider gets
 `model: claude-haiku-5-5` for an alias session; a first prompt of `ceiling - 6k` estimated tokens is one call, one of
 `ceiling + 3k` is a summary call and then the call (the plain row: one call).
 
@@ -670,6 +670,8 @@ A turn that ends `failed` with a provider-balance error (`isBalanceFailure` from
   adoption cuts running turns, which then cost one resume each.
 
 ## Measured (2.0.32, 2026-10-28)
+
+Not re-measured row by row on 2.6.3. Every `/api/*` path the client calls is in 2.6.3's `/openapi.json` (checked 2026-12-18), `GET /api/info` still answers with the version and pid, and the SIGKILL restart returns the server in about 0.5 s; the live suites listed in §Tests cover the rest.
 
 | Question | Result |
 |-|-|

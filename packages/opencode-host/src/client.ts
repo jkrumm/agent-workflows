@@ -1,5 +1,5 @@
-// Thin HTTP client over the OpenCode 2.0.32 server API (`opencode serve`). Shapes are the ones measured against the
-// running 2.0.32 server (README §Measured); only the fields the host reads are typed, everything else passes through.
+// Thin HTTP client over the pinned OpenCode server API (`opencode serve`). Shapes are the ones measured against a
+// running 2.0.32 server (README §Measured; every path used here is in 2.6.3's openapi.json); only the fields the host reads are typed, everything else passes through.
 // A response body is never logged: `GET /api/config` echoes the provider key and a message can echo anything.
 
 /** Where the server listens and how to authenticate. HTTP Basic, the username must be `opencode`. */

@@ -28,7 +28,7 @@ type Env = Record<string, string | undefined>
  * The build the host is verified against (README §Measured). A server reporting another version is refused.
  * `scripts/install-opencode-bin.sh` reads this line to install the same version (README §Pinned build).
  */
-export const OPENCODE_VERSION = '2.0.32'
+export const OPENCODE_VERSION = '2.6.3'
 
 export type ServerOptions = {
   /** Default `~/.local/state/agent-workflows`; the server's data lives in `<stateDir>/opencode/`. */
@@ -151,7 +151,7 @@ export function serverEnv(input: { root: string; password: string; config: Recor
     AGW_GATEWAY_TOOL_TOKEN: gateway.token,
     // No OTLP variable is forwarded and the SDK is off: the server's own spans (polling `GET /`, `Session.get`,
     // `Project.activate`) were 871,916 of 7 days against 33,087 for agw, the gateway and audio together. The runs' spans
-    // are the host's; OpenCode 2.0.32 does not read `OTEL_TRACES_SAMPLER`, so there is no sampling to turn on.
+    // are the host's; OpenCode 2.0.32 did not read `OTEL_TRACES_SAMPLER`, so there is no sampling to turn on.
     OTEL_SDK_DISABLED: 'true',
   }
   // The factory's reads for a shell agent: the read-only token and the server's address, never the owner token.

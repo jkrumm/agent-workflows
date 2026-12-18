@@ -8,7 +8,7 @@ import { startFake } from './fake-opencode.ts'
 
 const args = process.argv.slice(2)
 if (args[0] === '--version') {
-  console.log('opencode v2.0.32')
+  console.log('opencode v2.6.3')
   process.exit(0)
 }
 const port = Number(args[args.indexOf('--port') + 1])

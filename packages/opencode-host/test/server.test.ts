@@ -218,7 +218,7 @@ describe('OpenCodeServer', () => {
     expect(s.pid).not.toBe(before)
     expect(s.endpoint().baseUrl).toBe(baseUrl)
     expect(warnings).toContain('opencode server ignored SIGTERM, sending SIGKILL')
-    expect((await createClient(() => s.endpoint()).info()).version).toBe('2.0.32')
+    expect((await createClient(() => s.endpoint()).info()).version).toBe('2.6.3')
   })
 
   test('a crashed server is restarted', async () => {
