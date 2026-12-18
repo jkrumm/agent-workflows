@@ -66,18 +66,29 @@ function estimatedUsage(tee: TeeResult, request: RequestShape): ProviderUsage {
 }
 
 /**
- * An OpenAI Responses block in the chat shape `costFromUsage` prices: its `input_tokens` includes the cached reads, as
- * `prompt_tokens` does, where an Anthropic `input_tokens` excludes them. Any other block is returned as it is.
+ * An OpenAI block in the chat shape `costFromUsage` prices: a Responses block's `input_tokens` includes the cached reads,
+ * as `prompt_tokens` does, where an Anthropic `input_tokens` excludes them. The cache writes of either wire
+ * (`*_details.cache_write_tokens`, also inside the prompt) become `cache_creation_input_tokens`, priced at the rate's
+ * `cacheWritePerM`. Any other block is returned as it is.
  */
 function chatShaped(usage: ReportedUsage | null): ProviderUsage | null {
-  const details: unknown = usage?.input_tokens_details
-  if (usage === null || !isRecord(details) || usage.prompt_tokens !== undefined) return usage
+  if (usage === null) return usage
+  const chat = usage.prompt_tokens !== undefined
+  const details: unknown = chat ? usage.prompt_tokens_details : usage.input_tokens_details
+  if (!isRecord(details)) return usage
+  const written = details.cache_write_tokens
+  const cacheWrite =
+    typeof written === 'number' && usage.cache_creation_input_tokens === undefined
+      ? { cache_creation_input_tokens: written }
+      : {}
+  if (chat) return { ...usage, ...cacheWrite }
   const cached = details.cached_tokens
   return {
     ...(usage.cost === undefined ? {} : { cost: usage.cost }),
     ...(usage.input_tokens === undefined ? {} : { prompt_tokens: usage.input_tokens }),
     ...(usage.output_tokens === undefined ? {} : { completion_tokens: usage.output_tokens }),
     ...(typeof cached === 'number' ? { prompt_tokens_details: { cached_tokens: cached } } : {}),
+    ...cacheWrite,
   }
 }
 
