@@ -47,8 +47,14 @@ const MAX_BREACHED_ROUTES = 10
 const BOUND_MIN_BASELINE_DAYS = 3
 /** The days one span read covers: ClickStack trims an answer over 50,000 characters, and about 200 route-days fill 32,000. */
 const SPAN_CHUNK_DAYS = 7
-/** A last, partial day under this share of a day is left out of the daily reads. */
+/** A last, partial day under this share of a day is left out of the daily count reads (a p95 read leaves out any part day). */
 const MIN_DAY_COVERAGE = 0.25
+/** The attribute of a browser span that names its session; a server span has none. */
+const SESSION = "SpanAttributes['session.id']"
+/** A latency claim is read again without this many sessions: the ones holding the slowest spans of the claim's days. */
+const SLOW_SESSIONS = 2
+/** The routes of one service whose claim is read again without its slow sessions; any further one keeps the claim as read. */
+const MAX_SESSION_CHECKS = 10
 const MAX_PATTERNS = 10
 const MAX_ALERTS_PER_SERVICE = 20
 /** An alert that went into ALERT this many times within its recorded history is flapping: noise, not a fault. */
@@ -137,10 +143,21 @@ export interface Emerging {
   currentCount: number
   baselineCount: number
 }
+export interface SessionCheck {
+  /** the sessions left out: the ones holding the route's slowest spans on the claim's days */
+  without: number
+  /** the route's solid daily p95 with those sessions left out */
+  daily: { day: string; p95Ms: number; spans: number }[]
+  /** every claim made about the route (stands above, past the bound) still holds without them */
+  held: boolean
+}
 export interface SpanRead {
   span: string
   daily: { day: string; p95Ms: number; spans: number }[]
+  /** over complete days only, and already read again without the slowest sessions (`sessionCheck`) */
   standsAbove: boolean
+  /** set for a route that stands above or is past the bound: 'unread' when the re-read failed, the claim then stands as read */
+  sessionCheck?: SessionCheck | 'unread'
 }
 export type Bound = NonNullable<TelemetryReviewRequest['bound']>
 export interface BreachedRoute {
@@ -190,7 +207,8 @@ export interface ServiceRead {
   emerging: { emerging: Emerging[]; disappeared: Emerging[]; q: string } | null
   patterns: { rows: PatternRead[]; q: string } | null
   anonymous: { errorRows: number; withoutEvent: number; share: number; q: string } | null
-  spans: { rows: SpanRead[]; q: string } | null
+  /** `filter`: the SQL every p95 of `rows` was read over, per `SpanName`, complete UTC days only */
+  spans: { rows: SpanRead[]; q: string; filter: string } | null
   /** weekly only: the 10 routes with the most span time (of `trafficFrom`); null when the read failed (or the trigger is probe) */
   routeTime: { rows: RouteTimeRead[]; q: string } | null
   /** the routes past the plan's bound; null when the request states no bound or the read failed */
@@ -444,34 +462,53 @@ function boundFigures(reads: readonly DailyP95[], bound: Bound): { median: numbe
 
 export const boundBreached = (reads: readonly DailyP95[], bound: Bound) => boundFigures(reads, bound) !== null
 
+/** The complete UTC days of a read range, by their start: a percentile cannot be scaled, so a day the range ends part-way through is left out. */
+export function completeDays(range: { fromMs: number; toMs: number }): number[] {
+  const days: number[] = []
+  for (let ts = startOfDay(range.fromMs); ts + DAY_MS <= range.toMs; ts += DAY_MS) days.push(ts)
+  return days
+}
+
+/** A route's solid days as one read per day of `days`: a day with no row (under 20 spans, or none) stands as zero spans. */
+const seriesOf = (daily: SpanRead['daily'], days: readonly string[]): DailyP95[] => {
+  const byDay = new Map(daily.map((d) => [d.day, d]))
+  return days.map((d) => ({ value: byDay.get(d)?.p95Ms ?? 0, spans: byDay.get(d)?.spans ?? 0 }))
+}
+
+/** What a route's daily series claims: it stands above its baseline, and its figures past the bound (null without a claim). */
+const judgeRoute = (series: readonly DailyP95[], bound: Bound | null) => ({
+  standsAbove: p95StandsAbove(series),
+  figures: bound ? boundFigures(series, bound) : null,
+})
+
 /**
  * The solid route-days of the span reads, as each route's daily series and the routes past the bound (none without one).
- * A day with no row (under 20 spans, or none) stands as zero spans, so the last reads are the window's last days, never
- * older ones.
+ * Only complete days count (see `completeDays`), and a day with no row stands as zero spans, so the last reads are the
+ * range's last complete days, never older ones.
  */
 export function parseRouteDays(
   rows: readonly unknown[],
   range: { fromMs: number; toMs: number },
   bound: Bound | null,
 ): { spans: SpanRead[]; breached: BreachedRoute[] } {
-  const days: string[] = []
-  for (let ts = startOfDay(range.fromMs); (range.toMs - ts) / DAY_MS >= MIN_DAY_COVERAGE; ts += DAY_MS)
-    days.push(day(ts))
+  const days = completeDays(range).map(day)
   const byRoute = new Map(parseSpans(rows, '', range.toMs, Number.POSITIVE_INFINITY).map((r) => [r.span, r.daily]))
   const routes = [...byRoute].map(([span, daily]) => {
-    const byDay = new Map(daily.map((d) => [d.day, d]))
-    const series = days.map((d) => ({ value: byDay.get(d)?.p95Ms ?? 0, spans: byDay.get(d)?.spans ?? 0 }))
-    const figures = bound ? boundFigures(series, bound) : null
-    const read: SpanRead = { span, daily: [...byDay.values()], standsAbove: p95StandsAbove(series) }
+    const { standsAbove, figures } = judgeRoute(seriesOf(daily, days), bound)
+    const read: SpanRead = { span, daily, standsAbove }
     return { read, figures }
   })
   const breached = routes
     .flatMap(({ read, figures }) => (figures ? [{ span: read.span, ...figures }] : []))
-    .sort((a, b) => Math.max(...b.last) / b.median - Math.max(...a.last) / a.median)
+    .sort(byOvershoot)
     .slice(0, MAX_BREACHED_ROUTES)
   const spans = routes.map((r) => r.read).sort((a, b) => Number(b.standsAbove) - Number(a.standsAbove))
   return { spans: spans.slice(0, MAX_SPAN_ROWS), breached }
 }
+
+/** The routes furthest past the bound first. */
+const byOvershoot = (a: BreachedRoute, b: BreachedRoute) =>
+  Math.max(...b.last) / b.median - Math.max(...a.last) / a.median
 
 /** The patterns of an `clickstack_event_patterns` answer with daily trends, as reads against the window. */
 export function parsePatterns(
@@ -509,7 +546,7 @@ export function parsePatterns(
     })
 }
 
-/** The per-span, per-day p95 of the span reads' rows (a `quantile` and a `count` per span and day). */
+/** The per-span, per-day p95 of the span reads' rows (a `quantile` and a `count` per span and day), complete days only. */
 export function parseSpans(data: unknown, q: string, toMs: number, keep = MAX_SPAN_ROWS): SpanRead[] {
   const bySpan = new Map<string, { ts: number; p95: number; spans: number }[]>()
   for (const row of rowsOf(data, ['data'])) {
@@ -520,8 +557,8 @@ export function parseSpans(data: unknown, q: string, toMs: number, keep = MAX_SP
     const countKey = Object.keys(r).find((k) => k.startsWith('count'))
     const p95 = p95Key ? num(r[p95Key]) : null
     if (Number.isNaN(ts) || !span || p95 === null) continue
-    const covered = (toMs - ts) / DAY_MS
-    if (covered < MIN_DAY_COVERAGE) continue
+    // a p95 of a day the range ends part-way through says nothing of a day: it is left out, never scaled
+    if (toMs - ts < DAY_MS) continue
     const points = bySpan.get(span) ?? []
     points.push({ ts, p95, spans: countKey ? (num(r[countKey]) ?? 0) : P95_MIN_SPANS })
     bySpan.set(span, points)
@@ -599,6 +636,11 @@ export function parseGitLog(output: string): { lines: number; truncated: boolean
 
 /** Whether a name may stand inside a quoted filter. */
 export const isSafeName = (name: string) => SAFE_NAME.test(name)
+
+/** A span name read from telemetry as a quoted SQL string: backslash and quote escaped. */
+const sqlString = (text: string) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
+/** Whether a text holds no control character, so it may stand in a one-line filter. */
+const isPlainText = (text: string) => [...text].every((c) => c.charCodeAt(0) >= 32)
 
 const matchesService = (alert: Rec, service: string) => {
   const needle = service.toLowerCase()
@@ -804,10 +846,120 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
       rows.push(...rowsOf(answer.data, ['data']))
       ids.push(answer.id)
     }
+    const parsed = parseRouteDays(rows, { fromMs: firstMs, toMs }, bound)
+    const { spans, breached } = await withoutSlowSessions(read, parsed, bound, firstMs, ids)
     const q = ids.join(', ')
-    const { spans, breached } = parseRouteDays(rows, { fromMs: firstMs, toMs }, bound)
-    read.spans = { rows: spans, q }
+    read.spans = { rows: spans, q, filter: routeSpans(read) }
     if (bound) read.bound = { breached, q }
+  }
+  const routeSpans = (read: ServiceRead) => `${serviceSpans(read.name, read.trafficFrom)} AND ${EXCLUDED_SPANS_FILTER}`
+  /** The ids of the sessions holding a route's slowest spans between two instants, or null when they cannot be read or named safely. */
+  async function slowestSessions(base: string, span: string, range: { fromMs: number; toMs: number }, ids: string[]) {
+    const answer = await reader.read(
+      'clickstack_table',
+      {
+        sourceId: trace,
+        select: [{ aggFn: 'max', valueExpression: 'round(Duration / 1e6, 2)', alias: 'slowest' }],
+        where: `${base} AND SpanName = ${sqlString(span)} AND ${SESSION} != ''`,
+        whereLanguage: 'sql',
+        groupBy: `${SESSION} AS session`,
+        orderBy: 'slowest DESC',
+        limit: SLOW_SESSIONS,
+        startTime: new Date(range.fromMs).toISOString(),
+        endTime: new Date(range.toMs - 1).toISOString(),
+      },
+      ['data'],
+    )
+    if (!answer.ok) return null
+    ids.push(answer.id)
+    const sessions = rowsOf(answer.data, ['data']).map((r) => str(rec(r).session))
+    return sessions.every(isSafeName) ? sessions : null
+  }
+  /**
+   * A latency claim (a route that stands above its baseline, or is past the bound) must survive taking out the two sessions
+   * that hold the route's slowest spans on the claim's days: a p95 two sessions moved is those sessions, not the route.
+   * Each flagged route is read again without them; a claim that falls is dropped (the route keeps its `sessionCheck`, so the
+   * agent sees what was removed). A route with no named session (server spans carry none), or a re-read that fails, keeps
+   * its claim as read.
+   */
+  async function withoutSlowSessions(
+    read: ServiceRead,
+    parsed: ReturnType<typeof parseRouteDays>,
+    bound: Bound | null,
+    firstMs: number,
+    ids: string[],
+  ) {
+    const starts = completeDays({ fromMs: firstMs, toMs })
+    const names = starts.map(day)
+    const claimFrom = starts.at(-Math.max(2, bound?.reads ?? 0))
+    const flagged = [
+      ...new Set([
+        ...parsed.breached.map((b) => b.span),
+        ...parsed.spans.filter((s) => s.standsAbove).map((s) => s.span),
+      ]),
+    ].slice(0, MAX_SESSION_CHECKS)
+    if (claimFrom === undefined || flagged.length === 0) return parsed
+    const base = routeSpans(read)
+    const checks = new Map<string, SessionCheck | 'unread'>()
+    const verdicts = new Map<string, ReturnType<typeof judgeRoute>>()
+    for (const span of flagged) {
+      const slow = isPlainText(span)
+        ? await slowestSessions(base, span, { fromMs: claimFrom, toMs: starts.at(-1)! + DAY_MS }, ids)
+        : null
+      if (!slow) {
+        checks.set(span, 'unread')
+        continue
+      }
+      if (slow.length === 0) continue
+      const answer = await reader.read(
+        'clickstack_table',
+        {
+          sourceId: trace,
+          select: [
+            { aggFn: 'quantile', level: '0.95', valueExpression: 'round(Duration / 1e6, 2)', alias: 'quantile' },
+            { aggFn: 'count', alias: 'count' },
+          ],
+          where: `${base} AND SpanName = ${sqlString(span)} AND ${SESSION} NOT IN (${slow.map((s) => `'${s}'`).join(', ')})`,
+          whereLanguage: 'sql',
+          groupBy: 'SpanName, toDate(Timestamp) AS __hdx_time_bucket',
+          having: `count >= ${P95_MIN_SPANS}`,
+          limit: 10_000,
+          startTime: new Date(firstMs).toISOString(),
+          endTime: new Date(starts.at(-1)! + DAY_MS - 1).toISOString(),
+        },
+        ['data'],
+      )
+      if (!answer.ok) {
+        checks.set(span, 'unread')
+        continue
+      }
+      ids.push(answer.id)
+      const daily = parseSpans(rowsOf(answer.data, ['data']), '', toMs, Number.POSITIVE_INFINITY).find(
+        (r) => r.span === span,
+      )?.daily
+      const verdict = judgeRoute(seriesOf(daily ?? [], names), bound)
+      verdicts.set(span, verdict)
+      const was = parsed.spans.find((s) => s.span === span)
+      const held =
+        (!was?.standsAbove || verdict.standsAbove) &&
+        (!parsed.breached.some((b) => b.span === span) || verdict.figures !== null)
+      checks.set(span, { without: slow.length, daily: daily ?? [], held })
+    }
+    const spans = parsed.spans
+      .map((s): SpanRead => {
+        const sessionCheck = checks.get(s.span)
+        if (!sessionCheck) return s
+        return { ...s, standsAbove: s.standsAbove && (verdicts.get(s.span)?.standsAbove ?? true), sessionCheck }
+      })
+      .sort((a, b) => Number(b.standsAbove) - Number(a.standsAbove))
+    const breached = parsed.breached
+      .flatMap((b) => {
+        const verdict = verdicts.get(b.span)
+        if (!verdict) return [b]
+        return verdict.figures ? [{ span: b.span, ...verdict.figures }] : []
+      })
+      .sort(byOvershoot)
+    return { spans, breached }
   }
   for (const { name, health: h, perDay, trafficFrom } of kept) {
     const read: ServiceRead = {

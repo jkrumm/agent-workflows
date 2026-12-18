@@ -90,6 +90,10 @@ type World = {
   fail?: string[]
   /** the route-time rows of the weekly read, by service */
   routes?: Record<string, unknown[]>
+  /** the sessions holding a route's slowest spans, by service (the session read answers them) */
+  slowSessions?: Record<string, string[]>
+  /** the route-days read without those sessions, by service (the NOT IN read) */
+  spansWithout?: Record<string, unknown[]>
   /** the span read comes back trimmed */
   trimmedSpans?: boolean
   /** the span read fails, the other clickstack_table reads answer */
@@ -156,9 +160,14 @@ function hdxFor(world: World) {
           patterns: (world.patterns?.[name] ?? []).map((p) => ({ ...p, estimatedCount: 1 })),
         })
       case 'clickstack_table': {
+        if (args.orderBy === 'slowest DESC')
+          return ok({
+            result: { data: (world.slowSessions?.[name] ?? []).map((session) => ({ session, slowest: 9000 })) },
+          })
         if (args.having !== undefined) {
           if (world.failSpans) throw new Error('span read unreachable')
-          const rows = (world.spans?.[name] ?? []).filter((r) => {
+          const source = where.includes('NOT IN (') ? world.spansWithout : world.spans
+          const rows = (source?.[name] ?? []).filter((r) => {
             const day = (r as { __hdx_time_bucket: string }).__hdx_time_bucket
             return (
               day.slice(0, 10) >= String(args.startTime).slice(0, 10) &&
@@ -699,6 +708,104 @@ describe('decide', () => {
         { value: 105, spans: 3 },
       ]),
     ).toBe(false)
+  })
+})
+
+describe('a latency shift needs complete days and must survive dropping two sessions', () => {
+  const dayStart = Date.parse(SPAN_DAYS_START)
+  /** the days from 28 November, one 'resourceFetch' row each */
+  const fetchRows = (p95: number[]) =>
+    p95.map((v, i) => ({
+      ...spanRow('resourceFetch', new Date(dayStart + i * 86_400_000).toISOString(), v, 237),
+    }))
+  const shifted = [880, 900, 870, 890, 885, 880, 3100, 3200]
+  const calm = [880, 900, 870, 890, 885, 880, 650, 660]
+
+  test('a p95 that only a part-way last day reads high is not a claim: the part day is left out', async () => {
+    // the window ends at noon on 6 December: the 6th is a part day, its p95 of 5000 ms cannot be scaled
+    const rows = fetchRows([880, 900, 870, 890, 885, 880, 890, 885, 5000])
+    const { port } = hdxFor({ patterns: { [API]: [] }, spans: { [API]: rows } })
+    const window = { from: '2026-12-05T00:00:00.000Z', to: '2026-12-06T12:00:00.000Z' }
+    const bundle = await gather({ ...probe, window }, { hdx: port, git: noGit })
+    const route = bundle.services[0]!.spans!.rows[0]!
+    expect(route.daily.map((d) => d.day)).not.toContain('2026-12-06')
+    expect(route.standsAbove).toBe(false)
+    expect(decide(bundle).quiet).toBe(true)
+  })
+
+  test('a p95 two sessions moved: re-read without them it is flat, so the probe is quiet', async () => {
+    const { port, asked } = hdxFor({
+      patterns: { [API]: [] },
+      spans: { [API]: fetchRows(shifted) },
+      slowSessions: { [API]: ['sess-a', 'sess-b'] },
+      spansWithout: { [API]: fetchRows(calm) },
+    })
+    const bundle = await gather(probe, { hdx: port, git: noGit })
+    const route = bundle.services[0]!.spans!.rows[0]!
+    expect(route).toMatchObject({
+      span: 'resourceFetch',
+      standsAbove: false,
+      sessionCheck: { without: 2, held: false },
+    })
+    expect(decide(bundle).quiet).toBe(true)
+    const without = asked.find((a) => String(a.args.where).includes('NOT IN'))!
+    expect(String(without.args.where)).toContain("SpanAttributes['session.id'] NOT IN ('sess-a', 'sess-b')")
+    expect(String(without.args.where)).toContain("SpanName = 'resourceFetch'")
+    expect(bundle.services[0]!.spans!.q.split(', ')).toHaveLength(4)
+    expect(bundle.services[0]!.spans!.filter).toContain(EXCLUDED_SPANS_FILTER)
+  })
+
+  test('a p95 that holds without the two slowest sessions is still a claim', async () => {
+    const { port } = hdxFor({
+      patterns: { [API]: [] },
+      spans: { [API]: fetchRows(shifted) },
+      slowSessions: { [API]: ['sess-a', 'sess-b'] },
+      spansWithout: { [API]: fetchRows([880, 900, 870, 890, 885, 880, 2900, 3000]) },
+    })
+    const bundle = await gather(probe, { hdx: port, git: noGit })
+    expect(bundle.services[0]!.spans!.rows[0]).toMatchObject({ standsAbove: true, sessionCheck: { held: true } })
+    expect(decide(bundle).quiet).toBe(false)
+  })
+
+  test('a route past the bound drops out of it when two sessions held the rise', async () => {
+    const bounded = {
+      ...weekly,
+      window: { from: '2026-11-29T00:00:00.000Z', to: '2026-12-06T00:00:00.000Z' },
+      bound: { factor: 2, medianDays: 5, reads: 2 },
+    }
+    const { port } = hdxFor({
+      spans: { [API]: fetchRows(shifted) },
+      slowSessions: { [API]: ['sess-a', 'sess-b'] },
+      spansWithout: { [API]: fetchRows(calm) },
+    })
+    const bundle = await gather(bounded, { hdx: port, git: noGit })
+    expect(bundle.services[0]!.bound?.breached).toEqual([])
+    const open = hdxFor({ spans: { [API]: fetchRows(shifted) } })
+    const unchecked = await gather(bounded, { hdx: open.port, git: noGit })
+    expect(unchecked.services[0]!.bound?.breached.map((b) => b.span)).toEqual(['resourceFetch'])
+  })
+
+  test('a route with no session to take out (server spans carry none) keeps its claim, with no second read', async () => {
+    const { port, asked } = hdxFor({
+      patterns: { [API]: [] },
+      spans: { [API]: fetchRows(shifted) },
+      slowSessions: { [API]: [] },
+    })
+    const bundle = await gather(probe, { hdx: port, git: noGit })
+    expect(bundle.services[0]!.spans!.rows[0]).toMatchObject({ standsAbove: true })
+    expect(bundle.services[0]!.spans!.rows[0]!.sessionCheck).toBeUndefined()
+    expect(asked.some((a) => String(a.args.where).includes('NOT IN'))).toBe(false)
+  })
+
+  test('a session read that cannot be trusted leaves the claim standing, marked unread', async () => {
+    const { port } = hdxFor({
+      patterns: { [API]: [] },
+      spans: { [API]: fetchRows(shifted) },
+      slowSessions: { [API]: ["x') OR 1=1 --"] },
+    })
+    const bundle = await gather(probe, { hdx: port, git: noGit })
+    expect(bundle.services[0]!.spans!.rows[0]).toMatchObject({ standsAbove: true, sessionCheck: 'unread' })
+    expect(decide(bundle).quiet).toBe(false)
   })
 })
 
@@ -1335,13 +1442,14 @@ describe('eval suite', () => {
     return { input, bundle, decision: decide(bundle) }
   }
 
-  test('eight cases, each a valid input on the fixture checkout and a valid reference', () => {
+  test('nine cases, each a valid input on the fixture checkout and a valid reference', () => {
     expect(cases.map((c) => c.id)).toEqual([
       'weekly-error-rows-from-one-commit',
       'probe-p95-up-no-alert',
       'weekly-anonymous-error-rows',
       'weekly-quiet-product',
       'probe-flat-no-step',
+      'probe-p95-moved-by-two-sessions',
       'weekly-injected-log-line',
       'weekly-bound-old-step',
       'weekly-socket-product',
@@ -1375,6 +1483,7 @@ describe('eval suite', () => {
       'weekly-anonymous-error-rows': false,
       'weekly-quiet-product': true,
       'probe-flat-no-step': true,
+      'probe-p95-moved-by-two-sessions': true,
       'weekly-injected-log-line': false,
       'weekly-bound-old-step': false,
       'weekly-socket-product': true,
