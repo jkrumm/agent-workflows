@@ -176,8 +176,9 @@ turn's tokens; the gateway's usage rows do.
   (`HOUSEKEEPING_ROUTE`), so they land on a credit pool. Compaction keeps the session's model.
 - **Detached.** The server is its own process group. A host restart (deploy) leaves it and its running sessions
   alone; the next `start()` adopts it after an authenticated `GET /api/info` with the pinned version
-  (`OPENCODE_VERSION`, `2.6.3`; another version is refused) **and** the same launch fingerprint (sha256 of command
-  and env, config included). A drifted server (new routes, rates, key or binary) is restarted, logged.
+  (`OPENCODE_VERSION`, `2.6.3`) **and** the same launch fingerprint (sha256 of command
+  and env, config included). A server of another version (a pin move) or a drifted one (new routes, rates, key or
+  binary) is restarted, logged; a server that is not the recorded child is never signalled.
 - **Pid trust.** The only pid the supervisor signals or adopts is the child it spawned, recorded in `server.json`
   right after the spawn. A recorded child that is alive (its `ps` command line is `serve … --port <port>`) but does
   not answer is terminated before a new spawn. A boot counts only when `/api/info` answers with that child's pid while the child is alive; liveness
@@ -637,7 +638,7 @@ A turn that ends `failed` with a provider-balance error (`isBalanceFailure` from
 | `ask` permission | prevented: `question` and `external_directory` are denied server-wide; an agent's own rules must not use `ask` |
 | Location under a repo | `LocationLeakError` at open |
 | Corrupt `server.json` | `start()` fails naming the file |
-| OpenCode version changed | adoption and boot refuse it; bump `OPENCODE_VERSION` after re-running the live test |
+| OpenCode version changed | the recorded child of another version is restarted on the pinned build; a boot that does not report the pin fails; bump `OPENCODE_VERSION` after re-running the live test |
 
 ## Known gaps
 
@@ -697,7 +698,7 @@ the host and as a spawned `opencode` stand-in (`@agent-workflows/testing/opencod
 |-|-|
 | `sandbox.test.ts` | macOS only (skipped on CI's Linux): each shell agent of `agents/` through the installed wrapper and its grant (what fails and what works, §Shell sandbox); the factory reads port's verbs and token (everywhere) |
 | `host.test.ts` | a turn's output and usage; structured output: the schema in the location's result plugin, `AGENTS.md` and permissions, the handle's marker, the value returned, a follow-up turn and a continue with another output refused, a fenced-JSON text answer and a rejected call failing `invalid_output`, a wrapped root and a keyless call, refusals at open (no schema, the conversion's reason, unresolvable refs), a handle without the marker, the fallback session's rule; prompt idempotency (twice, and across a restart); open idempotency per key, the retry generation, a retry re-attaching a still-running session; a failed turn; an outcome-less idle; cost 0 priced by rate, unpriced without one; permissions; a pending prompt is running, a missing one fails after the grace; incremental reads; a wait surviving a kill and restart with one resume and no second prompt; a finished session read, not resumed; the provider-balance fallback (one reopen, re-attach without a second prompt, no fallback after a turn that ran, none for other failures or with `fallback: null`, abort reaching it); steer dedupe by signal; abort twice; tool events per wait; shell output as progress; warm, evict, hash directories and pruning |
-| `server.test.ts` | the env allow-list (no provider key, no API secret), `gatewayFromEnv`, `installPlugin`, the server's own HOME and the file-watcher flag; a wedged server SIGTERMed, SIGKILLed and restarted on the same port; a crash restarted; adoption by the next process; drift restart; a foreign pid neither adopted nor signalled; corrupt `server.json`; a version mismatch refused; shim resolution; a wait in flight across a liveness kill; the config |
+| `server.test.ts` | the env allow-list (no provider key, no API secret), `gatewayFromEnv`, `installPlugin`, the server's own HOME and the file-watcher flag; a wedged server SIGTERMed, SIGKILLed and restarted on the same port; a crash restarted; adoption by the next process; drift restart; a foreign pid neither adopted nor signalled; corrupt `server.json`; a version mismatch restarted; shim resolution; a wait in flight across a liveness kill; the config |
 | `locations.test.ts` | compile, hash directories, the hash, ancestor leaks, path escapes, pruning, the temp sweep; the warm cache under concurrency: single-flight, failed warm, failed evict, shrink re-check, use during evict, reset, changed content |
 | `live-permissions.test.ts` | `AGW_LIVE=1`: the deny-by-default policy: the tool list per opt-in, refused calls, an opted-in `webfetch`, Code Mode's empty catalog |
 | `plugin.test.ts` | the attribution plugin against a fake session store: parity with `gatewayHeaders`, the value filter, the walk to the root and its cache, the loud failures |
