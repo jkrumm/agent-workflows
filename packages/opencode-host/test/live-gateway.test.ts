@@ -14,7 +14,9 @@ import { createClient, type Message, OpenCodeHost, OpenCodeServer } from '../src
 const live = process.env.AGW_LIVE === '1'
 
 const TOKEN = 'dummy-door-token'
-const BIN = join(homedir(), '.local/share/agent-workflows/opencode-bin/current/node_modules/.bin/opencode')
+const BIN =
+  process.env.AGW_OPENCODE_BIN ??
+  join(homedir(), '.local/share/agent-workflows/opencode-bin/current/node_modules/.bin/opencode')
 /** The gateway's 402 of `x-agw-fallback: none`, as `errorResponse` in `packages/gateway/src/proxy.ts` writes it. */
 const GATEWAY_402 = {
   type: 'error',

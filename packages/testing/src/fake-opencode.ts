@@ -307,7 +307,7 @@ export function startFake(options: FakeOptions) {
           : ((await req.json().catch(() => ({}))) as Record<string, unknown>)
       const directory = url.searchParams.get('location[directory]')
 
-      if (path === '/api/info') return json({ version: '2.0.32', pid: process.pid, urls: [], paths: { tmp: '/tmp' } })
+      if (path === '/api/info') return json({ version: '2.6.3', pid: process.pid, urls: [], paths: { tmp: '/tmp' } })
       if (path === '/api/session/active') {
         return json({ data: Object.fromEntries([...running.keys()].map((k) => [k, { type: 'running' }])) })
       }

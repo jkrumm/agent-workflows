@@ -6,7 +6,7 @@ import type { Json, Usage } from '@agent-workflows/runtime'
 import { createClient, type OpenCodeHandle, OpenCodeHost, OpenCodeServer } from '../src/index.ts'
 import { attributionOf } from './attribution.ts'
 
-// The real `opencode` 2.0.32 on `check` (Haiku), one JSON step and a follow-up turn, about $0.002. Run with:
+// The real pinned `opencode` on `check` (Haiku), one JSON step and a follow-up turn, about $0.002. Run with:
 //   AGW_LIVE=1 secrets-run run --env-file=.env.tpl -- timeout 600 bun test packages/opencode-host/test/live-structured.test.ts
 // The step's schema is what `z.toJSONSchema(…, { io: 'input' })` gives for a review-angle-like shape (`$schema`, an
 // enum, a nullable field as `anyOf`, an array of objects, an optional key). The model is told to make one invalid call

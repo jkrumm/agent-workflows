@@ -69,7 +69,7 @@ export function fakeFingerprint(inputs: FingerprintInputs = defaultInputs()): Fi
 export function defaultInputs(): FingerprintInputs {
   return {
     agents: [{ name: 'brain', files: { 'AGENTS.md': '# brain' }, route: 'route-fp-1' }],
-    opencodeVersion: '2.0.32',
+    opencodeVersion: '2.6.3',
   }
 }
 

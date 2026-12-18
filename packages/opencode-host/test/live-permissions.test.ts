@@ -13,7 +13,7 @@ import {
 } from '../src/index.ts'
 import { attributionOf } from './attribution.ts'
 
-// Measures, on the real `opencode` 2.0.32 on the cheapest route, what the deny-by-default session policy
+// Measures, on the real pinned `opencode` on the cheapest route, what the deny-by-default session policy
 // (`sessionPermissions`) lets through: read, glob, grep and skill work; webfetch, websearch, subagent, edit, write,
 // shell and Code Mode `execute` are refused without ending the turn; an agent that opts in to webfetch gets it. Run with:
 //   AGW_LIVE=1 secrets-run run --env-file=.env.tpl -- timeout 900 bun test packages/opencode-host/test/live-permissions.test.ts
