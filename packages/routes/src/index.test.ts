@@ -487,7 +487,6 @@ describe('fallback', () => {
     })
     expect(resolveRoute('triage', {}).fallback).toMatchObject(terraLow)
     for (const id of [
-      'narrative',
       'factory.screen',
       'prose.write',
       'podcast.research',

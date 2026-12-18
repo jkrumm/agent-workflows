@@ -15,7 +15,6 @@ import evalSeats from './table/eval.ts'
 import factory from './table/factory.ts'
 import hermes from './table/hermes.ts'
 import image from './table/image.ts'
-import narrative from './table/narrative.ts'
 import otel from './table/otel.ts'
 import overview from './table/overview.ts'
 import podcast from './table/podcast.ts'
@@ -40,7 +39,6 @@ export const ROUTE_GROUPS: Readonly<Record<string, Readonly<Record<string, Route
   factory,
   hermes,
   image,
-  narrative,
   otel,
   overview,
   podcast,
