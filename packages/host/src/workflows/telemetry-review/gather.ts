@@ -873,7 +873,7 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
     if (!answer.ok) return null
     ids.push(answer.id)
     const sessions = rowsOf(answer.data, ['data']).map((r) => str(rec(r).session))
-    return sessions.every(isSafeName) ? sessions : null
+    return sessions.every((s) => s.length > 0 && s.length <= 200 && isPlainText(s)) ? sessions : null
   }
   /**
    * A latency claim (a route that stands above its baseline, or is past the bound) must survive taking out the two sessions
@@ -919,7 +919,7 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
             { aggFn: 'quantile', level: '0.95', valueExpression: 'round(Duration / 1e6, 2)', alias: 'quantile' },
             { aggFn: 'count', alias: 'count' },
           ],
-          where: `${base} AND SpanName = ${sqlString(span)} AND ${SESSION} NOT IN (${slow.map((s) => `'${s}'`).join(', ')})`,
+          where: `${base} AND SpanName = ${sqlString(span)} AND ${SESSION} NOT IN (${slow.map(sqlString).join(', ')})`,
           whereLanguage: 'sql',
           groupBy: 'SpanName, toDate(Timestamp) AS __hdx_time_bucket',
           having: `count >= ${P95_MIN_SPANS}`,
