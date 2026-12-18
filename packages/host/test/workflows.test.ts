@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
+import { defineWorkflow } from '@agent-workflows/runtime'
 import { z } from 'zod'
 import { createCapabilities, createRegistry } from '@agent-workflows/capabilities'
 import { fakeTransports } from '@agent-workflows/testing/transports'
-import { withOutputType } from '../src/operations.ts'
+import { type HostWorkflow, withOutputType } from '../src/operations.ts'
 import { createFactoryScreen } from '../src/workflows/factory-screen/index.ts'
 import { discoverWorkflowModules } from '../src/workflows/registry.ts'
 import { createCheckWorkflows } from '../src/workflows/check/index.ts'
@@ -437,19 +438,39 @@ describe('run ops', () => {
 })
 
 describe('internal workflows', () => {
+  const probe = (id: string, internal?: true): HostWorkflow => ({
+    workflow: defineWorkflow({
+      id,
+      version: 'v1',
+      input: z.object({}),
+      output: z.object({}),
+      run: async () => ({}),
+    }),
+    ...(internal ? { internal } : {}),
+  })
+
   test('an internal workflow has no HTTP route, no command, no schema entry', async () => {
-    const host = await startTestHost({ prefix: 'wfint' })
+    // The public control proves the filter below can see a workflow's route and command at all.
+    const host = await startTestHost({
+      prefix: 'wfint',
+      extra: [probe('visible.probe'), probe('hidden.probe', true)],
+    })
     try {
       // `agw schema` lists exactly the operations of this document.
       const doc = (await host.host.openapi()) as {
         paths: Record<string, Record<string, { 'x-cli'?: { command: string[] } }>>
       }
       const paths = Object.keys(doc.paths)
-      expect(paths.filter((p) => p.includes('polish'))).toEqual([])
       const commands = Object.values(doc.paths).flatMap((ops) =>
         Object.values(ops).map((op) => op['x-cli']?.command.join(' ')),
       )
-      expect(commands.filter((c) => c?.includes('polish'))).toEqual([])
+      expect(paths.filter((p) => p.includes('visible'))).toEqual(['/workflows/visible/probe'])
+      expect(commands.filter((c) => c?.includes('visible'))).toEqual(['visible probe'])
+      expect(paths.filter((p) => p.includes('hidden'))).toEqual([])
+      expect(commands.filter((c) => c?.includes('hidden'))).toEqual([])
+      // No route answers either: the runtime knows the workflow, the HTTP surface does not.
+      const called = await host.call('/workflows/hidden/probe', { body: {} })
+      expect(called.status).toBe(404)
     } finally {
       await host.close()
     }
