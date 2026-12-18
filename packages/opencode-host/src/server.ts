@@ -25,7 +25,7 @@ import { grantShell, installShell, pruneGrants, type SandboxKind } from './sandb
 type Env = Record<string, string | undefined>
 
 /**
- * The build the host is verified against (README §Measured). A server reporting another version is refused.
+ * The build the host is verified against (README §Measured). The recorded child of another version is restarted; a boot that does not report it fails.
  * `scripts/install-opencode-bin.sh` reads this line to install the same version (README §Pinned build).
  */
 export const OPENCODE_VERSION = '2.6.3'
@@ -434,7 +434,10 @@ export class OpenCodeServer {
     return { command: this.command, env, fingerprint }
   }
 
-  /** A server from an earlier host process on our port, with our password and the pinned version. */
+  /**
+   * A server from an earlier host process on our port, with our password and the pinned version. The recorded child
+   * of another version or another launch fingerprint is terminated (false: the caller spawns); a foreign pid throws.
+   */
   private async adopt(): Promise<boolean> {
     const persisted = this.persisted
     if (!persisted) throw new Error('opencode server state not loaded')
