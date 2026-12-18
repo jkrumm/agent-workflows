@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { splitAtBreaks } from './cache-breaks.ts'
 import { type Env, gatewayConfig } from './config.ts'
 import { gatewayHeaders } from './headers.ts'
 import { Attempt, DEFAULTS, failedResponse, type HttpOptions, readJson, requestFailure, withRetries } from './http.ts'
@@ -89,8 +90,6 @@ function body(request: ChatRequest) {
 }
 
 const EPHEMERAL = { type: 'ephemeral' } as const
-const MAX_CACHE_BREAKS = 2
-
 function userContent(request: ChatRequest) {
   if (request.images?.length) {
     return [
@@ -105,25 +104,12 @@ function userContent(request: ChatRequest) {
 }
 
 function textBlocks(prompt: string, breaks: number[]) {
-  if (breaks.length > MAX_CACHE_BREAKS) {
-    throw new Error(`cacheBreaks takes at most ${MAX_CACHE_BREAKS} offsets, got ${breaks.length}`)
-  }
-  breaks.forEach((offset, i) => {
-    const previous = breaks[i - 1] ?? 0
-    if (!Number.isInteger(offset) || offset <= previous || offset >= prompt.length) {
-      throw new Error(
-        `cacheBreaks must ascend strictly inside the prompt (0 < offset < ${prompt.length}), got ${offset}`,
-      )
-    }
-  })
-  const blocks: { type: 'text'; text: string; cache_control?: typeof EPHEMERAL }[] = []
-  let start = 0
-  for (const offset of breaks) {
-    blocks.push({ type: 'text', text: prompt.slice(start, offset), cache_control: EPHEMERAL })
-    start = offset
-  }
-  blocks.push({ type: 'text', text: prompt.slice(start) })
-  return blocks
+  const pieces = splitAtBreaks(prompt, breaks)
+  return pieces.map((text, i) => ({
+    type: 'text' as const,
+    text,
+    ...(i < breaks.length ? { cache_control: EPHEMERAL } : {}),
+  }))
 }
 
 function toUsage(usage: z.output<typeof usageSchema>, model: string): AttemptUsage {

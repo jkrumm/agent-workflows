@@ -257,6 +257,28 @@ describe('factory.triage: the case file ordered stable first', () => {
     expect(two.prompt).not.toBe(one.prompt)
   })
 
+  test('the static prefix of two Issues is the system rules and the case up to the last breakpoint: the same bytes, 1,024 tokens or more', () => {
+    const prefix = ({ prompt, cacheBreaks }: ReturnType<typeof build>) =>
+      FACTORY_TRIAGE_SYSTEM + prompt.slice(0, cacheBreaks.at(-1))
+    const one = build({ case: fullCase })
+    const two = build(
+      {
+        mode: 'amend',
+        signal: { title: 'Another signal', text: 'words', source: 'alert', kind: 'alert', origin: 'agent' },
+        issue: undefined,
+        case: { ...fullCase, issue: { text: 'other' }, ownerNotes: [{ at: '', text: 'another note' }] },
+      },
+      OTHER_NONCE,
+    )
+    expect(prefix(two)).toBe(prefix(one))
+    // The provider's smallest cacheable prefix is 1,024 tokens; four characters a token is the generous reading.
+    expect(prefix(one).length).toBeGreaterThanOrEqual(4_096)
+    // Nothing per request sits ahead of the last breakpoint.
+    for (const text of ['FILED-TEXT', 'FILED-FACTS', 'OWNER-NOTE', 'PLAN-ROWS', 'PRECEDENT-SUBJECT', 'Export', NONCE]) {
+      expect(prefix(one)).not.toContain(text)
+    }
+  })
+
   test('a different open part changes the prompt after the first breakpoint only', () => {
     const one = build({ case: fullCase })
     const two = build({ case: { ...fullCase, open: [{ id: 'issue_41', title: 'New', state: 'queued' }] } })

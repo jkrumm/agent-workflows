@@ -163,8 +163,8 @@ routes guard matches model ids as tokens.
 ## Token effect / cache effect
 
 Prep and summary are single text calls with a fixed system prompt and the input as the user turn. On the `anthropic`
-wire the system prompt is sent as a `cache_control: ephemeral` block; the `iu-openai` fallback sends none and relies on
-the provider's automatic prefix cache. The summary prompt is under the cacheable minimum.
+wire the system prompt is sent as a `cache_control: ephemeral` block; the `iu-openai` fallback sends none (GPT-5.6 and later
+cache only at a breakpoint, and the system prompt alone is under the 1,024-token minimum). The summary prompt is under the cacheable minimum.
 TTS and STT calls are not token-cached. Streamed Gemini usage is wrong upstream (1 token), so streamed audio is billed
 from its duration.
 

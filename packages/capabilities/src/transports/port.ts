@@ -24,7 +24,9 @@ export interface ChatRequest {
   /**
    * Ascending character offsets into `prompt` (each above 0 and below its length, at most two). The Messages wire
    * cuts the prompt into text blocks there and marks the block that ends at each offset `ephemeral` for the prompt
-   * cache. Ignored with `images` and by every other wire, which send the prompt whole.
+   * cache. The chat wire does the same for the GPT models that take explicit breakpoints (`prompt_cache_breakpoint`):
+   * there a prefix ending mid-message reads no cache without one. Ignored with `images` and by every other wire or
+   * model, which send the prompt whole.
    */
   cacheBreaks?: number[]
   effort?: Effort
