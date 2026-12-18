@@ -2,9 +2,6 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import type { Verdict } from '@agent-workflows/runtime'
 import { FakeAgentHost } from '@agent-workflows/testing/agent-host'
 import { freshSchema, testRuntime } from '@agent-workflows/testing/pg'
-import { createNarrative } from '../src/workflows/narrative/index.ts'
-import { CASES_PATH as NARRATIVE_CASES } from '../src/workflows/narrative/module.ts'
-import { NarrativeReference, narrativeScorer } from '../src/workflows/narrative/scorer.ts'
 import { createOverview, OVERVIEW_INPUT } from '../src/workflows/overview/index.ts'
 import { CASES_PATH as OVERVIEW_CASES } from '../src/workflows/overview/module.ts'
 import { OverviewReference, overviewScorer } from '../src/workflows/overview/scorer.ts'
@@ -87,82 +84,6 @@ describe('overview fixture', () => {
       const { runId } = await rt.start(workflow, {}, { purpose: 'build' })
       expect((await rt.wait(runId)).status).toBe('done')
       expect(reads).toBe(1)
-    } finally {
-      await rt.close()
-    }
-  })
-})
-
-describe('narrative fixture', () => {
-  const unusable = async () => {
-    throw new Error('git and transcripts must not be read')
-  }
-  const gather = { projectsDir: '/projects', git: unusable, sessionFiles: unusable, readTail: unusable }
-
-  test('composes from the fixture commits in git-log shape, with no sessions, and the scorer passes a good answer', async () => {
-    const c = caseOf(NARRATIVE_CASES, 'nar-bootstrap-features')
-    const composed: { commitsText: string; commitCount: number; sessionCount: number; sinceUsed: string }[] = []
-    const [narrative, polish] = createNarrative({
-      registry: {
-        call: async (_id: string, input: (typeof composed)[number]) => {
-          composed.push(input)
-          return {
-            changed: true,
-            reason: 'Alerts and a cache.',
-            summary: 'Push alerts and an hourly forecast cache landed.',
-            sections: {
-              whatItIs:
-                'A forecast app with push alerts for severe weather and a cache that survives provider outages.',
-              whereItStands: ['Push alerts are live for opted-in cities.', 'Forecasts are cached for an hour.'],
-              howItGotHere: [{ date: '2026-10-28', text: 'Added opt-in push alerts.' }],
-              openQuestions: [],
-            },
-            model: 'm',
-          }
-        },
-      } as never,
-      gather,
-      now: () => new Date('2026-11-03T10:00:00Z'),
-    }) as [{ workflow: never }, { workflow: never }]
-    const rt = testRuntime({ schema: db.schema, workflows: [narrative.workflow, polish.workflow] })
-    await rt.open()
-    try {
-      const input = c.input('', {})
-      const { runId } = await rt.start(narrative.workflow, input, { purpose: 'eval' })
-      const result = await rt.wait(runId)
-      expect(result.status).toBe('done')
-      expect(composed).toHaveLength(1)
-      expect(composed[0]).toMatchObject({ commitCount: 4, sessionCount: 0 })
-      expect(composed[0]?.commitsText).toMatch(
-        /^f3a91c2 2026-10-28T10:00:00\+00:00 feat: push alerts for severe weather\n/,
-      )
-      const verdict = narrativeScorer.score(input, result.output, ctx(NarrativeReference, c.reference)) as Verdict
-      expect(verdict.pass).toBe(true)
-    } finally {
-      await rt.close()
-    }
-  })
-
-  test('a fixture with no commits answers unchanged without a model call', async () => {
-    const c = caseOf(NARRATIVE_CASES, 'nar-no-commits')
-    const [narrative, polish] = createNarrative({
-      registry: {
-        call: async () => {
-          throw new Error('no model call expected')
-        },
-      },
-      gather,
-    }) as [{ workflow: never }, { workflow: never }]
-    const rt = testRuntime({ schema: db.schema, workflows: [narrative.workflow, polish.workflow] })
-    await rt.open()
-    try {
-      const input = c.input('', {})
-      const { runId } = await rt.start(narrative.workflow, input, { purpose: 'eval' })
-      const result = await rt.wait(runId)
-      expect(result.output).toMatchObject({ changed: false, page: null, inputs: { commits: 0, sessions: 0 } })
-      expect((narrativeScorer.score(input, result.output, ctx(NarrativeReference, c.reference)) as Verdict).pass).toBe(
-        true,
-      )
     } finally {
       await rt.close()
     }
@@ -262,39 +183,6 @@ describe('a fixture is refused unless the run is an eval', () => {
       expect(result.status).toBe('failed')
       expect(result.error?.message).toMatch(REFUSED)
       expect(touched).toEqual([])
-    } finally {
-      await rt.close()
-    }
-  })
-
-  test('narrative: no composer call and no gathering', async () => {
-    const c = caseOf(NARRATIVE_CASES, 'nar-bootstrap-features')
-    let called = 0
-    const [narrative, polish] = createNarrative({
-      registry: {
-        call: async () => {
-          called += 1
-          throw new Error('unreachable')
-        },
-      },
-      gather: {
-        projectsDir: '/projects',
-        git: async () => {
-          called += 1
-          return ''
-        },
-        sessionFiles: async () => [],
-        readTail: async () => '',
-      },
-    }) as [{ workflow: never }, { workflow: never }]
-    const rt = testRuntime({ schema: db.schema, workflows: [narrative.workflow, polish.workflow] })
-    await rt.open()
-    try {
-      const { runId } = await rt.start(narrative.workflow, c.input('', {}), { purpose: 'prod' })
-      const result = await rt.wait(runId)
-      expect(result.status).toBe('failed')
-      expect(result.error?.message).toMatch(REFUSED)
-      expect(called).toBe(0)
     } finally {
       await rt.close()
     }

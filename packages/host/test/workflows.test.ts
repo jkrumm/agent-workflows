@@ -7,7 +7,6 @@ import { withOutputType } from '../src/operations.ts'
 import { createFactoryScreen } from '../src/workflows/factory-screen/index.ts'
 import { discoverWorkflowModules } from '../src/workflows/registry.ts'
 import { createCheckWorkflows } from '../src/workflows/check/index.ts'
-import { createNarrative } from '../src/workflows/narrative/index.ts'
 import { captureLogger, startTestHost, type TestHost, until } from './support.ts'
 
 let t: TestHost
@@ -438,26 +437,19 @@ describe('run ops', () => {
 })
 
 describe('internal workflows', () => {
-  test('narrative-polish is registered as narrative’s child only: no HTTP route, no command, no schema entry', async () => {
-    const registry = createRegistry(createCapabilities({ transports: fakeTransports({}), env: {} }))
-    const narrative = createNarrative({ registry })
-    expect(narrative.find((w) => w.workflow.id === 'narrative-polish')?.internal).toBe(true)
-    const host = await startTestHost({ prefix: 'wfint', extra: narrative })
+  test('an internal workflow has no HTTP route, no command, no schema entry', async () => {
+    const host = await startTestHost({ prefix: 'wfint' })
     try {
       // `agw schema` lists exactly the operations of this document.
       const doc = (await host.host.openapi()) as {
         paths: Record<string, Record<string, { 'x-cli'?: { command: string[] } }>>
       }
       const paths = Object.keys(doc.paths)
-      expect(paths).toContain('/workflows/narrative')
       expect(paths.filter((p) => p.includes('polish'))).toEqual([])
       const commands = Object.values(doc.paths).flatMap((ops) =>
         Object.values(ops).map((op) => op['x-cli']?.command.join(' ')),
       )
-      expect(commands).toContain('narrative')
       expect(commands.filter((c) => c?.includes('polish'))).toEqual([])
-      const response = await host.call('/workflows/narrative-polish', { body: { text: 'x', medium: 'vault' } })
-      expect(response.status).toBe(404)
     } finally {
       await host.close()
     }

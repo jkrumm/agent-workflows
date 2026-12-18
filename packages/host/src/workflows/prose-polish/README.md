@@ -1,7 +1,7 @@
 # Prose polish (Wave 10)
 
 `agw prose-polish "<text>"` (`src/workflows/prose-polish/`): the whole prose pass for callers that have no Claude Code
-session: Hermes, and the `narrative` workflow's polish stage. Agent-gateway's `prose` job, ported. Inside Claude Code the
+session: Hermes. Agent-gateway's `prose` job, ported. Inside Claude Code the
 rewrite stays in the calling session on Max (`/prose`: `agw prose`, the session's rewrite, `agw prose-gate`); this workflow
 is not part of that flow.
 
@@ -26,7 +26,7 @@ together (legacy's sum: an unpriced call counts 0 unless neither was priced, the
   (`writerData`) are shared with `prose`'s `writerBrief` for the session, one definition.
 - **Findings and notes are clamped to what the prompt renders.** The writer lists the first 50 findings and 30 notes and
   counts the rest; the workflow sends exactly those and the number left out, so a long bad draft is never a failed run.
-- `polishDraft` is the steps; the public workflow runs it, and `narrative`'s polish child runs it too.
+- `polishDraft` is the steps; the public workflow runs it.
 - **A content failure is a result, a transport failure is an error.** An empty, truncated, starved or non-finished writer
   answer keeps the original with `reason` (`writer returned empty text`, `writer failed: …`), as legacy's `keptReason`; a
   failed call, an unreadable voice guide or a failed review fails the run, as legacy threw.

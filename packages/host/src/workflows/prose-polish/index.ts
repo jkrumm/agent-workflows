@@ -56,8 +56,7 @@ function costTally() {
  * The polish itself, as steps of the calling run: `prose`'s lint and cross-lab review (the same modules and the
  * `prose.critique` capability), one rewrite on the `prose.write` seat, and the keep gate. A missing voice guide or a
  * failed reviewer or writer call fails the run before a bad page is kept; a writer that answers unusable content keeps
- * the original with the reason. Shared by the public `prose-polish` workflow and `narrative`'s polish child, which
- * reports a failure instead of failing.
+ * the original with the reason.
  */
 export async function polishDraft(
   ctx: Ctx,
@@ -150,7 +149,7 @@ export async function polishDraft(
 }
 
 /**
- * `prose-polish`: the full prose pass for callers with no Claude Code session (Hermes, `narrative`). Inside Claude Code
+ * `prose-polish`: the full prose pass for callers with no Claude Code session (Hermes). Inside Claude Code
  * the rewrite runs in the calling session on Max (`prose` + `prose-gate`) and this workflow is not used.
  */
 export function createProsePolish(deps: PolishDeps): HostWorkflow {
