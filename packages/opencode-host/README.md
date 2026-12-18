@@ -351,7 +351,7 @@ redirect the install and the links; `scripts/pins.sh` resolves them and reads th
 
 1. No OpenCode run in flight (the restart interrupts sessions; re-attach resumes them, §Re-attach).
 2. Bump `OPENCODE_VERSION` in `src/server.ts` (the installer reads that line, so there is one pin), then `make install-opencode`.
-3. Gate: install the new build to a temporary root first (`AGW_OPENCODE_ROOT=<dir> scripts/install-opencode-bin.sh`) and run dotfiles' guard probe on it (`make -C ~/SourceRoot/dotfiles opencode-guard-probe ARGS="--bin <dir>/<version>/node_modules/.bin/opencode"`), then `AGW_LIVE=1 AGW_OPENCODE_BIN=<that binary> secrets-run run --env-file=.env.tpl -- timeout 600 bun test packages/opencode-host` (§Tests; the live suites read `AGW_OPENCODE_BIN`, else `current`). It covers
+3. Gate: install the new build to a temporary root first (`AGW_OPENCODE_ROOT=<dir> scripts/install-opencode-bin.sh`) and run dotfiles' guard probe on it (`make -C ~/SourceRoot/dotfiles opencode-guard-probe ARGS="--bin <dir>/<version>/node_modules/.bin/opencode"`), then `AGW_LIVE=1 AGW_OPENCODE_BIN=<that binary> secrets-run run --env-file=.env.tpl -- timeout 600 bun test packages/opencode-host` (§Tests; the live suites read `AGW_OPENCODE_BIN`, else `opencode` on `PATH`, the shim that execs `current`; only `live-gateway` and `live-context-limit` default to `current` directly). It covers
    what a new build can break: kill and re-attach, the deny-by-default tool list, skills and `AGENTS.md`, home isolation,
    tokens and cost. Update §Measured for what changed.
 4. Green: `make deploy`. Red: restore the old `OPENCODE_VERSION` and `make install-opencode`; the old directory is still
