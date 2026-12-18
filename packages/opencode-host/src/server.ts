@@ -75,10 +75,6 @@ const GRANT_RETENTION_MS = 7 * 24 * 3_600_000
 /** A child process or an adopted server, addressed by pid. */
 type Proc = { pid: number; alive: () => boolean; waitExit: (ms: number) => Promise<boolean> }
 
-class VersionMismatch extends Error {
-  override name = 'VersionMismatch'
-}
-
 class ForeignServer extends Error {
   override name = 'ForeignServer'
 }
@@ -465,12 +461,17 @@ export class OpenCodeServer {
           `${recorded ?? 'no pid'}; it is not ours to adopt or signal: stop it, or remove the file`,
       )
     }
-    if (info.version !== this.expectedVersion) {
-      throw new VersionMismatch(
-        `opencode server on port ${persisted.port} is ${info.version}, need ${this.expectedVersion}`,
-      )
-    }
     const proc = adoptedProc(recorded)
+    if (info.version !== this.expectedVersion) {
+      // Our own child from before a pin move: refusing it failed every OpenCode step until someone killed it by hand.
+      this.logger.warn('opencode server runs another version than the pin; restarting it', {
+        pid: recorded,
+        running: info.version,
+        pinned: this.expectedVersion,
+      })
+      await this.terminate(proc)
+      return false
+    }
     const { fingerprint } = this.launch()
     if (persisted.fingerprint !== fingerprint) {
       // A deploy changed the server's env or config (routes, rates, key, binary): the running server is stale.

@@ -310,6 +310,19 @@ describe('OpenCodeServer', () => {
     expect(await failure(s.start())).toContain('did not answer')
   })
 
+  test('an adopted server of another version than the pin is restarted, logged', async () => {
+    const dir = scratch()
+    const first = server(dir).s
+    await first.start()
+    const pid = first.pid as number
+    await first.close()
+    servers.splice(servers.indexOf(first), 1)
+    const { s, warnings } = server(dir, { expectedVersion: '9.9.9', bootTimeoutMs: 1_000 })
+    expect(await failure(s.start())).toContain('did not answer')
+    expect(alive(pid)).toBe(false)
+    expect(warnings).toContain('opencode server runs another version than the pin; restarting it')
+  })
+
   test('an adopted server whose env or config drifted is restarted, logged', async () => {
     const dir = scratch()
     const first = server(dir).s
