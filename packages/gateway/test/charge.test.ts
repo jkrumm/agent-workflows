@@ -91,6 +91,27 @@ describe('off /anthropic a complete block is priced at the route rate of the req
     expect(charge(responses, 'gpt-6.1-terra').reportedUsd).toBeCloseTo(terraUsd, 12)
   })
 
+  test('cache writes of the chat wire come out of the input and bill at the cache-write rate', () => {
+    const written = {
+      prompt_tokens: 3000,
+      completion_tokens: 200,
+      prompt_tokens_details: { cached_tokens: 0, cache_write_tokens: 2800 },
+    }
+    expect(charge(written, 'gpt-6.1-terra').reportedUsd).toBeCloseTo((200 * 1 + 2800 * 1.25 + 200 * 5) / MTOK, 12)
+  })
+
+  test('cache writes of the Responses wire, beside reads', () => {
+    const responses = {
+      input_tokens: 3000,
+      output_tokens: 200,
+      input_tokens_details: { cached_tokens: 400, cache_write_tokens: 2000 },
+    }
+    expect(charge(responses, 'gpt-6.1-terra').reportedUsd).toBeCloseTo(
+      (600 * 1 + 400 * 0.05 + 2000 * 1.25 + 200 * 5) / MTOK,
+      12,
+    )
+  })
+
   test('the provider cost still wins', () => {
     expect(charge({ ...chat, cost: 0.5 }, 'gpt-6.1-terra').reportedUsd).toBe(0.5)
     expect(charge({ input_tokens: 1, output_tokens: 1, input_tokens_details: {}, cost: 0.25 }, 'x').reportedUsd).toBe(

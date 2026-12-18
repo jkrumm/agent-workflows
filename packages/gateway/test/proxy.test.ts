@@ -1103,6 +1103,26 @@ describe('usage row', () => {
     expect(row?.lane_detail).toMatchObject({ pool: 'iu-api', fallback: 'passthrough' })
   })
 
+  test('OpenAI chat: cache writes leave the input and land in cache_write_5m', async () => {
+    iu.reply(() =>
+      Response.json({
+        model: 'gpt-x',
+        usage: {
+          prompt_tokens: 3000,
+          completion_tokens: 40,
+          prompt_tokens_details: { cached_tokens: 0, cache_write_tokens: 2800 },
+        },
+      }),
+    )
+    const gw = start()
+    await (await gw.call('/openai/v1/chat/completions', jsonBody({ model: 'gpt-x' }))).text()
+    expect(gw.rows().records[0]?.row).toMatchObject({
+      input_tokens: 200,
+      cache_read_tokens: 0,
+      cache_write_5m_tokens: 2800,
+    })
+  })
+
   test('OpenAI Responses JSON, then Gemini, then a wire with no usage', async () => {
     iu.reply(() =>
       Response.json({

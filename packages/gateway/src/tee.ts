@@ -127,12 +127,14 @@ function openAiColumns(usage: Record<string, unknown>): TokenColumns | null {
   const input = count(chat ? usage.prompt_tokens : usage.input_tokens) ?? 0
   const output = count(chat ? usage.completion_tokens : usage.output_tokens) ?? 0
   const cacheRead = nested(usage, chat ? 'prompt_tokens_details' : 'input_tokens_details', 'cached_tokens') ?? 0
+  // GPT-5.6+ report the tokens a request wrote to the cache (billed above input); they sit inside the prompt like reads.
+  const cacheWrite5m = nested(usage, chat ? 'prompt_tokens_details' : 'input_tokens_details', 'cache_write_tokens') ?? 0
   const reasoning = nested(usage, chat ? 'completion_tokens_details' : 'output_tokens_details', 'reasoning_tokens') ?? 0
   return {
-    input: Math.max(0, input - cacheRead),
+    input: Math.max(0, input - cacheRead - cacheWrite5m),
     output: Math.max(0, output - reasoning),
     cacheRead,
-    cacheWrite5m: 0,
+    cacheWrite5m,
     cacheWrite1h: 0,
     reasoning,
   }
