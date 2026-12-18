@@ -5,7 +5,8 @@ import type { Rate, Wire } from './schema.ts'
  * Provider usage as it arrives. The input keys differ in what they count: `input_tokens` is
  * Anthropic's and EXCLUDES cache reads and writes; `prompt_tokens` (OpenAI) and `inputTokens` INCLUDE
  * them. Cache counts: Anthropic `cache_read_input_tokens` / `cache_creation_input_tokens`, OpenAI
- * `prompt_tokens_details.cached_tokens` (OpenAI reports no cache writes).
+ * `prompt_tokens_details.cached_tokens`. OpenAI's `*_details.cache_write_tokens` reach here as
+ * `cache_creation_input_tokens`, mapped by the gateway's `chatShaped`.
  */
 export interface ProviderUsage extends Pick<PriceUsage, 'input_tokens_details' | 'units'> {
   /**
