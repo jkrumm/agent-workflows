@@ -33,7 +33,7 @@ retried step prefixes its attempt, `q2.<n>`, like the otel workflow). A failed, 
 | share of error rows with no `event.name` | `clickstack_table` | each service |
 | route time (weekly only): this window's and the comparison window's summed time and calls per route (server spans, or root spans for a service counted by them), the 10 largest kept | `clickstack_table` on the trace source, by `SpanName`, the synthetic-traffic filter | each service |
 | span p95 per day (a probe, and both triggers when the request states `bound`), same spans as route time | `clickstack_table` by `SpanName` and day, days of 20 spans or more, a week a call, the synthetic-traffic filter; complete UTC days only | each service |
-| the same p95 without the two slowest sessions (only a route that stands above its baseline or is past the bound) | `clickstack_table`: the two sessions (`SpanAttributes['session.id']`) holding the route's slowest spans on the claim's days, then its daily p95 with them left out | each such route, at most 10 a service |
+| the same p95 without the two slowest sessions (only a route that stands above its baseline or is past the bound) | `clickstack_table`: the two sessions (`SpanAttributes['session.id']`) holding the route's slowest spans on the claim's days, then its daily p95 with them left out | each such route, at most 10 a service, the rest keep their claim as read |
 | alerts | `clickstack_get_alert` (the list, then the detail of each alert whose name, text or tags name the service: fires, flapping) | once, then per match |
 | saved searches | `clickstack_get_saved_search` (the list, matched by name or tags) | once |
 | code | `git log --since window.from --until window.to` on `ref`, at most 200 lines (a commit line, a line per path) | once |

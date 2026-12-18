@@ -801,11 +801,24 @@ describe('a latency shift needs complete days and must survive dropping two sess
     const { port } = hdxFor({
       patterns: { [API]: [] },
       spans: { [API]: fetchRows(shifted) },
-      slowSessions: { [API]: ["x') OR 1=1 --"] },
+      slowSessions: { [API]: ['a\nb'] },
     })
     const bundle = await gather(probe, { hdx: port, git: noGit })
     expect(bundle.services[0]!.spans!.rows[0]).toMatchObject({ standsAbove: true, sessionCheck: 'unread' })
     expect(decide(bundle).quiet).toBe(false)
+  })
+
+  test('a session id is quoted, whatever it holds: an underscore passes, a quote is escaped', async () => {
+    const { port, asked } = hdxFor({
+      patterns: { [API]: [] },
+      spans: { [API]: fetchRows(shifted) },
+      slowSessions: { [API]: ['ses_9f2c01', "x') OR 1=1 --"] },
+      spansWithout: { [API]: fetchRows(calm) },
+    })
+    const bundle = await gather(probe, { hdx: port, git: noGit })
+    expect(bundle.services[0]!.spans!.rows[0]).toMatchObject({ standsAbove: false, sessionCheck: { without: 2 } })
+    const where = String(asked.find((a) => String(a.args.where).includes('NOT IN'))!.args.where)
+    expect(where).toContain("NOT IN ('ses_9f2c01', 'x\\') OR 1=1 --')")
   })
 })
 
