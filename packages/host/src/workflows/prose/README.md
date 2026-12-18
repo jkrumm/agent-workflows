@@ -45,7 +45,7 @@ calling Claude Code session on Max, so the platform does the two parts that need
 
 ## Callers without a Claude session
 
-Hermes and the `narrative` workflow have no Claude Code session to rewrite in, and a cheap brain model is not legacy's Opus
+Hermes has no Claude Code session to rewrite in, and a cheap brain model is not legacy's Opus
 writer, so the platform carries the rewrite for them: `agw prose-polish` (`../prose-polish/`) runs this workflow's lint and
 `prose.critique`, one call on the `prose.write` route (the HARD tier on the Anthropic wire) with the writer prompt the brief above
 is built from, and the same keep gate. The `/prose` skill flow for Claude Code is unchanged: the rewrite stays in the

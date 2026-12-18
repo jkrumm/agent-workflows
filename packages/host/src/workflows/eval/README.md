@@ -20,7 +20,6 @@ A module's suite reads its cases from `$AGW_EVAL_DIR/<workflow>/cases.jsonl` unl
 | `digest` | committed | see their READMEs |
 | `factory-steward` | 17 stalls (placeholders), 7 wake, 2 requeue, 5 backoff, 1 drop, 1 errand, 1 none | `recall.<action>` and `precision.<action>` (present only where they mean something, so the run's means are the per-action figures), `correct` |
 | `factory-hygiene` | 3 cases over a committed fixture checkout (`factory-hygiene/eval/fixture`) with planted stale and filler documents and clean controls | `recall`, `anchored`, `precision`, `cleanKept` |
-| `narrative` | 6, a `fixture` of commits, `polish: false` | `changed`, shape, must-mention terms, no removed mechanism as current, no hash or canary, length band, dated entries |
 | `prose-polish` | 8 drafts with planted lint issues | lint recomputed (honest, not worse, fixed), planted phrases gone, must-keep facts, length band |
 | `iris-triage`, `iris-gist` | mined from the journal's Iris calls into `$AGW_EVAL_DIR` (private, not committed): 30 notifications, 13 gists | deterministic language, shape and length checks and the `decide` judge's `faithful`, `headline`, `detail`, `gist` (`iris-triage/README.md`) |
 | `overview` | 6 fleets as a `fixture` | every agent once, answered, recommendation match |

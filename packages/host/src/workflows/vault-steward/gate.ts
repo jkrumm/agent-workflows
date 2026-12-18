@@ -1,4 +1,4 @@
-import { splitFrontmatter } from '../narrative/sections.ts'
+import { splitFrontmatter } from './frontmatter.ts'
 import { keepGate } from '../prose/gate.ts'
 
 /** A rewrite keeps the page's size inside this band: below it information went, above it something was appended. */
