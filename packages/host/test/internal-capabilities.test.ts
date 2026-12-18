@@ -7,8 +7,8 @@ import { ToolGate } from '../src/tool-gate/index.ts'
 import { startTestHost, type TestHost } from './support.ts'
 import { silentLogger } from '@agent-workflows/testing/pg'
 
-// `prose.write` and `narrative.compose` are metered seats whose guards (lint, review, the keep gate) live in their
-// workflows: a door caller must not reach them bare.
+// `prose.write` is a metered seat whose guards (lint, review, the keep gate) live in its workflows: a door caller must
+// not reach it bare.
 
 let t: TestHost
 beforeAll(async () => {
@@ -16,7 +16,7 @@ beforeAll(async () => {
 })
 afterAll(() => t.close())
 
-const INTERNAL = ['prose.write', 'narrative.compose']
+const INTERNAL = ['prose.write']
 
 describe('internal capabilities at the host door', () => {
   test('stay callable in process, through the registry a workflow step uses', () => {
@@ -24,7 +24,7 @@ describe('internal capabilities at the host door', () => {
   })
 
   test('have no HTTP route, with the right bearer', async () => {
-    for (const path of ['/prose/write', '/narrative/compose']) {
+    for (const path of ['/prose/write']) {
       const response = await t.call(path, { body: {} })
       expect(response.status).toBe(404)
     }
@@ -39,13 +39,11 @@ describe('internal capabilities at the host door', () => {
     const paths = Object.keys(doc.paths)
     expect(paths).toContain('/prose/critique')
     expect(paths).not.toContain('/prose/write')
-    expect(paths).not.toContain('/narrative/compose')
     const commands = Object.values(doc.paths).flatMap((item) =>
       Object.values(item).map((op) => op['x-cli'].command.join(' ')),
     )
     expect(commands).not.toContain('prose-write')
-    expect(commands).not.toContain('narrative-compose')
-    expect(JSON.stringify(doc)).not.toMatch(/proseWrite|narrativeCompose/)
+    expect(JSON.stringify(doc)).not.toMatch(/proseWrite/)
   })
 
   test('can never be granted to an agent: the tool gate treats them as unknown', async () => {

@@ -24,6 +24,8 @@ const REPEAT_CHARS = 200
 
 const OUTSIDE_AGW = 'the caller is outside agw code'
 const OWN_WIRE = 'the podcast wire (packages/audio/src/workflows/podcast/iu.ts) sets cache_control itself'
+const NO_CALLER =
+  'no capability calls it: narrative.compose went with its workflow; the route goes in plan row setup-cut-agw-narrative-docs (factory plan)'
 /** `chars` is the longest fixed text any caller of the route sends, measured when the entry was written. */
 const underMinimum = (chars: number, what: string) => `fixed text under the minimum: ${chars} characters (${what})`
 
@@ -45,6 +47,7 @@ const EXEMPT: readonly { route: RouteId; reason: string }[] = [
   { route: 'factory.errandneeded', reason: underMinimum(1_875, "the check's system") },
   { route: 'triage', reason: underMinimum(1_334, "the memo task and output contract in triage's prompt") },
   { route: 'vision.describe', reason: underMinimum(605, "image.read's system and default question") },
+  { route: 'narrative', reason: NO_CALLER },
 ]
 
 interface MessagesBody {
@@ -182,22 +185,6 @@ const DRIVEN: Partial<Record<RouteId, () => Promise<unknown>>> = {
         text: 'Invoice 7',
         instructions: Array.from({ length: 80 }, (_, i) => `Rule ${i}: read field ${i} as printed.`).join('\n'),
         schema: { type: 'object', properties: { number: { type: 'string' } } },
-      },
-      noop,
-    ),
-  narrative: () =>
-    registry().call(
-      'narrative.compose',
-      {
-        project: 'example-app',
-        cwd: '/tmp/example-app',
-        since: null,
-        sinceUsed: '2026-01-01',
-        previousPage: null,
-        commitsText: '',
-        commitCount: 0,
-        sessionsText: '',
-        sessionCount: 0,
       },
       noop,
     ),

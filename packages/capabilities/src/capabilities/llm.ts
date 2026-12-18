@@ -5,7 +5,6 @@ import { createFactoryErrandNeeded } from './factory-errand-needed.ts'
 import { createFactoryScreen } from './factory-screen.ts'
 import { createFactoryTriage } from './factory-triage.ts'
 import { createMeetingRecord } from './meeting-record.ts'
-import { createNarrativeCompose } from './narrative-compose.ts'
 import { createOverviewClassify } from './overview-classify.ts'
 import { createProseReview } from './prose-review.ts'
 import { createProseWrite } from './prose-write.ts'
@@ -25,7 +24,6 @@ export function createLlmCapabilities(deps: LlmDeps) {
     createTriage(deps),
     createProseReview(deps),
     createProseWrite(deps),
-    createNarrativeCompose(deps),
     createOverviewClassify(deps),
     createFactoryTriage(deps),
     createFactoryScreen(deps),

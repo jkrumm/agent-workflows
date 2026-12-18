@@ -32,23 +32,6 @@ const CASES: { file: string; capability: string; inputs: Record<string, unknown>
     capability: 'overview.classify',
     inputs: [{ facts: 'f', agentIds: ['a1'] }],
   },
-  {
-    file: 'capabilities/narrative-compose.ts',
-    capability: 'narrative.compose',
-    inputs: [
-      {
-        project: 'p',
-        cwd: '/c',
-        since: null,
-        sinceUsed: 's',
-        previousPage: null,
-        commitsText: 'c',
-        commitCount: 1,
-        sessionsText: 's',
-        sessionCount: 1,
-      },
-    ],
-  },
   { file: 'image/enhance.ts', capability: 'image.enhance', inputs: [{ brief: 'a red circle on white' }] },
   {
     file: 'capabilities/prose-review.ts',
