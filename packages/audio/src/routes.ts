@@ -14,7 +14,7 @@ import {
 // table's, read by `priceCall` in `usage.ts`. The one price fact the table has no field for, an invoice-verified stamp,
 // is `priceVerified` here (audio-gateway `src/usage.ts` RATES at 568c281: only `audio.stt.openai-4o-mini`).
 
-export type AudioLane = 'gemini' | 'replicate' | 'stt' | 'llm'
+export type AudioLane = 'gemini' | 'replicate' | 'stt' | 'llm' | 'live'
 
 interface LaneSpec {
   lane: AudioLane
@@ -82,6 +82,8 @@ export const AUDIO_LANES = {
   },
   // Whisper answers verbose_json/srt/vtt natively (real segment timing): passed through.
   'audio.stt.openai-legacy': { lane: 'stt' },
+  // GPT-Live sessions (`src/live/`): per-second price, not a lane of the speech and transcription handlers.
+  'audio.live': { lane: 'live' },
 } as const satisfies Partial<Record<RouteId, LaneSpec>>
 
 export type AudioRouteId = keyof typeof AUDIO_LANES

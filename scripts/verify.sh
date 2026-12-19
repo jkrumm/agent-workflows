@@ -203,6 +203,36 @@ done
 [[ "$probe_state" == "done true" ]] || fail "the door's 400 probe run $probe_run is '${probe_state:-unfinished}', not 'done true'"
 ok "door: 401 without a caller token, legacy 400 on a bad body (probe run $probe_run done)"
 
+# 6a. the live routes on the loopback replay (no provider, no spend): a create is 401 without a token; with one and
+# `x-agw-live-loopback: 1` it answers 201 with a session id, its close answers the record, and its door.live run ends
+# done. A real session is not verified here: it needs the provider's Live API through IU (docs/audio-door.md).
+live_status=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' \
+  --data '{}' "$AUDIO_URL/v1/live/sessions") || fail "no answer from the live door"
+[[ "$live_status" == "401" ]] || fail "an unauthenticated live create got $live_status, not 401"
+live_body=$(mktemp "${TMPDIR:-/tmp}/agw-verify-live.XXXXXX") || fail "cannot create a temp file"
+live_headers=$(mktemp "${TMPDIR:-/tmp}/agw-verify-live-headers.XXXXXX") || fail "cannot create a temp file"
+live_status=$(print -r -- "header = \"authorization: Bearer $secret\"" | curl -sS --max-time 30 -K - -o "$live_body" \
+  -D "$live_headers" -w '%{http_code}' -X POST -H 'content-type: application/json' -H 'x-agw-purpose: verify' \
+  -H 'x-agw-live-loopback: 1' --data '{"transport":{"type":"webrtc","sdp":"v=0"}}' "$AUDIO_URL/v1/live/sessions") \
+  || fail "no answer from the live door"
+[[ "$live_status" == "201" ]] || fail "a loopback live create got $live_status, not 201: $(<"$live_body")"
+live_id=$(jq -r '.id // empty' "$live_body")
+live_run=$(awk 'tolower($1) == "agw-run-id:" { gsub("\r", "", $2); print $2 }' "$live_headers")
+rm -f "$live_headers" "$live_body"
+[[ -n "$live_id" && -n "$live_run" ]] || fail "the loopback live create answered no session id or no agw-run-id"
+live_closed=$(print -r -- "header = \"authorization: Bearer $secret\"" | curl -sS --max-time 30 -K - -X POST \
+  "$AUDIO_URL/v1/live/sessions/$live_id/close") || fail "no answer from the live close"
+[[ "$(print -r -- "$live_closed" | jq -r '.status + " " + .reason + " " + (.complete | tostring)')" == "closed client true" ]] \
+  || fail "the loopback live close did not answer a complete record: $live_closed"
+live_state=""
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  live_state=$(journal "select status from \"$SCHEMA\".runs where id = :'id' and workflow = 'door.live' and status in ('done', 'failed')" -v "id=$live_run") || exit 1
+  [[ -n "$live_state" ]] && break
+  sleep 1
+done
+[[ "$live_state" == "done" ]] || fail "the loopback live run $live_run is '${live_state:-unfinished}', not done"
+ok "live door: 401 without a token, a loopback session created and closed (run $live_run done)"
+
 # 6b. usage steps the outbox set aside (argo_error): informational, never a failure (a quarantine from before this
 # deploy must not break every later one), but never silent either.
 quarantined_sql="select (select count(*) from \"$SCHEMA\".steps where argo_error is not null and argo_synced_at is null),

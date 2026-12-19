@@ -35,6 +35,7 @@ export {
   readProcessConfig,
 } from './config.ts'
 export { installLifecycle } from './lifecycle.ts'
+export { type ProcessServer, UPGRADED, type Upgraded } from './upgrade.ts'
 export { startRun } from './operations.ts'
 export {
   createWorkflows,

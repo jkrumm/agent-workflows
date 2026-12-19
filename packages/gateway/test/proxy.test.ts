@@ -1457,6 +1457,7 @@ describe('x-agw-usage: caller', () => {
   test.each([
     '/openai/v1/images/edits',
     '/openai/v1/audio/speech',
+    '/openai/v1/live/sessions',
     '/gemini/v1beta/models/m:generateContent',
     '/replicate/v1/predictions',
   ])('%s is a path agw prices', async (path) => {

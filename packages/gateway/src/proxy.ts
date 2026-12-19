@@ -44,7 +44,13 @@ const MODEL_ID = /^[A-Za-z0-9._:-]+$/
 /** An IU catalog read when it is a GET: a path ending in `/models` or `/models/<one segment>`. */
 const IU_CATALOG = /\/models(?:\/[A-Za-z0-9._:-]+)?$/
 /** The media agw prices itself, per minute, per character or per image. */
-const CALLER_PRICED_PREFIXES = ['/openai/v1/images/', '/openai/v1/audio/', '/gemini/v1beta/', '/replicate/v1/'] as const
+const CALLER_PRICED_PREFIXES = [
+  '/openai/v1/images/',
+  '/openai/v1/audio/',
+  '/openai/v1/live/',
+  '/gemini/v1beta/',
+  '/replicate/v1/',
+] as const
 /** Statuses a credit org's balance or spend-limit refusal can carry; only these are read before they are answered. */
 const REFUSAL_STATUSES: ReadonlySet<number> = new Set([400, 402, 429, 503])
 const REFUSAL_LOG_CHARS = 300

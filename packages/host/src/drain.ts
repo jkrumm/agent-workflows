@@ -24,7 +24,7 @@ export interface DoorDrain {
    * Follows one door request from its arrival until the run its answer names has ended (a door run ends only once its
    * response body did and its usage is journaled). Answers as `answer` does.
    */
-  track(answer: Promise<Response>): Promise<Response>
+  track<T extends Response | symbol>(answer: Promise<T>): Promise<T>
   inFlight(): number
   /** Resolves once nothing is in flight, at the latest after `capMs`: how many ended meanwhile and how many did not. */
   drain(capMs: number): Promise<{ drained: number; cut: number }>
@@ -53,7 +53,8 @@ export function createDoorDrain(options: DoorDrainOptions): DoorDrain {
     track(answer) {
       const done: Promise<void> = answer
         .then((response) => {
-          const runId = response.headers.get(RUN_ID_HEADER)
+          // A symbol is an upgraded WebSocket: its run is the route's own.
+          const runId = typeof response === 'symbol' ? null : response.headers.get(RUN_ID_HEADER)
           return runId ? ended(runId) : undefined
         })
         // The request's own failure is its caller's; here it only ends the count.

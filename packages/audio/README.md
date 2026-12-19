@@ -7,6 +7,8 @@ here. Behaviour is legacy's (audio-gateway `568c281`); the decisions that differ
 
 ## The door
 
+The live-session routes (`/v1/live/sessions`, GPT-Live) are not a lane of these handlers: `src/live/`, documented in `docs/audio-door.md`.
+
 ```ts
 import { audioConfig, createSpeechHandler, createTranscriptionsHandler } from '@agent-workflows/audio'
 

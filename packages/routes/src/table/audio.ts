@@ -16,6 +16,10 @@ import { FAST } from './_shared.ts'
 const PER_1K_CHARS = (usd: number) => ({ kind: 'unit', unit: 'character', usd, per: 1000 }) as const
 const PER_MINUTE = (usd: number) => ({ kind: 'unit', unit: 'second', usd, per: 60 }) as const
 
+// GPT-Live (the door's `/v1/live/sessions`): billed per second of the session, 0.05 USD a minute while it is active and
+// 0.02 standby (developers.openai.com pricing, GPT-Live table, read 2026-12-19; list, not invoice-verified). The door
+// prices a session as active seconds at `usd` plus standby seconds at the `state: standby` tier. Not in the price: the
+// 15 s a WebRTC create bills up front (credited against the running session) and the delegated model's own tokens.
 const routes = {
   // Hermes chat default (the door's default TTS route): one raw call, no prep.
   'audio.tts.gemini-flash-lite': {
@@ -62,6 +66,12 @@ const routes = {
     price: { kind: 'audio-tokens', textInPerM: 1.25, audioInPerM: 1.25, outputPerM: 5 },
   },
   'audio.stt.openai-legacy': { wire: 'iu-openai', model: 'whisper', price: PER_MINUTE(0.006) },
+
+  'audio.live': {
+    wire: 'iu-openai',
+    model: 'gpt-live-1.2',
+    price: { kind: 'unit', unit: 'second', usd: 0.05, per: 60, tiers: [{ match: { state: 'standby' }, usd: 0.02 }] },
+  },
 } satisfies Record<string, RouteEntry>
 
 export default routes
