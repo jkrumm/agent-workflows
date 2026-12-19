@@ -345,8 +345,9 @@ Schema changes in usage-tracker (`migrations/pg`, it owns the `usage` schema):
   admin key skips that org.
 
 **Rows without a gateway row.** A request from caller `agw` with `x-agw-usage: caller` on `/openai/v1/images/`,
-`/openai/v1/audio/`, `/gemini/v1beta/` or `/replicate/v1/` writes no `records` row and no ledger row. These are agw's media
-calls, priced per minute, per character or per image: only agw can price them, so agw writes their row itself. From any
+`/openai/v1/audio/`, `/openai/v1/live/`, `/gemini/v1beta/` or `/replicate/v1/` writes no `records` row and no ledger row.
+These are agw's media calls, priced per minute, per character, per image or per second of a live session: only agw can
+price them, so agw writes their row itself (a live session is the audio door's `door.live` run, `docs/audio-door.md`). From any
 other caller or on any other path the header is ignored and the row is written, so a Claude call always hits the meter
 and no other token can opt out. The other requests without a row are a `count_tokens`, a model catalog read and a 402.
 Every one of them but the 402 still sets the span's response model and usage attributes; `agw.cost.usd` comes only with a

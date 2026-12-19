@@ -15,7 +15,7 @@ import { installTracing } from '../run/index.ts'
 import type { AudioDeps } from '../scope.ts'
 import { doorCallerAuth } from './callers.ts'
 import type { AudioProcessConfig } from './config.ts'
-import { createDoor, type Door, type DoorHandlers, type Fetch } from './door.ts'
+import { createDoor, type Door, type DoorHandlers, type Fetch, type LiveOptions } from './door.ts'
 
 export { type CallerAuth, readDoorTokens } from './callers.ts'
 export { type AudioProcessConfig, loadAudioProcessConfig } from './config.ts'
@@ -29,6 +29,7 @@ export {
   type DoorHandlerDeps,
   type DoorHandlers,
   type Fetch,
+  type LiveOptions,
 } from './door.ts'
 
 /** `src/workflows/<id>/module.ts`: the audio process's own tree, discovered like the host's. */
@@ -60,6 +61,8 @@ export interface AudioProcessOptions {
   audio: Omit<AudioDeps, 'usage'>
   /** Replaces the discovered modules (tests). */
   modules?: readonly DiscoveredModule[]
+  /** The live-session routes (`src/live/`); without it the door serves none. */
+  live?: LiveOptions
 }
 
 /**
@@ -90,6 +93,7 @@ function audioProcess(options: AudioProcessOptions): ProcessDefinition {
         logger,
         ...(options.fetch ? { fetch: options.fetch } : {}),
         ...(options.summaryGraceMs === undefined ? {} : { summaryGraceMs: options.summaryGraceMs }),
+        ...(options.live ? { live: options.live } : {}),
       })
       const deps: AudioWorkflowDeps = {
         registry,
@@ -104,11 +108,20 @@ function audioProcess(options: AudioProcessOptions): ProcessDefinition {
     routes(process) {
       // The audio step runner's spans, on the process's own tracer provider; before `runtime.open` resumes any run.
       const uninstall = installTracing(process.tracing)
-      process.onClose(async () => uninstall())
+      const mounted = door
+      process.onClose(async () => {
+        await mounted?.close()
+        uninstall()
+      })
       runtime = process.runtime
       open = process.isOpen
-      const mounted = door
-      return mounted ? [(request, url) => mounted.route(request, url)] : []
+      return mounted ? [(request, url, server) => mounted.route(request, url, server)] : []
+    },
+    // The sockets the live routes upgrade; the door exists once `workflows` ran, before the server binds.
+    websocket: {
+      open: (ws) => door?.websocket.open?.(ws),
+      message: (ws, message) => door?.websocket.message?.(ws, message),
+      close: (ws, code, reason) => door?.websocket.close?.(ws, code, reason),
     },
   }
 }

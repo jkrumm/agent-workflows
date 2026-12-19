@@ -1,6 +1,14 @@
 // The audio process's entry: `scripts/launch.sh audio` under the LaunchAgent com.jkrumm.agent-workflows-audio.
 import { installLifecycle, processLogger } from '@agent-workflows/host'
-import { type AudioDeps, audioConfig, createSpeechHandler, createTranscriptionsHandler, ffmpegMedia } from './index.ts'
+import {
+  type AudioDeps,
+  audioConfig,
+  audioRoutes,
+  createSpeechHandler,
+  createTranscriptionsHandler,
+  ffmpegMedia,
+} from './index.ts'
+import { gatewayUpstream } from './live/upstream.ts'
 import { bootAudio, type DoorHandlers, loadAudioProcessConfig, readDoorTokens } from './process/index.ts'
 
 const logger = processLogger('audio')
@@ -29,7 +37,12 @@ try {
   version = config.version
   const tokens = readDoorTokens(config.doorTokensFile)
   const { audio, handlers } = lanes(process.env)
-  started = await bootAudio({ config, handlers, tokens, audio })
+  const { transports } = audio.config
+  const live = {
+    upstream: gatewayUpstream({ openaiBase: transports.openaiBase, token: transports.token, fetch }),
+    route: audioRoutes()['audio.live'],
+  }
+  started = await bootAudio({ config, handlers, tokens, audio, live })
 } catch (error) {
   logger.error(`start failed: ${error instanceof Error ? error.message : String(error)}`)
   process.exit(1)

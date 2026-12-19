@@ -5,7 +5,15 @@
 // front of it, and only observes: the handler's usage events land in an in-memory sink the run's one step reads once
 // the handler's work is over (its promise settled and its body ended). Recording never delays the audio and a
 // recording failure never fails the request (logged).
-import { BEARER_CHALLENGE, errorKindOfStatus, type HostWorkflow, RUN_ID_HEADER, startRun } from '@agent-workflows/host'
+import {
+  BEARER_CHALLENGE,
+  errorKindOfStatus,
+  type HostWorkflow,
+  type ProcessServer,
+  RUN_ID_HEADER,
+  startRun,
+  type Upgraded,
+} from '@agent-workflows/host'
 import {
   type Attribution,
   defineWorkflow,
@@ -14,9 +22,18 @@ import {
   type Usage,
   WorkflowError,
 } from '@agent-workflows/runtime'
+import type { WebSocketHandler } from 'bun'
 import { z } from 'zod'
+import { createLiveDoor } from '../live/door.ts'
+import { createLiveManager } from '../live/manager.ts'
+import { loopbackUpstream } from '../live/loopback.ts'
+import { createLiveRecord } from '../live/record.ts'
+import type { LiveUpstream } from '../live/upstream.ts'
+import type { LiveLimits } from '../live/wire.ts'
+import type { AudioRoute } from '../routes.ts'
 import { inStep } from '../run/index.ts'
 import type { CallerAuth } from './callers.ts'
+import { raceAbort } from './race-abort.ts'
 
 export type DoorEndpoint = 'speech' | 'transcriptions'
 
@@ -225,13 +242,6 @@ function attributionOf(endpoint: DoorEndpoint, request: Request, runId: string, 
   }
 }
 
-const raceAbort = <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> =>
-  new Promise<T>((resolve, reject) => {
-    if (signal.aborted) return reject(signal.reason)
-    signal.addEventListener('abort', () => reject(signal.reason), { once: true })
-    promise.then(resolve, reject)
-  })
-
 function usageOf(event: DoorEvent): Usage {
   const unpriced = event.costSource === 'unknown' || event.costUsd === null
   return {
@@ -249,10 +259,24 @@ function usageOf(event: DoorEvent): Usage {
 }
 
 export interface Door {
-  /** The two door workflows: registered with the runtime, never an API route or a CLI command. */
+  /** The door workflows (speech, transcriptions, and live when configured): registered with the runtime, never an API route or a CLI command. */
   workflows: HostWorkflow[]
   /** Answers a door path, `undefined` for any other. */
-  route(request: Request, url: URL): Promise<Response> | undefined
+  route(request: Request, url: URL, server?: ProcessServer): Promise<Response | Upgraded> | undefined
+  /** The handler of the live attach sockets (`route` upgrades them). */
+  websocket: WebSocketHandler<unknown>
+  /** Ends the live session still running (reason `shutdown`) and stops the door's timers. */
+  close(): Promise<void>
+}
+
+/** What the live routes (`/v1/live/sessions`, `src/live/`) are built on; without it the door serves none. */
+export interface LiveOptions {
+  /** The provider side: the gateway's `/openai/v1/live/…` in production. */
+  upstream: LiveUpstream
+  /** The replay a create asks for with `x-agw-live-loopback: 1` (tests). Default: the built-in script. */
+  loopback?: LiveUpstream
+  route: AudioRoute
+  limits?: Partial<LiveLimits>
 }
 
 export interface DoorOptions {
@@ -265,6 +289,7 @@ export interface DoorOptions {
   logger: Logger
   /** How long a finished run waits for a `request` summary not yet recorded. Default: `SUMMARY_GRACE_MS`. */
   summaryGraceMs?: number
+  live?: LiveOptions
 }
 
 export function createDoor(options: DoorOptions): Door {
@@ -426,15 +451,40 @@ export function createDoor(options: DoorOptions): Door {
     return answer
   }
 
+  const live = options.live
+  const liveRecord = live ? createLiveRecord({ runtime: options.runtime, logger }) : undefined
+  const manager =
+    live && liveRecord
+      ? createLiveManager({
+          upstream: live.upstream,
+          loopback: live.loopback ?? loopbackUpstream(),
+          route: live.route,
+          ...(live.limits ? { limits: live.limits } : {}),
+          isOpen: options.isOpen,
+          logger,
+          recorder: liveRecord.recorder,
+        })
+      : undefined
+  const liveDoor =
+    live && manager ? createLiveDoor({ manager, auth, routeId: live.route.id, isOpen: options.isOpen }) : undefined
+
   return {
     workflows: [
       { workflow: workflows.speech, summary: 'One door speech request', internal: true },
       { workflow: workflows.transcriptions, summary: 'One door transcription request', internal: true },
+      ...(liveRecord ? [liveRecord.workflow] : []),
     ],
-    route(request, url) {
+    route(request, url, server) {
+      const answered = liveDoor?.route(request, url, server)
+      if (answered) return answered
       if (request.method !== 'POST') return undefined
       const endpoint = DOOR_PATH.exec(url.pathname)?.[1] as DoorEndpoint | undefined
       return endpoint ? serve(endpoint, request, url.pathname) : undefined
+    },
+    websocket: liveDoor?.websocket ?? { message() {}, open: (ws) => ws.close(1008, 'no WebSocket here') },
+    async close() {
+      await manager?.closeAll('shutdown')
+      manager?.stop()
     },
   }
 }

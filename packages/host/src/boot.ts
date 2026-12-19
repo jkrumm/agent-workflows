@@ -1,3 +1,4 @@
+import type { WebSocketHandler } from 'bun'
 import { createCapabilities, createRegistry } from '@agent-workflows/capabilities'
 import { DEFAULT_CEILING, type RunawayCapOptions, runawayCap, walletGate } from '@agent-workflows/limits'
 import {
@@ -40,7 +41,8 @@ import {
 import { type LearningsStore, pgLearningsStore, withLearnedFacts, withLearningsFingerprint } from './learnings/index.ts'
 import { hostFleet } from './fleet/index.ts'
 import { fleetOperations } from './fleet/operations.ts'
-import { createImageDoor, type ImageDoor, type ImageDoorOptions, type ServerHandle } from './image-door/index.ts'
+import { createImageDoor, type ImageDoor, type ImageDoorOptions } from './image-door/index.ts'
+import { type ProcessServer, UPGRADED, type Upgraded } from './upgrade.ts'
 import { createReviewService, reviewOperations } from './review/index.ts'
 import { gitRunner } from './review/route.ts'
 import { type HostOperation, type HostWorkflow, IDLE_TIMEOUT_S, MAX_REQUEST_BODY_BYTES } from './operations.ts'
@@ -108,6 +110,8 @@ const RUNAWAY_FLOORS = {
 export const hostRunawayCap = (options: Pick<RunawayCapOptions, 'connectionString' | 'schema' | 'logger'>) =>
   runawayCap({ ...options, ceilings: STATIC_CEILINGS, floors: RUNAWAY_FLOORS })
 const SHUTDOWN_GRACE_MS = 5000
+/** The WebSocket handler of a process whose routes upgrade nothing: a socket that somehow opened is closed. */
+const refuseSockets: WebSocketHandler<unknown> = { message() {}, open: (ws) => ws.close(1008, 'no WebSocket here') }
 
 /** Whether `work` ended within `ms`; its rejection is the caller's. */
 async function settledWithin(ms: number, work: Promise<unknown>): Promise<boolean> {
@@ -315,7 +319,11 @@ export interface ProcessRuntime extends ProcessBase {
  * A route served beside the API, ahead of its bearer check: it owns its auth. Answers its requests, `undefined` for
  * the rest (they reach the API). `server` lifts the idle timeout of one request (`ServerHandle.timeout`).
  */
-export type ProcessRoute = (request: Request, url: URL, server: ServerHandle) => Promise<Response> | undefined
+export type ProcessRoute = (
+  request: Request,
+  url: URL,
+  server: ProcessServer,
+) => Promise<Response | Upgraded> | undefined
 
 /**
  * One platform process (concept §8): its name, its workflows, and what it adds to the shared core. The core is the
@@ -346,6 +354,8 @@ export interface ProcessDefinition {
   jobs?(process: ProcessRuntime): { start(): void } | undefined
   /** Built before the server binds. */
   routes?(process: ProcessRuntime): ProcessRoute[]
+  /** The handler of the WebSockets a route upgraded (`ProcessServer.upgrade`); `ws.data` is what the route passed. */
+  websocket?: WebSocketHandler<unknown>
 }
 
 export async function bootProcess(
@@ -527,13 +537,16 @@ export async function bootProcess(
     })
     await host.openapi() // a broken contract fails the start, not the first request
     const routes = definition.routes?.(processRuntime) ?? []
-    const serve = async (request: Request, handle: ServerHandle): Promise<Response> => {
+    const serve = async (request: Request, handle: ProcessServer): Promise<Response | undefined> => {
       if (routes.length > 0) {
         const url = new URL(request.url)
         for (const route of routes) {
           const answer = route(request, url, handle)
           // A door refuses once shutdown began: nothing new to wait for.
-          if (answer) return open ? doors.track(answer) : answer
+          if (answer) {
+            const settled = await (open ? doors.track(answer) : answer)
+            return settled === UPGRADED ? undefined : settled
+          }
         }
       }
       return host.fetch(request)
@@ -546,6 +559,7 @@ export async function bootProcess(
       idleTimeout: IDLE_TIMEOUT_S,
       maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
       fetch: serve,
+      websocket: definition.websocket ?? refuseSockets,
     })
     closers.push(async () => {
       // The listener stays up while door requests finish, so a new request reads a retryable 503, never a refused or a

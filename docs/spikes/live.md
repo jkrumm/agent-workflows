@@ -95,3 +95,7 @@ handle, unverified here: `session.started`, `session.input_transcript.delta`, `s
 ## For the door (plan row ic-live-door)
 
 Its real three-minute session cannot run until change 1. Its WebSocket `attach` relay cannot work until change 2.
+
+Built 2026-12-19 (`docs/audio-door.md` §Live sessions): the door's sideband is the provider's attach socket, so it needs change
+2 for WebRTC too (the recommendation above, "a sideband is not required", gives up the caps and the cost record). Rerun the
+same day: every answer unchanged.

@@ -9,7 +9,7 @@ import { defineWorkflowModule, type RunningHost } from '@agent-workflows/host'
 import { defineWorkflow } from '@agent-workflows/runtime'
 import { z } from 'zod'
 import { freshSchema, inspector, PG_URL, until } from '@agent-workflows/testing/pg'
-import { audioRoutes, createSpeechHandler, createTranscriptionsHandler } from '../src/index.ts'
+import { audioRoutes, createSpeechHandler, createTranscriptionsHandler, loopbackUpstream } from '../src/index.ts'
 import { audioEvent, startFakeGateway, streamBody } from '@agent-workflows/testing/gateway'
 import { fakeMedia, instantClock, silentLog, testConfig } from './support.ts'
 import {
@@ -691,6 +691,86 @@ describe('the audio process', () => {
       await second?.shutdown()
       await first.shutdown()
     }
+  }, 30_000)
+})
+
+describe('live sessions on the process', () => {
+  const LIVE = audioRoutes()['audio.live']
+  const offer = JSON.stringify({ transport: { type: 'webrtc', sdp: 'v=0 offer' } })
+  async function startLive(usage = { seconds: 120, activeSeconds: 90, standbySeconds: 30 }) {
+    const upstream = loopbackUpstream({ usage })
+    const running = await bootAudio({
+      audio: AUDIO,
+      config: config(),
+      handlers: stubHandlers(),
+      tokens: new Map([['hermes', HERMES]]),
+      summaryGraceMs: TEST_GRACE_MS,
+      live: { upstream, route: LIVE, limits: { closeGraceMs: 200 } },
+    })
+    return { ...running, url: `http://127.0.0.1:${running.port}` }
+  }
+
+  test("a session is one door.live run: its cost is the route price over the provider's seconds, and it is in the contract nowhere", async () => {
+    const audio = await startLive()
+    try {
+      const created = await fetch(`${audio.url}/v1/live/sessions`, {
+        method: 'POST',
+        body: offer,
+        headers: bearer(HERMES),
+      })
+      expect(created.status).toBe(201)
+      const runId = created.headers.get('agw-run-id') as string
+      const { id } = (await created.json()) as { id: string }
+      // Running while the session is: the record ends with it.
+      await until(async () => ((await sql.run(runId))?.status === 'running' ? true : undefined), 'the running live run')
+      const closed = await fetch(`${audio.url}/v1/live/sessions/${id}/close`, {
+        method: 'POST',
+        headers: bearer(HERMES),
+      })
+      expect(closed.status).toBe(200)
+      const done = await until(async () => {
+        const row = await sql.run(runId)
+        return row?.status === 'done' ? row : undefined
+      }, 'the live run')
+      expect(done.workflow).toBe('door.live')
+      expect(done.input).toMatchObject({ caller: 'hermes', sessionId: id, transport: 'webrtc', loopback: false })
+      // 90 active seconds at 0.05 USD a minute and 30 standby at 0.02.
+      expect(done.output).toMatchObject({
+        sessionId: id,
+        reason: 'client',
+        seconds: 120,
+        activeSeconds: 90,
+        complete: true,
+      })
+      expect((done.output as { costUsd: number }).costUsd).toBeCloseTo(0.085, 9)
+      const step = await sql.step(runId, 'session')
+      expect(Number(step?.cost)).toBeCloseTo(0.085, 9)
+      const doc = (await (await fetch(`${audio.url}/openapi.json`, { headers: bearer(SECRET) })).json()) as {
+        paths: Record<string, unknown>
+      }
+      expect(Object.keys(doc.paths).filter((path) => path.includes('live'))).toEqual([])
+    } finally {
+      await audio.shutdown()
+    }
+  })
+
+  test('a stopping process ends the session it holds: the run is done with reason shutdown, never left running', async () => {
+    const audio = await startLive()
+    let runId = ''
+    try {
+      const created = await fetch(`${audio.url}/v1/live/sessions`, {
+        method: 'POST',
+        body: offer,
+        headers: bearer(HERMES),
+      })
+      runId = created.headers.get('agw-run-id') as string
+      await created.arrayBuffer()
+    } finally {
+      await audio.shutdown()
+    }
+    const row = await sql.run(runId)
+    expect(row?.status).toBe('done')
+    expect(row?.output).toMatchObject({ reason: 'shutdown' })
   }, 30_000)
 })
 

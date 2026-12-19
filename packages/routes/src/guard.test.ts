@@ -240,6 +240,7 @@ const MEDIA_ROUTES = new Set([
   'audio.stt.openai-4o', // STT
   'audio.stt.openai-4o-mini', // STT
   'audio.stt.openai-legacy', // STT
+  'audio.live', // GPT-Live
   'image.flare', // image generation
   'image.sunburst', // image generation
   'image.cutout.recraft', // Replicate

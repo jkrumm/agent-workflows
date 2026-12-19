@@ -8,6 +8,10 @@ export {
   AUDIO_TUNING_DEFAULTS,
   type Env,
 } from './config.ts'
+export { createLiveManager, LiveError, type LiveManager, type LiveResult } from './live/manager.ts'
+export { loopbackUpstream, LOOPBACK_SCRIPT } from './live/loopback.ts'
+export { gatewayUpstream, type LiveUpstream, UpstreamError } from './live/upstream.ts'
+export { LIVE_LIMITS } from './live/wire.ts'
 export { createSpeechHandler, resolveTtsRoute } from './door/speech.ts'
 export { createTranscriptionsHandler, resolveSttRoute } from './door/transcriptions.ts'
 export {
