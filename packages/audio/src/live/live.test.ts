@@ -312,16 +312,16 @@ describe('the gateway upstream', () => {
   test("a create's abort after the sideband opened leaves the sideband open", async () => {
     const opened: string[] = []
     const serverSide: Array<{ send(data: string): unknown }> = []
-    const upstreamServer = Bun.serve({
+    const upstreamServer = Bun.serve<{ auth: string }>({
       port: 0,
       hostname: '127.0.0.1',
       fetch: (request, bunServer) => {
-        const auth = request.headers.get('authorization')
+        const auth = request.headers.get('authorization') ?? ''
         return bunServer.upgrade(request, { data: { auth } }) ? undefined : new Response('no', { status: 400 })
       },
       websocket: {
         open: (ws) => {
-          opened.push(String((ws.data as { auth: string }).auth))
+          opened.push(ws.data.auth)
           serverSide.push(ws)
         },
         message() {},
