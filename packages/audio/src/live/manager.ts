@@ -470,7 +470,8 @@ export function createLiveManager(options: LiveManagerOptions): LiveManager {
         clearTimeout(timer)
         reject(new LiveError(502, 'upstream_error', why))
       }
-      signal?.addEventListener('abort', () => fail('the caller went away'), { once: true })
+      const gone = () => fail('the caller went away')
+      signal?.addEventListener('abort', gone, { once: true })
       socket.onclose = () => fail('the provider closed the socket before the session started')
       socket.onmessage = (data) => {
         const event = parseEvent(data)
@@ -480,6 +481,7 @@ export function createLiveManager(options: LiveManagerOptions): LiveManager {
         const id = (event['session'] as { id?: unknown } | undefined)?.id
         if (typeof id !== 'string') return fail('session.started carried no session id')
         clearTimeout(timer)
+        signal?.removeEventListener('abort', gone)
         resolve(id)
       }
       socket.send(JSON.stringify({ type: 'session.start', session: config }))
