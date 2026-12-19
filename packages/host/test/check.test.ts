@@ -464,6 +464,20 @@ describe('commands path', () => {
     expect(typecheck?.env?.VITEST_MAX_WORKERS).toBeDefined()
   })
 
+  test.each([
+    ['bun check --no-script', 'typecheck'],
+    ['bun lint --no-script --type-aware --deny-warnings', 'lint'],
+    ['bun fmt --no-script --check', 'format'],
+  ])('%s is the %s step and takes no slot', async (command, name) => {
+    const cwd = repo(false)
+    const { exec, calls } = fakeExec(() => undefined, ['make', 'factory'])
+    const { result } = await run({ exec, input: { cwd, commands: [command] } })
+    const output = result.output as { steps: { name: string }[] }
+    expect(output.steps.map((step) => step.name)).toEqual([name])
+    expect(calls.find((c) => c.argv[2] === command)?.argv).toEqual(['sh', '-c', command])
+    expect(calls.some((c) => c.argv[0] === 'factory')).toBe(false)
+  })
+
   test('no slot within the wait: that step is machine busy, not red, and the others still run', async () => {
     const cwd = repo(false)
     const { exec } = fakeExec(

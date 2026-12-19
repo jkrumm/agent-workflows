@@ -16,7 +16,8 @@ repo's `make check` and any commands a caller names itself; only a repo with nei
   arrives as one argument. No `timeout`, pipes or background jobs around it.
 - The request gives the idle window per step: use its number for ordinary steps and its test number for the test
   step; never substitute your own. The wrapper kills a step only after that long without new output.
-- Give the **typecheck and test** commands (the heavy steps) a fourth argument, `slot`:
+- Give the **typecheck and test** commands (the heavy steps) a fourth argument, `slot`, except a `bun check`
+  (seconds; `bun lint` and `bun fmt` take none either):
   `sh .opencode/skills/run-step/run-step.sh <working-directory> <idle-seconds> '<command>' slot`. The machine runs
   them in turn through the factory's test slots, so a wrapped step may wait before it starts; that is normal. Leave
   format and lint without it. When `bun run test` or the like plainly runs jest, add `-- --maxWorkers=50%` to the
@@ -55,6 +56,9 @@ exists. Do not spend turns hunting: try the obvious path once and skip what is a
   formatter's own check flag when its config or dependency is present: `oxfmt --check .`,
   `prettier --check .`. With neither, skip the format step and say in the summary that it was skipped because the
   repo declares no check-mode formatter. Never invent a script.
+  On Bun 1.5 or newer (`bun --version`), for a step with no declared script use Bun's own tool: `bun check --no-script`
+  when a `tsconfig.json` exists, `bun lint --no-script` when an oxlint config exists, `bun fmt --no-script --check`
+  when an oxfmt config exists. Always with `--no-script`: a bare `bun check` runs the repo's own `check` script.
 - **Python / uv** (`pyproject.toml`, `uv.lock`, `.venv/`): prefer `uv run <tool>`, else `.venv/bin/<tool>`.
   `format` is `ruff format --check .` (check only), `lint` is `ruff check .`, `typecheck` is `pyrefly check`, else
   `mypy .`, else `ty check`, `test` is `pytest -q`.

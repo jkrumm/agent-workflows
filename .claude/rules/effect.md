@@ -24,6 +24,6 @@ Effect is for the audio code that waits on something that can fail and has to be
 bunx --no-install effect-tsgo oxlint --type-aware -c .oxlintrc.effect.json --deny-warnings packages/audio/src/run
 ```
 
-`make static` runs it. `effect-tsgo oxlint` runs the repo's own `oxlint` and `oxlint-tsgolint` with Effect's rules patched in (`@effect/tsgo`, recommended preset); stock oxlint cannot load them. Those two versions are basalt-config's pins: `@effect/tsgo` moves only to a release whose README lists them as supported, and a newer pin than it supports is basalt-config's to settle, never lowered here.
+`make static` runs it. `effect-tsgo oxlint` runs the repo's own `oxlint` and `oxlint-tsgolint` with Effect's rules patched in (`@effect/tsgo`, recommended preset); stock oxlint cannot load them. Those versions are one set in `basalt-server`'s `effect-tools.json`: `@effect/tsgo` moves only to a release whose README lists them as supported, and a newer pin than it supports is basalt-server's to settle, never lowered here.
 
 `packages/audio/test/effect-boundary.test.ts` refuses a misplaced or unstable import, and requires the lint to refuse the floating Effect in `test/fixtures/effect/`.
