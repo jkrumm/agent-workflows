@@ -95,7 +95,10 @@ function numberWords(digits: string, language: Language): string[] {
  * "twenty-three" are the same words and "7:45" is "seven forty five". Digits beyond the tables stay digits.
  */
 export function normalizeWords(text: string, language: Language): string[] {
-  const plain = text.normalize('NFC').toLowerCase().replace(/['’`]/g, '')
+  const plain = text
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/['’`]/g, '')
   // ASCII digit runs are numbers; any other numeral (fullwidth, superscript, fractions) is a word as written.
   const tokens = plain.match(/\p{L}+|[0-9]+|\p{N}+/gu) ?? []
   return tokens.flatMap((token) => (/^[0-9]+$/.test(token) ? numberWords(token, language) : [token]))
