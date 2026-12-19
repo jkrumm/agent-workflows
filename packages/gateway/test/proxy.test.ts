@@ -291,11 +291,15 @@ describe('passthrough', () => {
     expect(row).toMatchObject({ outcome: 'error', raw: { ended: 'aborted', usageComplete: false } })
   })
 
-  const spanOf = async (options: { hangGuardMs?: number; token?: string } = {}) => {
+  const spanOf = async (options: { hangGuardMs?: number; token?: string; headers?: Record<string, string> } = {}) => {
     const exporter = new InMemorySpanExporter()
     const telemetry = createTelemetry({ env: {}, logger: silentLogger(), exporter, scheduledDelayMillis: 1 })
     const gw = start({ registry: [pool('iu')], telemetry, hangGuardMs: options.hangGuardMs })
-    const init = { ...jsonBody(request()), ...(options.token === undefined ? {} : { token: options.token }) }
+    const init = {
+      ...jsonBody(request()),
+      headers: { 'content-type': 'application/json', ...options.headers },
+      ...(options.token === undefined ? {} : { token: options.token }),
+    }
     await (await gw.call(MESSAGES, init)).text()
     for (let i = 0; i < 100 && exporter.getFinishedSpans().length === 0; i++) await Bun.sleep(5)
     return exporter.getFinishedSpans()[0]
@@ -324,6 +328,17 @@ describe('passthrough', () => {
     const span = await spanOf({ token: MODELPICK_TOKEN })
     expect(span?.attributes).toMatchObject({ 'agw.gateway.caller': 'modelpick', 'agw.gateway.status': 503 })
     expect(span?.status.code).toBe(SpanStatusCode.UNSET)
+  })
+
+  test.each([
+    ['agw declaring a probe', API_SECRET, 'probe', SpanStatusCode.UNSET],
+    ['agw with any other purpose', API_SECRET, 'verify', SpanStatusCode.ERROR],
+    ['another caller declaring a probe', HERMES_TOKEN, 'probe', SpanStatusCode.ERROR],
+  ])('%s: the span status of an upstream 503', async (_, token, purpose, code) => {
+    bothReply(() => new Response('no such model', { status: 503 }))
+    const span = await spanOf({ token, headers: { 'x-agw-purpose': purpose } })
+    expect(span?.status.code).toBe(code)
+    expect(span?.attributes['agw.gateway.probe']).toBe(code === SpanStatusCode.UNSET ? true : undefined)
   })
 
   test('a failed answer in a 200 stream is an Error span naming its code', async () => {

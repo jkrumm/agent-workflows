@@ -42,7 +42,7 @@ which is re-serialised with the concrete id. **Not forwarded:** every credential
 | `x-agw-origin` | `lane_detail.origin`, when it matches the caller pattern `[a-z][a-z0-9-]{0,31}`; else dropped. Who asked agw (the root run's caller), not the door caller. Attribution only |
 | `x-agw-route-fallback` | `lane_detail.routeFallback`, when it is a request id as the gateway mints them (a UUIDv7) or `unknown`; else dropped. Set by the caller on the route-fallback call after a balance refusal: the id is the 402's `x-agw-request-id`, the `request_id` of its `refused` row in `gateway_picks`. Attribution only |
 | `x-agw-fallback: none` | a 402 instead of the IU fallback (`/anthropic` paths). Does not touch an `eval` request: that is refused either way |
-| `x-agw-purpose: eval` | draws only on credit above a pool's eval reserve; with none, the 403 below, never IU (`/anthropic` paths). Any other purpose is attribution only |
+| `x-agw-purpose: eval` | draws only on credit above a pool's eval reserve; with none, the 403 below, never IU (`/anthropic` paths). `probe` from caller `agw` keeps an upstream refusal off the span's Error status (docs/gateway.md §Span status). Any other purpose is attribution only |
 | `x-agw-usage: caller` | from caller `agw` on `/openai/v1/images/`, `/openai/v1/audio/`, `/gemini/v1beta/` or `/replicate/v1/`: no ledger row. Ignored from any other caller or on any other path |
 | `x-agw-upstream: iu` | an `/anthropic` path skips the credit pools, reason `forced` in `gateway_picks`; no effect elsewhere. An `eval` request with it is refused (403) |
 

@@ -52,6 +52,8 @@ const REFUSAL_LOG_CHARS = 300
 const CALLER_FAULT_STATUSES: ReadonlySet<number> = new Set([400, 404, 405, 413, 415, 422])
 /** Its calls are measurements: whatever status the upstream answers is the result (docs/gateway.md §Span status). */
 const PROBE_CALLER = 'modelpick'
+/** A hand-run probe of agw's says so in `x-agw-purpose`; no other caller's purpose is believed. */
+const PROBE_PURPOSE = 'probe'
 /**
  * IU's LiteLLM answers every Anthropic 4xx as `503 text/plain`: `[Anthropic API StatusCode: <Name>] <the error JSON>`.
  * Only the two a thread request can meet are unwrapped (`docs/gateway.md` §Message threads).
@@ -357,6 +359,11 @@ const callerWritesUsage = (x: Exchange): boolean =>
 /** The caller asked for IU itself; the credit pools are skipped as for a Claude-Code-shaped request. */
 const callerForcesIu = (inbound: Headers): boolean => inbound.get('x-agw-upstream')?.trim().toLowerCase() === 'iu'
 
+/** A measurement, not a use of the gateway: modelpick's every call, and agw's own that declare it. */
+const isProbe = (x: Exchange): boolean =>
+  x.caller === PROBE_CALLER ||
+  (x.caller === PLATFORM_CALLER && x.inbound.get('x-agw-purpose')?.trim().toLowerCase() === PROBE_PURPOSE)
+
 /**
  * The request path: door auth, the pick, the byte-exact forward, the usage tee, the ledger row, the span. A stream
  * goes through unbuffered and pull-driven, so a caller that hangs up cancels the upstream instead of paying for the rest.
@@ -565,8 +572,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       // The span is an Error when the gateway or its upstream failed. A caller that left is neither, and the row still
       // says `error`: `oc` cuts finished streams, `hermes` gives up on a slow model list after 10 s.
       const callerLeft = ended === 'aborted' && !x.cutByGateway
-      const refused =
-        input.answered && input.status >= 400 && !CALLER_FAULT_STATUSES.has(input.status) && x.caller !== PROBE_CALLER
+      const refused = input.answered && input.status >= 400 && !CALLER_FAULT_STATUSES.has(input.status) && !isProbe(x)
       // The tee flags a 4xx JSON error body too: only under a success status is it a failure the status does not say.
       const brokenAnswer = input.status < 400 && tee.streamError
       const failed = refused || (ended !== 'complete' && !callerLeft) || brokenAnswer
@@ -1041,6 +1047,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       'gen_ai.system': x.system,
       'agw.gateway.caller': x.caller,
       'agw.gateway.request_id': x.requestId,
+      ...(isProbe(x) ? { 'agw.gateway.probe': true } : {}),
       ...routeAttributes(x.inbound),
       ...(x.thread === null ? {} : { 'agw.gateway.thread': x.thread }),
       ...(x.session === null ? {} : { 'agw.gateway.session': x.session }),
