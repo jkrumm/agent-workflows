@@ -200,7 +200,9 @@ describe("the scorers' judge", () => {
     expect(await judge()('web.fetch', { url: 'https://example.com/gone' }, scope('regression'))).toEqual({
       error: { code: 'UPSTREAM_ERROR', message: 'the page is gone' },
     })
-    expect(rejection(judge()('eval.run', {}, scope('regression')))).resolves.toContain('is not a judge capability')
+    await expect(rejection(judge()('eval.run', {}, scope('regression')))).resolves.toContain(
+      'is not a judge capability',
+    )
     expect(judgeAllowed('llm.title')).toBe(true)
     expect(judgeAllowed('prose.write')).toBe(false)
   })
