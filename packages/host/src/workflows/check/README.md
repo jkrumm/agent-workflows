@@ -23,7 +23,7 @@ Behaviour is ported from agent-gateway's `check`, the code is written fresh. Leg
    one journaled step (`commands`; a step id is a literal, so a resume runs them all again) through the same `runStep` as the contract path: the idle watchdog, the
    output tail, the exit code. A red command does not stop the rest; the report holds every step that ran. A step is
    named `format | lint | typecheck | test` by what the command runs (`commandStepName`), else after its tool
-   (`cargo audit` is `cargo`); a bare `make check` is `check`, as on the contract path. `typecheck` and `test` steps wait for a factory test slot and get the test idle window,
+   (`cargo audit` is `cargo`); a bare `make check` is `check`, as on the contract path; `bun check` is `typecheck`. `typecheck` and `test` steps wait for a factory test slot and get the test idle window (a command with `bun check`, `bun lint` or `bun fmt` never does: seconds),
    the others the step window (§Machine budget); `errors` are the last 50 non-empty lines, 500 characters each, minus bun's `(pass)`, `(skip)` and `(todo)` test lines (kept only when nothing else was printed), and an
    idle kill says `no output for Ns`. The summary is `All N steps passed`, else `K/N steps failed: <command> failed
    (exit C); …`. The caller's commands win over `make check`; no Makefile probe and no `fallow`.
@@ -105,13 +105,13 @@ When `factory` is on PATH (the mini), the heavy phase runs inside `factory slot 
 repo's directory name; a linked worktree (`<repo>/.claude/worktrees/<name>`) is named after its repo. CI and machines
 without `factory` run exactly as before.
 
-- **Makefile path:** the whole `make check` is wrapped (it bundles install, format, lint, tsc and the tests; only the
+- **Makefile path:** the whole `make check` is wrapped (it bundles install, format, lint, typecheck and the tests; only the
   repo's Makefile could split the heavy part out). `fallow` is not wrapped.
 - **Commands path:** each `typecheck` or `test` command is wrapped alone (`factory slot run … -- sh -c '<command>'`);
-  format, lint and any other command run unwrapped. A command that finds no slot is that step's `machine busy`
+  format, lint, any command with `bun check`, `bun lint` or `bun fmt`, and any other command run unwrapped. A command that finds no slot is that step's `machine busy`
   verdict and the rest still run.
 - **Agent path:** `run-step.sh <cwd> <idle> '<cmd>' slot` wraps one command; the agent passes `slot` for the typecheck and
-  test steps (`agents/check/AGENTS.md`), not for format and lint.
+  test steps (`agents/check/AGENTS.md`), not for format, lint or `bun check`.
 - **Waiting is silent**, so the idle window of a wrapped command (and of the agent session) grows by
   `FACTORY_SLOT_WAIT_MS` (default 45 min, the slot CLI's own wait). The cost: a command that hangs after its slot was
   granted is killed that much later.

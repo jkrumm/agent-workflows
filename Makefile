@@ -1,11 +1,11 @@
 .DEFAULT_GOAL := help
-.PHONY: help eval-mine-iris check check-fast static static-steps test test-fast test-fast-steps test-steps first-steps usage test-timings fmt deploy verify version live-routes live-opencode install-opencode research-chrome shop-watch-setup shop-watch-teardown vault-steward-setup vault-steward-teardown hyperdx-apply hyperdx-export
+.PHONY: help eval-mine-iris check check-fast static test test-fast test-fast-steps test-steps first-steps usage test-timings fmt deploy verify version live-routes live-opencode install-opencode research-chrome shop-watch-setup shop-watch-teardown vault-steward-setup vault-steward-teardown hyperdx-apply hyperdx-export
 
 help:
 	@echo "make check   install, mini-registry lint (when the dotfiles checkout is present), then make static and make test (the merge gate; TEST_WORKERS=n sets the workers; the files of .heavy-tests run after, HEAVY_WORKERS=n)"
 	@echo "make check-fast  the lead tier: install, registry lint, make static, make test-fast, make usage; CI runs make check (the full gate) on the pull request head"
 	@echo "make test-fast  first the repo scans and the tests near the change, then the tests the branch touches (bun test --changed against the merge base with origin/master; the whole suite when a change is outside the import graph), stopping at the first failed file: one test slot, which the factory may place on its step host"
-	@echo "make static  basalt-config pin compare, oxfmt check, oxlint type-aware (zero warnings), the Effect lint, tsc: one test slot, which the factory may place on its step host"
+	@echo "make static  basalt-config pin compare, bun fmt check, bun lint type-aware (zero warnings), the Effect lint, bun check: no test slot"
 	@echo "make test    bun test --parallel against a private Postgres cluster (CI: its service): one test slot, which the factory may place on its step host"
 	@echo "make usage   the suites that need the usage-tracker checkout's migrations (USAGE_TESTS); they run where this target runs, never on the step host"
 	@echo "make test-timings  re-record .bun-test-timings.json (how long each test file takes, so the slowest start first); run it on an idle machine and commit the result"
@@ -69,7 +69,7 @@ BUN_TEST_FLAGS ?= --parallel=$(TEST_WORKERS) --bail=$(TEST_BAIL) $(BUN_TEST_BASE
 CHANGED :=
 TEST_CMD = bun test $(BUN_TEST_FLAGS) $(call junit,test) $(CHANGED) $(foreach f,$(SKIPPED_TESTS),--path-ignore-patterns=$(f)) || { rc=$$?; echo "==> the heavy pass is skipped: the first pass failed"; exit $$rc; }; bun test --parallel=$(HEAVY_WORKERS) --bail=$(TEST_BAIL) $(BUN_TEST_BASE) $(call junit,test-heavy) $(CHANGED) $(HEAVY_TESTS)
 
-# The factory's step host (project.yaml `steps`, docs/architecture.md "Steps off the mini" in software-factory) may run `static`, `test` and
+# The factory's step host (project.yaml `steps`, docs/architecture.md "Steps off the mini" in software-factory) may run `test` and
 # `test-fast` off the mini when the mini's test line would make them wait. Install and the registry lint stay here: the host
 # installs on its own, and the registry lint needs the dotfiles checkout only the mini has. Without `factory` (CI) the bare command.
 # The step is named after the project, never the worktree directory: the factory learns a step's peak by name.
@@ -86,22 +86,19 @@ check:
 	@$(MAKE) --no-print-directory usage
 	@echo "==> check passed"
 
-# What the step host runs is the command as written: a bare `make` (the image has one), never `$(MAKE)`, which is the mini's absolute
-# path. The caller's variables do not reach it either: only what is spelled out in the command does.
+# No test slot and no step host: `bun check`, `bun lint` and `bun fmt` take seconds and a few hundred MiB. Always --no-script:
+# a bare `bun check` runs a package script of that name.
 static:
-	@$(call slot,static) make --no-print-directory static-steps
-
-static-steps:
-	@echo "==> pins (the four tool versions equal basalt-config's)"
+	@echo "==> pins (Bun and the tool versions equal basalt-config's)"
 	@bun node_modules/basalt-config/src/pins.ts
-	@echo "==> format (oxfmt --check)"
-	@bunx --no-install oxfmt --check .
-	@echo "==> lint (oxlint --type-aware --deny-warnings)"
-	@bunx --no-install oxlint -c .oxlintrc.json --type-aware --deny-warnings packages
+	@echo "==> format (bun fmt --check)"
+	@bun fmt --no-script --check .
+	@echo "==> lint (bun lint --type-aware --deny-warnings)"
+	@bun lint --no-script -c .oxlintrc.json --type-aware --deny-warnings packages
 	@echo "==> effect lint (effect-tsgo oxlint over packages/audio/src/run, --deny-warnings)"
 	@bunx --no-install effect-tsgo oxlint --type-aware -c .oxlintrc.effect.json --deny-warnings packages/audio/src/run
-	@echo "==> typecheck (tsc --noEmit)"
-	@bunx --no-install tsc --noEmit
+	@echo "==> typecheck (bun check)"
+	@bun check --no-script
 
 # scripts/test-env.sh gives the command its Postgres: AGW_TEST_PG_URL as set (CI), else a private cluster from the server
 # binaries in PG_BIN_DIR (the step image; on the mini Homebrew's, the default). TEST_WORKERS and HEAVY_WORKERS are forwarded because the step host does not
@@ -159,7 +156,7 @@ test-timings:
 	@FACTORY_SLOT_REMOTE=0 $(MAKE) --no-print-directory check BUN_TEST_BASE="$(BUN_TEST_BASE) --update-timings"
 
 fmt:
-	@bunx --no-install oxfmt --write .
+	@bun fmt --no-script
 
 # A release (~/.agent-workflows/releases/<sha>, live via `current`) is what runs, never this checkout; scripts/deploy.sh owns the steps.
 deploy:
