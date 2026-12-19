@@ -122,11 +122,14 @@ export function gatewayUpstream(options: GatewayUpstreamOptions): LiveUpstream {
           reject(new UpstreamError(`the provider socket did not open: ${reason}`, 502))
         }
         const timer = setTimeout(() => fail('timed out'), options.openMs ?? OPEN_MS)
-        signal?.addEventListener('abort', () => fail('aborted'), { once: true })
+        const aborted = () => fail('aborted')
+        signal?.addEventListener('abort', aborted, { once: true })
         socket.onerror = (event) => fail((event as ErrorEvent).message || 'error')
         socket.onclose = (event) => fail(`closed ${event.code} ${event.reason}`.trim())
         socket.onopen = () => {
           clearTimeout(timer)
+          // The create's request goes away once it is answered: that must not reach the session it started.
+          signal?.removeEventListener('abort', aborted)
           socket.onerror = socket.onclose = null
           resolve(wrap(socket))
         }

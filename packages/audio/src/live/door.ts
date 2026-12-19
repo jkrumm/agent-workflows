@@ -104,7 +104,12 @@ export function createLiveDoor(options: LiveDoorOptions): LiveDoor {
         if (isCreate)
           return request.method === 'POST' ? create(request, caller) : failure(405, 'method_not_allowed', 'POST only')
         const [, rawId = '', verb] = attached ?? []
-        const id = decodeURIComponent(rawId)
+        let id: string
+        try {
+          id = decodeURIComponent(rawId)
+        } catch {
+          return failure(404, 'session_not_found', 'no such live session')
+        }
         try {
           if (verb === 'close') {
             if (request.method !== 'POST') return failure(405, 'method_not_allowed', 'POST only')
