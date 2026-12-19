@@ -26,12 +26,40 @@ export const DEFAULT_REGISTER: Record<ProseMedium, ProseRegister> = {
 /** What each medium changes, one line. Printed in the output as `mediumNote` and in the writer brief, so they agree. */
 export const MEDIUM_NOTE: Record<ProseMedium, string> = {
   article: 'Narrative paragraphs; the h-level sections are kept.',
-  vault: 'Telegraphic bullets are allowed.',
+  vault: 'Full sentences; bullets only for enumerable content.',
   landing: 'Short, benefit-first lines.',
   ui: 'Labels and actions, nothing more.',
   chat: 'Short answer first.',
   docs: 'Options as lists, reference tone, headings for scanning.',
   briefing: 'Bold-lead bullets.',
+}
+
+/** The rule the writer puts between its text and the list of facts it dropped. */
+const DROPPED_RULE = '---'
+const DROPPED_HEADING = 'Dropped:'
+
+/**
+ * Splits a writer's answer at the last line that is exactly `---` and is followed by a line starting `Dropped:`: the
+ * text above it and the dropped facts below (a bullet marker is stripped). An answer with no such pair is all text, so an
+ * ordinary horizontal rule never cuts anything.
+ */
+export function splitDropped(answer: string): { text: string; dropped: string[] } {
+  const lines = answer.split('\n')
+  for (let i = lines.length - 2; i >= 0; i--) {
+    if ((lines[i] as string).trimEnd() !== DROPPED_RULE) continue
+    const heading = (lines[i + 1] as string).trim()
+    if (!heading.startsWith(DROPPED_HEADING)) continue
+    const items = [heading.slice(DROPPED_HEADING.length), ...lines.slice(i + 2)]
+      .map((line) =>
+        line
+          .trim()
+          .replace(/^[-*]\s+/, '')
+          .trim(),
+      )
+      .filter(Boolean)
+    return { text: lines.slice(0, i).join('\n').trim(), dropped: items }
+  }
+  return { text: answer.trim(), dropped: [] }
 }
 
 const MEDIUM_GUIDE: Record<ProseMedium, string> = {

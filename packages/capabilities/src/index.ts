@@ -141,6 +141,7 @@ export {
   type ProseRegister,
   proseContextLines,
   proseRubric,
+  splitDropped,
   JSON_ANSWER,
   untrustedPreamble,
 } from './capabilities/prose-prompts.ts'

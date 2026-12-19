@@ -23,7 +23,7 @@ import { proseScorer } from './scorer.ts'
 import { checkVoiceGuide } from './voice.ts'
 
 const PROSE_REVIEW_VERSION = '2026-10-29.1'
-const PROSE_GATE_VERSION = '2026-10-29.1'
+const PROSE_GATE_VERSION = '2026-12-19.1'
 
 type Review = ProseReviewOutputValue['review'] & Pick<ProseReviewOutputValue, 'visualSuggestions'> & { model: string }
 
@@ -136,7 +136,8 @@ export function createProseWorkflows(deps: ProseDeps): HostWorkflow[] {
     input: ProseGateInput,
     output: ProseGateOutput,
     run(ctx, input) {
-      return ctx.step('gate', () => {
+      // A new step id: the answer gained `dropped` and `needs`, so a run resumed on this release never reads the old shape.
+      return ctx.step('judge', () => {
         const verdict = keepGate({ original: input.original, rewrite: input.rewrite, language: input.language })
         const tally = (findings: { rule: string }[]) => ({ count: findings.length, byRule: byRule(findings) })
         return {
@@ -146,6 +147,8 @@ export function createProseWorkflows(deps: ProseDeps): HostWorkflow[] {
           language: verdict.language,
           format: verdict.format,
           lint: { before: tally(verdict.before), after: tally(verdict.after) },
+          dropped: verdict.dropped,
+          needs: verdict.needs,
         }
       })
     },
