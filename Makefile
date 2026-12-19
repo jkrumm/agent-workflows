@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help eval-mine-iris check check-fast static static-steps test test-fast test-fast-steps test-steps first-steps usage test-timings fmt deploy verify version live-routes install-opencode research-chrome shop-watch-setup shop-watch-teardown vault-steward-setup vault-steward-teardown hyperdx-apply hyperdx-export
+.PHONY: help eval-mine-iris check check-fast static static-steps test test-fast test-fast-steps test-steps first-steps usage test-timings fmt deploy verify version live-routes live-opencode install-opencode research-chrome shop-watch-setup shop-watch-teardown vault-steward-setup vault-steward-teardown hyperdx-apply hyperdx-export
 
 help:
 	@echo "make check   install, mini-registry lint (when the dotfiles checkout is present), then make static and make test (the merge gate; TEST_WORKERS=n sets the workers; the files of .heavy-tests run after, HEAVY_WORKERS=n)"
@@ -11,6 +11,7 @@ help:
 	@echo "make test-timings  re-record .bun-test-timings.json (how long each test file takes, so the slowest start first); run it on an idle machine and commit the result"
 	@echo "make fmt     apply formatting"
 	@echo "make deploy  deploy origin/master on the mini: release, LaunchAgents host and audio, the gateway as a third (restarted only when its build changed), health, agw on PATH (DRY_RUN=1 prints the plan)"
+	@echo "make live-opencode  the OpenCode live suites (AGW_LIVE=1, packages/opencode-host/test/live*.test.ts) in one test slot, stopped at the first failed test (LIVE_TIMEOUT=600 s); AGW_OPENCODE_BIN picks the binary; costs cents"
 	@echo "make install-opencode  install the pinned OpenCode build, link opencode and opencode-safe into ~/.local/bin from the main checkout (never restarts the host)"
 	@echo "make research-chrome  install and start the headed Chrome (LaunchAgent, DevTools on loopback) web.fetch reads bot-walled pages with"
 	@echo "make shop-watch-setup  install the price watch LaunchAgent (every 6 h, under jobrun) and run it once now; shop-watch-teardown removes it"
@@ -188,6 +189,13 @@ hyperdx-export:
 # A live call per route through `agw smoke route`, each proved by its usage.records and agw.runs rows (scripts/live-routes.sh).
 live-routes:
 	@/bin/zsh scripts/live-routes.sh $(ROUTES)
+
+# The OpenCode live suites (packages/opencode-host/README.md §Tests): the real binary, the gateway, cents. Each test waits up to
+# 300 s for its model turn, so a red environment (a spent credit pool, a binary that does not start) used to cost a quarter of an
+# hour a run: --bail=1 stops at the first failed test, and timeout caps the whole run. Mini only (secrets-run reads .env.tpl).
+LIVE_TIMEOUT ?= 600
+live-opencode:
+	@$(call slot,opencode live) env AGW_LIVE=1 secrets-run run --env-file=.env.tpl -- timeout $(LIVE_TIMEOUT) bun test --bail=1 packages/opencode-host
 
 # The machine's one OpenCode build (packages/opencode-host/README.md §Pinned build). Run from
 # the main checkout: ~/.local/bin/opencode and opencode-safe link to this checkout's scripts, so a linked worktree is

@@ -68,6 +68,7 @@ Bun workspaces (`packages/*`). `docs/spikes/**` is excluded from every tool. Lin
 | `make deploy` | Releases `origin/master` to `~/.agent-workflows/releases/<sha>` and restarts the LaunchAgents from it. A release that never turns healthy rolls back. |
 | `make verify` | Exits 0 only when the deployed sha is `origin/master`, `/health` is ok, and the smoke run, the direct LLM call and the gateway calls each land a `done` run with priced usage. |
 | `make live-routes` | One real call per route. Costs cents. |
+| `make live-opencode` | The OpenCode live suites in one slot, stopped at the first failed test. Costs cents. |
 | `make hyperdx-apply` | Upserts the prod dashboard and alerts. A definition change is not live until it runs. |
 | `make install-opencode` | Pinned OpenCode build. Run it in the main checkout: refused from a worktree. |
 | `make research-chrome` | Headed Chrome LaunchAgent that `web.fetch` falls back to. |
