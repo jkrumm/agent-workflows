@@ -352,7 +352,7 @@ redirect the install and the links; `scripts/pins.sh` resolves them and reads th
 
 1. No OpenCode run in flight (the restart interrupts sessions; re-attach resumes them, §Re-attach).
 2. Bump `OPENCODE_VERSION` in `src/server.ts` (the installer reads that line, so there is one pin), then `make install-opencode`.
-3. Gate: install the new build to a temporary root first (`AGW_OPENCODE_ROOT=<dir> scripts/install-opencode-bin.sh`) and run dotfiles' guard probe on it (`make -C ~/SourceRoot/dotfiles opencode-guard-probe ARGS="--bin <dir>/<version>/node_modules/.bin/opencode"`), then `AGW_LIVE=1 AGW_OPENCODE_BIN=<that binary> secrets-run run --env-file=.env.tpl -- timeout 600 bun test packages/opencode-host` (§Tests; the live suites read `AGW_OPENCODE_BIN`, else `opencode` on `PATH`, the shim that execs `current`; only `live-gateway` and `live-context-limit` default to `current` directly). It covers
+3. Gate: install the new build to a temporary root first (`AGW_OPENCODE_ROOT=<dir> scripts/install-opencode-bin.sh`) and run dotfiles' guard probe on it (`make -C ~/SourceRoot/dotfiles opencode-guard-probe ARGS="--bin <dir>/<version>/node_modules/.bin/opencode"`), then `AGW_OPENCODE_BIN=<that binary> make live-opencode` (§Tests; the live suites read `AGW_OPENCODE_BIN`, else `opencode` on `PATH`, the shim that execs `current`; only `live-gateway` and `live-context-limit` default to `current` directly). It covers
    what a new build can break: kill and re-attach, the deny-by-default tool list, skills and `AGENTS.md`, home isolation,
    tokens and cost. Update §Measured for what changed.
 4. Green: `make deploy`. Red: restore the old `OPENCODE_VERSION` and `make install-opencode`; the old directory is still
@@ -709,5 +709,5 @@ the host and as a spawned `opencode` stand-in (`@agent-workflows/testing/opencod
 | `live-structured.test.ts` | `AGW_LIVE=1`: a JSON step on Haiku: a planted invalid `submit_result` call rejected by OpenCode, the valid one's input as the output, a follow-up turn's result |
 | `live.test.ts` | `AGW_LIVE=1`: the real binary, SIGKILL mid-turn, restart, re-attach, one prompt; AGENTS.md and a skill reach the model, the user's skills and the shell tool do not; a non-shell agent's read, glob, grep and write outside its location are refused; tokens and cost |
 
-Live: `AGW_LIVE=1 secrets-run run --env-file=.env.tpl -- timeout 600 bun test packages/opencode-host`
+Live: `make live-opencode` (`AGW_LIVE=1 secrets-run run --env-file=.env.tpl -- timeout 600 bun test --bail=1 packages/opencode-host` in one test slot: a red environment, such as a spent credit pool, otherwise waits out each test's 300 s bound; never run it without `--bail=1` and `timeout`)
 (about $0.002). The env needs `AGW_GATEWAY_URL` and `AGW_GATEWAY_TOOL_TOKEN`: the sessions run through the gateway.
