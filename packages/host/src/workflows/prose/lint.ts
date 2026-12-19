@@ -532,7 +532,7 @@ function describeBlock(block: FenceBlock): string {
 
 const identity = (s: string) => s
 
-/** The whitespace-separated words of `text` outside fenced code blocks and outside lines that start with `>` (the
+/** The whitespace-separated words (tokens with a letter or digit: bullet and table markup is no word) of `text` outside fenced code blocks and outside lines that start with `>` (the
  *  examples): what the length rule of the keep gate counts. */
 export function wordsOutsideExamples(text: string): number {
   const lines = text.split('\n')
@@ -541,7 +541,7 @@ export function wordsOutsideExamples(text: string): number {
   let words = 0
   for (const [i, line] of lines.entries()) {
     if (skipped.has(i) || line.trimStart().startsWith('>')) continue
-    words += line.split(/\s+/).filter(Boolean).length
+    words += line.split(/\s+/).filter((token) => /[\p{L}\p{N}]/u.test(token)).length
   }
   return words
 }

@@ -333,6 +333,12 @@ describe('prose-gate (keep decision, no model)', () => {
     expect(keepGate({ original: 'One two three.', rewrite: 'Four five six.', language: 'en' }).kept).toBe('rewrite')
   })
 
+  test('list and table markup is no word; a caller with its own band can switch the rule off', () => {
+    expect(wordsOutsideExamples('- A\n- B\n| C | D |\n|-|-|')).toBe(4)
+    const longer = { original: 'One two three.', rewrite: 'One two three four five.', language: 'en' as const }
+    expect(keepGate({ ...longer, lengthRule: false }).kept).toBe('rewrite')
+  })
+
   test('fenced code and > lines are not counted', () => {
     const example = Array.from({ length: 50 }, (_, i) => `word${i}`).join(' ')
     const original = 'Short text here.'
