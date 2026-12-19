@@ -5,7 +5,7 @@ import { audioRoutes } from '../routes.ts'
 import { createLiveDoor } from './door.ts'
 import { loopbackUpstream, type LoopbackOptions } from './loopback.ts'
 import { createLiveManager, type Downstream, LiveError, type LiveResult } from './manager.ts'
-import type { LiveUpstream } from './upstream.ts'
+import { gatewayUpstream, type LiveUpstream } from './upstream.ts'
 import { type CreateBody, LIVE_LIMITS, type LiveLimits } from './wire.ts'
 
 const ROUTE = audioRoutes()['audio.live']
@@ -308,6 +308,39 @@ describe('the caps teach', () => {
   })
 })
 
+describe('the gateway upstream', () => {
+  test("a create's abort after the sideband opened leaves the sideband open", async () => {
+    const opened: string[] = []
+    const upstreamServer = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: (request, bunServer) => {
+        const auth = request.headers.get('authorization')
+        return bunServer.upgrade(request, { data: { auth } }) ? undefined : new Response('no', { status: 400 })
+      },
+      websocket: { open: (ws) => void opened.push(String((ws.data as { auth: string }).auth)), message() {} },
+    })
+    try {
+      const upstream = gatewayUpstream({
+        openaiBase: `http://127.0.0.1:${upstreamServer.port}/openai/v1`,
+        token: 'secret',
+        fetch,
+      })
+      const controller = new AbortController()
+      const socket = await upstream.openSocket({ sessionId: 'live_1', headers: {}, signal: controller.signal })
+      let closed = false
+      socket.onclose = () => (closed = true)
+      controller.abort()
+      await Bun.sleep(50)
+      expect(closed).toBe(false)
+      expect(opened).toEqual(['Bearer secret'])
+      socket.close()
+    } finally {
+      void upstreamServer.stop(true)
+    }
+  })
+})
+
 describe('the HTTP and WebSocket door', () => {
   let server: ReturnType<typeof Bun.serve> | undefined
   afterEach(() => void server?.stop(true))
@@ -378,6 +411,13 @@ describe('the HTTP and WebSocket door', () => {
     })
     await until(() => seen.some((event) => event['type'] === 'session.closed'), 'the close event')
     expect(records.ended).toHaveLength(1)
+  })
+
+  test('a malformed escape in a session id is a 404, not a crash', async () => {
+    const { base } = serve()
+    const response = await post(`${base}/v1/live/sessions/%E0%A4%A/close`, {})
+    expect(response.status).toBe(404)
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe('session_not_found')
   })
 
   test("401 without a token, 400 on a bad body, 404 for another caller's or an unknown session, 426 without an upgrade", async () => {
