@@ -383,8 +383,9 @@ hang guard, the drain). Not one, though the row may stay `outcome = error`:
 - the caller's own fault (upstream 400, 404, 405, 413, 415, 422);
 - a caller that left, before or during the answer (`agw.gateway.ended = aborted`): `oc` cuts finished streams, `hermes`
   gives up on a slow model list;
-- whatever status the upstream answers `modelpick`, whose calls are probes. A broken stream or an unreachable upstream
-  still is one.
+- whatever status the upstream answers a probe: every call of `modelpick`, and a call of caller `agw` that declares
+  `x-agw-purpose: probe` (a hand-run one such as `scripts/live-probe.ts`; from any other caller the purpose changes
+  nothing). A broken stream or an unreachable upstream still is one.
 
 A refusal the pick decides is not one: the 402 of `x-agw-fallback: none` hands the caller's route fallback the
 word, and the eval 403 is that request's answer. Both end unset, with `agw.gateway.status`, `agw.gateway.pool=refused` and
@@ -396,6 +397,7 @@ word, and the eval 403 is that request's answer. Both end unset, with `agw.gatew
 `modelpick`, …). modelpick's benchmark probes are about 20 % of the ledger rows at a high error rate by design, so an
 error-rate query leaves them out: `SpanAttributes['agw.gateway.caller'] != 'modelpick'` on spans, `lane_detail->>'caller'
 <> 'modelpick'` on `usage.records`. Rows and spans of `x-agw-purpose: verify` (`make verify`) are the same kind of probe.
+A hand-run probe's span carries `agw.gateway.probe` (modelpick's do too) and its row `lane_detail->>'purpose' = 'probe'`.
 
 Argo: payers `iu-credit`, `me-credit`, `me2-credit` beside `iu-api`; a Credits tab with burn-down per pool against its
 cycle, projected unspent credit, picks and fallbacks, and cache-hit rate per caller.

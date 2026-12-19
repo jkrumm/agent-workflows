@@ -29,8 +29,9 @@ const redact = (text: string): string =>
     .replaceAll(/\s+/g, ' ')
     .slice(0, 400)
 
+// `x-agw-purpose: probe`: the refusals this asks for are its results, not gateway errors (docs/gateway.md §Span status).
 const doors = {
-  gateway: { base: gateway, auth: { authorization: `Bearer ${secret}` } },
+  gateway: { base: gateway, auth: { authorization: `Bearer ${secret}`, 'x-agw-purpose': 'probe' } },
   iu: { base: iu, auth: { authorization: `Bearer ${apiKey}` } },
 }
 type Door = keyof typeof doors

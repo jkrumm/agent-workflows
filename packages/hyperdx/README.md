@@ -28,7 +28,7 @@ The `agw` objects there are a copy; this directory is the one that gets applied.
 | gateway silent | Gateway spans / 1 h | 1h | fewer than 1 `agw-gateway` span |
 | failed runs | Failed root runs per workflow | 1h | a workflow (not `cap.web.*`) has >= 3 failed root runs, a `NOT_FOUND` or `NOT_RUNNING` answer and a refused vault write not counted |
 | failed web runs | Failed root runs per web capability | 1h | a `cap.web.*` capability has >= 20 failed root runs that are no answer (`agw.error.answer`) |
-| gateway errors | Gateway error spans | 15m | >= 5 error spans, caller `modelpick` excluded; a pool refusal (402, eval 403) is no error span |
+| gateway errors | Gateway error spans | 15m | >= 5 error spans, caller `modelpick` excluded; a pool refusal (402, eval 403) is no error span, nor is the upstream's refusal of a call `agw` declares a probe (`x-agw-purpose: probe`) |
 | error logs | Error logs / 15 min | 15m | >= 3 error-level logs of `agw`, `agw-gateway`, `agw-audio`; the runtime's, limits' and the host's own error-level lines (`runPost threw`, outbox flush, review failure, close failure, `onDecision threw`) count since they ship through the host's logger; warn lines (`lease connection lost`, `recovery tick failed`, wallet and runaway refusals) ship too but stay below the alert |
 | dead workflow | Workflows with every run failed in 6 h | 1h | a workflow with >= 3 root runs in 6 h failed every one, refused vault writes left out of the count |
 
