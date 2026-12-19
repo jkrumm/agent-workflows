@@ -57,7 +57,8 @@ export function refusePatch(original: string, candidate: string, checks: readonl
   if (targets(original) !== targets(candidate)) return 'the rewrite lost or added a link target'
   const gone = lostNumber(original, candidate, checks.includes('repeat'))
   if (gone) return `the rewrite lost the number ${gone}`
-  // The prose keep gate: format, fences, URLs and wikilinks kept and none added, no lint rule worse.
-  const verdict = keepGate({ original, rewrite: candidate, language: 'auto' })
+  // The prose keep gate: format, fences, URLs and wikilinks kept and none added, no lint rule worse. Its word-count rule
+  // is off: the steward's own band (MIN_KEPT, MAX_GROWN) above is its length rule.
+  const verdict = keepGate({ original, rewrite: candidate, language: 'auto', lengthRule: false })
   return verdict.reason ? `prose gate: ${verdict.reason}` : null
 }

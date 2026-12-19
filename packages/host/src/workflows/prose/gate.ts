@@ -44,6 +44,7 @@ function judgeRewrite(
   before: LintFinding[],
   language: ProseLanguage,
   format: ProseFormat,
+  lengthRule: boolean,
 ): { reason: string | null; relint: LintFinding[] } {
   const relint = lintProse(candidate, language)
   const wrongFormat = formatViolation(format, candidate)
@@ -53,7 +54,7 @@ function judgeRewrite(
   if (lost) return { reason: `rewrite lost ${lost}`, relint }
   const added = addedContent(original, candidate)
   if (added) return { reason: `rewrite added ${added}`, relint }
-  const [was, is] = [wordsOutsideExamples(original), wordsOutsideExamples(candidate)]
+  const [was, is] = lengthRule ? [wordsOutsideExamples(original), wordsOutsideExamples(candidate)] : [0, 0]
   if (is > was) return { reason: `rewrite is longer than the draft (${is} words against ${was})`, relint }
   const worsened = worsenedRule(before, relint)
   if (worsened) return { reason: `rewrite has more lint findings (${worsened})`, relint }
@@ -84,7 +85,13 @@ const needsOf = (text: string) => text.match(NEED_MARKER) ?? []
  * rewrite is trimmed, and an empty one keeps the original. `after` is the rewrite's own lint, kept or not (an empty rewrite has none: the
  * original's).
  */
-export function keepGate(input: { original: string; rewrite: string; language: ProseLanguage | 'auto' }): GateVerdict {
+export function keepGate(input: {
+  original: string
+  rewrite: string
+  language: ProseLanguage | 'auto'
+  /** False for a caller with a length band of its own (the vault steward); a prose rewrite keeps the default. */
+  lengthRule?: boolean
+}): GateVerdict {
   const language = input.language === 'auto' ? detectLanguage(input.original) : input.language
   const format = detectFormat(input.original)
   const before = lintProse(input.original, language)
@@ -103,7 +110,7 @@ export function keepGate(input: { original: string; rewrite: string; language: P
       needs: needsOf(input.original),
     }
   }
-  const verdict = judgeRewrite(input.original, rewrite, before, language, format)
+  const verdict = judgeRewrite(input.original, rewrite, before, language, format, input.lengthRule ?? true)
   const text = verdict.reason ? input.original : rewrite
   return {
     kept: verdict.reason ? 'original' : 'rewrite',
