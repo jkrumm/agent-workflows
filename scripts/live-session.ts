@@ -35,6 +35,8 @@ async function synthesize(input: string): Promise<Uint8Array> {
   return new Uint8Array(await response.arrayBuffer())
 }
 
+// The phrases are synthesized before the create: the door buffers nothing before the attach.
+const phrases = await Promise.all(PHRASES.map(synthesize))
 const created = await fetch(`${door}/v1/live/sessions`, {
   method: 'POST',
   headers: { ...auth, 'content-type': 'application/json', 'x-agw-purpose': 'verify', ...(loopback ? { 'x-agw-live-loopback': '1' } : {}) },
@@ -52,7 +54,6 @@ if (created.status !== 201) {
 const session = JSON.parse(createdText) as { id: string; attach_url: string; limits: unknown; run_id: string }
 console.log(`session ${session.id}, run ${session.run_id}, limits ${JSON.stringify(session.limits)}`)
 
-const phrases = await Promise.all(PHRASES.map(synthesize))
 const socket = new WebSocket(`${door.replace(/^http/, 'ws')}${session.attach_url}`, { headers: auth } as never)
 const heard: Record<string, number> = {}
 let spoken = ''
