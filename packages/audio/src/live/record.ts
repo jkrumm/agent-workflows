@@ -55,12 +55,14 @@ export function createLiveRecord(options: { runtime: () => Runtime; logger: Logg
         if (!entry) throw new Error('the session was served by a process that has stopped; its usage is lost')
         const result = await raceAbort(entry.ended, signal)
         pending.delete(ctx.runId)
-        // A live session bills seconds, not tokens: the cost is the route's price over the provider's seconds.
+        // A live session bills seconds, not tokens: the cost is the route's price over the provider's seconds. A loopback
+        // session called no provider: known free, whatever the replay's seconds would have cost.
+        const costUsd = result.loopback ? 0 : result.costUsd
         addUsage({
           model: result.model,
           tokens: { input: 0, output: 0, cacheRead: 0, reasoning: 0 },
-          cost: result.costUsd,
-          costSource: result.costUsd === null ? 'unknown' : 'rate',
+          cost: costUsd,
+          costSource: costUsd === null ? 'unknown' : 'rate',
         })
         return {
           sessionId: result.sessionId,
@@ -70,7 +72,7 @@ export function createLiveRecord(options: { runtime: () => Runtime; logger: Logg
           seconds: result.seconds,
           activeSeconds: result.activeSeconds,
           standbySeconds: result.standbySeconds,
-          costUsd: result.costUsd,
+          costUsd,
           complete: result.complete,
           loopback: result.loopback,
         }

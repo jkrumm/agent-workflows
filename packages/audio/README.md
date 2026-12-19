@@ -285,7 +285,7 @@ telemetry as `service.name` `agw-audio`, the usage outbox), the runaway cap and 
 
 | | host | audio |
 |-|-|-|
-| Workflows | `packages/host/src/workflows/*/module.ts` | `src/workflows/*/module.ts` (`discoverWorkflowModules`) plus the two door workflows; module deps add `journal` (read pool, schema) and `audio` (the door's config, media port and env, which `podcast.produce` synthesizes on) |
+| Workflows | `packages/host/src/workflows/*/module.ts` | `src/workflows/*/module.ts` (`discoverWorkflowModules`) plus the three door workflows (`door.speech`, `door.transcriptions`, `door.live`); module deps add `journal` (read pool, schema) and `audio` (the door's config, media port and env, which `podcast.produce` synthesizes on) |
 | Capabilities over HTTP | yes (`agw llm title …`) | no: the CLI refuses a command two processes declare; workflows still call every capability in-process |
 | State dir (tool gate, OpenCode) | `~/.local/state/agent-workflows` | `~/.local/state/agent-workflows-audio` (`AGW_AUDIO_STATE_DIR`): two tool gates never share one `gate.json` |
 | OpenCode agent host | lazy | lazy: none of its workflows has an agent step, so `opencode` is never spawned |
@@ -347,7 +347,7 @@ answer, with `WWW-Authenticate: Bearer`. While the runtime is not open: 503 `pro
 
 ### One run per request
 
-Every door request is a run of its own, `door.speech` or `door.transcriptions` (concept N6, the pattern of the host's
+Every door request is a run of its own, `door.speech` or `door.transcriptions` (a live session is the exception: one `door.live` run per session, from its create until it ends, `docs/audio-door.md`) (concept N6, the pattern of the host's
 `capability-runs.ts`), purpose from `x-agw-purpose` (default `prod`), `traceparent` honoured, `Idempotency-Key` ignored
 (it would fold two real requests into one record). Its input is the authenticated caller (the token's name), the
 `x-audio-source` label when sent, the path and the request id; its output the status, route, served and requested

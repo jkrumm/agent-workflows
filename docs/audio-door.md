@@ -89,7 +89,8 @@ running session) and the tokens of whatever model a delegation calls. Output: `s
 provider, no spend. After `session.started` it says a German question, a client delegation and an answer, replies to
 `session.commentary.append` with the same text as model speech and to `session.input_audio.append` with one transcript, and
 answers `session.close` with `session.closed` carrying the elapsed seconds. The script is built from the documented event
-shapes, not captured: no real session has run yet (below). Tests: `packages/audio/src/live/live.test.ts`; `make verify` creates
+shapes, not captured: no real session has run yet (below). A loopback session is recorded free (`costUsd` 0, usage 0); the close
+answer still says what its seconds would have cost. Tests: `packages/audio/src/live/live.test.ts`; `make verify` creates
 and closes a loopback session on the deployed door.
 
 ### Status: IU refuses the Live API

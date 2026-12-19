@@ -705,7 +705,7 @@ describe('live sessions on the process', () => {
       handlers: stubHandlers(),
       tokens: new Map([['hermes', HERMES]]),
       summaryGraceMs: TEST_GRACE_MS,
-      live: { upstream, route: LIVE, limits: { closeGraceMs: 200 } },
+      live: { upstream, loopback: upstream, route: LIVE, limits: { closeGraceMs: 200 } },
     })
     return { ...running, url: `http://127.0.0.1:${running.port}` }
   }
@@ -749,6 +749,32 @@ describe('live sessions on the process', () => {
         paths: Record<string, unknown>
       }
       expect(Object.keys(doc.paths).filter((path) => path.includes('live'))).toEqual([])
+    } finally {
+      await audio.shutdown()
+    }
+  })
+
+  test('a loopback session is recorded free: the replay called no provider, whatever its seconds would cost', async () => {
+    const audio = await startLive()
+    try {
+      const created = await fetch(`${audio.url}/v1/live/sessions`, {
+        method: 'POST',
+        body: offer,
+        headers: { ...bearer(HERMES), 'x-agw-live-loopback': '1' },
+      })
+      const runId = created.headers.get('agw-run-id') as string
+      const { id } = (await created.json()) as { id: string }
+      const closed = (await (
+        await fetch(`${audio.url}/v1/live/sessions/${id}/close`, { method: 'POST', headers: bearer(HERMES) })
+      ).json()) as { cost_usd: number }
+      // The close answer says what the seconds would have cost; the record books nothing.
+      expect(closed.cost_usd).toBeCloseTo(0.085, 9)
+      const done = await until(async () => {
+        const row = await sql.run(runId)
+        return row?.status === 'done' ? row : undefined
+      }, 'the live run')
+      expect(done.output).toMatchObject({ loopback: true, costUsd: 0 })
+      expect(Number((await sql.step(runId, 'session'))?.cost)).toBe(0)
     } finally {
       await audio.shutdown()
     }
