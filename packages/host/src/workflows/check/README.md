@@ -86,7 +86,7 @@ idle kill, an abort, or a drain that did not finish, never after a clean reap.
 ## Idle, never a wall clock
 
 A command is killed only after `stepTimeoutSeconds` (default 180 s; 600 s for `make check`, which bundles the tests,
-for a caller's `typecheck` and `test` commands and for the agent's test step) without a new byte of output. The exec port's watchdog is re-armed per chunk, so a slow
+for a caller's `typecheck` and `test` commands, except one with `bun check`, `bun lint` or `bun fmt`, and for the agent's test step) without a new byte of output. The exec port's watchdog is re-armed per chunk, so a slow
 chatty suite runs as long as it needs. The runtime's step idle timer is a backstop (window + 60 s) fed by the same
 chunks (`scope.progress`); it never fires before the port's own watchdog. Only helper subprocesses have wall caps
 (`git`, 30 s; `make -p -q`, 5 s). The agent step's idle window is the legacy one: the larger of the runtime default
