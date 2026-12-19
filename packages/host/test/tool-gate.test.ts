@@ -503,7 +503,7 @@ describe('settle and close', () => {
     await gate.close()
     expect(await Bun.file(file).exists()).toBe(false)
     expect(await Bun.file(legacy).exists()).toBe(false)
-    expect(fetch(`${url}/tool/find`, { method: 'POST', body: '{}' })).rejects.toBeDefined()
+    await expect(fetch(`${url}/tool/find`, { method: 'POST', body: '{}' })).rejects.toBeDefined()
 
     // Another host's file is never removed, before or after this one.
     const first = makeGate()
