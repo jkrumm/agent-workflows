@@ -4,6 +4,7 @@
 
 **Where to look:** workflow shape §3, middleware §4, porting a skill or a Hermes path §10, phase order §11.
 
+> **v3.20, 2026-12-19:** §8 Stack: Bun 1.5.0 formats, lints and typechecks (`bun fmt`, `bun lint`, `bun check`); `oxfmt` leaves the install, `oxlint` stays for the Effect lint only (§Retro log). Owner decision; v3.12's choice of linter and formatter carries over, the runner changes.
 > **v3.19, 2026-12-16:** §3 a deploy drains synchronous door requests (§Retro log). Runs still need no drain.
 > **v3.18, 2026-12-01:** §8 a shell agent's commands run under a macOS sandbox profile it names (`packages/opencode-host/README.md` §Shell sandbox; §Retro log). Narrows v3.2's accepted risk.
 > **v3.17, 2026-11-16:** docs brought to the code, no design change. N8: the wallet gate's launch pause (`AGW_WALLET_PAUSED_UNTIL`, default 2026-11-02) is removed; the spend check is the only gate.
@@ -190,7 +191,7 @@ Learned facts ("this shop blocks at TLS") go into a per-agent learnings store an
 - **Agent steps run on one OpenCode server**, one location directory per agent, compiled outside any repo. Otherwise an ancestor `AGENTS.md` leaks in.
 - **Processes by deploy unit, not per workflow:** one `host` process (light workflows, capabilities, HTTP API), plus own processes for heavy in-process pipelines (audio). Research runs in the host (v3.6): its agent loop runs on the shared OpenCode server, and the host only serves the tool gate and web reads. A heavy pipeline gets its own process so its deploy and its memory spikes never touch review.
 - **Store:** Postgres, the matured mini instance (N9, §12.2). Since P0b: database `agent_workflows` with its own least-privilege role, nightly backup to the HomeLab that ends in a restore drill on exact snapshot counts, a minor-upgrade target, a heartbeat probe; the whole-DB `sync-from-prod` is gone. Runbook: vps `docs/mini-postgres.md`.
-- **Stack (S3,** `docs/spikes/s3-stack/REPORT.md`**):** oRPC 1.x with zod 4 for every route and capability, because only oRPC calls one definition in-process (`call`) through the same validation and middleware as HTTP, which is what "import, HTTP and CLI from one definition" (§2) needs. `x-cli` rides on each procedure's `spec` callback behind one helper; the CLI generator maps oRPC's typed `code` to exit codes and dereferences `$ref`. Handlers stay plain functions of `(input, ctx)` so the framework coupling stays in the procedure layer. Toolchain: `bun test`, oxfmt (format), oxlint with `--type-aware` (lint, typed rules), TypeScript 7 `tsc`, all pinned exactly.
+- **Stack (S3,** `docs/spikes/s3-stack/REPORT.md`**):** oRPC 1.x with zod 4 for every route and capability, because only oRPC calls one definition in-process (`call`) through the same validation and middleware as HTTP, which is what "import, HTTP and CLI from one definition" (§2) needs. `x-cli` rides on each procedure's `spec` callback behind one helper; the CLI generator maps oRPC's typed `code` to exit codes and dereferences `$ref`. Handlers stay plain functions of `(input, ctx)` so the framework coupling stays in the procedure layer. Toolchain: `bun test`, `bun fmt`, `bun lint --type-aware` and `bun check` from the one Bun that `packageManager` pins; `oxlint` with `effect-tsgo` for the Effect lint; all pinned exactly.
 
 ### OpenCode stays the agent runtime
 
@@ -728,3 +729,8 @@ One entry per phase: what we learned, what changed on this page, and why.
 - **Changed.** v3.19: "a deploy needs no drain" held for runs, not for callers. A deploy cut MacWhisper's meeting transcription mid-request: the run resumed, found no request to answer and failed, and the owner had to retry by hand. The deploy now waits for door requests in flight before it restarts, and a stopping process finishes what arrived after.
 - **Measured.** launchd holds a user agent's exit timeout to 60 s whatever `ExitTimeOut` says (a throwaway job set to 240 was killed after 60), so a SIGTERM drain alone cannot cover a long request.
 - **Kept.** Durable runs still resume; held `Prefer: wait` and capability calls are cut as before, since their callers resume them by run id or idempotency key.
+
+### Bun 1.5.0 checks, lints and formats, 2026-12-19
+
+- **Changed.** v3.20: §8 Stack. `make static` runs `bun fmt`, `bun lint` and `bun check` and takes no factory test slot; `agw check` gives a command with one of them no slot either. `oxlint` stays for the Effect lint, which `bun lint` cannot run.
+- **Why.** The owner's decision, one Bun across the repos. `bun check` finds what `tsc` finds here in seconds less and about a fifth of the memory, so a slot bought nothing.
