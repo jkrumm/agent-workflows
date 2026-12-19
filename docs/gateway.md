@@ -451,6 +451,14 @@ and `thinking: {type: 'adaptive'}` plus `output_config.effort` for any other eff
 what the gateway moves into `usage.records.reasoning_tokens` (`tee.ts`); the capabilities' own `Usage` still reports
 `reasoning: 0` on this wire, as thinking sits inside `output_tokens` there.
 
+## Live voice
+
+Spike 2026-12-19, `docs/spikes/live.md`: **GPT-Live is not reachable.** IU routes by a top-level `model` that OpenAI's
+Live API refuses, and refuses every WebSocket upgrade; the gateway has no upgrade path either. The Realtime API's WebRTC
+exchange (`POST /openai/v1/realtime/calls`) passes through like any other request. Its media goes from the client to the
+provider directly, so that call's usage row carries no tokens and no cost: a voice door has to record them from the
+session's own events.
+
 ## Open
 
 - The Admin API works on a one-person org (Wave 1, `iu` and `me`); units and credit basis are proven on `iu` only, `me`
