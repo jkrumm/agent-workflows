@@ -23,9 +23,9 @@ calling Claude Code session on Max, so the platform does the two parts that need
   are inlined into the brief, which also lists at most 50 findings and 30 notes and counts the rest. The returned review
   keeps the reviewer's own words. A draft can make the reviewer echo its closing marker; the regeneration loop is capped
   at 8 tries.
-- **The gate** takes no `medium` (its rules do not depend on it). It judges the trimmed rewrite and answers `text`: that
-  trimmed rewrite when kept, else the original as given; the caller writes `text`. It is `judgeRewrite` unchanged: same format, every fenced block, URL and wikilink target kept, none added, no
-  fence left open, no lint rule with more findings. `lint.after` is the rewrite's own lint, kept or not (an empty rewrite
+- **The gate** takes no `medium` (its rules do not depend on it). It splits the rewrite at the writer's last `---` line followed by `Dropped:` (`splitDropped`), judges the trimmed text above it and answers `text`: that
+  trimmed rewrite when kept, else the original as given; the caller writes `text`. It keeps the rewrite only with the same format, every fenced block, URL and wikilink target kept, none added, no
+  fence left open, **no more words than the draft** (counted outside fenced code and `>` lines, the examples; an equal count passes; "a fifth fewer" is the prompt's target, never the gate's) and no lint rule with more findings. `dropped` lists what the writer said it cut (empty when the original is kept) and `needs` every `[NEED: …]` marker of `text`; both are required arrays, and `needs` is reported, never refused. `lint.after` is the rewrite's own lint, kept or not (an empty rewrite
   is kept out with the original's).
 - **Cross-lab refusal.** The writer is always the calling session (Anthropic). `prose.critique` refuses a `prose.review`
   route whose primary or fallback is not on the OpenAI chat wire (an agent harness, an Anthropic wire) or whose model names an Anthropic family (`claude`, `anthropic`, `opus`, `sonnet`, `haiku`,

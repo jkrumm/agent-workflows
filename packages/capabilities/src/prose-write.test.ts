@@ -6,6 +6,7 @@ import { createCapabilities } from './capabilities/index.ts'
 import { MAX_BRIEF_FINDINGS, MAX_BRIEF_NOTES, VOICE_MAX_BYTES, writerData } from './capabilities/prose-write.ts'
 import type { Usage } from './context.ts'
 import { CapabilityCallError } from './errors.ts'
+import { splitDropped } from './capabilities/prose-prompts.ts'
 import { createRegistry } from './registry.ts'
 import { fakeTransports } from '@agent-workflows/testing/transports'
 
@@ -42,7 +43,7 @@ describe('prose.write', () => {
   test('one call on the writer route (anthropic wire): voice and rules in the system prompt, fenced data in the user prompt', async () => {
     const t = setup({ anthropic: [{ text: '  We use the new cache. It is faster.  ', model: 'test-writer-model' }] })
     const out = await t.registry.call('prose.write', INPUT, t.options)
-    expect(out).toEqual({ text: 'We use the new cache. It is faster.', model: 'test-writer-model' })
+    expect(out).toEqual({ text: 'We use the new cache. It is faster.', dropped: [], model: 'test-writer-model' })
     expect(t.transports.chatCalls).toHaveLength(1)
     const sent = request(t)
     expect(t.transports.chatCalls[0]?.wire).toBe('anthropic')
@@ -51,6 +52,9 @@ describe('prose.write', () => {
     expect(sent?.system).toStartWith('SECRET-VOICE-RULES: write plainly.')
     expect(sent?.system).toContain('You rewrite a draft so a reader understands it faster')
     expect(sent?.system).toContain('- verdict_first:')
+    expect(sent?.system).toContain("at most the draft's words")
+    expect(sent?.system).toContain('[NEED:')
+    expect(sent?.system).not.toContain('Keep every fact')
     expect(sent?.prompt).toContain('Medium: a section of a long-form article.')
     expect(sent?.prompt).toContain('- line 1 [banned-leverage]: We leverage the new cache.')
     expect(sent?.prompt).toContain('- concision: The second sentence restates the first.')
@@ -58,6 +62,25 @@ describe('prose.write', () => {
     // The voice guide is the system prompt's, never inlined into the data.
     expect(sent?.prompt).not.toContain('SECRET-VOICE-RULES')
     expect(t.usages).toHaveLength(1)
+  })
+
+  test('the dropped list under the last --- rule is split off the text', async () => {
+    const answer = [
+      'We use the new cache.',
+      '',
+      '---',
+      '',
+      'A rule that stays.',
+      '',
+      '---',
+      'Dropped:',
+      '- the cache history',
+      '* a side case',
+    ].join('\n')
+    const t = setup({ anthropic: [{ text: answer }] })
+    const out = await t.registry.call('prose.write', INPUT, t.options)
+    expect(out.text).toBe('We use the new cache.\n\n---\n\nA rule that stays.')
+    expect(out.dropped).toEqual(['the cache history', 'a side case'])
   })
 
   test('verdictFirst false: the writer keeps the section order and the rubric has no verdict criterion', async () => {
@@ -262,5 +285,18 @@ describe('an unusable answer is a result, a failed call is an error', () => {
   test('a transport failure throws', async () => {
     const t = setup({ anthropic: [new Error('connection reset')] })
     expect(await rejected(t.registry.call('prose.write', INPUT, t.options))).toBeInstanceOf(Error)
+  })
+})
+
+describe('splitDropped', () => {
+  test('splits at the last --- line that is followed by Dropped:', () => {
+    expect(splitDropped('Text.\n\n---\nDropped:\n- one\n- two\n')).toEqual({ text: 'Text.', dropped: ['one', 'two'] })
+    expect(splitDropped('Text.\n---\nDropped: inline fact')).toEqual({ text: 'Text.', dropped: ['inline fact'] })
+  })
+
+  test('without the pair, an ordinary horizontal rule cuts nothing', () => {
+    expect(splitDropped('  One.\n\n---\n\nTwo.  ')).toEqual({ text: 'One.\n\n---\n\nTwo.', dropped: [] })
+    expect(splitDropped('One.\n---\nDropped facts are many.')).toMatchObject({ dropped: [] })
+    expect(splitDropped('One.\n---')).toEqual({ text: 'One.\n---', dropped: [] })
   })
 })

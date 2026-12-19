@@ -8,6 +8,7 @@ import { fakeTransports } from '@agent-workflows/testing/transports'
 import type { Usage } from '@agent-workflows/capabilities'
 import { z } from 'zod'
 import { keepGate } from '../src/workflows/prose/gate.ts'
+import { wordsOutsideExamples } from '../src/workflows/prose/lint.ts'
 import { type CritiqueCaller, createProseWorkflows } from '../src/workflows/prose/index.ts'
 import { GATE_COMMAND } from '../src/workflows/prose/prompts.ts'
 import { ProseReviewOutput } from '../src/workflows/prose/schema.ts'
@@ -137,7 +138,8 @@ describe('prose (lint + cross-lab review)', () => {
     expect(out.writerBrief).toContain(`read the voice guide at ${VOICE}`)
     expect(out.writerBrief).toMatch(/<<<REVIEWER_NOTES_[0-9a-f]{32}_BEGIN>>>\n- concision: The second paragraph/)
     expect(out.writerBrief).toMatch(/<<<LINT_FINDINGS_[0-9a-f]{32}_BEGIN>>>\n- line 3 \[banned-leverage\]/)
-    expect(out.writerBrief).toContain('Output only the rewritten text.')
+    expect(out.writerBrief).toContain('Output the rewritten text and, only if you dropped something')
+    expect(out.writerBrief).not.toContain('Keep every fact')
     expect(out.writerBrief).toContain('Criteria (score each 1-5):')
   })
 
@@ -312,12 +314,49 @@ describe('prose-gate (keep decision, no model)', () => {
     ['an added fence', `${REWRITE}\n\n\`\`\`sh\nrm -rf x\n\`\`\``, 'rewrite added'],
     ['an added URL', `${REWRITE}\nAlso https://example.org/new`, 'rewrite added'],
     ['an open fence', `${REWRITE}\n\n\`\`\`ts\nunclosed`, 'rewrite left a code fence open'],
-    ['a worsened lint rule', `${REWRITE}\nWe leverage it. We leverage it again.`, 'rewrite has more lint findings'],
+    [
+      'a worsened lint rule',
+      `${REWRITE.replace('Details: ', '')}\nWe leverage it. We leverage it again.`,
+      'rewrite has more lint findings',
+    ],
     ['a format switch', '<h1>Release notes</h1><p>The new cache is faster. https://example.com/docs/cache</p>', ''],
   ])('%s keeps the original', (_name, rewrite, reason) => {
     const verdict = keepGate({ original: DRAFT, rewrite, language: 'auto' })
     expect(verdict.kept).toBe('original')
     expect(verdict.reason).toContain(reason)
+  })
+
+  test('a longer rewrite keeps the original; an equal one passes', () => {
+    const longer = keepGate({ original: 'One two three.', rewrite: 'One two three four five.', language: 'en' })
+    expect(longer).toMatchObject({ kept: 'original', text: 'One two three.', dropped: [] })
+    expect(longer.reason).toBe('rewrite is longer than the draft (5 words against 3)')
+    expect(keepGate({ original: 'One two three.', rewrite: 'Four five six.', language: 'en' }).kept).toBe('rewrite')
+  })
+
+  test('fenced code and > lines are not counted', () => {
+    const example = Array.from({ length: 50 }, (_, i) => `word${i}`).join(' ')
+    const original = 'Short text here.'
+    const fenced = `Short text.\n\n\`\`\`txt\n${example}\n\`\`\``
+    const draft = `${original}\n\n\`\`\`txt\n${example}\n\`\`\``
+    expect(keepGate({ original: draft, rewrite: fenced, language: 'en' }).kept).toBe('rewrite')
+    const quoted = keepGate({ original: 'Short text here.', rewrite: `Short text.\n> ${example}`, language: 'en' })
+    expect(quoted).toMatchObject({ kept: 'rewrite' })
+    expect(wordsOutsideExamples(fenced)).toBe(2)
+  })
+
+  test('the dropped list is split off, kept with a kept rewrite and reported', () => {
+    const answer = `${REWRITE}\n\n---\nDropped:\n- the cache history`
+    const verdict = keepGate({ original: DRAFT, rewrite: answer, language: 'auto' })
+    expect(verdict).toMatchObject({ kept: 'rewrite', text: REWRITE, dropped: ['the cache history'], needs: [] })
+  })
+
+  test('a [NEED: …] marker is reported in needs, never refused', () => {
+    const verdict = keepGate({
+      original: 'The cache is fast and good enough for most of our users today.',
+      rewrite: 'The cache is [NEED: the speedup in ms].',
+      language: 'en',
+    })
+    expect(verdict).toMatchObject({ kept: 'rewrite', needs: ['[NEED: the speedup in ms]'], dropped: [] })
   })
 
   test('an empty rewrite keeps the original', () => {

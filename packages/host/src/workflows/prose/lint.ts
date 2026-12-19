@@ -532,6 +532,20 @@ function describeBlock(block: FenceBlock): string {
 
 const identity = (s: string) => s
 
+/** The whitespace-separated words of `text` outside fenced code blocks and outside lines that start with `>` (the
+ *  examples): what the length rule of the keep gate counts. */
+export function wordsOutsideExamples(text: string): number {
+  const lines = text.split('\n')
+  const skipped = new Set<number>()
+  for (const block of parseFences(text)) for (let i = block.start; i <= block.end; i++) skipped.add(i)
+  let words = 0
+  for (const [i, line] of lines.entries()) {
+    if (skipped.has(i) || line.trimStart().startsWith('>')) continue
+    words += line.split(/\s+/).filter(Boolean).length
+  }
+  return words
+}
+
 /** What `candidate` lost from `original`: a fenced block, a URL or a wikilink target it has fewer of
  *  than the original (one of two identical blocks gone is a loss). A URL counts as kept only as the
  *  same whole token (an extended URL is a different link); a wikilink as the same target (its alias

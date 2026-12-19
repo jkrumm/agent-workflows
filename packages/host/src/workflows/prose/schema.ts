@@ -124,5 +124,11 @@ export const ProseGateOutput = z.object({
   language: z.enum(LANGUAGES),
   format: z.enum(FORMATS),
   lint: z.object({ before: LintTally, after: LintTally }),
+  dropped: z
+    .array(z.string())
+    .describe('The facts the writer listed as dropped, when the rewrite is kept; empty otherwise'),
+  needs: z
+    .array(z.string())
+    .describe('Every `[NEED: …]` marker of `text`: a fact the reader needs that the source lacks'),
 })
 export type ProseGateOutputValue = z.output<typeof ProseGateOutput>
