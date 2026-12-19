@@ -311,6 +311,7 @@ describe('the caps teach', () => {
 describe('the gateway upstream', () => {
   test("a create's abort after the sideband opened leaves the sideband open", async () => {
     const opened: string[] = []
+    const serverSide: Array<{ send(data: string): unknown }> = []
     const upstreamServer = Bun.serve({
       port: 0,
       hostname: '127.0.0.1',
@@ -318,7 +319,13 @@ describe('the gateway upstream', () => {
         const auth = request.headers.get('authorization')
         return bunServer.upgrade(request, { data: { auth } }) ? undefined : new Response('no', { status: 400 })
       },
-      websocket: { open: (ws) => void opened.push(String((ws.data as { auth: string }).auth)), message() {} },
+      websocket: {
+        open: (ws) => {
+          opened.push(String((ws.data as { auth: string }).auth))
+          serverSide.push(ws)
+        },
+        message() {},
+      },
     })
     try {
       const upstream = gatewayUpstream({
@@ -328,11 +335,14 @@ describe('the gateway upstream', () => {
       })
       const controller = new AbortController()
       const socket = await upstream.openSocket({ sessionId: 'live_1', headers: {}, signal: controller.signal })
-      let closed = false
-      socket.onclose = () => (closed = true)
+      const heard: string[] = []
+      socket.onmessage = (data) => heard.push(String(data))
       controller.abort()
       await Bun.sleep(50)
-      expect(closed).toBe(false)
+      // A closed port cannot hear the provider: the proof is a message that arrives after the abort.
+      serverSide[0]?.send('after the abort')
+      await until(() => heard.length > 0, 'the message after the abort')
+      expect(heard).toEqual(['after the abort'])
       expect(opened).toEqual(['Bearer secret'])
       socket.close()
     } finally {
