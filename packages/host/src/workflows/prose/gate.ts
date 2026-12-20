@@ -81,17 +81,40 @@ const NEED_MARKER = /\[NEED:[^\]]*\]/g
 const needsOf = (text: string) => text.match(NEED_MARKER) ?? []
 
 /**
+ * The keep gate over a new text, with no draft to compare it with: only lint applies, so the rewrite is kept and its
+ * findings are reported for the session to fix. An empty text has no original to fall back to, so it throws.
+ */
+function keepNewText(input: { rewrite: string; language: ProseLanguage | 'auto' }): GateVerdict {
+  const { text, dropped } = splitDropped(input.rewrite)
+  if (!text) throw new Error('rewrite is empty')
+  const language = input.language === 'auto' ? detectLanguage(text) : input.language
+  const findings = lintProse(text, language)
+  return {
+    kept: 'rewrite',
+    text,
+    language,
+    format: detectFormat(text),
+    before: findings,
+    after: findings,
+    dropped,
+    needs: needsOf(text),
+  }
+}
+
+/**
  * The keep gate over a finished rewrite, as the pipeline ran it: the language and format come from the original, the
  * rewrite is trimmed, and an empty one keeps the original. `after` is the rewrite's own lint, kept or not (an empty rewrite has none: the
  * original's).
  */
 export function keepGate(input: {
-  original: string
+  /** Left out for a new text: the rewrite is then judged by lint alone. */
+  original?: string
   rewrite: string
   language: ProseLanguage | 'auto'
   /** False for a caller with a length band of its own (the vault steward); a prose rewrite keeps the default. */
   lengthRule?: boolean
 }): GateVerdict {
+  if (input.original === undefined) return keepNewText({ rewrite: input.rewrite, language: input.language })
   const language = input.language === 'auto' ? detectLanguage(input.original) : input.language
   const format = detectFormat(input.original)
   const before = lintProse(input.original, language)

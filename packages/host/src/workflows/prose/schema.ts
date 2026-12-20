@@ -93,21 +93,33 @@ export const ProseReviewOutput = z.object({
 })
 export type ProseReviewOutputValue = z.output<typeof ProseReviewOutput>
 
-/** `prose.gate` input: the original, the calling session's rewrite and how the text is read. */
+/** `prose.gate` input: the original (left out for a new text), the calling session's rewrite and how the text is read. */
 export const ProseGateInput = z
   .object({
     original: z
       .string()
       .max(MAX_TEXT_CHARS)
       .refine(notBlank, { message: 'original must not be empty or whitespace only' })
-      .describe('The draft as it was'),
+      .optional()
+      .describe('The draft as it was. Leave it out for a new text: the gate then checks lint only.'),
     rewrite: z
       .string()
       .max(MAX_TEXT_CHARS * 2)
-      .describe('The rewrite to judge; an empty one is valid and keeps the original'),
-    language: language.describe('Language of the draft. `auto` detects it from the original.'),
+      .describe('The rewrite to judge; with an original an empty one is valid and keeps the original'),
+    language: language.describe(
+      'Language of the draft. `auto` detects it from the original, or from the rewrite without one.',
+    ),
   })
   .strict()
+  .superRefine((input, ctx) => {
+    if (input.original === undefined && !notBlank(input.rewrite)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['rewrite'],
+        message: 'rewrite must not be empty when there is no original',
+      })
+    }
+  })
 export type ProseGateInputValue = z.output<typeof ProseGateInput>
 
 const LintTally = z.object({

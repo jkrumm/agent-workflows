@@ -410,6 +410,47 @@ describe('prose-gate (keep decision, no model)', () => {
     expect(w.transports.chatCalls).toHaveLength(0)
   })
 
+  test('a new text (no original) is kept with lint only: before equals after, a banned word is reported', () => {
+    const verdict = keepGate({ rewrite: '  We leverage the new cache.  ', language: 'en' })
+    expect(verdict).toMatchObject({ kept: 'rewrite', text: 'We leverage the new cache.', dropped: [] })
+    expect(verdict.reason).toBeUndefined()
+    expect(verdict.before.map((f) => f.rule)).toContain('banned-leverage')
+    expect(verdict.after).toEqual(verdict.before)
+  })
+
+  test('a new text reports its [NEED: …] markers and its dropped list', () => {
+    const verdict = keepGate({
+      rewrite: 'We use the new cache. [NEED: the cache size]\n\n---\nDropped:\n- the old docs',
+      language: 'en',
+    })
+    expect(verdict).toMatchObject({ kept: 'rewrite', needs: ['[NEED: the cache size]'], dropped: ['the old docs'] })
+  })
+
+  test('a new text in German is detected from the rewrite', () => {
+    const verdict = keepGate({
+      rewrite: 'Der neue Cache ist schneller, und die Anfragen laufen jetzt über das Netz.',
+      language: 'auto',
+    })
+    expect(verdict).toMatchObject({ kept: 'rewrite', language: 'de' })
+  })
+
+  test('a new text whose rewrite is only a dropped list throws; a blank new rewrite is refused at admission', async () => {
+    expect(() => keepGate({ rewrite: '---\nDropped:\n- the old docs', language: 'en' })).toThrow('rewrite is empty')
+    const w = setup()
+    const rt = testRuntime({ schema: db.schema, workflows: [w.gate] })
+    await rt.open()
+    try {
+      const error = await rt.start(w.gate, { rewrite: '  \n' }, { purpose: 'build' }).then(
+        () => undefined,
+        (e: unknown) => e,
+      )
+      expect(error).toBeInstanceOf(Error)
+    } finally {
+      await rt.close()
+    }
+    expect(w.transports.chatCalls).toHaveLength(0)
+  })
+
   test('as a workflow: a recorded run at cost 0, no model call', async () => {
     const w = setup()
     const result = await run(w.gate, { original: DRAFT, rewrite: REWRITE })
@@ -508,6 +549,17 @@ describe('the host surface', () => {
   })
   afterAll(async () => {
     await t.close()
+  })
+
+  test('a new text (no original) answers over HTTP with kept: rewrite', async () => {
+    const { status, body } = await t.json(
+      await t.call('/workflows/prose-gate', {
+        body: { rewrite: DRAFT },
+        headers: { prefer: 'wait=20' },
+      }),
+    )
+    expect(status).toBe(200)
+    expect(body).toMatchObject({ workflowId: 'prose-gate', status: 'done', output: { kept: 'rewrite' } })
   })
 
   test('the gate answers over HTTP, an empty rewrite included', async () => {
