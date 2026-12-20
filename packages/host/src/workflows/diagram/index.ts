@@ -7,7 +7,7 @@ import { type Hydrate, processHydrate } from './hydrate.ts'
 import { diagramTask, reask } from './prompts.ts'
 import { DiagramInput, type DiagramInputValue, DiagramOutput, type ExcalidrawFile } from './schema.ts'
 import { diagramScorer } from './scorer.ts'
-import { parseEnvelope, prepareSkeleton } from './skeleton.ts'
+import { parseEnvelope, placeBoundArrows, prepareSkeleton } from './skeleton.ts'
 
 const DIAGRAM_VERSION = '2026-10-29.1'
 
@@ -55,7 +55,9 @@ async function build(
 
   const kept = existing && restore ? keptElements(existing, deletedIds) : []
   const stubs = bindingStubs(kept, drawn)
-  const hydrated = await hydrate([...stubs, ...drawn], signal)
+  const placed = placeBoundArrows([...stubs, ...drawn])
+  if (!placed.ok) return { ok: false, errors: placed.errors }
+  const hydrated = await hydrate(placed.items, signal)
   if (!hydrated.ok) return { ok: false, errors: [`the skeleton could not be converted: ${hydrated.error}`] }
 
   const file: ExcalidrawFile =
