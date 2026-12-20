@@ -671,6 +671,33 @@ describe('soonest-expiry ties', () => {
   })
 })
 
+describe('a tie on expiry goes to the pool with more credit left', () => {
+  const spent = (pool: string, usd: number) => ({ pool, at: '2026-11-01T00:00:00Z', usd })
+
+  test('the same cycle end: the pool with more credit left wins though registry order puts it last', () => {
+    const ledger = fakeLedger([spent('a', 30)])
+    const { pools } = setup([pool('a', { cycleDay: 14 }), pool('b', { cycleDay: 14 })], { ledger })
+    expect(picked(pools)).toBe('b:soonest-expiry')
+  })
+
+  test('equal credit left keeps registry order', () => {
+    const { pools } = setup([pool('a', { cycleDay: 14 }), pool('b', { cycleDay: 14 })])
+    expect(picked(pools)).toBe('a:soonest-expiry')
+  })
+
+  test('a sooner expiry wins over more credit left', () => {
+    const ledger = fakeLedger([spent('soon', 90)])
+    const { pools } = setup([pool('late', { cycleDay: 21 }), pool('soon', { cycleDay: 12 })], { ledger })
+    expect(picked(pools)).toBe('soon:soonest-expiry')
+  })
+
+  test('an eval request breaks the tie on credit above each reserve', () => {
+    const ledger = fakeLedger([spent('a', 30)])
+    const { pools } = setup([pool('a', { cycleDay: 14 }), pool('b', { cycleDay: 14 })], { ledger })
+    expect(picked(pools, { evalOnly: true })).toBe('b:soonest-expiry')
+  })
+})
+
 const near = (actual: number | null | undefined, expected: number) => expect(actual).toBeCloseTo(expected, 6)
 const statusOf = (pools: Pools, id: string) => {
   const found = pools.status().find((entry) => entry.id === id)
