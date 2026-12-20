@@ -2,8 +2,9 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createCapabilities, createRegistry } from '@agent-workflows/capabilities'
+import { CapabilityError, createCapabilities, createRegistry } from '@agent-workflows/capabilities'
 import { fakeTransports } from '@agent-workflows/testing/transports'
+import { wordsOutsideExamples } from '../src/workflows/prose/lint.ts'
 import { createProsePolish } from '../src/workflows/prose-polish/index.ts'
 import { ProsePolishOutput } from '../src/workflows/prose-polish/schema.ts'
 import { freshSchema, testRuntime } from '@agent-workflows/testing/pg'
@@ -13,23 +14,6 @@ const dir = mkdtempSync(join(tmpdir(), 'agw-prose-polish-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 const VOICE = join(dir, 'voice.md')
 writeFileSync(VOICE, 'SECRET-VOICE-RULES: write plainly.')
-
-const SCORES = {
-  verdict_first: 4,
-  structure: 3,
-  no_repetition: 5,
-  concision: 4,
-  precision: 4,
-  clarity: 4,
-  visual_fit: 3,
-  naturalness: 4,
-  engagement: 3,
-}
-const REVIEW = {
-  scores: SCORES,
-  notes: [{ criterion: 'concision', note: 'The second paragraph restates the first.' }],
-  visualSuggestions: [{ kind: 'table', shows: 'the options', where: 'section 2' }],
-}
 
 const DRAFT = [
   '# Release notes',
@@ -44,24 +28,24 @@ const DRAFT = [
 ].join('\n')
 // Same facts, no banned word.
 const REWRITE = DRAFT.replace('We leverage the new cache.', 'We use the new cache.')
+const SHEET = 'POINT: the new cache is faster.\nSTRUCTURE: Release notes\nFACTS:\n- The cache is faster.'
+const DRAINED = () =>
+  new CapabilityError('UPSTREAM_ERROR', 'anthropic provider balance exhausted (402): payment required', { status: 402 })
 
 type Script = NonNullable<Parameters<typeof fakeTransports>[0]>
-type Reply = Exclude<NonNullable<Script['openai']>[number], (...args: never[]) => unknown>
+type Reply = NonNullable<Script['anthropic']>[number]
 
-/** The reviewer (prose.review) stays on the OpenAI chat wire, the writer (prose.write) is on the Messages wire. */
+/** Both calls of `prose.write` are on the Messages wire: the sheet first, then the writer. */
 function setup(
-  script: { reviewer?: Reply; writer?: Reply } = {},
+  script: { sheet?: Reply; writer?: Reply } = {},
   env: Record<string, string> = { AGW_VOICE_PATH: VOICE },
 ) {
-  const reviewer = script.reviewer ?? { text: JSON.stringify(REVIEW), cost: 0.002 }
-  const writer = script.writer ?? { text: REWRITE, cost: 0.05 }
   const transports = fakeTransports({
-    openai: [reviewer],
-    anthropic: [writer],
+    anthropic: [script.sheet ?? { text: SHEET, cost: 0.002 }, script.writer ?? { text: REWRITE, cost: 0.05 }],
   })
   const registry = createRegistry(createCapabilities({ transports, env }))
   const { workflow } = createProsePolish({ registry, env })
-  return { transports, workflow, writes: () => transports.chatCalls.filter((c) => c.wire === 'anthropic') }
+  return { transports, registry, workflow }
 }
 
 const db = freshSchema('prose_polish')
@@ -78,7 +62,7 @@ async function run(workflow: ReturnType<typeof setup>['workflow'], input: Record
 }
 
 describe('prose-polish', () => {
-  test('lint, review, rewrite and the gate: the rewrite is kept, with the models and the summed cost', async () => {
+  test('lint, sheet, write and the gate: the rewrite is kept, with the sheet, the model and the summed cost', async () => {
     const w = setup()
     const result = await run(w.workflow, { text: DRAFT, medium: 'article' })
     expect(result.status).toBe('done')
@@ -92,36 +76,50 @@ describe('prose-polish', () => {
     expect(out.lint.before).toBe(1)
     expect(out.lint.after).toBe(0)
     expect(out.lint.findings).toEqual([])
-    expect(out.review.scores).toEqual(SCORES)
-    expect(out.review.notes).toEqual(REVIEW.notes)
-    expect(out.visualSuggestions).toEqual(REVIEW.visualSuggestions)
-    expect(out.models.reviewer).toBeTruthy()
+    expect(out.needs).toEqual([])
+    expect(out.sheet).toBe(SHEET)
     expect(out.models.writer).toBeTruthy()
     expect(out.cost).toBeCloseTo(0.052, 6)
-    expect(w.transports.chatCalls.map((c) => c.wire)).toEqual(['openai', 'anthropic'])
+    expect(w.transports.chatCalls.map((c) => c.wire)).toEqual(['anthropic', 'anthropic'])
   })
 
-  test('the writer gets the voice guide, the lint findings and the reviewer notes, fenced', async () => {
+  test('the writer is told the draft’s words outside examples', async () => {
     const w = setup()
-    await run(w.workflow, { text: DRAFT, medium: 'article', brief: 'For the on-call engineer' })
-    const sent = w.writes()[0]?.request
-    expect(sent?.system).toContain('SECRET-VOICE-RULES')
-    expect(sent?.prompt).toMatch(/<<<LINT_FINDINGS_[0-9a-f]{32}_BEGIN>>>\n- line 3 \[banned-leverage\]/)
-    expect(sent?.prompt).toMatch(/<<<REVIEWER_NOTES_[0-9a-f]{32}_BEGIN>>>\n- concision: The second paragraph/)
-    expect(sent?.prompt).toMatch(/<<<BRIEF_[0-9a-f]{32}_BEGIN>>>\nFor the on-call engineer\n/)
-    expect(sent?.prompt).toMatch(/<<<DRAFT_[0-9a-f]{32}_BEGIN>>>\n# Release notes/)
+    const sent: unknown[] = []
+    const { workflow } = createProsePolish({
+      env: { AGW_VOICE_PATH: VOICE },
+      registry: {
+        call: (id, input, options) => {
+          sent.push(input)
+          return w.registry.call(id, input, options)
+        },
+      },
+    })
+    await run(workflow, { text: DRAFT, medium: 'article' })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({ words: wordsOutsideExamples(DRAFT), register: 'peer-technical' })
   })
 
-  test('a rewrite the gate refuses keeps the original byte for byte, with the gate’s reason and the original’s lint', async () => {
-    const w = setup({ writer: { text: `${REWRITE}\n\nSee https://example.com/invented.`, cost: 0.05 } })
+  test('a rewrite longer than the draft keeps the original byte for byte, with the gate’s reason and lint', async () => {
+    const w = setup({ writer: { text: `${REWRITE}\n\nAnd here are several more words.`, cost: 0.05 } })
     const out = ProsePolishOutput.parse((await run(w.workflow, { text: DRAFT, medium: 'article' })).output)
     expect(out.kept).toBe('original')
     expect(out.text).toBe(DRAFT)
-    expect(out.reason).toContain('rewrite added the URL')
+    expect(out.reason).toContain('rewrite is longer than the draft')
     expect(out.lint.after).toBe(out.lint.before)
     expect(out.lint.findings.map((f) => f.rule)).toContain('banned-leverage')
     // The writer was paid for regardless.
     expect(out.cost).toBeCloseTo(0.052, 6)
+  })
+
+  test('a rewrite that asks for a missing fact keeps the original: nobody is there to fill the marker', async () => {
+    const marked = REWRITE.replace('The cache is faster.', '[NEED: how much] faster.')
+    const w = setup({ writer: { text: marked, cost: 0.05 } })
+    const out = ProsePolishOutput.parse((await run(w.workflow, { text: DRAFT, medium: 'article' })).output)
+    expect(out.kept).toBe('original')
+    expect(out.text).toBe(DRAFT)
+    expect(out.reason).toBe('the rewrite needs a fact the draft lacks: [NEED: how much]')
+    expect(out.needs).toEqual(['[NEED: how much]'])
   })
 
   test.each([
@@ -137,41 +135,20 @@ describe('prose-polish', () => {
     expect(out.reason).toBe(reason)
   })
 
-  test('a long bad draft (more findings than the writer lists) is not a failed run: the first 50 are sent, the rest counted', async () => {
-    const bad = Array.from({ length: 120 }, (_, i) => `We leverage cache ${i}.`).join('\n\n')
-    const w = setup({ writer: { text: bad.replaceAll('leverage', 'use'), cost: 0.05 } })
-    const result = await run(w.workflow, { text: bad, medium: 'article' })
+  test('a drained credit keeps the original with the failure and does not fail the run', async () => {
+    const w = setup({ sheet: DRAINED() })
+    const result = await run(w.workflow, { text: DRAFT, medium: 'article' })
     expect(result.status).toBe('done')
     const out = ProsePolishOutput.parse(result.output)
-    expect(out.kept).toBe('rewrite')
-    expect(out.lint.before).toBe(120)
-    const prompt = w.writes()[0]?.request.prompt ?? ''
-    expect(prompt.match(/^- line \d+ \[banned-leverage\]/gm)).toHaveLength(50)
-    expect(prompt).toContain('- … and 70 more')
+    expect(out).toMatchObject({ kept: 'original', text: DRAFT, reason: 'writer failed: the credit is drained' })
+    expect(out.models.writer).toBe('')
+    expect(out.cost).toBeNull()
   })
 
-  test('verdictFirst false reaches the writer and the review', async () => {
-    const w = setup({
-      reviewer: { text: JSON.stringify({ ...REVIEW, scores: { ...SCORES, verdict_first: undefined } }) },
-    })
-    const out = ProsePolishOutput.parse(
-      (await run(w.workflow, { text: DRAFT, medium: 'article', verdictFirst: false })).output,
-    )
-    expect(out.review.scores).not.toHaveProperty('verdict_first')
-    expect(w.writes()[0]?.request.system).toContain("Keep the author's section order.")
-  })
-
-  test('a writer transport failure fails the run: an infra failure is not a verdict on the draft', async () => {
+  test('a transport failure fails the run: an infra failure is not a verdict on the draft', async () => {
     const w = setup({ writer: new Error('connection reset') })
     const result = await run(w.workflow, { text: DRAFT, medium: 'article' })
     expect(result.status).toBe('failed')
-  })
-
-  test('a reviewer failure fails the run before the writer is paid', async () => {
-    const w = setup({ reviewer: new Error('connection reset') })
-    const result = await run(w.workflow, { text: DRAFT, medium: 'article' })
-    expect(result.status).toBe('failed')
-    expect(w.writes()).toHaveLength(0)
   })
 
   test('a missing voice guide fails before any model call', async () => {
@@ -188,7 +165,7 @@ describe('prose-polish', () => {
     expect(w.transports.chatCalls).toHaveLength(0)
   })
 
-  test('is a CLI command beside `prose` and `prose-gate`', () => {
+  test('is a CLI command', () => {
     const entry = createProsePolish({
       registry: createRegistry(createCapabilities({ transports: fakeTransports({}), env: {} })),
     })

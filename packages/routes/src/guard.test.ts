@@ -201,6 +201,10 @@ test('the cross-lab reviewers are never on a Claude model or the anthropic wire,
 const EVAL_SEATS = ['eval.label.a', 'eval.label.b', 'eval.judge', 'eval.judge.b'] as const
 const isEvalSeat = (id: string) => (EVAL_SEATS as readonly string[]).includes(id)
 
+// The prose writer alone has no fallback: GPT never writes text that goes out under the owner's name, so a drained
+// credit fails the call.
+const CLAUDE_ONLY = new Set(['prose.write'])
+
 // The gateway refuses a Claude route with 402 when the credit is gone, so a fallback is the only way the call survives,
 // and it must never land on a Claude model: IU's Claude is exactly what a drained credit must not reach.
 test('a Claude route has a GPT fallback; nothing on the chat wire or OpenCode falls back onto Claude', () => {
@@ -211,7 +215,7 @@ test('a Claude route has a GPT fallback; nothing on the chat wire or OpenCode fa
     // a native Messages call is a Claude model with a GPT fallback on another wire
     if (route.wire === 'anthropic') {
       expect({ id, model: route.model }).toEqual({ id, model: expect.stringMatching(claude) })
-      expect({ id, fallback: route.fallback?.model }).toEqual({ id, fallback: gpt })
+      expect({ id, fallback: route.fallback?.model }).toEqual({ id, fallback: CLAUDE_ONLY.has(id) ? undefined : gpt })
     }
     // an OpenCode step on Claude is refused with 402 the same way, and moves to a GPT step
     if (route.wire === 'opencode' && claude.test(route.model)) {
@@ -292,7 +296,7 @@ const EFFORT_OVERRIDES: Record<string, string> = {
   'factory.telemetry': 'high',
   'factory.throughput': 'high',
 }
-type StepShape = { model: string; effort: string; rate: object; maxOutputTokens?: number; fallback: object }
+type StepShape = { model: string; effort: string; rate: object; maxOutputTokens?: number; fallback: object | undefined }
 const shapeOf = (r: StepShape) => ({
   model: r.model,
   effort: r.effort,
@@ -310,7 +314,11 @@ test('every route on a Claude model spreads a tier', () => {
     const kind = route.wire === 'anthropic' ? 'call' : 'agent'
     const spreads = Object.values(CLAUDE_TIERS).some((tier) => {
       const step = (tier as Partial<Record<string, StepShape>>)[kind]
-      const expected = step && { ...step, effort: EFFORT_OVERRIDES[id] ?? step.effort }
+      const expected = step && {
+        ...step,
+        effort: EFFORT_OVERRIDES[id] ?? step.effort,
+        fallback: CLAUDE_ONLY.has(id) ? undefined : step.fallback,
+      }
       return expected !== undefined && Bun.deepEquals(shapeOf(route as unknown as StepShape), shapeOf(expected))
     })
     expect({ id, spreadsATier: spreads }).toEqual({ id, spreadsATier: true })

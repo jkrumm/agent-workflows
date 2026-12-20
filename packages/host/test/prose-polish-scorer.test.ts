@@ -35,21 +35,9 @@ function polished(text: string, kept: 'rewrite' | 'original' = 'rewrite') {
     format: 'markdown',
     mediumNote: 'n',
     lint: { before: lintProse(draft, 'en').length, after: findings.length, findings },
-    review: {
-      scores: {
-        structure: 4,
-        no_repetition: 4,
-        concision: 4,
-        precision: 4,
-        clarity: 4,
-        visual_fit: 4,
-        naturalness: 4,
-        engagement: 4,
-      },
-      notes: [],
-    },
-    visualSuggestions: [],
-    models: { writer: 'w', reviewer: 'r' },
+    needs: [],
+    sheet: 'POINT: x',
+    models: { writer: 'w' },
     cost: null,
   }
 }

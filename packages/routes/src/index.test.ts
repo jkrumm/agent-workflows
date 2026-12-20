@@ -431,6 +431,8 @@ describe('fallback', () => {
           (id.startsWith('audio.') && id !== 'audio.tts.prep' && id !== 'audio.tts.summary') ||
           // the pinned eval seats: a fallback would silently change a labeller or the grader
           id.startsWith('eval.') ||
+          // the prose writer: a GPT fallback would write text that goes out under the owner's name
+          id === 'prose.write' ||
           route.price !== undefined,
       )
     }
@@ -488,7 +490,6 @@ describe('fallback', () => {
     expect(resolveRoute('triage', {}).fallback).toMatchObject(terraLow)
     for (const id of [
       'factory.screen',
-      'prose.write',
       'podcast.research',
       'podcast.editorial',
       'podcast.outline',
@@ -497,7 +498,13 @@ describe('fallback', () => {
       expect(resolveRoute(id, {})).toMatchObject({ wire: 'anthropic', model: 'claude-sonnet-5-5', effort: 'medium' })
       expect(resolveRoute(id, {}).fallback).toMatchObject(terraMedium)
     }
-    expect(resolveRoute('prose.write', {}).effort).toBe('medium')
+    // HARD without its fallback: GPT never writes text that goes out under the owner's name
+    expect(resolveRoute('prose.write', {})).toMatchObject({
+      wire: 'anthropic',
+      model: 'claude-sonnet-5-5',
+      effort: 'medium',
+    })
+    expect(resolveRoute('prose.write', {}).fallback).toBeUndefined()
     for (const id of ['retro.analyze', 'factory.steward', 'factory.errand'] as const) {
       expect(resolveRoute(id, {})).toMatchObject({ wire: 'opencode', model: 'claude-sonnet-5-5', effort: 'medium' })
       expect(resolveRoute(id, {}).fallback).toMatchObject({ ...terraMedium, wire: 'opencode', rate: terraRate })
