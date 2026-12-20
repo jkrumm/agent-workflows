@@ -91,7 +91,6 @@
     },
     "amendOutput": {
       "amend": "issue_12",
-      "after": [],
       "kind": null,
       "size": null,
       "reason": "same checkout total bug"
@@ -113,7 +112,6 @@
     },
     "settleOutput": {
       "amend": null,
-      "after": ["issue_12"],
       "kind": null,
       "size": "small",
       "reason": "it touches the same checkout summary code"

@@ -69,10 +69,8 @@ describe('a 300-character two-line reason is accepted and clipped, with one mode
         JSON.stringify({
           amend: null,
           settled: null,
-          after: [],
           kind: null,
           size: null,
-          checkpoint: null,
           reason: long,
         }),
         tokens,
