@@ -25,7 +25,7 @@ echo '{"mode":"settle","repo":"app","issue":{"id":"issue_20","title":"…","text
 
 ## Route
 
-`factory.triage`: the `EASY` tier (Haiku high) since 2026-12-08: the case-file eval (`docs/evals/2026-12-08-factory-triage-case-file.md`) passed 22 of 22 on EASY and 22 of 22 on HARD. It was `HARD` (Sonnet medium) from 2026-11-21, when the judges began reading the case file, with no quality measurement before. The size eval on EASY is not recorded yet: its run follows the deploy, and its record lands in `docs/evals/` (see §Eval). 2,006 calls a week at that date's volume; the model lives only in the tier.
+`factory.triage`: the `EASY` tier (Haiku high) since 2026-12-08: the case-file eval (`docs/evals/2026-12-08-factory-triage-case-file.md`) passed 22 of 22 on EASY and 22 of 22 on HARD. It was `HARD` (Sonnet medium) from 2026-11-21, when the judges began reading the case file, with no quality measurement before. The size eval on EASY passed 21 of 22 on the deployed build (see `docs/evals/2026-12-20-factory-triage-size.md`). 2,006 calls a week at that date's volume; the model lives only in the tier.
 
 ## Eval
 
