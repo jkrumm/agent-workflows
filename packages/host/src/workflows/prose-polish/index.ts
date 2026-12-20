@@ -1,11 +1,7 @@
 import {
   type CallOptions,
   DEFAULT_REGISTER,
-  MAX_BRIEF_FINDINGS,
-  MAX_BRIEF_NOTES,
   MEDIUM_NOTE,
-  type ProseCritiqueInput,
-  type ProseCritiqueOutput,
   type ProseWriteInput,
   type ProseWriteOutput,
   type Usage,
@@ -13,7 +9,7 @@ import {
 import { type Ctx, defineWorkflow } from '@agent-workflows/runtime'
 import type { HostWorkflow } from '../../operations.ts'
 import { keepGate } from '../prose/gate.ts'
-import { detectFormat, detectLanguage, lintProse } from '../prose/lint.ts'
+import { detectFormat, detectLanguage, lintProse, wordsOutsideExamples } from '../prose/lint.ts'
 import { checkVoiceGuide } from '../prose/voice.ts'
 import { prosePolishScorer } from './scorer.ts'
 import {
@@ -24,12 +20,10 @@ import {
 } from './schema.ts'
 
 const PROSE_POLISH_WORKFLOW_ID = 'prose-polish'
-export const PROSE_POLISH_VERSION = '2026-11-03.1'
+export const PROSE_POLISH_VERSION = '2026-12-20.1'
 
-/** The two capabilities the polish calls; any registry that has `prose.critique` and `prose.write` fits. */
+/** The capability the polish calls; any registry that has `prose.write` fits. */
 export type PolishCaller = {
-  call(id: 'prose.critique', input: ProseCritiqueInput, options?: CallOptions): Promise<ProseCritiqueOutput>
-} & {
   call(id: 'prose.write', input: ProseWriteInput, options?: CallOptions): Promise<ProseWriteOutput>
 }
 
@@ -53,10 +47,10 @@ function costTally() {
 }
 
 /**
- * The polish itself, as steps of the calling run: `prose`'s lint and cross-lab review (the same modules and the
- * `prose.critique` capability), one rewrite on the `prose.write` seat, and the keep gate. A missing voice guide or a
- * failed reviewer or writer call fails the run before a bad page is kept; a writer that answers unusable content keeps
- * the original with the reason.
+ * The polish itself, as steps of the calling run: `prose`'s lint, one call of the `prose.write` capability (a sheet made
+ * from the draft, a writer that sees only the sheet) and the keep gate. A missing voice guide or a failed call fails the
+ * run before a bad page is kept; unusable writer content, a drained credit or a fact the writer says it lacks keeps the
+ * original with the reason.
  */
 export async function polishDraft(
   ctx: Ctx,
@@ -71,42 +65,21 @@ export async function polishDraft(
   })
   // A missing voice guide fails before any spend: the writer would have nothing to write in.
   await ctx.step('voice', () => checkVoiceGuide(env))
-  const register = input.register ?? DEFAULT_REGISTER[input.medium]
-  const draft = {
-    text: input.text,
-    medium: input.medium,
-    register,
-    language: plan.language,
-    draftFormat: plan.format,
-    verdictFirst: input.verdictFirst,
-    ...(input.brief ? { brief: input.brief } : {}),
-    ...(input.context ? { context: input.context } : {}),
-  }
 
-  const reviewed = await ctx.step('review', async ({ callContext }) => {
+  const written = await ctx.step('compose', async ({ callContext }) => {
     const tally = costTally()
-    const review = await registry.call('prose.critique', draft, {
-      ...callContext,
-      addUsage: (usage) => {
-        tally.add(usage)
-        callContext.addUsage(usage)
-      },
-    })
-    return { ...review, cost: tally.total }
-  })
-
-  const written = await ctx.step('write', async ({ callContext }) => {
-    const tally = costTally()
-    // The writer's prompt lists the first MAX_BRIEF_* findings and notes and counts the rest: send exactly that, so a long
-    // bad draft (more findings than the capability accepts) is never a failed run.
     const out = await registry.call(
       'prose.write',
       {
-        ...draft,
-        findings: plan.findings.slice(0, MAX_BRIEF_FINDINGS),
-        findingsOmitted: Math.max(0, plan.findings.length - MAX_BRIEF_FINDINGS),
-        notes: reviewed.notes.slice(0, MAX_BRIEF_NOTES),
-        notesOmitted: Math.max(0, reviewed.notes.length - MAX_BRIEF_NOTES),
+        text: input.text,
+        medium: input.medium,
+        register: input.register ?? DEFAULT_REGISTER[input.medium],
+        language: plan.language,
+        draftFormat: plan.format,
+        verdictFirst: input.verdictFirst,
+        words: Math.max(1, wordsOutsideExamples(input.text)),
+        ...(input.brief ? { brief: input.brief } : {}),
+        ...(input.context ? { context: input.context } : {}),
       },
       {
         ...callContext,
@@ -119,38 +92,41 @@ export async function polishDraft(
     return { ...out, cost: tally.total }
   })
 
-  const verdict = await ctx.step('gate', () => {
-    if (written.failure) {
-      return { kept: 'original' as const, text: input.text, reason: written.failure, after: plan.findings }
-    }
+  const verdict = await ctx.step('judge', () => {
+    const original = (reason: string, needs: string[] = []) => ({
+      kept: 'original' as const,
+      text: input.text,
+      reason,
+      after: plan.findings,
+      needs,
+    })
+    if (written.failure) return original(written.failure)
     const gated = keepGate({ original: input.text, rewrite: written.text, language: plan.language })
-    return {
-      kept: gated.kept,
-      text: gated.text,
-      ...(gated.reason ? { reason: gated.reason } : {}),
-      after: gated.kept === 'rewrite' ? gated.after : gated.before,
-    }
+    if (gated.kept === 'original') return original(gated.reason ?? 'the keep gate refused the rewrite')
+    // No session is there to fill a marker, and the caller writes `text` straight into a file.
+    if (gated.needs.length > 0)
+      return original(`the rewrite needs a fact the draft lacks: ${gated.needs.join(', ')}`, gated.needs)
+    return { kept: gated.kept, text: gated.text, after: gated.after, needs: [] }
   })
 
-  const cost = reviewed.cost === null && written.cost === null ? null : (reviewed.cost ?? 0) + (written.cost ?? 0)
   return {
     kept: verdict.kept,
     text: verdict.text,
-    ...(verdict.reason ? { reason: verdict.reason } : {}),
+    ...('reason' in verdict ? { reason: verdict.reason } : {}),
     language: plan.language,
     format: plan.format,
     mediumNote: MEDIUM_NOTE[input.medium],
     lint: { before: plan.findings.length, after: verdict.after.length, findings: verdict.after },
-    review: { scores: reviewed.scores, notes: reviewed.notes },
-    visualSuggestions: reviewed.visualSuggestions,
-    models: { writer: written.model, reviewer: reviewed.model },
-    cost,
+    needs: verdict.needs,
+    sheet: written.sheet,
+    models: { writer: written.model },
+    cost: written.cost,
   }
 }
 
 /**
  * `prose-polish`: the full prose pass for callers with no Claude Code session (Hermes). Inside Claude Code
- * the rewrite runs in the calling session on Max (`prose` + `prose-gate`) and this workflow is not used.
+ * the prose skill writes with a subagent on Max and this workflow is not used.
  */
 export function createProsePolish(deps: PolishDeps): HostWorkflow {
   const polish = defineWorkflow({
@@ -165,7 +141,7 @@ export function createProsePolish(deps: PolishDeps): HostWorkflow {
   return {
     workflow: polish,
     summary:
-      'Lint, cross-lab review, a rewrite on the prose.write seat and the keep gate, for callers with no Claude Code session',
+      'Make a sheet from the draft, write from the sheet alone on the prose.write seat and run the keep gate, for callers with no Claude Code session',
     cli: { positional: ['text'], stdin: 'text', defaultFormat: 'json' },
   }
 }

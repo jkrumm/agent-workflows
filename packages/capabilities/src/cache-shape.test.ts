@@ -90,8 +90,9 @@ let gateway: FakeGateway
 let dir: string
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), 'cache-shape-'))
-  // A short voice guide: the writers must reach the minimum on the repo's own text.
-  await writeFile(join(dir, 'voice.md'), 'Write plainly.')
+  // A stand-in a fraction of the real guide's size: the sheet writer's own rules are under the minimum, so its cached
+  // prefix is the guide plus the rules.
+  await writeFile(join(dir, 'voice.md'), 'Write plainly, and name the mechanism.\n'.repeat(30))
 })
 afterAll(() => rm(dir, { recursive: true, force: true }))
 beforeEach(() => {
@@ -186,10 +187,19 @@ const DRIVEN: Partial<Record<RouteId, () => Promise<unknown>>> = {
       noop,
     ),
   'overview.classify': () => registry().call('overview.classify', { facts: 'idle', agentIds: ['a'] }, noop),
+  // With a sheet, so the call checked is the writer's: the sheet call's fixed text is one paragraph, under the minimum.
   'prose.write': () =>
     registry().call(
       'prose.write',
-      { text: 'A draft.', medium: 'article', register: 'broad', language: 'en', draftFormat: 'markdown' },
+      {
+        text: 'A draft.',
+        medium: 'article',
+        register: 'broad',
+        language: 'en',
+        draftFormat: 'markdown',
+        sheet: 'POINT: a draft.',
+        words: 2,
+      },
       noop,
     ),
 }

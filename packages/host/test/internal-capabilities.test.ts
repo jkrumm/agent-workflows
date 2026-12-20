@@ -7,7 +7,7 @@ import { ToolGate } from '../src/tool-gate/index.ts'
 import { startTestHost, type TestHost } from './support.ts'
 import { silentLogger } from '@agent-workflows/testing/pg'
 
-// `prose.write` is a metered seat whose guards (lint, review, the keep gate) live in its workflows: a door caller must
+// `prose.write` is a metered seat whose guards (lint, the keep gate) live in its workflows: a door caller must
 // not reach it bare.
 
 let t: TestHost
