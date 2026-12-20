@@ -7,10 +7,10 @@ import {
   fencedBlock,
   fencePreamble,
   JSON_ANSWER,
+  MAX_PROSE_TEXT_CHARS,
   neutralizeFenceMarkers,
   untrustedPreamble,
 } from './prose-prompts.ts'
-import { MAX_PROSE_TEXT_CHARS } from './prose-review.ts'
 
 // The two seats of the `vault-steward` workflow: `steward.cluster` groups the vault audit's drift findings by page and
 // `steward.patch` rewrites one page. Both are internal: the gates that make a rewrite safe to commit are the workflow's.

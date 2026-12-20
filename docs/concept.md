@@ -4,6 +4,7 @@
 
 **Where to look:** workflow shape §3, middleware §4, porting a skill or a Hermes path §10, phase order §11.
 
+> **v3.21, 2026-12-20:** §10 prose: `prose-gate` judges a new text with no original, `prose-polish` is a sheet, a fresh writer and the gate, `prose.write` has no fallback, and `agw prose`, `prose-critique`, the `prose.review` route and the writer brief are deleted (§Retro log). No decision reversed: the owner chose the fresh writer subagent on 20 December, and the rewrite never ran on the platform for a Claude Code session.
 > **v3.20, 2026-12-19:** §8 Stack: Bun 1.5.0 formats, lints and typechecks (`bun fmt`, `bun lint`, `bun check`); `oxfmt` leaves the install, `oxlint` stays for the Effect lint only (§Retro log). Owner decision; v3.12's choice of linter and formatter carries over, the runner changes.
 > **v3.19, 2026-12-16:** §3 a deploy drains synchronous door requests (§Retro log). Runs still need no drain.
 > **v3.18, 2026-12-01:** §8 a shell agent's commands run under a macOS sandbox profile it names (`packages/opencode-host/README.md` §Shell sandbox; §Retro log). Narrows v3.2's accepted risk.
@@ -239,7 +240,7 @@ Facts in `docs/research/2026-10-27-setup-inventory.md`.
 | `research` skill | research-gateway MCP | `agw research` (P3) |
 | `otel` skill | agw MCP `otel` + `hdx.py` / `query.py` | `agw otel` workflow; `hdx` becomes a capability in the repo (P3) |
 | `excalidraw-diagram` | agw MCP | `agw diagram` (P3) |
-| `prose` | `agw prose`: lint → cross-lab review → Opus rewrite → keep gate, all on IU (~$0.05/call) | `agw prose` does lint + cross-lab review + keep gate; **the rewrite moves into the calling Claude Code session on Max** (P3) |
+| `prose` | `agw prose`: lint → cross-lab review → Opus rewrite → keep gate, all on IU (~$0.05/call) | the calling Claude Code session writes a sheet, a fresh `writer` subagent on Max writes from it, `agw prose-gate` decides; `agw prose-polish` does the same on API credit for Hermes (v3.21) |
 | `podcast` | `bun run podcast` in audio-gateway | `agw podcast` (P4) |
 | `img` | `imgcli` | `agw image` (P4); icon sets are `agw image-icon` (the host refuses `agw image icon`: `agw image` takes a positional prompt, and a command with positionals may not prefix another) |
 | `implement`, `wave`, `remote-dev` | name `mcp__agent-gateway__dispatch` | dropped: `dispatch` is unused (v3.9) |
@@ -734,3 +735,8 @@ One entry per phase: what we learned, what changed on this page, and why.
 
 - **Changed.** v3.20: §8 Stack. `make static` runs `bun fmt`, `bun lint` and `bun check` and takes no factory test slot; `agw check` gives a command with one of them no slot either. `oxlint` stays for the Effect lint, which `bun lint` cannot run.
 - **Why.** The owner's decision, one Bun across the repos. `bun check` finds what `tsc` finds here in seconds less and about a fifth of the memory, so a slot bought nothing.
+
+### Prose review removed, 2026-12-20
+
+- **Changed.** v3.21: `agw prose`, `prose-critique`, the `prose.critique` capability, the `prose.review` route, the rubric and the writer brief are deleted. `prose-gate` stays and judges a new text with no original; `prose-polish` is a sheet, a fresh writer and the gate; `prose.write` has no fallback. No decision reversed.
+- **Why.** The owner chose a fresh writer subagent over a rewrite by the session that built the thing, so no writer read the reviewer's notes or the brief any more. The rewrite never ran on the platform for a Claude Code session.

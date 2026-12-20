@@ -183,7 +183,7 @@ test('the route literal scan catches a planted unknown route with file:line, and
 // A reviewer of Claude-written output sits on another lab (docs/gateway.md §Seats): never a Claude model or the
 // anthropic wire, primary or fallback.
 test('the cross-lab reviewers are never on a Claude model or the anthropic wire, primary or fallback', () => {
-  const reviewers = ['podcast.review', 'prose.review'] as const
+  const reviewers = ['podcast.review'] as const
   for (const id of reviewers) {
     const route = resolveRoute(id, {})
     for (const leg of [route, route.fallback]) {

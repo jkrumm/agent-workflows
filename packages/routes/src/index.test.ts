@@ -564,8 +564,8 @@ describe('fallback', () => {
     })
   })
 
-  test('the cross-lab reviewers (prose.review, podcast.review) are Terra medium on the chat wire, falling back to Luna medium', () => {
-    for (const id of ['prose.review', 'podcast.review'] as const) {
+  test('the cross-lab reviewer (podcast.review) is Terra medium on the chat wire, falling back to Luna medium', () => {
+    for (const id of ['podcast.review'] as const) {
       expect(resolveRoute(id, {})).toMatchObject({
         wire: 'iu-openai',
         model: 'gpt-6.1-terra',

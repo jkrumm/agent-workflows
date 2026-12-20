@@ -94,7 +94,6 @@ describe('workflow discovery', () => {
       'otel',
       'overview',
       'prose-polish',
-      'prose',
       'research',
       'retrospective',
       'telemetry-review',

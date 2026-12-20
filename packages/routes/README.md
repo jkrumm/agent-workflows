@@ -102,15 +102,15 @@ Every fallback has `maxOutputTokens` 32000. The GPT models are constants (`LUNA`
 
 ### Cross-lab seats
 
-Constants in `_shared.ts`, spread like a tier (`{ wire: 'iu-openai', ...CRITIC.call }`), each with its rate and fallback. Not tiers: they stay off Claude by principle, as the reviewers of Claude-written output (the cross-lab list: `podcast.review`, `prose.review`).
+Constants in `_shared.ts`, spread like a tier (`{ wire: 'iu-openai', ...CRITIC.call }`), each with its rate and fallback. Not tiers: they stay off Claude by principle, as the reviewers of Claude-written output (the cross-lab list: `podcast.review`).
 
 | Constant | Model | Routes | Fallback |
 |-|-|-|-|
-| `CRITIC` | Terra medium | `podcast.review`, `prose.review` | Luna medium |
+| `CRITIC` | Terra medium | `podcast.review` | Luna medium |
 
 `vision.describe` (behind `image.read`) spreads `FAST`: Haiku on the Messages wire, Luna low behind it on the chat wire. Image input rides `ChatRequest.images` on both wires; the effort pick is in `docs/shop.md` §Vision.
 
-`podcast.review` is the cross-family critic: a Claude critic of a Claude writer defeats it. The podcast writers' room moved to Claude in Wave 6 (the single calls and the writer's tool loop speak the Messages wire); its reviewers stay on other labs. `prose.review` is a cross-lab reviewer of a Claude writer: its capability refuses a Claude model or any wire but `iu-openai`. `agw routes` shows `default` in the effort column where no effort is sent (the vendor's own level), and `none` where thinking is off.
+`podcast.review` is the cross-family critic: a Claude critic of a Claude writer defeats it. The podcast writers' room moved to Claude in Wave 6 (the single calls and the writer's tool loop speak the Messages wire); its reviewers stay on other labs. `agw routes` shows `default` in the effort column where no effort is sent (the vendor's own level), and `none` where thinking is off.
 
 ### Eval seats
 
@@ -130,7 +130,7 @@ The review eval's ground truth (`docs/review-v2.md` §The eval) runs on four pin
 - A text route's group file has no `model:` literal (failing with `file:line`); its model comes from a tier or a `_shared.ts` constant. The media routes (TTS, STT, image and Replicate models) are exempt by the explicit, commented list in the test. Model ids stay under `src/table/` only.
 - Every route on a Claude model deep-equals a tier's `.call` or `.agent` (model, effort, rate, fallback), except an effort named in `EFFORT_OVERRIDES`.
 - Every route on `anthropic`, and every `opencode` route on a Claude model, has a fallback on a GPT model (except `prose.write`); no route on `iu-openai` or `opencode` falls back onto Claude; no `claude-` single call sits on `iu-openai`.
-- The cross-lab reviewers (`podcast.review`, `prose.review`) are never on a Claude model or the `anthropic` wire, primary or fallback.
+- The cross-lab reviewer (`podcast.review`) is never on a Claude model or the `anthropic` wire, primary or fallback.
 
 ## Entry
 
@@ -212,8 +212,7 @@ Deliberate differences from the gateway:
 - No route is region-pinned and none goes via Requesty (owner direction, 2026-10-29). A route is judged by the response header `x-middleware-forwarded-server`, not by its id: `deepseek-v4.1-flash`, `DeepSeek-V4-Flash` and `pplx-decider-v1-27b` all answer from Requesty-Global, and the one non-Requesty DeepSeek id the model list shows (`deepseek-ai/DeepSeek-V3.2`, Nebius) answers "model does not exist". The retired `-eu` Claude ids are no longer listed. The Claude tiers go to the gateway's `anthropic` wire, which pays from a credit pool; IU's `claude-haiku-5-5` and `claude-sonnet-5-5` (LiteLLM on the chat wire, AWS Bedrock on Messages) are never a fallback: `x-agw-fallback: none` turns a drained credit into a 402 and the route's GPT fallback runs.
 - `triage` and `cheap.title` run Haiku 5.5 on the native Messages wire (the route carries the rate). `triage` gained a fallback, Terra low on the chat wire (it had none while a Requesty model was the only candidate); `decide` has none.
 - `podcast.review` is the cross-family critic, so it stays on `gpt-6.1-terra` (medium effort, chat wire, rate carried), fallback Luna medium: a Claude critic of a Claude writer defeats it.
-- `research.agent`, `otel.agent` and the podcast stages (`podcast.research`, `.editorial`, `.outline`, `.write`, `.metadata`; `podcast.review` to Terra medium) moved to Claude in Wave 6 (docs/evals/2026-11-02-claude-seats.md); `diagram.agent` moved to `FAST.agent`. `prose.review` still runs `deepseek-v4.1-flash`, which is Requesty-Global, as a cross-lab reviewer.
-
+- `research.agent`, `otel.agent` and the podcast stages (`podcast.research`, `.editorial`, `.outline`, `.write`, `.metadata`; `podcast.review` to Terra medium) moved to Claude in Wave 6 (docs/evals/2026-11-02-claude-seats.md); `diagram.agent` moved to `FAST.agent`.
 ## Model ids
 
 `canonicalModel(raw)` is the one id a model is recorded under. Providers echo the same model several ways (`openai.<id>`,

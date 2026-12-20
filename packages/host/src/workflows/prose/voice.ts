@@ -10,8 +10,8 @@ class VoiceGuideError extends WorkflowError {
 }
 
 /**
- * Reads the guide to prove the writer will find it; the review itself does not carry it (legacy's did not). The path and
- * the read are the capabilities package's (`prose.write` reads the same file): one default, one variable.
+ * Reads the guide to prove the writer will find it, before any spend. The path and the read are the capabilities
+ * package's (`prose.write` reads the same file): one default, one variable.
  */
 export async function checkVoiceGuide(env: Record<string, string | undefined> = process.env): Promise<string> {
   try {

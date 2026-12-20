@@ -29,7 +29,7 @@ describe('internal capabilities at the host door', () => {
       expect(response.status).toBe(404)
     }
     // The served neighbour is still there (an invalid body is a 400, not a 404).
-    expect((await t.call('/prose/critique', { body: {} })).status).toBe(400)
+    expect((await t.call('/llm/title', { body: {} })).status).toBe(400)
   })
 
   test('are not in the OpenAPI document, so the CLI generates no command, and have no `cap.<id>` run', async () => {
@@ -37,7 +37,7 @@ describe('internal capabilities at the host door', () => {
       paths: Record<string, Record<string, { operationId: string; 'x-cli': { command: string[] } }>>
     }
     const paths = Object.keys(doc.paths)
-    expect(paths).toContain('/prose/critique')
+    expect(paths).toContain('/llm/title')
     expect(paths).not.toContain('/prose/write')
     const commands = Object.values(doc.paths).flatMap((item) =>
       Object.values(item).map((op) => op['x-cli'].command.join(' ')),
