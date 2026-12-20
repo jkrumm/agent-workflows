@@ -82,11 +82,13 @@ const needsOf = (text: string) => text.match(NEED_MARKER) ?? []
 
 /**
  * The keep gate over a new text, with no draft to compare it with: only lint applies, so the rewrite is kept and its
- * findings are reported for the session to fix. An empty text has no original to fall back to, so it throws.
+ * findings are reported for the session to fix. An empty text, or one that leaves a fence open (lint would skip the rest
+ * as code), has no original to fall back to, so it throws.
  */
 function keepNewText(input: { rewrite: string; language: ProseLanguage | 'auto' }): GateVerdict {
   const { text, dropped } = splitDropped(input.rewrite)
   if (!text) throw new Error('rewrite is empty')
+  if (leftFenceOpen('', text)) throw new Error('rewrite left a code fence open')
   const language = input.language === 'auto' ? detectLanguage(text) : input.language
   const findings = lintProse(text, language)
   return {

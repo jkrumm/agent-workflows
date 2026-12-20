@@ -434,6 +434,12 @@ describe('prose-gate (keep decision, no model)', () => {
     expect(verdict).toMatchObject({ kept: 'rewrite', language: 'de' })
   })
 
+  test('a new text that leaves a code fence open throws, so lint never misses the rest of it', () => {
+    expect(() => keepGate({ rewrite: 'We ship it.\n```ts\nWe leverage the cache.', language: 'en' })).toThrow(
+      'rewrite left a code fence open',
+    )
+  })
+
   test('a new text whose rewrite is only a dropped list throws; a blank new rewrite is refused at admission', async () => {
     expect(() => keepGate({ rewrite: '---\nDropped:\n- the old docs', language: 'en' })).toThrow('rewrite is empty')
     const w = setup()
