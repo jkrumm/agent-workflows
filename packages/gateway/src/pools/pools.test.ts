@@ -692,9 +692,11 @@ describe('a tie on expiry goes to the pool with more credit left', () => {
   })
 
   test('an eval request breaks the tie on credit above each reserve', () => {
+    // b has more credit left but a reserve that leaves it little to draw: eval takes a, the prod pick takes b.
     const ledger = fakeLedger([spent('a', 30)])
-    const { pools } = setup([pool('a', { cycleDay: 14 }), pool('b', { cycleDay: 14 })], { ledger })
-    expect(picked(pools, { evalOnly: true })).toBe('b:soonest-expiry')
+    const { pools } = setup([pool('b', { cycleDay: 14, evalReserveUsd: 90 }), pool('a', { cycleDay: 14 })], { ledger })
+    expect(picked(pools)).toBe('b:soonest-expiry')
+    expect(picked(pools, { evalOnly: true })).toBe('a:soonest-expiry')
   })
 })
 
