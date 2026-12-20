@@ -166,3 +166,82 @@ export function prepareSkeleton(
   if (errors.length > 0) return { ok: false, errors: errors.slice(0, MAX_ERRORS) }
   return { ok: true, prepared: { drawn, viewport, deletedIds: [...deleted], restore } }
 }
+
+/** A bound arrow's two ends must stay this far apart once the library has trimmed half a pixel off each end. */
+const MIN_ARROW_PX = 2
+
+const centre = (item: Item) => ({
+  x: Number(item.x) + Number(item.width) / 2,
+  y: Number(item.y) + Number(item.height) / 2,
+})
+
+/** Where the edge of a shape lies along the line (dx, dy) from its centre, as a fraction of that line. */
+function edgeFraction(shape: Item, dx: number, dy: number): number {
+  const hw = Number(shape.width) / 2
+  const hh = Number(shape.height) / 2
+  if (shape.type === 'ellipse') return 1 / Math.hypot(dx / hw, dy / hh)
+  if (shape.type === 'diamond') return 1 / (Math.abs(dx) / hw + Math.abs(dy) / hh)
+  return Math.min(hw / Math.abs(dx), hh / Math.abs(dy))
+}
+
+const endId = (value: unknown): string | undefined =>
+  isRecord(value) && typeof value.id === 'string' ? value.id : undefined
+
+/**
+ * Places each arrow that binds both ends to a shape: from the edge of its start shape to the edge of its end shape, along
+ * the line between the two centres. The library does not snap a bound arrow to its shapes; it draws the x, y and points it
+ * is given, less half a pixel at each end, so the placeholder the agent is shown (`[[0,0],[1,0]]`) would draw nothing.
+ * Two shapes so close that the arrow is under MIN_ARROW_PX long (overlapping or touching) are a check error for the re-ask.
+ */
+export function placeBoundArrows(items: Item[]): { ok: true; items: Item[] } | { ok: false; errors: string[] } {
+  const shapes = new Map<string, Item>()
+  for (const item of items)
+    if (
+      typeof item.id === 'string' &&
+      isNumber(item.x) &&
+      isNumber(item.y) &&
+      isNumber(item.width) &&
+      isNumber(item.height)
+    )
+      shapes.set(item.id, item)
+  const errors: string[] = []
+  const placed = items.map((item) => {
+    if (item.type !== 'arrow') return item
+    const fromId = endId(item.start)
+    const toId = endId(item.end)
+    const from = fromId === undefined ? undefined : shapes.get(fromId)
+    const to = toId === undefined ? undefined : shapes.get(toId)
+    if (!from || !to) return item
+    const a = centre(from)
+    const b = centre(to)
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const startFraction = edgeFraction(from, dx, dy)
+    const endFraction = edgeFraction(to, dx, dy)
+    const length = Math.hypot(dx, dy) * (1 - startFraction - endFraction)
+    if (!(length > MIN_ARROW_PX)) {
+      const apart = Math.max(0, Math.round(length))
+      errors.push(
+        `arrow "${String(item.id)}": its ends are ${apart} px apart, so ${fromId} and ${toId} overlap or touch: move them apart`,
+      )
+      return item
+    }
+    const x = a.x + dx * startFraction
+    const y = a.y + dy * startFraction
+    const endX = b.x - dx * endFraction
+    const endY = b.y - dy * endFraction
+    return {
+      ...item,
+      x,
+      y,
+      width: endX - x,
+      height: endY - y,
+      points: [
+        [0, 0],
+        [endX - x, endY - y],
+      ],
+    }
+  })
+  if (errors.length > 0) return { ok: false, errors: errors.slice(0, MAX_ERRORS) }
+  return { ok: true, items: placed }
+}

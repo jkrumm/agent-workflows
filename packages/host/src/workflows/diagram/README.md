@@ -8,7 +8,7 @@ caller path**, the caller writes the file.
 | Step | What |
 |-|-|
 | `agent` | The skeleton envelope. No tools (`agents/diagram/agent.json` denies `read`, `glob`, `grep` and `skill`, which the host grants by default), no web |
-| `hydrate` | Parse and check the skeleton (`skeleton.ts`: ids, unique, bound arrows point at existing ids, field types), split off the pseudo-elements, convert with `@excalidraw/excalidraw` in a short-lived child process (`hydrate.ts`) |
+| `hydrate` | Parse and check the skeleton (`skeleton.ts`: ids, unique, bound arrows point at existing ids, field types), split off the pseudo-elements, place each arrow bound at both ends between its shapes (`placeBoundArrows`: the library does not snap, so the agent's points are replaced), convert with `@excalidraw/excalidraw` in a short-lived child process (`hydrate.ts`) |
 | `diagram:reask`, `hydrate:reask` | One re-ask in the same session with the errors (a failed check, or a skeleton the library throws on); a second failure is `invalid_output` |
 
 Input `brief`, `mode` (`create` or `extend`), `existing` (the current `.excalidraw` as a string, extend only:

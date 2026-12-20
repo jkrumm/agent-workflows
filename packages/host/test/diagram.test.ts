@@ -3,12 +3,12 @@ import { type Json, WorkflowError } from '@agent-workflows/runtime'
 import { FakeAgentHost } from '@agent-workflows/testing/agent-host'
 import { freshSchema, testRuntime } from '@agent-workflows/testing/pg'
 import { compactView, keptElements, parseExisting } from '../src/workflows/diagram/document.ts'
-import type { Hydrate } from '../src/workflows/diagram/hydrate.ts'
+import { type Hydrate, processHydrate } from '../src/workflows/diagram/hydrate.ts'
 import { createDiagramWorkflows } from '../src/workflows/diagram/index.ts'
 import { parseDocument } from '../src/workflows/diagram/metrics.ts'
 import { diagramTask } from '../src/workflows/diagram/prompts.ts'
 import { DiagramInput, DiagramOutput, MAX_EXISTING_BYTES } from '../src/workflows/diagram/schema.ts'
-import { parseEnvelope, prepareSkeleton } from '../src/workflows/diagram/skeleton.ts'
+import { parseEnvelope, placeBoundArrows, prepareSkeleton } from '../src/workflows/diagram/skeleton.ts'
 
 const db = freshSchema('diagram')
 
@@ -495,5 +495,43 @@ describe('skeleton checks and prefilter', () => {
     expect(a).toContain('<<<EXISTING-DIAGRAM')
     expect(a).toBe(diagramTask({ brief: BRIEF, mode: 'extend' }, '{"id":"x"}'))
     expect(diagramTask({ brief: BRIEF, mode: 'create' })).not.toContain('Existing diagram')
+  })
+})
+
+describe('bound arrows are placed between their shapes', () => {
+  test('a bound arrow with the documented 1 px placeholder comes out between its boxes, over 1 px long', async () => {
+    const placed = placeBoundArrows([
+      box('a', 0, 0),
+      box('b', 300, 0),
+      {
+        type: 'arrow',
+        id: 'ar',
+        x: 0,
+        y: 0,
+        width: 1,
+        height: 0,
+        points: [
+          [0, 0],
+          [1, 0],
+        ],
+        start: { id: 'a' },
+        end: { id: 'b' },
+      },
+    ])
+    if (!placed.ok) throw new Error(placed.errors.join('; '))
+    const hydrated = await processHydrate(placed.items, new AbortController().signal)
+    if (!hydrated.ok) throw new Error(hydrated.error)
+    const arrow = hydrated.file.elements.find((element) => element.id === 'ar')
+    const points = (arrow?.points ?? []) as number[][]
+    const [sx = 0, sy = 0] = points[0] ?? []
+    const [ex = 0, ey = 0] = points.at(-1) ?? []
+    expect(arrow?.x).toBeCloseTo(180, 5)
+    expect(Math.hypot(ex - sx, ey - sy)).toBeGreaterThan(100)
+  })
+
+  test('two bound shapes that overlap are a check error for the re-ask, naming the arrow', () => {
+    const placed = placeBoundArrows([box('a', 0, 0), box('b', 100, 0), arrow('ar', 'a', 'b')])
+    expect(placed.ok).toBe(false)
+    if (!placed.ok) expect(placed.errors[0]).toContain('"ar"')
   })
 })
