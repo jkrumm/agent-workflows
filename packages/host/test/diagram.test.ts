@@ -267,6 +267,22 @@ describe('diagram workflow, fake hydration', () => {
     },
   })
 
+  test('a bound arrow reaches the hydrator already placed between its two boxes', async () => {
+    let drawn: Record<string, unknown>[] = []
+    const capture: Hydrate = async (skeleton, signal) => {
+      drawn = skeleton as Record<string, unknown>[]
+      return identity(skeleton, signal)
+    }
+    const host = new FakeAgentHost(async () => ({
+      output: envelope([box('a', 0, 0, 'one'), box('b', 300, 0, 'two'), arrow('ar', 'a', 'b')]),
+    }))
+    await run({ brief: BRIEF }, host, { hydrate: capture })
+    const placed = drawn.find((item) => item.id === 'ar')
+    const points = placed?.points as number[][]
+    expect(placed?.x).toBeCloseTo(180, 5)
+    expect(points[1]?.[0]).toBeCloseTo(120, 5)
+  })
+
   test('an invalid answer is re-asked once in the same session with the errors, then accepted', async () => {
     const host = new FakeAgentHost(async (s) => {
       if (!s.turnOf) return { output: envelope([box('a', 0, 0, 'one'), arrow('x', 'a', 'ghost')]) }
@@ -533,5 +549,46 @@ describe('bound arrows are placed between their shapes', () => {
     const placed = placeBoundArrows([box('a', 0, 0), box('b', 100, 0), arrow('ar', 'a', 'b')])
     expect(placed.ok).toBe(false)
     if (!placed.ok) expect(placed.errors[0]).toContain('"ar"')
+  })
+})
+
+describe('bound arrows, direction and checks', () => {
+  test('an arrow pointing left is placed too, and comes out over 1 px long on real hydration', async () => {
+    const placed = placeBoundArrows([
+      box('a', 0, 0),
+      box('b', 300, 0),
+      {
+        type: 'arrow',
+        id: 'ar',
+        x: 0,
+        y: 0,
+        width: 1,
+        height: 0,
+        points: [
+          [0, 0],
+          [1, 0],
+        ],
+        start: { id: 'b' },
+        end: { id: 'a' },
+      },
+    ])
+    if (!placed.ok) throw new Error(placed.errors.join('; '))
+    const hydrated = await processHydrate(placed.items, new AbortController().signal)
+    if (!hydrated.ok) throw new Error(hydrated.error)
+    const arrow = hydrated.file.elements.find((element) => element.id === 'ar')
+    const points = (arrow?.points ?? []) as number[][]
+    const [sx = 0, sy = 0] = points[0] ?? []
+    const [ex = 0, ey = 0] = points.at(-1) ?? []
+    expect(Math.hypot(ex - sx, ey - sy)).toBeGreaterThan(100)
+  })
+
+  test('an arrow bound to a text element is a check error: a text has no edge to bind to', () => {
+    const placed = placeBoundArrows([
+      box('a', 0, 0),
+      { type: 'text', id: 't', x: 300, y: 20, text: 'hi' },
+      arrow('ar', 'a', 't'),
+    ])
+    expect(placed.ok).toBe(false)
+    if (!placed.ok) expect(placed.errors[0]).toContain('t is not a rectangle')
   })
 })
