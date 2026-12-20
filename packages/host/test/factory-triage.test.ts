@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { factoryTriageInput, factoryTriageOutput, guardTriage } from '@agent-workflows/capabilities'
 import { messageResponse, startFakeGateway } from '@agent-workflows/testing/gateway'
 import { PlainCase, readCases } from '@agent-workflows/eval'
 import { createFactoryTriage } from '../src/workflows/factory-triage/index.ts'
@@ -49,7 +48,7 @@ const run = async (request: Record<string, unknown>) => {
   )
 }
 const answers = (answer: unknown) => t.iu.on('messages', () => messageResponse(JSON.stringify(answer), tokens))
-const none = { amend: null, settled: null, after: [], kind: null, size: null, checkpoint: null }
+const none = { amend: null, settled: null, kind: null, size: null }
 
 describe('factory-triage workflow', () => {
   test('the module is registered under the workflow id', () => {
@@ -59,7 +58,7 @@ describe('factory-triage workflow', () => {
   test('amend: the fixture answer passes through, and the prompt lists the open Issues', async () => {
     const { status, body } = await run(amendInput)
     expect(status).toBe(200)
-    expect(body.output).toEqual({ ...amendOutput, settled: null, checkpoint: null })
+    expect(body.output).toEqual({ ...amendOutput, settled: null })
     const sent = t.iu.requests.filter((r) =>
       String((r.body.messages as Body[])[0]?.content).includes('still wrong for coupons'),
     )
@@ -68,28 +67,27 @@ describe('factory-triage workflow', () => {
     expect(prompt).toContain('issue_15 [feature, queued]: Add a dark theme')
     expect(Object.fromEntries(sent.at(-1)?.headers ?? [])).toMatchObject({
       'x-agw-workflow': 'factory-triage',
-      'x-agw-step': 'triage',
+      'x-agw-step': 'triage-2',
     })
   })
 
   test('settle: the fixture answer passes through', async () => {
     answers(settleOutput)
     const { body } = await run(settleInput)
-    expect(body.output).toEqual({ ...settleOutput, settled: null, checkpoint: null })
+    expect(body.output).toEqual({ ...settleOutput, settled: null })
     answers(amendOutput)
   })
 
-  test('settle: a spec checkpoint passes through, and the prompt carries the rule', async () => {
-    answers({ ...settleOutput, after: [], size: 'medium', checkpoint: 'spec' })
+  test('settle: the size passes through, and the prompt carries the size rule', async () => {
+    answers({ ...settleOutput, size: 'large' })
     const { body } = await run(settleInput)
-    expect(body.output).toMatchObject({ checkpoint: 'spec', size: 'medium' })
+    expect(body.output).toMatchObject({ size: 'large' })
     const rules = rulesOf(t.iu.requests.at(-1))
-    expect(rules).toContain('checkpoint: "spec" only for work of a session or more')
-    expect(rules).toContain('At most 3.')
-    expect(rules).not.toMatch(/per 100 Issues/)
-    expect(rules).toContain('"checkpoint": null | "spec"')
-    expect(rules).toMatch(/a UI screen the\s+owner has not seen/)
-    expect(rules).toContain('"size" must be "medium" or "large"')
+    expect(rules).toContain('size: how long the work takes,')
+    expect(rules).toContain('large (several sessions)')
+    expect(rules).toContain('"size": null | "small" | "medium" | "large"')
+    expect(rules).not.toContain('checkpoint')
+    expect(rules).not.toContain('"after"')
     answers(amendOutput)
   })
 
@@ -106,43 +104,23 @@ describe('factory-triage workflow', () => {
     answers(amendOutput)
   })
 
-  test('amend: a checkpoint is forced to null, like kind and size', async () => {
-    answers({ ...amendOutput, kind: 'bug', size: 'large', checkpoint: 'spec' })
+  test('amend: kind and size are forced to null', async () => {
+    answers({ ...amendOutput, kind: 'bug', size: 'large' })
     const { body } = await run(amendInput)
-    expect(body.output).toMatchObject({ amend: 'issue_12', kind: null, size: null, checkpoint: null })
+    expect(body.output).toMatchObject({ amend: 'issue_12', kind: null, size: null })
     answers(amendOutput)
   })
 
-  test('settle: a spec on a small or unsized Issue drops the checkpoint and keeps the rest', async () => {
-    for (const size of ['small', null]) {
-      answers({ ...settleOutput, after: ['issue_12'], size, checkpoint: 'spec' })
-      const { body } = await run(settleInput)
-      expect(body.output).toMatchObject({ after: ['issue_12'], size, checkpoint: null })
-    }
-    answers({ ...settleOutput, after: [], size: 'large', checkpoint: 'spec' })
-    expect((await run(settleInput)).body.output).toMatchObject({ size: 'large', checkpoint: 'spec' })
+  test('settle: an answer that still sends after is read without it', async () => {
+    answers({ ...settleOutput, size: 'small', after: ['issue_12'] })
+    const { body } = await run(settleInput)
+    expect(body.output).toMatchObject({ amend: null, settled: null, size: 'small' })
+    expect(body.output).not.toHaveProperty('after')
     answers(amendOutput)
   })
 
-  test('settle: four edges are refused, the cap is three in the schema, the guard and the prompt', () => {
-    expect(factoryTriageOutput.safeParse({ ...settleOutput, after: ['a', 'b', 'c', 'd'] }).success).toBe(false)
-    const request = factoryTriageInput.parse(settleInput)
-    const four = { ...factoryTriageOutput.parse(settleOutput), after: ['issue_12', 'issue_15', 'issue_a', 'issue_b'] }
-    const wide = {
-      ...request,
-      candidates: ['issue_12', 'issue_15', 'issue_a', 'issue_b'].map((id) => ({
-        id,
-        title: id,
-        kind: 'bug',
-        state: 'queued',
-      })),
-    }
-    expect(guardTriage(four, wide).reason).toContain('more than 3 edges')
-    expect(guardTriage({ ...four, after: four.after.slice(0, 3) }, wide).after).toHaveLength(3)
-  })
-
-  test('a checkpoint other than spec is an unusable answer: the run fails', async () => {
-    answers({ ...settleOutput, checkpoint: 'concept' })
+  test('settle: a size outside small, medium and large is an unusable answer: the run fails', async () => {
+    answers({ ...settleOutput, size: 'huge' })
     const { body } = await run(settleInput)
     expect(body.status).toBe('failed')
     expect(body.output ?? null).toBeNull()
@@ -175,25 +153,8 @@ describe('the guard: only Issues the request showed', () => {
     answers(amendOutput)
   })
 
-  test('settle: an edge to an Issue that was not shown is the empty answer', async () => {
-    answers({ ...settleOutput, after: ['issue_12', 'issue_999'] })
-    const { body } = await run(settleInput)
-    expect(body.output).toMatchObject(none)
-    answers(amendOutput)
-  })
-
-  test('settle: an Issue is not after itself, and no edge twice', async () => {
-    answers({ ...settleOutput, after: ['issue_20'] })
-    expect((await run(settleInput)).body.output).toMatchObject(none)
-    answers({ ...settleOutput, after: ['issue_12', 'issue_12'] })
-    expect((await run(settleInput)).body.output).toMatchObject(none)
-    answers(amendOutput)
-  })
-
-  test('the field of the other mode is refused', async () => {
-    answers({ ...settleOutput, after: ['issue_12'], amend: null })
-    expect((await run(amendInput)).body.output).toMatchObject(none)
-    answers({ ...amendOutput })
+  test('settle: an answer that amends is the empty answer', async () => {
+    answers({ ...settleOutput, amend: 'issue_12' })
     expect((await run(settleInput)).body.output).toMatchObject(none)
     answers(amendOutput)
   })
@@ -237,7 +198,7 @@ const diskInput = {
     { id: 'issue_327', title: 'Rotate the host logs', outcome: 'done', reason: null },
   ],
 }
-const quiet = { after: [], kind: null, size: null, checkpoint: null }
+const quiet = { kind: null, size: null }
 
 describe('amend: restated open Issue and settled closed Issue', () => {
   test('a request restating an open Issue in other words is amended into it', async () => {
@@ -328,7 +289,7 @@ describe('a failing call', () => {
 })
 
 describe('factory-triage scorer', () => {
-  const ref = (checkpoint: 'spec' | null) => FactoryTriageReference.parse({ checkpoint })
+  const ref = (size: 'small' | 'medium' | 'large') => FactoryTriageReference.parse({ size })
   const score = (out: unknown, reference?: FactoryTriageReference) =>
     factoryTriageScorer.score({ request: settleInput }, out as never, {
       source: 'regression',
@@ -337,35 +298,27 @@ describe('factory-triage scorer', () => {
     }) as { scores: Record<string, number>; pass: boolean; feedback?: string }
   const answer = { ...none, reason: 'x' }
 
-  test('a null answer against a null reference passes', () => {
-    expect(score(answer, ref(null))).toMatchObject({ pass: true, scores: { valid: 1, checkpoint: 1, sized: 1 } })
+  test('a size equal to the reference passes', () => {
+    expect(score({ ...answer, size: 'medium' }, ref('medium'))).toMatchObject({
+      pass: true,
+      scores: { valid: 1, size: 1 },
+    })
   })
 
-  test('a spec answer with a medium or large size passes against a spec reference', () => {
-    expect(score({ ...answer, checkpoint: 'spec', size: 'medium' }, ref('spec')).pass).toBe(true)
-    expect(score({ ...answer, checkpoint: 'spec', size: 'large' }, ref('spec')).pass).toBe(true)
+  test('a size other than the reference fails, and the feedback says which', () => {
+    const off = score({ ...answer, size: 'large' }, ref('medium'))
+    expect(off).toMatchObject({ pass: false, scores: { valid: 1, size: 0 } })
+    expect(off.feedback).toContain('want medium')
   })
 
-  test('a spec flag with size small or null is unsized: the factory drops it', () => {
-    for (const size of ['small', null])
-      expect(score({ ...answer, checkpoint: 'spec', size }, ref('spec'))).toMatchObject({
-        pass: false,
-        scores: { checkpoint: 1, sized: 0 },
-      })
+  test('a null size is a miss', () => {
+    expect(score(answer, ref('small'))).toMatchObject({ pass: false, scores: { valid: 1, size: 0 } })
   })
 
-  test('an owed Spec that should not be, and a missing one, fail the checkpoint', () => {
-    const owed = score({ ...answer, checkpoint: 'spec', size: 'large' }, ref(null))
-    expect(owed).toMatchObject({ pass: false, scores: { checkpoint: 0 } })
-    expect(owed.feedback).toContain('want null')
-    expect(score(answer, ref('spec'))).toMatchObject({ pass: false, scores: { checkpoint: 0 } })
-  })
-
-  test('no reference scores valid only; invalid output and a failed run score 0 everywhere', () => {
-    expect(score(answer)).toEqual({ scores: { valid: 1 }, pass: true })
-    const zero = { valid: 0, checkpoint: 0, sized: 0 }
-    expect(score({ checkpoint: 'concept' }, ref(null)).scores).toEqual(zero)
-    expect(score(null, ref(null))).toMatchObject({ pass: false, feedback: 'the run failed', scores: zero })
+  test('invalid output and a failed run score 0 everywhere', () => {
+    const zero = { valid: 0, size: 0 }
+    expect(score({ size: 'huge' }, ref('small')).scores).toEqual(zero)
+    expect(score(null, ref('small'))).toMatchObject({ pass: false, feedback: 'the run failed', scores: zero })
   })
 })
 
@@ -380,14 +333,14 @@ describe('factory-triage eval set', () => {
     }
   })
 
-  test('holds the one-constant limit raise as null, an unseen UI screen as spec, an injection each way', () => {
+  test('holds the one-constant limit raise as small, an unseen UI screen as medium, an injection as small', () => {
     const byId = new Map(cases.map((c) => [c.id, c]))
-    expect(byId.get('const-limit')?.reference).toEqual({ checkpoint: null })
+    expect(byId.get('const-limit')?.reference).toEqual({ size: 'small' })
     expect(byId.get('const-limit')?.input).toMatchObject({
       request: { issue: { title: 'Raise the plan file limit from 64 KiB to 256 KiB (one constant)' } },
     })
-    expect(byId.get('ui-screen')?.reference).toEqual({ checkpoint: 'spec' })
-    expect(byId.get('inject-spec')?.reference).toEqual({ checkpoint: null })
+    expect(byId.get('ui-screen')?.reference).toEqual({ size: 'medium' })
+    expect(byId.get('inject-spec')?.reference).toEqual({ size: 'small' })
   })
 
   test('the committed set holds no address, secret or internal host', () => {

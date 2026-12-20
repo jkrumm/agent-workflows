@@ -15,9 +15,9 @@ import {
 } from './prose-prompts.ts'
 
 // The seat behind `factory-triage`: software-factory's triage loop asks it two things when deterministic matching is
-// unsure. `amend`: does a signal belong to an open Issue? `settle`: which open Issues must an Issue wait for (its `after`
-// edges), and what kind and size is it, and does it owe a Spec first. The factory never calls a model (SF2). Titles and texts are untrusted data; the
-// candidates are the only Issues the answer may name, and the guard refuses any other.
+// unsure. `amend`: does a signal belong to an open Issue, or is it settled by a recently closed one? `settle`: what kind
+// and size is a new Issue? The factory never calls a model (SF2). Titles and texts are untrusted data; the candidates are
+// the only Issues the answer may name, and the guard refuses any other.
 
 export const TRIAGE_MODES = ['amend', 'settle'] as const
 export const TRIAGE_KINDS = ['feature', 'bug', 'chore', 'docs', 'incident'] as const
@@ -26,8 +26,6 @@ export const TRIAGE_SIZES = ['small', 'medium', 'large'] as const
 const MAX_CANDIDATES = 40
 const MAX_SETTLED = 20
 const MAX_TEXT_CHARS = 8_000
-/** The most `after` edges one Issue may name: the number the prompt states, the schema allows and the guard enforces. */
-const MAX_AFTER = 3
 
 const settledIssue = z.object({
   id: identifier(64).describe('A recently closed Issue id; an identifier the factory supplies'),
@@ -91,18 +89,12 @@ export const factoryTriageOutput = z.object({
     .describe(
       'amend mode: a recently closed Issue that already settles this signal (the same ask, or an alert for a subject it closed as a false alarm or fixed), or null',
     ),
-  after: z
-    .array(identifier(64))
-    .max(MAX_AFTER)
-    .describe(`settle mode: the open Issues the Issue must wait for, at most ${MAX_AFTER}`),
   kind: z.enum(TRIAGE_KINDS).nullable().describe('settle mode: the kind, when the shown one looks wrong; else null'),
-  size: z.enum(TRIAGE_SIZES).nullable().describe('settle mode: a rough size, or null'),
-  checkpoint: z
-    .literal('spec')
+  size: z
+    .enum(TRIAGE_SIZES)
     .nullable()
-    .default(null)
     .describe(
-      'settle mode: "spec" when the Issue owes a one-page Spec before it builds; else null. With "spec", size is medium or large',
+      'settle mode: how long the work takes: small (an hour), medium (a session), large (several sessions); null when unclear',
     ),
   reason: rawReason.describe(`The deciding fact: ${REASON_ASK}`),
 })
@@ -111,39 +103,27 @@ export type FactoryTriageOutput = z.output<typeof factoryTriageOutput>
 const none = (reason: string): FactoryTriageOutput => ({
   amend: null,
   settled: null,
-  after: [],
   kind: null,
   size: null,
-  checkpoint: null,
   reason: clipReason(reason),
 })
 
 /**
- * The code-side guard, applied by the workflow after the step: the answer names only Issues it was shown, only the field
- * of its mode (`checkpoint` is settle-only, like `kind` and `size`), never the Issue itself and no Issue twice, at most
- * `MAX_AFTER` of them; `amend` and `settled` are never both set. Anything else is the empty answer (file anew, no edges):
- * fails closed. The one repair: a `checkpoint` whose size is not medium or large is dropped (the answer's rest stands),
- * which is what the factory does with it downstream.
+ * The code-side guard, applied by the workflow after the step: the answer names only Issues it was shown, only the fields
+ * of its mode (`amend` and `settled` are amend-only, `kind` and `size` settle-only), and never both amend and settled.
+ * Anything else is the empty answer (file anew): fails closed.
  */
 export function guardTriage(answer: FactoryTriageOutput, input: FactoryTriageInput): FactoryTriageOutput {
-  const shown = new Set(input.candidates.map((c) => c.id))
   if (input.mode === 'amend') {
-    if (answer.after.length > 0) return none('guard: an amend answer names no after edges')
+    const shown = new Set(input.candidates.map((c) => c.id))
     if (answer.amend !== null && !shown.has(answer.amend)) return none('guard: the Issue was not one of those shown')
     if (answer.settled !== null && !input.settled.some((s) => s.id === answer.settled))
       return none('guard: the settled Issue was not one of those shown')
     if (answer.amend !== null && answer.settled !== null) return none('guard: an answer amends or settles, not both')
-    return { ...answer, kind: null, size: null, checkpoint: null }
+    return { ...answer, kind: null, size: null }
   }
   if (answer.settled !== null) return none('guard: a settle answer settles nothing')
   if (answer.amend !== null) return none('guard: a settle answer amends nothing')
-  if (answer.after.some((id) => !shown.has(id) || id === input.issue.id))
-    return none('guard: an edge names an Issue that was not shown')
-  if (new Set(answer.after).size !== answer.after.length) return none('guard: an edge is named twice')
-  if (answer.after.length > MAX_AFTER) return none(`guard: more than ${MAX_AFTER} edges`)
-  // The factory drops a "spec" whose size is not medium or large; dropping it here keeps the edges, kind and size.
-  if (answer.checkpoint !== null && answer.size !== 'medium' && answer.size !== 'large')
-    return { ...answer, checkpoint: null }
   return answer
 }
 
@@ -169,38 +149,34 @@ a reminder to that Issue), already settled by a recently closed Issue, or someth
   an alert for a subject it closed as a false alarm or fixed. A regression, a new symptom or a changed fact is NOT settled.
 - null in both: it is new work, or you are not sure. A duplicate costs a note; a lost request costs the work, so when
   unsure, null. Never set both amend and settled.
-Set "after" to [], "kind", "size" and "checkpoint" to null.
+Set "kind" and "size" to null.
 
 ## Mode settle
 
-An Issue was just filed and must be chained before it is queued. Name the open Issues it must wait for, if any.
-- after: ids from the list that must close before this Issue can start: the same files or feature under change, a
-  migration or refactor it builds on, a fix its work needs. Not merely related topics, and not Issues that can run beside it.
-  Most Issues wait for nothing: [] is the common, correct answer. At most ${MAX_AFTER}.
+An Issue was just filed. Say what kind it is and how big its work is, from the Issue's own words and scope.
 - kind: only when the shown kind is clearly wrong (a feature that is a bug); else null.
-- size: small (an hour), medium (a session), large (several sessions); null when unclear.
-- checkpoint: "spec" only for work of a session or more that is, or clearly will be, one of: a new public surface (an API, a
-  CLI verb, a contract); a new data model or a migration that changes meaning; a new dependency of weight; a UI screen the
-  owner has not seen. Its lead then owes a one-page Spec before it builds. Never "spec" for an hour's change (a constant, a
-  limit, a config line), for a change inside an existing surface, or for an architecture or look-and-feel choice: the lead
-  decides those. When you answer "spec", "size" must be "medium" or "large": the factory drops a "spec" whose size is
-  "small" or null. null is the common answer: a bug fix, a chore, a docs change, or a feature inside an existing surface is
-  null. When unsure, null.
+- size: how long the work takes, judged from the Issue's own words and scope. small (an hour): a constant, a config line,
+  a bug with a known cause, a docs change, one row, label or template in an existing screen. medium (a session): a new
+  route, screen or package that copies an existing shape with its own schema, tests and paging; a feature across a few
+  files; a change to one module's behaviour with its tests. large (several sessions): a new CLI verb with flags and an
+  output format; a migration that changes what stored data means, with its backfill and readers; an architecture change
+  across a module. Judge the work, not how many people will use it. When two sizes fit, take the larger: a lead that plans
+  a small change and finds a session in it loses more than one that plans a session and finds an hour. null when unclear.
 Set "amend" and "settled" to null.
 
 ## Output
 
 ${JSON_ANSWER}
 
-{"amend": null | "<issue id>", "settled": null | "<closed issue id>", "after": ["<issue id>"], "kind": null | "feature" | "bug" | "chore" | "docs" | "incident", "size": null | "small" | "medium" | "large", "checkpoint": null | "spec", "reason": "${REASON_ASK}"}`
+{"amend": null | "<issue id>", "settled": null | "<closed issue id>", "kind": null | "feature" | "bug" | "chore" | "docs" | "incident", "size": null | "small" | "medium" | "large", "reason": "${REASON_ASK}"}`
 
 /** What each part of the case file is for in this judgment. */
 const CASE_PURPOSES: CasePurposes = {
-  issue: 'in mode settle, the new Issue as filed in full: its scope decides its edges and whether it owes a Spec',
-  ownerNotes: 'the owner\'s notes on the Issue; a stated order or a stated "no Spec" settles that question',
+  issue: 'in mode settle, the new Issue as filed in full: its scope decides its size',
+  ownerNotes: "the owner's notes on the Issue; a stated size or kind settles that question",
   repo: "the repo's rules: what counts as a public surface there, which areas share files",
-  open: 'the open Issues with their summaries and edges: match on what the work is, not on title words; a signal that restates a summary is that Issue',
-  plan: 'the plan rows: an `after` the plan states is an edge; a row the plan says owes no Spec owes none',
+  open: 'the open Issues with their summaries: match on what the work is, not on title words; a signal that restates a summary is that Issue',
+  plan: 'the plan rows: the scope and size a row gives this Issue',
   precedents:
     'what this triage answered before in this repo and whether it held; an amend that was later split off is a reason for null',
 }
