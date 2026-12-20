@@ -20,6 +20,8 @@ checks: { fast: make check-fast, full: make check, ci: true }
 steps:
   test: { make: test, remote: true, dockerfile: tools/step-image/Dockerfile }
   test-fast: { make: test-fast, remote: true, dockerfile: tools/step-image/Dockerfile }
+  # the lead's wrapper stays on the mini: its nested test-fast runs inside it (FACTORY_SLOT_ACTIVE), and the VPS step image has no ffmpeg for the audio tests
+  check-fast: { make: check-fast, remote: false }
 signals:
   github:
     author: jkrumm
