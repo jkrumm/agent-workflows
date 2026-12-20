@@ -23,7 +23,7 @@ import { proseScorer } from './scorer.ts'
 import { checkVoiceGuide } from './voice.ts'
 
 const PROSE_REVIEW_VERSION = '2026-10-29.1'
-const PROSE_GATE_VERSION = '2026-12-19.1'
+const PROSE_GATE_VERSION = '2026-12-20.1'
 
 type Review = ProseReviewOutputValue['review'] & Pick<ProseReviewOutputValue, 'visualSuggestions'> & { model: string }
 
@@ -163,7 +163,7 @@ export function createProseWorkflows(deps: ProseDeps): HostWorkflow[] {
     {
       workflow: gate,
       summary:
-        'Decide whether a rewrite may replace the draft: format, fences, URLs, wikilinks, lint (no model, cost 0)',
+        'Decide whether a rewrite may replace the draft: format, fences, URLs, wikilinks, lint (no model, cost 0); with no original it checks lint only',
       cli: { stdin: 'rewrite', defaultFormat: 'json' },
     },
   ]

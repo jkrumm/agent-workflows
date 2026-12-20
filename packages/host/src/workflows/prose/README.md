@@ -6,7 +6,7 @@ calling Claude Code session on Max, so the platform does the two parts that need
 | Command | Does | Cost |
 |-|-|-|
 | `agw prose` | lint (code) and one cross-lab review call (route `prose.review`); answers `{language, format, mediumNote, lint{findings, counts}, review{scores, notes}, visualSuggestions, reviewer, voicePath, writerBrief}` | one call on the review route (about $0.004 on legacy's recorded jobs) |
-| `agw prose-gate` | the keep decision on `{original, rewrite}`: `{kept: rewrite\|original, text, reason?, lint{before, after}}`; no model, a recorded run at cost 0. An empty rewrite is valid and keeps the original; a blank original is refused | 0 |
+| `agw prose-gate` | the keep decision on `{original, rewrite}`: `{kept: rewrite\|original, text, reason?, lint{before, after}}`; no model, a recorded run at cost 0. An empty rewrite is valid and keeps the original; a blank original is refused; without `original` the text is new (lint only, see below) | 0 |
 
 - **Command names.** The gate is the workflow `prose-gate`, command `agw prose-gate`. The host refuses a command that is
   a prefix of another, so `agw prose gate` cannot sit beside `agw prose`; workflow ids may now carry a hyphen inside a
@@ -26,7 +26,7 @@ calling Claude Code session on Max, so the platform does the two parts that need
 - **The gate** takes no `medium` (its rules do not depend on it). It splits the rewrite at the writer's last `---` line followed by `Dropped:` (`splitDropped`), judges the trimmed text above it and answers `text`: that
   trimmed rewrite when kept, else the original as given; the caller writes `text`. It keeps the rewrite only with the same format, every fenced block, URL and wikilink target kept, none added, no
   fence left open, **no more words than the draft** (tokens with a letter or digit, counted outside fenced code and `>` lines, the examples; the vault steward passes `lengthRule: false` and keeps its own size band; an equal count passes; "a fifth fewer" is the prompt's target, never the gate's) and no lint rule with more findings. `dropped` lists what the writer said it cut (empty when the original is kept) and `needs` every `[NEED: …]` marker of `text`; both are required arrays, and `needs` is reported, never refused. `lint.after` is the rewrite's own lint, kept or not (an empty rewrite
-  is kept out with the original's).
+  is kept out with the original's). Without `original` the text is new: the gate checks lint only, keeps the rewrite, sets `lint.before` equal to `lint.after`, and refuses a blank rewrite.
 - **Cross-lab refusal.** The writer is always the calling session (Anthropic). `prose.critique` refuses a `prose.review`
   route whose primary or fallback is not on the OpenAI chat wire (an agent harness, an Anthropic wire) or whose model names an Anthropic family (`claude`, `anthropic`, `opus`, `sonnet`, `haiku`,
   `fable`, vendor prefix included): at boot on the table (`createCapabilities`) and again on the route each call
