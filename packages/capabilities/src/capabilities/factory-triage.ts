@@ -247,7 +247,8 @@ export const factoryTriageCall = z.object({ request: factoryTriageInput })
 export const createFactoryTriage = (deps: LlmDeps) =>
   defineCapability({
     id: 'factory.triage',
-    summary: 'Match a signal to an open Issue, or name the Issues a new one must wait for (route factory.triage)',
+    summary:
+      'Match a signal to an open or recently closed Issue, or give a new Issue its kind and size (route factory.triage)',
     input: factoryTriageCall,
     output: factoryTriageOutput,
     // Not served: only the `factory-triage` workflow calls it (no free prompt on the seat).

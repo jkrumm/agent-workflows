@@ -8,6 +8,6 @@ export const FactoryTriageInput = z.object({
   ),
 })
 
-/** The answer: the Issue to amend (mode amend), or the Issues to wait for, a kind and a size (mode settle). Only Issues the request showed. */
+/** The answer: the Issue to amend or settle (mode amend), or a kind and a size (mode settle). Only Issues the request showed. */
 export const FactoryTriageOutput = factoryTriageOutput
 export type FactoryTriageOutputValue = z.output<typeof FactoryTriageOutput>
