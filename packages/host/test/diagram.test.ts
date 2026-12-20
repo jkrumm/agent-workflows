@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type Json, WorkflowError } from '@agent-workflows/runtime'
 import { FakeAgentHost } from '@agent-workflows/testing/agent-host'
 import { freshSchema, testRuntime } from '@agent-workflows/testing/pg'
-import { compactView, keptElements, parseExisting } from '../src/workflows/diagram/document.ts'
+import { bindingStubs, compactView, keptElements, parseExisting } from '../src/workflows/diagram/document.ts'
 import { type Hydrate, processHydrate } from '../src/workflows/diagram/hydrate.ts'
 import { createDiagramWorkflows } from '../src/workflows/diagram/index.ts'
 import { parseDocument } from '../src/workflows/diagram/metrics.ts'
@@ -590,5 +590,24 @@ describe('bound arrows, direction and checks', () => {
     ])
     expect(placed.ok).toBe(false)
     if (!placed.ok) expect(placed.errors[0]).toContain('t is not a rectangle')
+  })
+})
+
+describe('bound arrows, extend and coincident ends', () => {
+  test('an arrow bound to a kept text element is a check error in extend mode too', () => {
+    const kept = [
+      { id: 'a', type: 'rectangle', x: 0, y: 0, width: 180, height: 70 },
+      { id: 't1', type: 'text', x: 300, y: 20, width: 100, height: 24, text: 'Queue' },
+    ] as unknown as Parameters<typeof bindingStubs>[0]
+    const drawn = [arrow('ar', 'a', 't1')]
+    const placed = placeBoundArrows([...bindingStubs(kept, drawn), ...drawn])
+    expect(placed.ok).toBe(false)
+    if (!placed.ok) expect(placed.errors[0]).toContain('t1 is not a rectangle')
+  })
+
+  test('an arrow whose two ends sit on one centre is a check error naming the direction', () => {
+    const placed = placeBoundArrows([box('a', 0, 0), arrow('ar', 'a', 'a')])
+    expect(placed.ok).toBe(false)
+    if (!placed.ok) expect(placed.errors[0]).toContain('same centre')
   })
 })
