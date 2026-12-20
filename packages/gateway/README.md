@@ -77,7 +77,7 @@ pool's refs are not read. The process never reads `iu.env` or `athena-iu.env`.
    `x-agw-fallback: none` does not refuse it. **Not for `eval`:** an eval request that is forced is refused (`eval-forced`), never IU; a probe that needs IU must not carry `x-agw-purpose: eval`.
 2. A Claude-Code-shaped request skips the credit pools: IU, or the 402 with `x-agw-fallback: none`; for `eval`, the refusal below (`eval-claude-code`).
 3. A bound session stays on its pool while that pool is eligible (for `eval`: and above its reserve, else it is picked anew).
-4. A new session takes the eligible pool that expires soonest (for `eval`: among the pools above their reserve).
+4. A new session takes the eligible pool that expires soonest; a tie goes to the one with more credit left (for `eval`: among the pools above their reserve, by credit above it).
 5. With no pool eligible the request goes to IU, unless the caller sent `x-agw-fallback: none`: then a 402 with the
    balance marker, and the agw route falls back onto GPT on IU. A refusal's span (this 402, the eval 403) is not an Error.
 6. A pool's balance refusal marks it drained and picks again without it, pool by pool, until the pick is no pool: IU,

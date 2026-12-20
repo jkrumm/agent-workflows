@@ -397,13 +397,18 @@ export function createPools(opts: PoolsOptions): Pools {
       const at = now()
       sweep(at.getTime())
       const exclude = new Set(input.exclude ?? [])
-      const candidates: { id: string; start: Date; end: Date | null }[] = []
+      const candidates: { id: string; start: Date; end: Date | null; measureUsd: number }[] = []
       for (const state of states.values()) {
         if (!state.usable || exclude.has(state.pool.id)) continue
         const cycle = sync(state, at)
         if (!isEligible(state)) continue
-        if (evalOnly && !pacing(state, cycle, at).evalEligible) continue
-        candidates.push({ id: state.pool.id, ...cycle })
+        const pace = pacing(state, cycle, at)
+        if (evalOnly && !pace.evalEligible) continue
+        candidates.push({
+          id: state.pool.id,
+          ...cycle,
+          measureUsd: evalOnly ? pace.evalAvailableUsd : pace.creditLeftUsd,
+        })
       }
 
       const bound =
@@ -418,8 +423,9 @@ export function createPools(opts: PoolsOptions): Pools {
         }
       }
 
-      // Soonest expiry first, unknown expiries last; Array.prototype.sort is stable, so ties keep registry order.
-      const [first] = candidates.toSorted((a, b) => compareExpiry(a.end, b.end))
+      // Soonest expiry first, unknown expiries last. A tie on expiry goes to the pool with more credit left (for eval,
+      // more above its reserve); Array.prototype.sort is stable, so a remaining tie keeps registry order.
+      const [first] = candidates.toSorted((a, b) => compareExpiry(a.end, b.end) || b.measureUsd - a.measureUsd)
       if (first !== undefined) {
         return { kind: 'pool', pool: first.id, reason: 'soonest-expiry', cycleStart: first.start.toISOString() }
       }

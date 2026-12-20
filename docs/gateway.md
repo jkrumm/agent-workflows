@@ -94,7 +94,7 @@ Per request, in order:
    share their parent's pool), `metadata.user_id`, a hash of the first user message. A bound session stays on its pool while that pool is eligible.
    Bindings are written only when a request is served, TTL 1 h refreshed per request, in memory.
    A value over 200 characters is replaced by `h:` + its hash before any use, so picks, rows and spans stay bounded.
-2. **New session.** The eligible pool whose cycle ends soonest. Eligible: enabled, key resolved, and
+2. **New session.** The eligible pool whose cycle ends soonest; on a tie of cycle end, the one with more credit left (`creditLeftUsd`; for `eval`, more above its reserve). Eligible: enabled, key resolved, and
    `meter + headroom < credit`. **`x-agw-purpose: eval`** narrows both this step and the binding in step 1 to pools that
    are also above their eval reserve (§Credit pacing): a bound session whose pool is not goes through this step again.
 3. **No pool eligible.** IU `/anthropic`, unless the caller sent `x-agw-fallback: none`. Then the gateway answers 402
@@ -133,7 +133,7 @@ Per request, in order:
 2. **Forced** (`x-agw-upstream: iu`): IU, whatever the other purposes; modelpick's probes only.
 3. **Claude-Code-shaped:** IU, or the 402 with `x-agw-fallback: none`.
 4. **A bound pool**, while it is eligible (for `eval`: and above its reserve).
-5. **The soonest-expiry pool** (for `eval`: among the eval-eligible ones).
+5. **The soonest-expiry pool** (for `eval`: among the eval-eligible ones); on a tie of expiry, the one with more credit left.
 6. **No pool, production** (`prod`, `verify`, `drift`, no purpose): IU, or the 402 with `x-agw-fallback: none`, after which the agw route falls
    back onto GPT on IU.
 7. **No pool, `eval`:** the 403 refusal, reason `eval-reserve`. Never IU, never GPT.
