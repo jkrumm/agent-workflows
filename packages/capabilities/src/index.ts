@@ -120,11 +120,14 @@ export {
   type FactoryTriageOutput,
 } from './capabilities/factory-triage.ts'
 export { identifier } from './capabilities/identifier.ts'
-// `prose` shares its prompt vocabulary and fence with the host's writer brief instead of keeping copies.
+// The prose vocabulary and the prompt fence, for the host's workflows that build their own prompts.
 export {
   briefBlock,
   contextBlock,
   DEFAULT_REGISTER,
+  MAX_PROSE_BRIEF_CHARS,
+  MAX_PROSE_CONTEXT_CHARS,
+  MAX_PROSE_TEXT_CHARS,
   endOfData,
   fenceNonce,
   fencedBlock,
@@ -140,7 +143,6 @@ export {
   type ProseMedium,
   type ProseRegister,
   proseContextLines,
-  proseRubric,
   splitDropped,
   JSON_ANSWER,
   untrustedPreamble,
@@ -156,22 +158,13 @@ export {
   REASON_MAX_CHARS,
   strictLine,
 } from './capabilities/one-line.ts'
-export type {
-  ProseReviewInput as ProseCritiqueInput,
-  ProseReviewOutput as ProseCritiqueOutput,
-} from './capabilities/prose-review.ts'
 export {
-  MAX_BRIEF_FINDINGS,
-  MAX_BRIEF_NOTES,
   type ProseWriteInput,
   type ProseWriteOutput,
   readVoiceGuide,
   VOICE_PATH_ENV,
   voiceGuidePath,
-  writerData,
-  writerInstructions,
 } from './capabilities/prose-write.ts'
-export { MAX_PROSE_BRIEF_CHARS, MAX_PROSE_CONTEXT_CHARS, MAX_PROSE_TEXT_CHARS } from './capabilities/prose-review.ts'
 export {
   MAX_STEWARD_FINDINGS,
   type VaultClusterInput,

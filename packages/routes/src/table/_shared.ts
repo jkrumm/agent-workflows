@@ -91,7 +91,7 @@ export const DECIDE = {
 
 // ---- Cross-lab seats: named constants, not tiers. They stay off Claude on purpose: a reviewer of Claude-written output sits on
 // another lab (docs/gateway.md §Seats). A route spreads one like a tier; each carries its rate and its fallback.
-/** The cross-family critic of a Claude writer (`podcast.review`, `prose.review`): Terra medium. Its capability refuses any wire but the OpenAI chat wire. On a provider-balance failure the critique comes from Luna medium on another backend rather than not at all. */
+/** The cross-family critic of a Claude writer (`podcast.review`): Terra medium. `guard.test.ts` keeps it off Claude and the `anthropic` wire. On a provider-balance failure the critique comes from Luna medium on another backend rather than not at all. */
 export const CRITIC = {
   call: { ...TERRA_MEDIUM, fallback: callFallback({ ...LUNA, effort: 'medium' as const }) },
 } as const

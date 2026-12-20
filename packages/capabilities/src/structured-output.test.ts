@@ -34,18 +34,6 @@ const CASES: { file: string; capability: string; inputs: Record<string, unknown>
   },
   { file: 'image/enhance.ts', capability: 'image.enhance', inputs: [{ brief: 'a red circle on white' }] },
   {
-    file: 'capabilities/prose-review.ts',
-    capability: 'prose.critique',
-    inputs: [true, false].map((verdictFirst) => ({
-      text: 'We ship.',
-      medium: 'article',
-      register: 'peer-technical',
-      language: 'en',
-      draftFormat: 'markdown',
-      verdictFirst,
-    })),
-  },
-  {
     file: 'capabilities/digest.ts',
     capability: 'digest.items',
     inputs: [{ items: [{ id: 'a', kind: 'heading', text: 't' }] }],

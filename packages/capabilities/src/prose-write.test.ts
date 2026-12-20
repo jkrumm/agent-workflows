@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createCapabilities } from './capabilities/index.ts'
-import { MAX_BRIEF_FINDINGS, MAX_BRIEF_NOTES, VOICE_MAX_BYTES, writerData } from './capabilities/prose-write.ts'
+import { VOICE_MAX_BYTES } from './capabilities/prose-write.ts'
 import type { Usage } from './context.ts'
 import { CapabilityCallError, CapabilityError } from './errors.ts'
 import { splitDropped } from './capabilities/prose-prompts.ts'
@@ -159,44 +159,6 @@ describe('the writer’s fence', () => {
     const nonces = [0, 1].map((i) => /<<<SHEET_([0-9a-f]+)_BEGIN>>>/.exec(request(t, i)?.prompt ?? '')?.[1])
     expect(nonces[0]).toMatch(/^[0-9a-f]{32}$/)
     expect(nonces[0]).not.toBe(nonces[1])
-  })
-
-  test('the shared writer data lists at most 50 findings and 30 notes and counts the rest', () => {
-    const findings = Array.from({ length: MAX_BRIEF_FINDINGS + 7 }, (_, i) => ({
-      rule: 'r',
-      line: i + 1,
-      excerpt: `finding-${i}-end`, // not a bare "f50": the fence nonce is random hex
-    }))
-    const notes = Array.from({ length: MAX_BRIEF_NOTES + 3 }, (_, i) => ({ criterion: 'clarity', note: `n${i}` }))
-    const data = writerData({
-      text: 'Draft.',
-      medium: 'article',
-      register: 'peer-technical',
-      language: 'en',
-      format: 'markdown',
-      findings,
-      notes,
-      closing: 'Go.',
-    })
-    expect(data).toContain('- … and 7 more')
-    expect(data).toContain('- … and 3 more')
-    expect(data).toContain('finding-49-end')
-    expect(data).not.toContain('finding-50-end')
-  })
-
-  test('the omitted count is added to the lines over the cap, and shows with a short list too', () => {
-    const base = {
-      text: 'Draft.',
-      medium: 'article' as const,
-      register: 'peer-technical' as const,
-      language: 'en' as const,
-      format: 'markdown' as const,
-      closing: 'Go.',
-    }
-    const lines = (n: number) => Array.from({ length: n }, (_, i) => ({ rule: 'r', line: i + 1, excerpt: `f${i}` }))
-    expect(writerData({ ...base, findings: lines(57), notes: [], findingsOmitted: 3 })).toContain('- … and 10 more')
-    expect(writerData({ ...base, findings: lines(2), notes: [], findingsOmitted: 5 })).toContain('- … and 5 more')
-    expect(writerData({ ...base, findings: lines(50), notes: [] })).not.toContain('more')
   })
 })
 

@@ -6,7 +6,6 @@ import { createFactoryScreen } from './factory-screen.ts'
 import { createFactoryTriage } from './factory-triage.ts'
 import { createMeetingRecord } from './meeting-record.ts'
 import { createOverviewClassify } from './overview-classify.ts'
-import { createProseReview } from './prose-review.ts'
 import { createProseWrite } from './prose-write.ts'
 import { createRead } from './read.ts'
 import { createSummarize } from './summarize.ts'
@@ -22,7 +21,6 @@ export function createLlmCapabilities(deps: LlmDeps) {
     createRead(deps),
     createDecide(deps),
     createTriage(deps),
-    createProseReview(deps),
     createProseWrite(deps),
     createOverviewClassify(deps),
     createFactoryTriage(deps),
