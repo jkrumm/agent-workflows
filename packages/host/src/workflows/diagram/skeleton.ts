@@ -225,6 +225,12 @@ export function placeBoundArrows(items: Item[]): { ok: true; items: Item[] } | {
     const b = centre(to)
     const dx = b.x - a.x
     const dy = b.y - a.y
+    if (dx === 0 && dy === 0) {
+      errors.push(
+        `arrow "${String(item.id)}": ${fromId} and ${toId} sit on the same centre, so the arrow has no direction: move them apart`,
+      )
+      return item
+    }
     const startFraction = edgeFraction(from, dx, dy)
     const endFraction = edgeFraction(to, dx, dy)
     const length = Math.hypot(dx, dy) * (1 - startFraction - endFraction)

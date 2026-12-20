@@ -119,9 +119,9 @@ export function bindingStubs(
         wanted.add((item[end] as { id: string }).id)
   const fresh = new Set(drawn.map((item) => item.id))
   return kept
-    .filter((element) => wanted.has(element.id) && !fresh.has(element.id))
+    .filter((element) => wanted.has(element.id) && !fresh.has(element.id) && BINDABLE.has(element.type))
     .map((element) => ({
-      type: BINDABLE.has(element.type) ? element.type : 'rectangle',
+      type: element.type,
       id: element.id,
       x: element.x,
       y: element.y,
