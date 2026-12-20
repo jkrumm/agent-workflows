@@ -197,6 +197,7 @@ export function placeBoundArrows(items: Item[]): { ok: true; items: Item[] } | {
   const shapes = new Map<string, Item>()
   for (const item of items)
     if (
+      SHAPES.has(String(item.type)) &&
       typeof item.id === 'string' &&
       isNumber(item.x) &&
       isNumber(item.y) &&
@@ -211,6 +212,14 @@ export function placeBoundArrows(items: Item[]): { ok: true; items: Item[] } | {
     const toId = endId(item.end)
     const from = fromId === undefined ? undefined : shapes.get(fromId)
     const to = toId === undefined ? undefined : shapes.get(toId)
+    const bound = [fromId, toId].filter((id): id is string => id !== undefined)
+    const unplaceable = bound.find((id) => !shapes.has(id))
+    if (unplaceable !== undefined) {
+      errors.push(
+        `arrow "${String(item.id)}": ${unplaceable} is not a rectangle, ellipse or diamond, so the arrow has no edge to bind to: bind it to a shape or leave it unbound`,
+      )
+      return item
+    }
     if (!from || !to) return item
     const a = centre(from)
     const b = centre(to)
@@ -234,8 +243,8 @@ export function placeBoundArrows(items: Item[]): { ok: true; items: Item[] } | {
       ...item,
       x,
       y,
-      width: endX - x,
-      height: endY - y,
+      width: Math.abs(endX - x),
+      height: Math.abs(endY - y),
       points: [
         [0, 0],
         [endX - x, endY - y],

@@ -38,10 +38,8 @@ resizes the container to fit. It works on rectangle, ellipse, diamond and arrow 
 
 **Arrow.** `points` are `[dx, dy]` offsets from `x,y`, the first is `[0,0]`, the last is the end, extra points bend it.
 `endArrowhead` and `startArrowhead` take `null`, `"arrow"`, `"bar"`, `"dot"` or `"triangle"`; omit `startArrowhead` for a
-one-way arrow. Bind an arrow with `start` and `end` (`{"id": "r1"}`): hydration then snaps it to the shapes' edges and
-computes the bindings, and its own `x`, `y` and `points` are placeholders you still emit. Never write bindings by hand.
-An arrow may bind only to ids in your own skeleton, or, with `restoreCheckpoint`, to ids of the existing diagram. The example below shows the bound-arrow shape.
-
+one-way arrow. Bind an arrow with `start` and `end` (`{"id": "r1"}`) to rectangles, ellipses or diamonds: the host draws it between their edges and the library computes the bindings. Its own `x`, `y` and `points` are placeholders you still emit. Never write bindings by hand.
+An arrow may bind only to ids in your own skeleton, or, with `restoreCheckpoint`, to ids of the existing diagram.
 **Line** (no head) for dividers, lifelines and tree trunks, with `points` like an arrow.
 
 ## Pseudo-elements (host-handled, never drawn)
