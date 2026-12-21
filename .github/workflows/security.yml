@@ -15,3 +15,8 @@ jobs:
     uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
     with:
       fail-on-vuln: true
+      # docs/spikes carry their own lockfiles and are excluded from every tool (AGENTS.md).
+      scan-args: |-
+        -r
+        --x-exclude=docs/spikes
+        ./

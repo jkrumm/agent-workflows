@@ -21,6 +21,9 @@
     "lodash-es": "4.18.1",
     "nanoid": "3.3.18",
     "cross-spawn": "7.1.1",
+    "css-what": "8.1.0",
+    "css-select": "7.0.0",
+    "katex": "0.18.2",
     "dompurify": "3.5.0",
     "@excalidraw/mermaid-to-excalidraw": {
       "nanoid": "5.1.16"
