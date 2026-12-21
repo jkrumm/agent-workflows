@@ -658,7 +658,7 @@ describe('the workflow', () => {
           answerWith({ change: `Add \`${wanted}\` to the output.`, evidence: [rid(1)] }),
           {
             lastChange: async () => null,
-            read: async () => `Rule: ${wanted.toLowerCase()}.`,
+            read: async () => `- ${wanted.toLowerCase()}.`,
           },
         )
         expect(out.signals).toMatchObject([{ status: 'present' }])
