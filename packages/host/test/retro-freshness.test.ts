@@ -188,7 +188,7 @@ describe('judgeFreshness: guidance already in the target', () => {
   })
 
   test('an agent target is a directory: the guidance is looked for in the AGENTS.md under it', async () => {
-    const files = new Map([[`${'agents/research'}/AGENTS.md`, `- ${sentence}.`]])
+    const files = new Map([['agents/research/AGENTS.md', `- ${sentence}.`]])
     const dirs: TargetHistory = { lastChange: async () => null, read: async (p) => files.get(p) ?? null }
     const out = await judgeFreshness({ proposal: proposal({ change }), path: 'agents/research', runs, history: dirs })
     expect(out).toMatchObject({ ok: false, status: 'present' })
