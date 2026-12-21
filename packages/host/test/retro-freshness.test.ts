@@ -156,6 +156,17 @@ describe('judgeFreshness: guidance already in the target', () => {
     }
   })
 
+  test('a long paragraph of short sentences is read in linear space and still matches a quote inside it', async () => {
+    const text = Array.from({ length: 3000 }, (_, i) => `Sentence number ${i} stands alone.`).join(' ')
+    const out = await judgeFreshness({
+      proposal: proposal({ change: 'Add the line "Sentence number 2999 stands alone" to the instructions.' }),
+      path: PATH,
+      runs,
+      history: history({ text }),
+    })
+    expect(out).toMatchObject({ ok: false, status: 'present' })
+  })
+
   test('one of two quoted sentences missing: filed', async () => {
     const both = `Add "${sentence}" and "Never answer from memory for a version number".`
     const out = await judgeFreshness({

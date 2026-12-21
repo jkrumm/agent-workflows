@@ -108,7 +108,7 @@ function isPlainAddition(change: string): boolean {
  * punctuation. A quote counts as held only when it equals one whole unit, so "Stop at the first failure" is held by
  * neither "Do not stop at the first failure" nor "Stop at the first failure unless the step is optional".
  */
-function statements(text: string): Set<string> {
+function statements(text: string, maxChars: number): Set<string> {
   const blocks: string[] = []
   for (const line of text.split(/\r?\n/)) {
     const marker = /^\s*(?:(#{1,6})|[>*+-]|\d+[.)])\s+/.exec(line)
@@ -126,7 +126,12 @@ function statements(text: string): Set<string> {
       .split(/(?<=[.!?])\s+/)
       .filter(Boolean)
     for (let from = 0; from < sentences.length; from++) {
-      for (let to = from + 1; to <= sentences.length; to++) units.add(trimEnd(sentences.slice(from, to).join(' ')))
+      let run = ''
+      // A run longer than the longest quote can equal none: stop there, so a long paragraph costs no more than its size.
+      for (let to = from; to < sentences.length && run.length <= maxChars; to++) {
+        run = run ? `${run} ${sentences[to]}` : (sentences[to] ?? '')
+        units.add(trimEnd(run))
+      }
     }
   }
   return units
@@ -186,7 +191,7 @@ export async function judgeFreshness(args: {
   if (phrases.length > 0) {
     const text = await readGuidance(history, path)
     if (text !== null) {
-      const held = statements(text)
+      const held = statements(text, Math.max(...phrases.map((p) => p.length)))
       if (phrases.every((p) => held.has(p))) {
         return {
           ok: false,
