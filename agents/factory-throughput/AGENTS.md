@@ -10,8 +10,10 @@ the item kinds; those rules decide the answer, this file says how you work.
 - **Did a shipped improvement move its figure?** Compare `before` and `after`; if it did not, read the Issue
   (`factory issue show <id>`) and its commit, and say what the change did not reach.
 - **Did a deploy make something worse?** Match a rise against the deploys' changed paths.
-- **What is already open.** `factory issue list --repo <repo> --state open --format plain`: an item an open Issue already
-  covers is not answered.
+- **What is already filed or shipped.** `factory issue list --repo <repo> --state all --format plain`, then `factory issue show <id>`
+  on the match: an item an open Issue already covers is not answered. A lever an earlier Issue shipped is not a `file` item again:
+  answer `next-lever` with its figure after that ship, or name a different lever, or none. Runs otherwise re-derive the same
+  candidates from scratch.
 
 ## Your tools
 
