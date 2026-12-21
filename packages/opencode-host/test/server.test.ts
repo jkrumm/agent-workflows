@@ -713,9 +713,9 @@ describe('buildServerConfig: the HARD agent route', () => {
     }
     expect(modelRef('retro.analyze', {}).model).toMatchObject({
       providerID: PROVIDER_ANTHROPIC,
-      id: 'claude-sonnet-5-5',
+      id: 'claude-sonnet-5-6',
     })
-    expect(config.providers[PROVIDER_ANTHROPIC]?.models['claude-sonnet-5-5']).toBeDefined()
+    expect(config.providers[PROVIDER_ANTHROPIC]?.models['claude-sonnet-5-6']).toBeDefined()
     const fallback = fallbackModelRef('retro.analyze', {})
     expect(fallback?.model).toMatchObject({
       providerID: PROVIDER_RESPONSES,
@@ -761,7 +761,7 @@ describe('buildServerConfig: the provider follows the model family, whatever oth
       model: 'claude-haiku-5-5',
     })
     for (const id of ['retro.analyze'] as const) {
-      expect(modelRef(id, {}).model).toMatchObject({ providerID: PROVIDER_ANTHROPIC, id: 'claude-sonnet-5-5' })
+      expect(modelRef(id, {}).model).toMatchObject({ providerID: PROVIDER_ANTHROPIC, id: 'claude-sonnet-5-6' })
       expect(fallbackModelRef(id, {})?.model).toMatchObject({ providerID: PROVIDER_RESPONSES, id: 'gpt-6.1-terra' })
     }
     for (const id of ['check', 'brain.agent', 'diagram.agent', 'otel.agent', 'research.agent'] as const) {
@@ -814,12 +814,12 @@ describe('buildServerConfig: the provider follows the model family, whatever oth
         output: claudeRate(model)?.outputPerM,
       })
     }
-    expect(Object.keys(rows)).toContain('claude-opus-5-5')
+    expect(Object.keys(rows)).toContain('claude-opus-5-6')
     expect(
-      modelRef('research.agent', { 'research.agent': { model: 'claude-opus-5-5', effort: 'medium' } }).model,
+      modelRef('research.agent', { 'research.agent': { model: 'claude-opus-5-6', effort: 'medium' } }).model,
     ).toEqual({
       providerID: PROVIDER_ANTHROPIC,
-      id: 'claude-opus-5-5',
+      id: 'claude-opus-5-6',
       variant: 'medium',
     })
   })

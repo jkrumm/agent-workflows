@@ -83,8 +83,8 @@ const decisionRule = [
  * The efforts a model's provider takes, by family, read from the id's prefix (no concrete table id is named outside
  * `table/`). A family not listed takes every effort. One source for the table import, every arm patch and the efforts the
  * OpenCode server registers as variants (`packages/opencode-host` config).
- * - Sonnet (`claude-sonnet-<version>` or the `sonnet` alias): Anthropic's levels are low to max; "thinking off" is not
- *   one of them (the lowest is `thinking: between_tools`, which `none` does not send).
+ * - Sonnet and Opus (`claude-<family>-<version>` or the alias): Anthropic's levels are low to max; "thinking off" is not one
+ *   of them. `none` sends `thinking: disabled`, a 400 on Sonnet 5.5 and 5.6 and on Opus 5.5 and 5.6 (probed 2026-12-21 on both 5.6 ids).
  * - GPT-6 Astra and GPT-6.1 Sol: no `none` (HTTP 400); the rest of the GPT-6 family takes all six (OpenAI's GPT-6 guide
  *   and model pages, developers.openai.com/api/docs/guides/latest-model, read 2026-11-02).
  * - DeepSeek: `none`, `low`, `high`, `max` are its levels; `medium` and `xhigh` are only accepted as aliases of `high`
@@ -92,6 +92,7 @@ const decisionRule = [
  */
 const EFFORT_FAMILIES: readonly { name: string; match: RegExp; efforts: readonly Effort[] }[] = [
   { name: 'a Sonnet model', match: /^(?:claude-)?sonnet(?:-|$)/, efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
+  { name: 'an Opus model', match: /^(?:claude-)?opus(?:-|$)/, efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
   {
     name: 'a GPT-6 Astra or GPT-6.1 Sol model',
     match: /^gpt-6(?:-astra|\.1-sol)(?:-|$)/,

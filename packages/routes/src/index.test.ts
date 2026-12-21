@@ -84,7 +84,7 @@ describe('resolveRoute', () => {
     const deep = resolveRoute('retro.analyze', {})
     expect(deep).toMatchObject({
       wire: 'opencode',
-      model: 'claude-sonnet-5-5',
+      model: 'claude-sonnet-5-6',
       effort: 'medium',
     })
     expect(deep.rate).toMatchObject({ inputPerM: 2, outputPerM: 10, cacheReadPerM: 0.1 })
@@ -128,7 +128,7 @@ describe('resolveRoute', () => {
       'route "cheap.title": the route table has no rate for the patched model, and this route is priced by one',
     )
     expect(resolveRoute('decide', { decide: { effort: null } }).rate).toEqual(DEFAULT_ROUTES.decide?.rate)
-    const sonnet = resolveRoute('cheap.title', { 'cheap.title': { model: 'claude-sonnet-5-5', effort: 'low' } })
+    const sonnet = resolveRoute('cheap.title', { 'cheap.title': { model: 'claude-sonnet-5-6', effort: 'low' } })
     expect(sonnet.rate).toEqual(resolveRoute('retro.analyze').rate as never)
   })
 
@@ -495,30 +495,30 @@ describe('fallback', () => {
       'podcast.outline',
       'podcast.write',
     ] as const) {
-      expect(resolveRoute(id, {})).toMatchObject({ wire: 'anthropic', model: 'claude-sonnet-5-5', effort: 'medium' })
+      expect(resolveRoute(id, {})).toMatchObject({ wire: 'anthropic', model: 'claude-sonnet-5-6', effort: 'medium' })
       expect(resolveRoute(id, {}).fallback).toMatchObject(terraMedium)
     }
     // HARD without its fallback: GPT never writes text that goes out under the owner's name
     expect(resolveRoute('prose.write', {})).toMatchObject({
       wire: 'anthropic',
-      model: 'claude-sonnet-5-5',
+      model: 'claude-sonnet-5-6',
       effort: 'medium',
     })
     expect(resolveRoute('prose.write', {}).fallback).toBeUndefined()
     for (const id of ['retro.analyze', 'factory.steward', 'factory.errand'] as const) {
-      expect(resolveRoute(id, {})).toMatchObject({ wire: 'opencode', model: 'claude-sonnet-5-5', effort: 'medium' })
+      expect(resolveRoute(id, {})).toMatchObject({ wire: 'opencode', model: 'claude-sonnet-5-6', effort: 'medium' })
       expect(resolveRoute(id, {}).fallback).toMatchObject({ ...terraMedium, wire: 'opencode', rate: terraRate })
     }
     // the plan steward: HARD at effort high, the tier's fallback unchanged
     expect(resolveRoute('factory.plan', {})).toMatchObject({
       wire: 'opencode',
-      model: 'claude-sonnet-5-5',
+      model: 'claude-sonnet-5-6',
       effort: 'high',
     })
     expect(resolveRoute('factory.plan', {}).fallback).toMatchObject({ ...terraMedium, wire: 'opencode' })
     expect(resolveRoute('factory.throughput', {})).toMatchObject({
       wire: 'opencode',
-      model: 'claude-sonnet-5-5',
+      model: 'claude-sonnet-5-6',
       effort: 'high',
     })
     for (const id of ['check', 'brain.agent', 'research.agent', 'otel.agent', 'factory.hygiene'] as const) {
