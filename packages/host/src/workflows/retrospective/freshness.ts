@@ -32,7 +32,10 @@ const ADDITION =
 
 /** A proposal that takes text out quotes what is there now: the quote being in the file says nothing about it. */
 const REMOVAL =
-  /\b(?:remov|delet|drop|replac|reword|rewrit|strip|cut|omit|eliminat|retir|stop|revert|undo|no longer|instead of)/i
+  /\b(?:remov|delet|drop|replac|reword|rewrit|strip|cut|omit|eliminat|retir|stop|revert|undo|discard|trim|exclud|scrap|eras|take\s+out|no\s+longer|instead\s+of)/i
+
+/** A proposal with two instructions ("state X and discard Y") may hide a removal behind any verb: only a single clause is trusted. */
+const COMPOUND = /[;,]|\b(?:and|but|while|then|also|plus)\b/i
 
 /** An agent target is a directory; its guidance lives in the `AGENTS.md` under it. */
 async function readGuidance(history: TargetHistory, path: string): Promise<string | null> {
@@ -79,7 +82,8 @@ export async function judgeFreshness(args: {
   // Only the words around the quotes say what is wanted: a quoted sentence may itself say "instead of". An addition
   // verb must be there and no removal verb; anything else is filed, so a rare verb never hides a proposal.
   const around = proposal.change.replace(PHRASE, ' ')
-  const phrases = ADDITION.test(around) && !REMOVAL.test(around) ? quotedPhrases(proposal.change) : []
+  const phrases =
+    ADDITION.test(around) && !REMOVAL.test(around) && !COMPOUND.test(around) ? quotedPhrases(proposal.change) : []
   if (phrases.length > 0) {
     const text = await readGuidance(history, path)
     if (text !== null) {

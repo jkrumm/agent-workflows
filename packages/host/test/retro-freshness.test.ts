@@ -135,6 +135,15 @@ describe('judgeFreshness: guidance already in the target', () => {
 
   test('a removal with a verb nobody listed, or a proposal that never says add, is filed', async () => {
     const text = `- ${sentence}.`
+    const twoInstructions = `State "${sentence}" and discard "Always run the old lint first".`
+    expect(
+      await judgeFreshness({
+        proposal: proposal({ change: twoInstructions }),
+        path: PATH,
+        runs,
+        history: history({ text: `Always run the old lint first. ${sentence}.` }),
+      }),
+    ).toMatchObject({ ok: true })
     const mixed = `Stop mentioning "Always run the old lint first"; state "${sentence}".`
     expect(
       await judgeFreshness({
