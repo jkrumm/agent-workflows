@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { SampledRun } from './sample.ts'
 import { normalize } from './signal.ts'
-import { gitText } from './tracked.ts'
+import { gitRunner } from '../../review/route.ts'
 import type { RetroAnalysis } from './schema.ts'
 
 type Proposal = RetroAnalysis['proposals'][number]
@@ -103,11 +103,12 @@ function isPlainAddition(change: string): boolean {
 }
 
 /**
- * Where a sentence may start in the file, normalised: each paragraph or list item (a hard-wrapped one is joined) and
- * every sentence inside it, as the text from that point to the end of the paragraph. A quote counts as held only when
- * one of them starts with it, so "Stop at the first failure" is not held by "Do not stop at the first failure".
+ * What the file says, normalised, as the units a quote may equal: each paragraph or list item (a hard-wrapped one is
+ * joined, a heading stands alone), each sentence in it and each run of neighbouring sentences, without the final
+ * punctuation. A quote counts as held only when it equals one whole unit, so "Stop at the first failure" is held by
+ * neither "Do not stop at the first failure" nor "Stop at the first failure unless the step is optional".
  */
-function sentenceStarts(text: string): string[] {
+function statements(text: string): Set<string> {
   const blocks: string[] = []
   for (const line of text.split(/\r?\n/)) {
     const marker = /^\s*(?:(#{1,6})|[>*+-]|\d+[.)])\s+/.exec(line)
@@ -119,12 +120,16 @@ function sentenceStarts(text: string): string[] {
     } else if (last < 0 || blocks[last] === '') blocks.push(line)
     else blocks[last] += ` ${line}`
   }
-  return blocks.flatMap((block) => {
-    const plain = normalize(block)
-    const starts = [plain]
-    for (const m of plain.matchAll(/[.!?]\s+/g)) starts.push(plain.slice(m.index + m[0].length))
-    return starts.filter(Boolean)
-  })
+  const units = new Set<string>()
+  for (const block of blocks) {
+    const sentences = normalize(block)
+      .split(/(?<=[.!?])\s+/)
+      .filter(Boolean)
+    for (let from = 0; from < sentences.length; from++) {
+      for (let to = from + 1; to <= sentences.length; to++) units.add(trimEnd(sentences.slice(from, to).join(' ')))
+    }
+  }
+  return units
 }
 
 /** An agent target is a directory; its guidance lives in the `AGENTS.md` under it. */
@@ -132,10 +137,17 @@ async function readGuidance(history: TargetHistory, path: string): Promise<strin
   return (await history.read(path)) ?? history.read(`${path}/AGENTS.md`)
 }
 
-/** The wording a proposal quotes as the guidance it wants added: its backticked or quoted sentences. */
+const trimEnd = (text: string) => text.replace(/[\s.!?:;,]+$/, '')
+
+/**
+ * The guidance a proposal quotes as what it wants added: its backticked or quoted sentences. All or nothing: one quoted
+ * span that is not a sentence (an identifier, a path, a short word) leaves nothing to compare, so the proposal is
+ * filed; a quote never counts for less than it says.
+ */
 export function quotedPhrases(change: string): string[] {
-  const found = [...change.matchAll(PHRASE)].map((m) => normalize(m[1] ?? m[2] ?? m[3] ?? ''))
-  return [...new Set(found.filter((p) => p.length >= MIN_PHRASE_CHARS && p.includes(' ')))]
+  const found = [...change.matchAll(PHRASE)].map((m) => trimEnd(normalize(m[1] ?? m[2] ?? m[3] ?? '')))
+  if (!found.every((p) => p.length >= MIN_PHRASE_CHARS && p.includes(' '))) return []
+  return [...new Set(found)]
 }
 
 /**
@@ -174,8 +186,8 @@ export async function judgeFreshness(args: {
   if (phrases.length > 0) {
     const text = await readGuidance(history, path)
     if (text !== null) {
-      const held = sentenceStarts(text)
-      if (phrases.every((p) => held.some((s) => s.startsWith(p)))) {
+      const held = statements(text)
+      if (phrases.every((p) => held.has(p))) {
         return {
           ok: false,
           status: 'present',
@@ -188,7 +200,7 @@ export async function judgeFreshness(args: {
 }
 
 /** A git answer, or null when git fails or has no such object: the checks fail open. */
-const git = (dir: string, args: string[]) => gitText(dir, args).catch(() => null)
+const git = (dir: string, args: string[]) => gitRunner(dir, args).catch(() => null)
 
 /**
  * The default branch's history from git. A dev checkout is its own git dir; a release (`git archive`, no `.git`) sits
