@@ -133,6 +133,15 @@ describe('judgeFreshness: guidance already in the target', () => {
     }
   })
 
+  test('a removal with a verb nobody listed, or a proposal that never says add, is filed', async () => {
+    const text = `- ${sentence}.`
+    for (const c of [`Strip the line "${sentence}" from the instructions.`, `The line "${sentence}" is redundant.`]) {
+      expect(
+        await judgeFreshness({ proposal: proposal({ change: c }), path: PATH, runs, history: history({ text }) }),
+      ).toMatchObject({ ok: true })
+    }
+  })
+
   test('removal words inside the quoted sentence do not veto the check: only the words around it count', async () => {
     const quoted = 'Prefer the sandbox instead of the host shell'
     const out = await judgeFreshness({

@@ -27,6 +27,10 @@ const normalize = (text: string) => text.toLowerCase().replaceAll(/\s+/g, ' ').t
 const MIN_PHRASE_CHARS = 20
 const PHRASE = /`([^`\n]+)`|"([^"\n]+)"|\u201c([^\u201d\n]+)\u201d/g
 
+/** A proposal that puts text in says so. Only such a proposal can be `present`: any other wording is filed (a removal can be phrased with any verb). */
+const ADDITION =
+  /\b(add|adds|adding|append|insert|include|state|say|tell|instruct|require|mention|document|write|specify)\b/i
+
 /** A proposal that takes text out quotes what is there now: the quote being in the file says nothing about it. */
 const REMOVAL =
   /\b(remove|removes|removing|delete|deletes|deleting|drop|drops|dropping|replace|replaces|replacing|reword|rewrite|instead of)\b/i
@@ -73,8 +77,10 @@ export async function judgeFreshness(args: {
     }
     proposal = { ...proposal, evidence: after }
   }
-  // Only the words around the quotes say what is wanted: a quoted sentence may itself say "instead of".
-  const phrases = REMOVAL.test(proposal.change.replace(PHRASE, ' ')) ? [] : quotedPhrases(proposal.change)
+  // Only the words around the quotes say what is wanted: a quoted sentence may itself say "instead of". An addition
+  // verb must be there and no removal verb; anything else is filed, so a rare verb never hides a proposal.
+  const around = proposal.change.replace(PHRASE, ' ')
+  const phrases = ADDITION.test(around) && !REMOVAL.test(around) ? quotedPhrases(proposal.change) : []
   if (phrases.length > 0) {
     const text = await readGuidance(history, path)
     if (text !== null) {
@@ -96,8 +102,8 @@ const git = (dir: string, args: string[]) => gitText(dir, args).catch(() => null
 
 /**
  * The default branch's history from git. A dev checkout is its own git dir; a release (`git archive`, no `.git`) sits
- * at `<root>/releases/<sha>` beside the clone `make deploy` fetches into, `<root>/repo`. With neither, every answer is null.
- * A release's tree is the default branch as deployed, so a file is read from it when git has no clone to ask.
+ * at `<root>/releases/<sha>` beside the clone `make deploy` fetches into, `<root>/repo`. With neither there is no last-change date,
+ * and a file is read from the release's own tree (the default branch as deployed).
  */
 export function gitTargetHistory(options: { root: string; ref?: string }): TargetHistory {
   const { root } = options
