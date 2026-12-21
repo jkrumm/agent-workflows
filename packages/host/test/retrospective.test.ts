@@ -674,6 +674,31 @@ describe('the workflow', () => {
         expect(filed).toHaveLength(0)
       })
 
+      test('three fresh proposals beside a stale one are all filed, none capped', async () => {
+        const fresh = (target: string, change: string) => ({
+          kind: 'cli',
+          target,
+          title: `Proposal: ${change}`,
+          change,
+          evidence: [rid(1)],
+          confidence: 'high',
+        })
+        const { out, filed } = await run(
+          answer({
+            proposals: [
+              fresh('packages/cli/src/run.ts', 'The stale one.'),
+              fresh('agents/agent-one/AGENTS.md', 'Fresh change one.'),
+              fresh('agents/agent-one/AGENTS.md', 'Fresh change two.'),
+              fresh('agents/agent-two/skills/x/SKILL.md', 'Fresh change three.'),
+            ],
+            learnings: [],
+          }),
+          { lastChange: async (path) => (path === 'packages/cli/src/run.ts' ? NOW : null), read: async () => null },
+        )
+        expect(out.signals.map((s) => s.status).sort()).toEqual(['filed', 'filed', 'filed', 'stale'])
+        expect(filed).toHaveLength(3)
+      })
+
       test('without a history the proposal is filed as before', async () => {
         const { out, filed } = await run(answerWith({ evidence: [rid(1)] }), undefined)
         expect(out.signals.map((s) => s.status)).toEqual(['filed'])

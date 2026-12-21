@@ -81,9 +81,29 @@ describe('judgeFreshness: guidance already in the target', () => {
   const change = `Add the line "${sentence}" to the agent's instructions.`
 
   test('every quoted sentence is already in the file (case and spacing aside): present', async () => {
-    const text = `# Research\n\n- cite the page   you read for every claim, with its URL.\n`
+    const text = `# Research\n\n- cite the page   you read for every claim.\n`
     const out = await judgeFreshness({ proposal: proposal({ change }), path: PATH, runs, history: history({ text }) })
     expect(out).toMatchObject({ ok: false, status: 'present' })
+  })
+
+  test('a quote that is only the start of a longer target sentence is not held', async () => {
+    const out = await judgeFreshness({
+      proposal: proposal({ change }),
+      path: PATH,
+      runs,
+      history: history({ text: `- ${sentence} unless the step is optional.\n` }),
+    })
+    expect(out.ok).toBe(true)
+  })
+
+  test('a short quoted line beside a held one is not ignored: filed', async () => {
+    const out = await judgeFreshness({
+      proposal: proposal({ change: `Add "${sentence}" "Be brief" to the instructions.` }),
+      path: PATH,
+      runs,
+      history: history({ text: `- ${sentence}.\n` }),
+    })
+    expect(out.ok).toBe(true)
   })
 
   test('a quoted sentence the file lacks: filed', async () => {
@@ -237,9 +257,12 @@ describe('quotedPhrases', () => {
   test('backticked, double-quoted and curly-quoted sentences; identifiers and short spans are not guidance', () => {
     expect(
       quotedPhrases(
-        'Add `Always read the test file first`, "Never guess a flag name" and \u201cRun the check before you ship\u201d; keep `bun test`, `packages/host/src/boot.ts` and "Be brief".',
+        'Add `Always read the test file first`, "Never guess a flag name." and \u201cRun the check before you ship\u201d.',
       ),
     ).toEqual(['always read the test file first', 'never guess a flag name', 'run the check before you ship'])
+    // all or nothing: one span that is no sentence leaves nothing to compare
+    expect(quotedPhrases('Add `Always read the test file first` and "Be brief".')).toEqual([])
+    expect(quotedPhrases('Add `Always read the test file first` beside `packages/host/src/boot.ts`.')).toEqual([])
   })
 })
 
