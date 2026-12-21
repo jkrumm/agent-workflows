@@ -9,6 +9,7 @@ const nullable = <T extends z.ZodType>(schema: T) => schema.nullable().default(n
 const FIXTURE_RUN = z.object({
   runId: z.string().regex(/^[\w-]{8,64}$/),
   status: z.enum(['done', 'failed']),
+  finishedAt: nullable(z.string()),
   fingerprint: nullable(z.string()),
   wallMs: nullable(z.number()),
   cost: nullable(z.number()),
@@ -143,8 +144,12 @@ export const RETRO_OUTPUT = z.object({
       /** The proposal hash (16 hex) the signal's marker carries. */
       hash: z.string(),
       title: z.string().optional(),
-      /** capped: past the per-run limit, not filed; duplicate: the same proposal twice in this run; failed: the factory refused it. */
-      status: z.enum(['filed', 'duplicate', 'refused', 'capped', 'failed']),
+      /**
+       * capped: past the per-run limit, not filed; duplicate: the same proposal twice in this run; failed: the factory
+       * refused it; stale: every evidence run predates the target's last change on the default branch; present: the
+       * target already holds the guidance the proposal quotes.
+       */
+      status: z.enum(['filed', 'duplicate', 'refused', 'capped', 'failed', 'stale', 'present']),
       reason: z.string().optional(),
     }),
   ),

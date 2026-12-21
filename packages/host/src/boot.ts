@@ -52,6 +52,7 @@ import { RETRO_WORKFLOW_ID } from './workflows/retrospective/index.ts'
 import { pgJournalReader } from './workflows/retrospective/sample.ts'
 import { startRetroSchedule } from './workflows/retrospective/schedule.ts'
 import { factorySignals } from './workflows/retrospective/signals.ts'
+import { gitTargetHistory } from './workflows/retrospective/freshness.ts'
 import { listTrackedFiles, type TrackedPaths } from './workflows/retrospective/tracked.ts'
 import { scorerJudge } from './judge.ts'
 import { type CapabilityCall, ToolGate } from './tool-gate/index.ts'
@@ -724,7 +725,7 @@ export function hostProcess(config: HostConfig, door?: ImageDoorOptions): Proces
           registry,
           toolGate,
           logger,
-          retro: { journal, learnings, signals, tracked },
+          retro: { journal, learnings, signals, tracked, history: gitTargetHistory({ root: repoRoot }) },
           fleet: { fleet: fleet.fleet },
           research: { ledger: pgToolLedger(ledgerPool, base.schema) },
           costHistory: {

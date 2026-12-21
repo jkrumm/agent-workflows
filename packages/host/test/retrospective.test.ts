@@ -4,6 +4,7 @@ import { FakeAgentHost } from '@agent-workflows/testing/agent-host'
 import { pgLearningsStore, withLearnedFacts } from '../src/learnings/index.ts'
 import { renderSample, SUBMIT_RESULT_RETRY } from '../src/workflows/retrospective/prompt.ts'
 import type { SignalPort } from '../src/workflows/retrospective/signals.ts'
+import type { TargetHistory } from '../src/workflows/retrospective/freshness.ts'
 import { TrackedPaths } from '../src/workflows/retrospective/tracked.ts'
 import { createRetrospective, RETRO_WORKFLOW_ID } from '../src/workflows/retrospective/index.ts'
 import { pgJournalReader } from '../src/workflows/retrospective/sample.ts'
@@ -211,13 +212,20 @@ describe('the workflow', () => {
     ]
   })
 
-  function setup(options: { script?: ConstructorParameters<typeof FakeAgentHost>[0]; signals?: SignalPort } = {}) {
+  function setup(
+    options: {
+      script?: ConstructorParameters<typeof FakeAgentHost>[0]
+      signals?: SignalPort
+      history?: TargetHistory
+    } = {},
+  ) {
     const host = new FakeAgentHost(options.script)
     const entry = createRetrospective({
       journal,
       learnings,
       signals: options.signals,
       tracked: async () => TRACKED,
+      history: options.history,
       now: () => NOW,
       servedOf: (id) => (id === wf ? servedAs(agents) : undefined),
     })
@@ -587,6 +595,90 @@ describe('the workflow', () => {
       } finally {
         await rt.close()
       }
+    })
+
+    describe('what the default branch already answers', () => {
+      const wanted = 'Print the failing step name before anything else'
+      const answerWith = (over: { change?: string; evidence: string[] }) =>
+        answer({
+          proposals: [
+            {
+              kind: 'cli',
+              target: 'packages/cli/src/run.ts',
+              title: 'Print the failing step name first',
+              change: over.change ?? 'Agents grep the output for the step name.',
+              evidence: over.evidence,
+              confidence: 'high',
+            },
+          ],
+          learnings: [],
+        })
+      const run = async (script: ReturnType<typeof answer>, history: TargetHistory | undefined) => {
+        const { signals, filed } = fakeSignals()
+        const { entry, rt } = setup({ script, signals, history })
+        await rt.open()
+        try {
+          const { runId } = await rt.start(entry.workflow, { workflow: wf, fileSignals: true }, { purpose: 'build' })
+          const out = (await rt.wait(runId)).output as { signals: { status: string; reason?: string }[] }
+          return { out, filed }
+        } finally {
+          await rt.close()
+        }
+      }
+
+      test('every evidence run finished before the target last changed: stale, nothing filed, the proposal still reported', async () => {
+        const { out, filed } = await run(answerWith({ evidence: [rid(1), rid(2)] }), {
+          lastChange: async () => NOW,
+          read: async () => null,
+        })
+        expect(out.signals).toMatchObject([{ status: 'stale', reason: expect.stringContaining('predates') }])
+        expect(filed).toEqual([])
+      })
+
+      test('a run finished after the change keeps the proposal alive, and only that run is named', async () => {
+        const setFinished = (id: string, at: Date) =>
+          sql.pool.query(`update "${db.schema}".runs set finished_at = $2 where id = $1`, [id, at])
+        await setFinished(rid(2), daysAgo(0.1))
+        try {
+          const { out, filed } = await run(answerWith({ evidence: [rid(1), rid(2)] }), {
+            lastChange: async () => daysAgo(0.5),
+            read: async () => null,
+          })
+          expect(out.signals.map((s) => s.status)).toEqual(['filed'])
+          expect(filed[0]?.text).toContain('1 of 3 sampled runs')
+          expect(filed[0]?.text).toContain(rid(2))
+          expect(filed[0]?.text).not.toContain(rid(1))
+        } finally {
+          await setFinished(rid(2), daysAgo(1))
+        }
+      })
+
+      test('the target already holds the quoted guidance: present, nothing filed', async () => {
+        const { out, filed } = await run(
+          answerWith({ change: `Add \`${wanted}\` to the output.`, evidence: [rid(1)] }),
+          {
+            lastChange: async () => null,
+            read: async () => `Rule: ${wanted.toLowerCase()}.`,
+          },
+        )
+        expect(out.signals).toMatchObject([{ status: 'present' }])
+        expect(filed).toEqual([])
+      })
+
+      test('a stale proposal spends none of the three-signal budget', async () => {
+        const { out, filed } = await run(answerWith({ evidence: [rid(1)] }), {
+          lastChange: async () => NOW,
+          read: async () => null,
+        })
+        expect(out.signals.map((s) => s.status)).toEqual(['stale'])
+        expect(filed).toHaveLength(0)
+      })
+
+      test('without a history the proposal is filed as before', async () => {
+        const { out, filed } = await run(answerWith({ evidence: [rid(1)] }), undefined)
+        expect(out.signals.map((s) => s.status)).toEqual(['filed'])
+        expect(filed).toHaveLength(1)
+      })
     })
 
     test('at most three signals per run, the best-evidenced first; the rest are reported as capped', async () => {

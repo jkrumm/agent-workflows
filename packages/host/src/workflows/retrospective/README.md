@@ -9,11 +9,11 @@ Input: `workflow`, `window` (days, default 7), `sample` (runs, default 20), `fil
 | `analyze` | One agent step (`agents/retrospective/`, route `retro.analyze`, a copy of `check`'s model and wire, no tools, edit denied) over the sample rendered as text (at most 120k characters; step previews shrink 600 → 300 → 120 → none before runs are cut; absolute paths become `<path>`). A JSON step: the answer comes back through the host's `submit_result` tool; one retry (`SUBMIT_RESULT_RETRY`) on invalid output, then the run fails |
 | `record-learnings` | Candidate facts are stored as **`proposed`**; a fact already on file (same words, or worded alike) is a sighting of it, not a second row. The learnings rule below can activate it |
 | `tidy-learnings` | The learnings rule applied to everything on file (folds duplicates, activates, retires the stale); the ids it touched are in the output |
-| `file-signals` | Only with `fileSignals: true` and no fixture. Proposals ranked by cited runs (then confidence), the first **3** filed as factory signals, the rest `capped` |
+| `file-signals` | Only with `fileSignals: true` and no fixture. Proposals ranked by cited runs (then confidence), the first **3** filed as factory signals, the rest `capped`; one the default branch already answers is `stale` or `present` and spends none of the 3 (below, Already answered) |
 
 Output (typed): `proposals[]` (kind `capability | agents-md | skill | cli`, target, title, change, evidence run ids,
 confidence), `learnings[]` (agent, fact, evidence, learning id, `outcome` `new | repeat | activated | known`), `tidy` (merged, activated ids, retired ids),
-`signals[]` (title, `filed | duplicate | refused | capped | failed`, reason) and `dropped[]`. Before anything is stored or filed the answer is checked in code: evidence must be run ids that were in the
+`signals[]` (title, `filed | duplicate | refused | capped | failed | stale | present`, reason) and `dropped[]`. Before anything is stored or filed the answer is checked in code: evidence must be run ids that were in the
 sample, a learning must name an agent the workflow runs, a target must be an agent, an `agw` command or a path in this repo;
 the rest is dropped with its reason, never repaired. Proposals are never applied.
 
@@ -40,6 +40,8 @@ minus `node_modules` is the tracked list; a dev checkout asks `git ls-files`. Re
 fixture (eval) run files nothing. The agent's *prompt* data is still scrubbed (`scrub.ts`: absolute paths of any shape, `~/…`,
 Windows drive paths, single-segment paths like `/tmp`, token-shaped strings), as hygiene for what the model sees, not as a
 boundary. Off with `AGW_RETRO_SIGNALS=0` (the CLI never files unless `--file-signals`).
+
+**Already answered** (`freshness.ts`). Before a signal is built, each proposal with a tracked target is judged against the default branch (`origin/master`), so a lead is never started on a fix that is already there. *stale*: the evidence runs that finished before the last commit touching the target are left out of the signal; none left → `stale`, not filed (a run with no finish time stays). *present*: the proposal quotes the guidance it wants (backticked or quoted sentences of 20+ characters with a space; an identifier or a path is not guidance) and the target file already holds all of them (case and whitespace aside) → `present`, not filed. A proposal that quotes nothing is never `present`: only the model's words say what it wants, and no text filter guesses. History comes from git: a dev checkout is its own repo; a release (`git archive`, no `.git`) asks the clone `make deploy` keeps at `<root>/repo`, and without one every answer is null and the proposal is filed as before (fail open: a check that cannot run never costs a proposal). `HostDeps`/`retro.history` is the port; a test passes a fake.
 
 **Weekly schedule** (`schedule.ts`, `boot.ts`). An hourly tick (and one at start) asks the journal which agent workflows had
 finished non-eval runs of their served version in the last 7 days and starts one `retrospective` per workflow with the idempotency key

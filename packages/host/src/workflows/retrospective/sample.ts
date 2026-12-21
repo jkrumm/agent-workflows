@@ -30,6 +30,8 @@ export interface SampledStep {
 export interface SampledRun {
   runId: string
   status: string
+  /** When the run finished (ISO 8601); null for a fixture that gives none. */
+  finishedAt: string | null
   fingerprint: string | null
   wallMs: number | null
   cost: number | null
@@ -65,6 +67,7 @@ const OUTPUT_PREVIEW_CHARS = 1200
 type RunRow = {
   id: string
   status: string
+  finished_at: Date | string
   fingerprint: string | null
   wall_ms: number | null
   cost: string | null
@@ -106,7 +109,7 @@ export function pgJournalReader(pool: Pick<Pool, 'query'>, schema: string): Jour
   return {
     async sample({ workflow, version, since, limit }) {
       const { rows } = await pool.query<RunRow>(
-        `select id, status, fingerprint, wall_ms, cost::text as cost, tool_calls, friction, error_kind, error
+        `select id, status, finished_at, fingerprint, wall_ms, cost::text as cost, tool_calls, friction, error_kind, error
            from ${runs} where ${FINISHED}
           order by (status = 'failed') desc, md5(id) limit $4`,
         [workflow, since, version, limit],
@@ -154,6 +157,7 @@ export function pgJournalReader(pool: Pick<Pool, 'query'>, schema: string): Jour
       return rows.map((r) => ({
         runId: r.id,
         status: r.status,
+        finishedAt: new Date(r.finished_at).toISOString(),
         fingerprint: r.fingerprint,
         wallMs: r.wall_ms,
         cost: r.cost === null ? null : Number(r.cost),

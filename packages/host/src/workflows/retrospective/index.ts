@@ -7,7 +7,8 @@ import { checkAnalysis } from './normalize.ts'
 import { SUBMIT_RESULT_RETRY, retroPrompt } from './prompt.ts'
 import type { JournalReader, SampledRun } from './sample.ts'
 import { retroScorer } from './scorer.ts'
-import { MAX_SIGNALS_PER_RUN, rankProposals, signalFor } from './signal.ts'
+import { judgeFreshness, type TargetHistory } from './freshness.ts'
+import { MAX_SIGNALS_PER_RUN, proposalHash, rankProposals, signalFor, targetPath } from './signal.ts'
 import type { SignalPort } from './signals.ts'
 import { RETRO_ANALYSIS, RETRO_INPUT, RETRO_OUTPUT, type RetroAnalysis, type RetroOutput } from './schema.ts'
 
@@ -27,6 +28,8 @@ export interface RetrospectiveDeps {
   signals?: SignalPort
   /** The paths tracked in this repository (what the deploy ships); a signal may name only these. Read when signals are filed. */
   tracked?: () => Promise<TrackedPaths>
+  /** The default branch's history for the paths a signal names; without it every tracked proposal is filed as before. */
+  history?: TargetHistory
   now?: () => Date
 }
 
@@ -47,7 +50,9 @@ async function analyze(ctx: Ctx, prompt: string): Promise<RetroAnalysis> {
 /**
  * `retrospective` (concept §7 tier 2): looks back on one workflow's recent finished runs and proposes. Proposals are
  * never applied: they come back as typed output and, when asked, as factory signals (at most
- * {@link MAX_SIGNALS_PER_RUN}, the best-evidenced first; triage dedupes them and makes the Issue). Learned facts are
+ * {@link MAX_SIGNALS_PER_RUN}, the best-evidenced first; triage dedupes them and makes the Issue). A proposal the default
+ * branch already answers (evidence older than the target's last change, or its quoted guidance already there) is
+ * reported `stale` or `present` and not filed. Learned facts are
  * stored as `proposed`; one proposed again by another run in a later week is activated, one not seen again for four
  * weeks is retired (`learnings/store.ts`). No agent step runs when there is nothing to read.
  */
@@ -55,7 +60,7 @@ export function createRetrospective(deps: RetrospectiveDeps): HostWorkflow {
   const now = deps.now ?? (() => new Date())
   const workflow = defineWorkflow({
     id: RETRO_WORKFLOW_ID,
-    version: '2026-12-01.1',
+    version: '2026-12-21.1',
     scorer: retroScorer,
     input: RETRO_INPUT,
     output: RETRO_OUTPUT,
@@ -141,7 +146,18 @@ export function createRetrospective(deps: RetrospectiveDeps): HostWorkflow {
             const filed: RetroOutput['signals'] = []
             const seen = new Set<string>()
             let budget = MAX_SIGNALS_PER_RUN
-            for (const proposal of rankProposals(checked.proposals)) {
+            for (const raw of rankProposals(checked.proposals)) {
+              // Already fixed or already written on the default branch: not worth a lead's start, and no budget spent.
+              const path = targetPath(raw.target, agents)
+              const fresh =
+                deps.history && paths.has(path)
+                  ? await judgeFreshness({ proposal: raw, path, runs, history: deps.history })
+                  : { ok: true as const, proposal: raw }
+              if (!fresh.ok) {
+                filed.push({ hash: proposalHash(raw, path), status: fresh.status, reason: fresh.reason })
+                continue
+              }
+              const proposal = fresh.proposal
               const draft = signalFor({
                 workflow: input.workflow,
                 retroRunId: ctx.runId,
