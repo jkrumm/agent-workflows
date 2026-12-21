@@ -26,16 +26,81 @@ export type Freshness = { ok: true; proposal: Proposal } | { ok: false; status: 
 const MIN_PHRASE_CHARS = 20
 const PHRASE = /`([^`\n]+)`|"([^"\n]+)"|\u201c([^\u201d\n]+)\u201d/g
 
-/** A proposal that puts text in says so. Only such a proposal can be `present`: any other wording is filed (a removal can be phrased with any verb). */
-const ADDITION =
-  /\b(add|adds|adding|append|insert|include|state|say|tell|instruct|require|mention|document|write|specify)\b/i
+/**
+ * What may stand around a quoted sentence for a proposal to count as "add this line": an addition verb and filler
+ * words, nothing else. A removal can be phrased with any verb or a second sentence ("... should go", "is outdated",
+ * "rather than"), so no list of removal words can close it; this allowlist does: any other word files the proposal.
+ */
+const ADDITION_VERBS = new Set([
+  'add',
+  'append',
+  'insert',
+  'include',
+  'state',
+  'say',
+  'tell',
+  'instruct',
+  'require',
+  'mention',
+  'document',
+  'write',
+  'specify',
+])
+const FILLER = new Set([
+  'the',
+  'a',
+  'an',
+  'line',
+  'lines',
+  'sentence',
+  'sentences',
+  'text',
+  'rule',
+  'rules',
+  'instruction',
+  'instructions',
+  'guidance',
+  'note',
+  'section',
+  'file',
+  'prompt',
+  'definition',
+  'output',
+  'answer',
+  'docs',
+  'doc',
+  'readme',
+  'agent',
+  'agents',
+  "agent's",
+  "agents'",
+  'to',
+  'in',
+  'into',
+  'of',
+  'on',
+  'for',
+  'it',
+  'this',
+  'that',
+  'these',
+  'those',
+  'explicitly',
+  'verbatim',
+  'clearly',
+  'agents.md',
+])
 
-/** A proposal that takes text out quotes what is there now: the quote being in the file says nothing about it. */
-const REMOVAL =
-  /\b(?:remov|delet|drop|replac|reword|rewrit|strip|cut|omit|eliminat|retir|stop|revert|undo|discard|trim|exclud|scrap|eras|take\s+out|no\s+longer|instead\s+of)/i
-
-/** A proposal with two instructions ("state X and discard Y") may hide a removal behind any verb: only a single clause is trusted. */
-const COMPOUND = /[;,]|\b(?:and|but|while|then|also|plus)\b/i
+/** Whether the wording around the quotes is only an addition verb and filler. */
+function isPlainAddition(change: string): boolean {
+  const words = change
+    .replace(PHRASE, ' ')
+    .toLowerCase()
+    .replaceAll(/\.+(?=\s|$)/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+  return words.some((w) => ADDITION_VERBS.has(w)) && words.every((w) => ADDITION_VERBS.has(w) || FILLER.has(w))
+}
 
 /** An agent target is a directory; its guidance lives in the `AGENTS.md` under it. */
 async function readGuidance(history: TargetHistory, path: string): Promise<string | null> {
@@ -79,11 +144,8 @@ export async function judgeFreshness(args: {
     }
     proposal = { ...proposal, evidence: after }
   }
-  // Only the words around the quotes say what is wanted: a quoted sentence may itself say "instead of". An addition
-  // verb must be there and no removal verb; anything else is filed, so a rare verb never hides a proposal.
-  const around = proposal.change.replace(PHRASE, ' ')
-  const phrases =
-    ADDITION.test(around) && !REMOVAL.test(around) && !COMPOUND.test(around) ? quotedPhrases(proposal.change) : []
+  // Only the words around the quotes say what is wanted (the quoted sentence may itself say "instead of").
+  const phrases = isPlainAddition(proposal.change) ? quotedPhrases(proposal.change) : []
   if (phrases.length > 0) {
     const text = await readGuidance(history, path)
     if (text !== null) {
