@@ -26,3 +26,16 @@ signals:
   github:
     author: jkrumm
     since: 2026-11-07T06:30:00Z
+about:
+  title: 'Agent Workflows'
+  line: 'Effective OpenCode agent workflows: research, review, observability, briefings, podcasts, writing.'
+  text: 'About three dozen typed and evaluated workflows behind one CLI, used by Claude Code, chat agents and scheduled jobs alike.'
+  state: personal
+  group: stack
+  topics: [ai-agents, workflows, cli, opencode, claude-code, observability, typescript, bun]
+  uses: []
+  facts:
+    - 'Every workflow runs in one middleware: run journal and resume, OpenTelemetry, cost and scoring.'
+    - 'A gateway holds every provider key; the workflows hold none.'
+    - 'Built for one always-on Mac and deployed from master with make deploy.'
+  show: true
