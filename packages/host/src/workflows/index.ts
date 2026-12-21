@@ -8,6 +8,7 @@ import type { ToolGate } from '../tool-gate/index.ts'
 import type { CostHistory } from './eval-mine/index.ts'
 import { buildWorkflows, type DiscoveredModule, discoverWorkflowModules } from './registry.ts'
 import type { ToolLedger } from './research/ledger.ts'
+import type { TargetHistory } from './retrospective/freshness.ts'
 import type { SignalPort } from './retrospective/signals.ts'
 import type { JournalReader } from './retrospective/sample.ts'
 import type { TrackedPaths } from './retrospective/tracked.ts'
@@ -36,6 +37,7 @@ export interface WorkflowDeps {
     learnings: LearningsStore
     signals?: SignalPort
     tracked?: () => Promise<TrackedPaths>
+    history?: TargetHistory
   }
   /** Where research's tool gate records every call (Postgres on the host); absent: in memory. */
   research?: { ledger: ToolLedger }
