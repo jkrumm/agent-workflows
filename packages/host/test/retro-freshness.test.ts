@@ -122,6 +122,20 @@ describe('judgeFreshness: guidance already in the target', () => {
     }
   })
 
+  test('a heading directly above the paragraph, and a paragraph that opens with a number, do not hide a held quote', async () => {
+    const text =
+      '## Rules\nAlways cite the page you read for every claim. Keep answers short.\n\n2 weeks is the limit on runs.\n'
+    for (const quote of ['Always cite the page you read for every claim', '2 weeks is the limit on runs']) {
+      const out = await judgeFreshness({
+        proposal: proposal({ change: `Add the line "${quote}" to the instructions.` }),
+        path: PATH,
+        runs,
+        history: history({ text }),
+      })
+      expect(out).toMatchObject({ ok: false, status: 'present' })
+    }
+  })
+
   test('one of two quoted sentences missing: filed', async () => {
     const both = `Add "${sentence}" and "Never answer from memory for a version number".`
     const out = await judgeFreshness({
