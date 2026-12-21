@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import { CLAUDE_MODELS, DEFAULT_ROUTES, resolveRoute, routeIds } from './index.ts'
+import { CLAUDE_MODELS, claudeRate, DEFAULT_ROUTES, resolveRoute, routeIds } from './index.ts'
 import { CRITIC, DECIDE, EASY, FAST, HARD, QUICK } from './table/_shared.ts'
 
 // The home-of-model-ids rule: no source outside `packages/routes/src/table/` names a model that the table names. The
@@ -383,7 +383,7 @@ test('the eval seats are pinned: no fallback, the chosen model and effort, a 160
     wire: 'anthropic',
     model: 'claude-sonnet-5-5',
     effort: 'medium',
-    rate: HARD.call.rate,
+    rate: claudeRate('claude-sonnet-5-5'),
     maxOutputTokens: 16_000,
   })
   expect(resolveRoute('eval.label.b', {})).toMatchObject({
