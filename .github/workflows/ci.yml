@@ -73,7 +73,9 @@ jobs:
         timeout-minutes: 12
       - run: bun install --frozen-lockfile
       # Test files run in parallel (bun test --parallel, slowest first from .bun-test-timings.json). The Postgres service
-      # above has the default 100 connection slots; four workers (the runner's cores) stay well inside them.
+      # above has the default 100 connection slots. The first pass runs four workers (the runner's cores); the heavy pass
+      # (.heavy-tests) runs two, so at most two files with 25-30 connections each meet there: 60 of 100 in the worst case.
       - run: make check
         env:
           TEST_WORKERS: 4
+          HEAVY_WORKERS: 2
