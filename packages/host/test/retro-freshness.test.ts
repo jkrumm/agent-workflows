@@ -133,6 +133,17 @@ describe('judgeFreshness: guidance already in the target', () => {
     }
   })
 
+  test('removal words inside the quoted sentence do not veto the check: only the words around it count', async () => {
+    const quoted = 'Prefer the sandbox instead of the host shell'
+    const out = await judgeFreshness({
+      proposal: proposal({ change: `Add the line "${quoted}." to the instructions.` }),
+      path: PATH,
+      runs,
+      history: history({ text: `- ${quoted}.` }),
+    })
+    expect(out).toMatchObject({ ok: false, status: 'present' })
+  })
+
   test('a file the history cannot read (a directory): filed', async () => {
     const out = await judgeFreshness({
       proposal: proposal({ change }),

@@ -73,7 +73,8 @@ export async function judgeFreshness(args: {
     }
     proposal = { ...proposal, evidence: after }
   }
-  const phrases = REMOVAL.test(proposal.change) ? [] : quotedPhrases(proposal.change)
+  // Only the words around the quotes say what is wanted: a quoted sentence may itself say "instead of".
+  const phrases = REMOVAL.test(proposal.change.replace(PHRASE, ' ')) ? [] : quotedPhrases(proposal.change)
   if (phrases.length > 0) {
     const text = await readGuidance(history, path)
     if (text !== null) {
