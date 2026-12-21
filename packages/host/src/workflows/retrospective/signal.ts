@@ -15,7 +15,7 @@ export const MAX_SIGNALS_PER_RUN = 3
 
 const CONFIDENCE_RANK = { high: 2, medium: 1, low: 0 } as const
 
-const normalize = (text: string) => text.toLowerCase().replaceAll(/\s+/g, ' ').trim()
+export const normalize = (text: string) => text.toLowerCase().replaceAll(/\s+/g, ' ').trim()
 
 /** The path a signal names for a proposal's target: an agent name stands for its definition directory. */
 export const targetPath = (target: string, agents: readonly string[]) =>
