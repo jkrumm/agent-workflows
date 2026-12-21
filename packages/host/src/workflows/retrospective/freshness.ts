@@ -127,10 +127,14 @@ function statements(text: string, maxChars: number): Set<string> {
       .filter(Boolean)
     for (let from = 0; from < sentences.length; from++) {
       let run = ''
-      // A run longer than the longest quote can equal none: stop there, so a long paragraph costs no more than its size.
-      for (let to = from; to < sentences.length && run.length <= maxChars; to++) {
-        run = run ? `${run} ${sentences[to]}` : (sentences[to] ?? '')
-        units.add(trimEnd(run))
+      // A run longer than the longest quote can equal none and is not built, so each sentence starts at most about
+      // maxChars of text (the file's size times maxChars over the shortest sentence, never its square).
+      for (let to = from; to < sentences.length; to++) {
+        const next = run ? `${run} ${sentences[to]}` : (sentences[to] ?? '')
+        const unit = trimEnd(next)
+        if (unit.length > maxChars) break
+        units.add(unit)
+        run = next
       }
     }
   }
