@@ -117,7 +117,7 @@ export function defaultEpisodeBrief(input: Pick<EditorialInput, 'minutes' | 'lan
     segments: planSegmentCount(input.minutes),
     roles: {
       A: `${hostA.name} carries part of the episode: explains what the material actually says, and asks where it is thin.`,
-      B: `${hostB.name} carries the other part: explains what they know, pushes back, and says things back in plain words.`,
+      B: `${hostB.name} carries the other part: explains what they know and pushes back.`,
     },
     tone: 'Curious, concrete, unhurried. Two people who read the same material and are working out what it means.',
     humor: 'sparse',
@@ -287,7 +287,7 @@ Decide, and return as JSON:
 - humor: exactly one of "none", "sparse", "natural". "none" is the right answer for a dense technical topic.
 - opening: how the episode starts. "Straight in with the topic, no cold open" is a perfectly good answer — but the first lines must still tell the listener what this episode answers (their question, in one or two plain lines, playful is fine). Never open cold on a detail the listener has no frame for.
 - asks: the listener's CONCRETE questions and habits from the LISTENER BRIEF and the source ("can I eat raw carrots straight from the bag, unwashed?"), one short sentence each, in ${languageLabel} even when the source or the brief is in another language (translate; keep names and technical terms as the source writes them), 0 to 8 entries. Each one will be owed an explicit verdict in the episode, so list every one the listener actually raised — and nothing you made up.
-- closing: how it ends. "Stop when the argument is finished" is a perfectly good answer.
+- closing: how it ends. "Stop when the argument is finished" is a perfectly good answer. Never a recap, summary or list of verdicts the episode already gave; where the material ends in decisions, each is given once, in the closing or before it, not both.
 - rhythm: monologue share, pace, where the long explanations go and where quick exchanges belong.
 - devices: dramaturgy devices that genuinely fit THIS material — a motif, a withheld reveal, a planned digression. A live disagreement belongs here only if the source is genuinely contested; "two hosts, two sides" is not a device to reach for. An empty array is the normal answer; only list what earns its place.
 - avoid: concrete patterns from the recent episodes that this one must not repeat.
