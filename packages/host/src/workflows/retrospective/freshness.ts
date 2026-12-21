@@ -127,8 +127,8 @@ function statements(text: string, maxChars: number): Set<string> {
       .filter(Boolean)
     for (let from = 0; from < sentences.length; from++) {
       let run = ''
-      // A run longer than the longest quote can equal none and is not built, so each sentence starts at most about
-      // maxChars of text (the file's size times maxChars over the shortest sentence, never its square).
+      // A run longer than the longest quote can equal none and is not built: from each sentence at most
+      // maxChars / (shortest sentence) runs of at most maxChars each, never a run per remaining sentence.
       for (let to = from; to < sentences.length; to++) {
         const next = run ? `${run} ${sentences[to]}` : (sentences[to] ?? '')
         const unit = trimEnd(next)
