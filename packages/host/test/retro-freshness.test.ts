@@ -106,6 +106,22 @@ describe('judgeFreshness: guidance already in the target', () => {
     expect(out.ok).toBe(true)
   })
 
+  test('a target wrapped over lines, and a quote of two sentences, are still held', async () => {
+    const text = '# Research\n\nBe brief.\n\n- Cite the page you read\n  for every claim. Then answer.\n'
+    for (const quote of [
+      'Cite the page you read for every claim',
+      'Cite the page you read for every claim. Then answer.',
+    ]) {
+      const out = await judgeFreshness({
+        proposal: proposal({ change: `Add the line "${quote}" to the instructions.` }),
+        path: PATH,
+        runs,
+        history: history({ text }),
+      })
+      expect(out).toMatchObject({ ok: false, status: 'present' })
+    }
+  })
+
   test('one of two quoted sentences missing: filed', async () => {
     const both = `Add "${sentence}" and "Never answer from memory for a version number".`
     const out = await judgeFreshness({

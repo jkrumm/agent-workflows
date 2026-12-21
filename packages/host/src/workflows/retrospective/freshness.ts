@@ -103,14 +103,25 @@ function isPlainAddition(change: string): boolean {
 }
 
 /**
- * The file's sentences and list items, normalised, bullet and heading marks cut: a quote counts as held only where a
- * sentence starts with it, so "Stop at the first failure" is not held by "Do not stop at the first failure".
+ * Where a sentence may start in the file, normalised: each paragraph or list item (a hard-wrapped one is joined) and
+ * every sentence inside it, as the text from that point to the end of the paragraph. A quote counts as held only when
+ * one of them starts with it, so "Stop at the first failure" is not held by "Do not stop at the first failure".
  */
-function sentencesOf(text: string): string[] {
-  return text
-    .split(/\r?\n|(?<=[.!?])\s+/)
-    .map((s) => normalize(s.replace(/^[\s>*+#\-\d.)]+/, '')))
-    .filter(Boolean)
+function sentenceStarts(text: string): string[] {
+  const blocks: string[] = []
+  for (const line of text.split(/\r?\n/)) {
+    const item = /^\s*(?:[>*+#-]|\d+[.)])\s/.test(line)
+    const last = blocks.length - 1
+    if (!line.trim()) blocks.push('')
+    else if (item || last < 0 || blocks[last] === '') blocks.push(line)
+    else blocks[last] += ` ${line}`
+  }
+  return blocks.flatMap((block) => {
+    const plain = normalize(block.replace(/^[\s>*+#\-\d.)]+/, ''))
+    const starts = [plain]
+    for (const m of plain.matchAll(/[.!?]\s+/g)) starts.push(plain.slice(m.index + m[0].length))
+    return starts.filter(Boolean)
+  })
 }
 
 /** An agent target is a directory; its guidance lives in the `AGENTS.md` under it. */
@@ -160,7 +171,7 @@ export async function judgeFreshness(args: {
   if (phrases.length > 0) {
     const text = await readGuidance(history, path)
     if (text !== null) {
-      const held = sentencesOf(text)
+      const held = sentenceStarts(text)
       if (phrases.every((p) => held.some((s) => s.startsWith(p)))) {
         return {
           ok: false,
