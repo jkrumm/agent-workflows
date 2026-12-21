@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { SampledRun } from './sample.ts'
+import { normalize } from './signal.ts'
 import { gitText } from './tracked.ts'
 import type { RetroAnalysis } from './schema.ts'
 
@@ -21,8 +22,6 @@ export interface TargetHistory {
 
 export type Freshness = { ok: true; proposal: Proposal } | { ok: false; status: 'stale' | 'present'; reason: string }
 
-const normalize = (text: string) => text.toLowerCase().replaceAll(/\s+/g, ' ').trim()
-
 /** A sentence, not an identifier: a backticked or quoted span of at least this many characters with a space in it. */
 const MIN_PHRASE_CHARS = 20
 const PHRASE = /`([^`\n]+)`|"([^"\n]+)"|\u201c([^\u201d\n]+)\u201d/g
@@ -33,7 +32,7 @@ const ADDITION =
 
 /** A proposal that takes text out quotes what is there now: the quote being in the file says nothing about it. */
 const REMOVAL =
-  /\b(remove|removes|removing|delete|deletes|deleting|drop|drops|dropping|replace|replaces|replacing|reword|rewrite|instead of)\b/i
+  /\b(?:remov|delet|drop|replac|reword|rewrit|strip|cut|omit|eliminat|retir|stop|revert|undo|no longer|instead of)/i
 
 /** An agent target is a directory; its guidance lives in the `AGENTS.md` under it. */
 async function readGuidance(history: TargetHistory, path: string): Promise<string | null> {
