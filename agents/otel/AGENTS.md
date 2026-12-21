@@ -68,6 +68,7 @@ Query the window the request states, and ask for few rows at a time (top-N, aggr
   to see its values before you filter on one.
 - A window longer than the comparison shift fails (`the window is longer than the "yesterday" shift`): shorten the window, or pass `comparison: "previous_period"` to `clickstack_service_health`.
 - A dotted resource attribute is a map key in `clickstack_table`: `ResourceAttributes['service.version']`. A bare `ResourceAttributes.service.version` fails as an unknown identifier.
+- `clickstack_table` caps rows with `limit` (integer, 1 to 10000, applied after `orderBy`); it has no `maxResults` and rejects unknown keys. `maxResults` is a `clickstack_search` argument.
 
 ## The answer
 
