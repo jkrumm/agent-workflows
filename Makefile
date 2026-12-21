@@ -143,7 +143,7 @@ first-steps:
 # Home, and no slot: two light files on one worker (a slot would queue it behind a guessed 3.5 GiB first), and the suites need the usage-tracker checkout.
 usage:
 	@echo "==> usage (the suites that need the usage-tracker checkout's migrations)"
-	@USAGE_REQUIRED=1 sh scripts/test-env.sh bun test --parallel=1 $(USAGE_TESTS)
+	@USAGE_REQUIRED=1 sh scripts/test-env.sh bun test --parallel=1 $(BUN_TEST_BASE) $(USAGE_TESTS)
 
 test-steps:
 	@echo "==> test (bun test --parallel=$(TEST_WORKERS), slowest files first, load-scaled timeout per test file; then the files of .heavy-tests with --parallel=$(HEAVY_WORKERS))"
