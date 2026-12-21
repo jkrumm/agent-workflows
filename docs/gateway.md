@@ -449,8 +449,8 @@ The model thinks when `thinking` is absent, so the 52 to 74 % reasoning share th
 classification prompt the model chose not to think either way (56 against 58 output tokens): the share depends on the
 task. The `anthropic` wire therefore sends `thinking: {type: 'disabled'}` at effort `none` (`transports/anthropic.ts`),
 and `thinking: {type: 'adaptive'}` plus `output_config.effort` for any other effort; a route with no effort sends neither.
-`disabled` is accepted together with `output_config.format` (no `effort` is sent with it). Sonnet 5.5 rejects `disabled`
-(400), which is why the route table refuses effort `none` on a Sonnet (`effortsOf`). `thinking_tokens` is
+`disabled` is accepted together with `output_config.format` (no `effort` is sent with it). Sonnet and Opus (5.5 and
+5.6) reject `disabled` (400), which is why the route table refuses effort `none` on both (`effortsOf`). `thinking_tokens` is
 what the gateway moves into `usage.records.reasoning_tokens` (`tee.ts`); the capabilities' own `Usage` still reports
 `reasoning: 0` on this wire, as thinking sits inside `output_tokens` there.
 

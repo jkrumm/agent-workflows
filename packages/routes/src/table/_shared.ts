@@ -60,7 +60,9 @@ const claudeRate = (id: string) => {
   return rate
 }
 const HAIKU = { model: 'claude-haiku-5-5', rate: claudeRate('claude-haiku-5-5') } as const
-const SONNET = { model: 'claude-sonnet-5-5', rate: claudeRate('claude-sonnet-5-5') } as const
+const SONNET = { model: 'claude-sonnet-5-6', rate: claudeRate('claude-sonnet-5-6') } as const
+/** The eval seats' Sonnet, pinned: the recorded labels and grades were made on it, so a new Sonnet in the tiers never moves the ground truth. */
+const EVAL_SONNET = { model: 'claude-sonnet-5-5', rate: claudeRate('claude-sonnet-5-5') } as const
 
 /** Straight-up steps that need almost no judgment: labelling, titles, the factory classify (`.call`), the diagram agent (`.agent`). Haiku without thinking, 16k output ceiling, falls back to Luna low (call) or Terra low (agent). */
 export const FAST = {
@@ -102,7 +104,7 @@ export const CRITIC = {
 // edit never reaches the ground truth.
 /** Ground-truth labeller `a`: Sonnet 5.5 medium on the native Messages wire (`eval.label.a`). */
 export const LABELER_CLAUDE = {
-  call: { ...SONNET, effort: 'medium', maxOutputTokens: 16_000 },
+  call: { ...EVAL_SONNET, effort: 'medium', maxOutputTokens: 16_000 },
 } as const
 /** Ground-truth labeller `b`, the other vendor: Terra medium on the chat wire (`eval.label.b`). */
 export const LABELER_GPT = {
@@ -110,7 +112,7 @@ export const LABELER_GPT = {
 } as const
 /** The review eval's grader: Sonnet 5.5 medium (`eval.judge`). Reasoning counts against the ceiling. */
 export const JUDGE = {
-  call: { ...SONNET, effort: 'medium', maxOutputTokens: 16_000 },
+  call: { ...EVAL_SONNET, effort: 'medium', maxOutputTokens: 16_000 },
 } as const
 /** The second grader, the other vendor: Terra medium on the chat wire (`eval.judge.b`). Its agreement with `JUDGE` is the κ the scorer reads. */
 export const JUDGE_GPT = {

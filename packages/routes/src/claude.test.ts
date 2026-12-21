@@ -3,12 +3,14 @@ import { CLAUDE_MODELS, claudeRate, costFromUsage, resolveModelAlias } from './i
 import { type Rate, rateSchema } from './schema.ts'
 
 const HAIKU = 'claude-haiku-5-5'
-const SONNET = 'claude-sonnet-5-5'
-const OPUS = 'claude-opus-5-5'
+const SONNET = 'claude-sonnet-5-6'
+const OPUS = 'claude-opus-5-6'
+/** Still served and priced for the callers and eval seats that name them; no alias resolves to them. */
+const PREVIOUS = ['claude-sonnet-5-5', 'claude-opus-5-5']
 
 describe('the Claude models', () => {
-  test('three current models, read-only', () => {
-    expect([...CLAUDE_MODELS].sort()).toEqual([HAIKU, OPUS, SONNET])
+  test('three current models and the two before them, read-only', () => {
+    expect([...CLAUDE_MODELS].sort()).toEqual([HAIKU, OPUS, SONNET, ...PREVIOUS].sort())
     expect(Object.isFrozen(CLAUDE_MODELS)).toBe(true)
   })
 
@@ -74,6 +76,11 @@ describe('resolveModelAlias', () => {
 })
 
 describe('claudeRate', () => {
+  test('a 5.5 id costs what its 5.6 successor does', () => {
+    expect(claudeRate('claude-sonnet-5-5')).toEqual(claudeRate(SONNET))
+    expect(claudeRate('claude-opus-5-5')).toEqual(claudeRate(OPUS))
+  })
+
   test('by id or alias; unknown models and inherited names have none', () => {
     expect(claudeRate('sonnet')).toEqual(claudeRate(SONNET))
     expect(claudeRate('Sonnet')).toBeUndefined()
@@ -125,6 +132,7 @@ describe('claudeRate', () => {
       'claude-sonnet-5-5[1M]',
       'claude-sonnet-5-20261001',
       'claude-sonnet-4-6',
+      'claude-haiku-5-6',
       'claude-fable-5-1',
       'xclaude-sonnet-5-5',
       'sonnet-20261001',

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { canonicalModel, DEFAULT_ROUTES } from './index.ts'
 import { TABLE_MODELS } from './models.ts'
 
-const SONNET = 'claude-sonnet-5-5'
+const SONNET = 'claude-sonnet-5-6'
 const HAIKU = 'claude-haiku-5-5'
 const textModel = Object.values(DEFAULT_ROUTES).find((r) => r.wire === 'iu-openai')?.model as string
 

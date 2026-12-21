@@ -372,10 +372,16 @@ test('the agent split (owner, 2026-11-03): the default agents on EASY, the retro
 
 test('the eval seats are pinned: no fallback, the chosen model and effort, a 16000 ceiling and the model rate', () => {
   const sonnet = resolveRoute('eval.judge', {})
-  expect(sonnet).toMatchObject({ wire: 'anthropic', model: HARD.call.model, effort: 'medium', maxOutputTokens: 16_000 })
+  // Sonnet 5.5, not the HARD tier's model: a new Sonnet in the tier must not move the ground truth.
+  expect(sonnet).toMatchObject({
+    wire: 'anthropic',
+    model: 'claude-sonnet-5-5',
+    effort: 'medium',
+    maxOutputTokens: 16_000,
+  })
   expect(resolveRoute('eval.label.a', {})).toMatchObject({
     wire: 'anthropic',
-    model: HARD.call.model,
+    model: 'claude-sonnet-5-5',
     effort: 'medium',
     rate: HARD.call.rate,
     maxOutputTokens: 16_000,

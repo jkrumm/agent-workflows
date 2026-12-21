@@ -7,14 +7,17 @@ import { tmpdir } from 'node:os'
 
 const sonnet = { wire: 'anthropic', model: 'claude-sonnet-5-5', effort: 'none' } as const
 
-describe('Sonnet at effort none is a configuration error', () => {
+describe('Sonnet or Opus at effort none is a configuration error', () => {
   test('the route schema refuses it, by prefix and by alias; other families and efforts pass', () => {
     expect(routeSchema.safeParse(sonnet).success).toBe(false)
     expect(routeSchema.safeParse({ ...sonnet, model: 'sonnet' }).success).toBe(false)
     expect(routeSchema.safeParse({ ...sonnet, effort: 'low' }).success).toBe(true)
     expect(routeSchema.safeParse({ ...sonnet, effort: undefined }).success).toBe(true)
     expect(routeSchema.safeParse({ ...sonnet, model: 'claude-haiku-5-5' }).success).toBe(true)
-    expect(routeSchema.safeParse({ ...sonnet, model: 'claude-opus-5-5' }).success).toBe(true)
+    for (const model of ['claude-opus-5-5', 'claude-opus-5-6', 'opus', 'claude-sonnet-5-6']) {
+      expect(routeSchema.safeParse({ ...sonnet, model }).success, model).toBe(false)
+      expect(routeSchema.safeParse({ ...sonnet, model, effort: 'low' }).success, model).toBe(true)
+    }
   })
 
   test('every id form of a Sonnet is refused at none: concrete, alias, dated snapshot, long-context flag', () => {
@@ -25,7 +28,7 @@ describe('Sonnet at effort none is a configuration error', () => {
   })
 
   test('other families, and names that only contain sonnet, are not Sonnets', () => {
-    for (const model of ['claude-haiku-5-5', 'claude-opus-5-5', 'haiku', 'gpt-6-luna', 'my-sonnet-fork']) {
+    for (const model of ['claude-haiku-5-5', 'haiku', 'gpt-6-luna', 'my-sonnet-fork', 'my-opus-fork']) {
       expect(routeSchema.safeParse({ ...sonnet, model }).success, model).toBe(true)
     }
   })
