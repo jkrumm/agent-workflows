@@ -117,7 +117,7 @@ function refuseState(job: Job, attempt: number): ReviewOutputV4Value | null {
  * anything else `unknown`; `covered` counts neither. The author session may still submit a reply a reviewer subagent
  * wrote: the in-session transport has no other submitter, so it names that subagent's model.
  */
-export function reviewerOf(job: Pick<Job, 'authorSession'>, input: { reviewer?: string; session?: string }): string {
+function reviewerOf(job: Pick<Job, 'authorSession'>, input: { reviewer?: string; session?: string }): string {
   if (input.reviewer) return input.reviewer
   return job.authorSession !== null && input.session === job.authorSession ? 'self' : 'unknown'
 }

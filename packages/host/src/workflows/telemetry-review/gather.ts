@@ -7,11 +7,11 @@ import { UNTRUSTED } from './schema.ts'
 
 const DAY_MS = 86_400_000
 /** A service under this many requests a day is not worth a session. */
-export const MIN_REQUESTS_PER_DAY = 500
+const MIN_REQUESTS_PER_DAY = 500
 /** At most this many lines of `git log`, a commit line and one line per path. */
-export const MAX_GIT_LINES = 200
+const MAX_GIT_LINES = 200
 /** The anonymous-row share of error logs at or over which a weekly run is not quiet. */
-export const ANONYMOUS_SHARE_LIMIT = 0.1
+const ANONYMOUS_SHARE_LIMIT = 0.1
 /** A pattern or span "stands above" its baseline at this multiple of the baseline's daily mean ... */
 const ABOVE_FACTOR = 2
 /** ... and this many rows a day at least (a pattern) */
@@ -22,11 +22,11 @@ const P95_MIN_DELTA_MS = 50
 /** A span-day with fewer spans than this says nothing about its p95. */
 const P95_MIN_SPANS = 20
 /** A route is faulty when its time rose to this multiple of the comparison window's ... */
-export const ROUTE_TIME_FACTOR = 3
+const ROUTE_TIME_FACTOR = 3
 /** ... and it holds this share of the service's span time ... */
-export const ROUTE_TIME_SHARE = 0.1
+const ROUTE_TIME_SHARE = 0.1
 /** ... over at least this many calls (a new operation, with no time before it, counts). */
-export const ROUTE_MIN_CALLS = P95_MIN_SPANS
+const ROUTE_MIN_CALLS = P95_MIN_SPANS
 /** The span names a service's p95 read keeps for the agent. */
 const MAX_SPAN_ROWS = 20
 /** The routes a service's route-time read keeps, the largest by time. */
@@ -40,7 +40,7 @@ export const EXCLUDED_SPANS_FILTER =
   "SpanAttributes['user_agent.name'] != 'HeadlessChrome' AND SpanName NOT LIKE '%/health%' " +
   "AND SpanAttributes['basalt.http.stream'] != 'true'"
 /** The spans that stand for a service with no server spans to count: entry points of their own trace, never a client call. */
-export const ROOT_SPANS_FILTER = "ParentSpanId = '' AND SpanKind IN ('Server', 'Internal')"
+const ROOT_SPANS_FILTER = "ParentSpanId = '' AND SpanKind IN ('Server', 'Internal')"
 /** The routes past the plan's bound one service's read records. */
 const MAX_BREACHED_ROUTES = 10
 /** The bound needs this many solid days before its last reads: fewer and no claim is made. */
@@ -326,7 +326,7 @@ export type Reader = ReturnType<typeof createReader>
 // ---- pure analysis -------------------------------------------------------------------------------------------------------
 
 /** The flags of a service that mean something moved. */
-export const faultFlags = (flags: readonly string[]) => flags.filter((flag) => FAULT_FLAGS.has(flag))
+const faultFlags = (flags: readonly string[]) => flags.filter((flag) => FAULT_FLAGS.has(flag))
 
 function metrics(value: unknown): Metrics {
   const m = rec(value)
@@ -334,7 +334,7 @@ function metrics(value: unknown): Metrics {
 }
 
 /** The services of a `clickstack_service_health` answer. */
-export function parseHealth(data: unknown, q: string): { name: string; health: Health }[] {
+function parseHealth(data: unknown, q: string): { name: string; health: Health }[] {
   return list(rec(data).services).flatMap((entry) => {
     const s = rec(entry)
     const name = str(s.service)
@@ -383,7 +383,7 @@ function emergingList(value: unknown): Emerging[] {
     })
 }
 
-export function parseEmerging(data: unknown, q: string): NonNullable<ServiceRead['emerging']> {
+function parseEmerging(data: unknown, q: string): NonNullable<ServiceRead['emerging']> {
   const d = rec(data)
   return { emerging: emergingList(d.emerging), disappeared: emergingList(d.disappeared), q }
 }
@@ -419,7 +419,7 @@ export function countStandsAbove(reads: readonly DayPoint[]): boolean {
 }
 
 /** The first read that stands above the (up to seven) reads before it, at or after `fromMs`: the day a pattern rose. */
-export function onsetOf(reads: readonly DayPoint[], fromMs: number): string | null {
+function onsetOf(reads: readonly DayPoint[], fromMs: number): string | null {
   for (let i = 1; i < reads.length; i++) {
     const read = reads[i]!
     if (read.ts < startOfDay(fromMs)) continue
@@ -463,7 +463,7 @@ function boundFigures(reads: readonly DailyP95[], bound: Bound): { median: numbe
 export const boundBreached = (reads: readonly DailyP95[], bound: Bound) => boundFigures(reads, bound) !== null
 
 /** The complete UTC days of a read range, by their start: a percentile cannot be scaled, so a day the range ends part-way through is left out. */
-export function completeDays(range: { fromMs: number; toMs: number }): number[] {
+function completeDays(range: { fromMs: number; toMs: number }): number[] {
   const days: number[] = []
   for (let ts = startOfDay(range.fromMs); ts + DAY_MS <= range.toMs; ts += DAY_MS) days.push(ts)
   return days
@@ -486,7 +486,7 @@ const judgeRoute = (series: readonly DailyP95[], bound: Bound | null) => ({
  * Only complete days count (see `completeDays`), and a day with no row stands as zero spans, so the last reads are the
  * range's last complete days, never older ones.
  */
-export function parseRouteDays(
+function parseRouteDays(
   rows: readonly unknown[],
   range: { fromMs: number; toMs: number },
   bound: Bound | null,
@@ -511,11 +511,7 @@ const byOvershoot = (a: BreachedRoute, b: BreachedRoute) =>
   Math.max(...b.last) / b.median - Math.max(...a.last) / a.median
 
 /** The patterns of an `clickstack_event_patterns` answer with daily trends, as reads against the window. */
-export function parsePatterns(
-  data: unknown,
-  q: string,
-  window: { fromMs: number; toMs: number },
-): PatternRead[] | string {
+function parsePatterns(data: unknown, q: string, window: { fromMs: number; toMs: number }): PatternRead[] | string {
   const d = rec(data)
   const interval = str(rec(rec(d.summary).trend).bucketInterval)
   if (interval && interval !== '1 day') return `the pattern trend is not daily (${interval})`
@@ -547,7 +543,7 @@ export function parsePatterns(
 }
 
 /** The per-span, per-day p95 of the span reads' rows (a `quantile` and a `count` per span and day), complete days only. */
-export function parseSpans(data: unknown, q: string, toMs: number, keep = MAX_SPAN_ROWS): SpanRead[] {
+function parseSpans(data: unknown, q: string, toMs: number, keep = MAX_SPAN_ROWS): SpanRead[] {
   const bySpan = new Map<string, { ts: number; p95: number; spans: number }[]>()
   for (const row of rowsOf(data, ['data'])) {
     const r = rec(row)
@@ -635,7 +631,7 @@ export function parseGitLog(output: string): { lines: number; truncated: boolean
 }
 
 /** Whether a name may stand inside a quoted filter. */
-export const isSafeName = (name: string) => SAFE_NAME.test(name)
+const isSafeName = (name: string) => SAFE_NAME.test(name)
 
 /** A span name read from telemetry as a quoted SQL string: backslash and quote escaped. */
 const sqlString = (text: string) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`

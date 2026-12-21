@@ -1,5 +1,5 @@
 /** The most cache breakpoints one prompt takes, on either wire. */
-export const MAX_CACHE_BREAKS = 2
+const MAX_CACHE_BREAKS = 2
 
 /**
  * The prompt cut at its `cacheBreaks` offsets: `breaks.length + 1` pieces that join to the prompt, the last one after the

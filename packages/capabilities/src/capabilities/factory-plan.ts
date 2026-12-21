@@ -136,7 +136,7 @@ export type FactoryPlanAnswer = z.output<typeof factoryPlanAnswer>
 
 const opId = z.string().regex(/^op_[0-9a-f]{16}$/)
 const withProof = { id: opId, target: nodeId, proof }
-export const planOp = z.discriminatedUnion('kind', [
+const planOp = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('edge_remove'), ...withProof, after: nodeId }),
   z.object({ kind: z.literal('edge_add'), ...withProof, after: nodeId }),
   z.object({ kind: z.literal('amend'), ...withProof, text: z.string().min(1).max(MAX_AMEND_CHARS) }),
@@ -174,7 +174,7 @@ const WITH_EXTENSION = new RegExp(`^[A-Za-z0-9._@-]+\\.(?:${PATH_EXTENSIONS})$`)
 const SLASHED = /^\/?[A-Za-z0-9._@-]+(?:\/[A-Za-z0-9._@-]+)+\/?$/
 
 /** A `path:line` or `path:line:col` spelling split into its path and line. */
-export function splitPathLine(raw: string): { path: string; line: number | null } {
+function splitPathLine(raw: string): { path: string; line: number | null } {
   const m = /^(.*?):(\d+)(?::\d+)?$/.exec(raw.trim())
   if (!m?.[1]) return { path: raw.trim(), line: null }
   return { path: m[1], line: Number(m[2]) }

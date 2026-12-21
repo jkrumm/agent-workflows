@@ -2,8 +2,8 @@ import { splitFrontmatter } from './frontmatter.ts'
 import { keepGate } from '../prose/gate.ts'
 
 /** A rewrite keeps the page's size inside this band: below it information went, above it something was appended. */
-export const MIN_KEPT = 0.75
-export const MAX_GROWN = 1.1
+const MIN_KEPT = 0.75
+const MAX_GROWN = 1.1
 
 const size = (text: string) => text.replace(/\s+/g, '').length
 const driftOk = (text: string) => splitFrontmatter(text).frontmatter.match(/^drift-ok:.*(?:\n[ \t-].*)*/m)?.[0] ?? ''

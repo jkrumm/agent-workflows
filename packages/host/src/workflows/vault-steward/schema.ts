@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export const VaultFinding = z.object({ page: z.string().min(1), check: z.string().min(1), message: z.string() })
+const VaultFinding = z.object({ page: z.string().min(1), check: z.string().min(1), message: z.string() })
 export type VaultFindingValue = z.output<typeof VaultFinding>
 
 const fixture = z

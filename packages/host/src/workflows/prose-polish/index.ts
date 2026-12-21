@@ -20,7 +20,7 @@ import {
 } from './schema.ts'
 
 const PROSE_POLISH_WORKFLOW_ID = 'prose-polish'
-export const PROSE_POLISH_VERSION = '2026-12-20.1'
+const PROSE_POLISH_VERSION = '2026-12-20.1'
 
 /** The capability the polish calls; any registry that has `prose.write` fits. */
 export type PolishCaller = {
@@ -52,11 +52,7 @@ function costTally() {
  * run before a bad page is kept; unusable writer content, a drained credit or a fact the writer says it lacks keeps the
  * original with the reason.
  */
-export async function polishDraft(
-  ctx: Ctx,
-  input: ProsePolishInputValue,
-  deps: PolishDeps,
-): Promise<ProsePolishOutputValue> {
+async function polishDraft(ctx: Ctx, input: ProsePolishInputValue, deps: PolishDeps): Promise<ProsePolishOutputValue> {
   const { registry } = deps
   const env = deps.env ?? process.env
   const plan = await ctx.step('lint', () => {

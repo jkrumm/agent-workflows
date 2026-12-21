@@ -7,7 +7,7 @@ import { z } from 'zod'
 export const MAX_SOURCE_CHARS = 200_000
 export const MIN_MINUTES = 3
 export const MAX_MINUTES = 120
-export const MAX_PARTS = 6
+const MAX_PARTS = 6
 const DEFAULT_MINUTES = 20
 const MAX_SOURCE_PATHS = 20
 const DEFAULT_SERIES = 'Brain Sonderausgabe'

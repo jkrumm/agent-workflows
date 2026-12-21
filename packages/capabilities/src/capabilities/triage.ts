@@ -82,7 +82,7 @@ const schemaWithTopic = {
 } as const
 
 /** The given name the model's `topic` is, or undefined: the given name itself when it equals the answer after trimming, never a name that was not sent. */
-export const matchTopic = (topics: readonly string[], topic: string | null | undefined): string | undefined => {
+const matchTopic = (topics: readonly string[], topic: string | null | undefined): string | undefined => {
   const wanted = topic?.trim()
   return wanted ? topics.find((name) => name.trim() === wanted) : undefined
 }
