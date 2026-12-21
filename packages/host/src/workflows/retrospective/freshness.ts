@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { SampledRun } from './sample.ts'
+import { gitText } from './tracked.ts'
 import type { RetroAnalysis } from './schema.ts'
 
 type Proposal = RetroAnalysis['proposals'][number]
@@ -14,7 +15,7 @@ type Proposal = RetroAnalysis['proposals'][number]
 export interface TargetHistory {
   /** The committer date of the last commit on the default branch that touched the path. */
   lastChange(path: string): Promise<Date | null>
-  /** The file's text on the default branch; null for a directory or a path it does not have. */
+  /** The file's text on the default branch; null for a directory (a tree is not text) or a path it does not have. */
   read(path: string): Promise<string | null>
 }
 
@@ -25,6 +26,15 @@ const normalize = (text: string) => text.toLowerCase().replaceAll(/\s+/g, ' ').t
 /** A sentence, not an identifier: a backticked or quoted span of at least this many characters with a space in it. */
 const MIN_PHRASE_CHARS = 20
 const PHRASE = /`([^`\n]+)`|"([^"\n]+)"|\u201c([^\u201d\n]+)\u201d/g
+
+/** A proposal that takes text out quotes what is there now: the quote being in the file says nothing about it. */
+const REMOVAL =
+  /\b(remove|removes|removing|delete|deletes|deleting|drop|drops|dropping|replace|replaces|replacing|reword|rewrite|instead of)\b/i
+
+/** An agent target is a directory; its guidance lives in the `AGENTS.md` under it. */
+async function readGuidance(history: TargetHistory, path: string): Promise<string | null> {
+  return (await history.read(path)) ?? history.read(`${path}/AGENTS.md`)
+}
 
 /** The wording a proposal quotes as the guidance it wants added: its backticked or quoted sentences. */
 export function quotedPhrases(change: string): string[] {
@@ -63,9 +73,9 @@ export async function judgeFreshness(args: {
     }
     proposal = { ...proposal, evidence: after }
   }
-  const phrases = quotedPhrases(proposal.change)
+  const phrases = REMOVAL.test(proposal.change) ? [] : quotedPhrases(proposal.change)
   if (phrases.length > 0) {
-    const text = await history.read(path)
+    const text = await readGuidance(history, path)
     if (text !== null) {
       const held = normalize(text)
       if (phrases.every((p) => held.includes(p))) {
@@ -80,17 +90,8 @@ export async function judgeFreshness(args: {
   return { ok: true, proposal }
 }
 
-const GIT_WALL_MS = 30_000
-
-async function git(dir: string, args: string[]): Promise<string | null> {
-  try {
-    const proc = Bun.spawn(['git', '-C', dir, ...args], { stdout: 'pipe', stderr: 'pipe', timeout: GIT_WALL_MS })
-    const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
-    return code === 0 ? out : null
-  } catch {
-    return null
-  }
-}
+/** A git answer, or null when git fails or has no such object: the checks fail open. */
+const git = (dir: string, args: string[]) => gitText(dir, args).catch(() => null)
 
 /**
  * The default branch's history from git. A dev checkout is its own git dir; a release (`git archive`, no `.git`) sits
@@ -109,7 +110,7 @@ export function gitTargetHistory(options: { root: string; ref?: string }): Targe
       return at && !Number.isNaN(at.getTime()) ? at : null
     },
     async read(path) {
-      if (gitDir) return git(gitDir, ['show', `${ref}:${path}`])
+      if (gitDir) return git(gitDir, ['cat-file', 'blob', `${ref}:${path}`])
       return readFile(join(root, path), 'utf8').catch(() => null)
     },
   }

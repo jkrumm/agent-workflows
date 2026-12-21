@@ -116,6 +116,23 @@ describe('judgeFreshness: guidance already in the target', () => {
     }
   })
 
+  test('an agent target is a directory: the guidance is looked for in the AGENTS.md under it', async () => {
+    const files = new Map([[`${'agents/research'}/AGENTS.md`, `- ${sentence}.`]])
+    const dirs: TargetHistory = { lastChange: async () => null, read: async (p) => files.get(p) ?? null }
+    const out = await judgeFreshness({ proposal: proposal({ change }), path: 'agents/research', runs, history: dirs })
+    expect(out).toMatchObject({ ok: false, status: 'present' })
+  })
+
+  test('a proposal that removes or replaces quoted text is filed even though the text is still there', async () => {
+    const text = `- ${sentence}.`
+    for (const verb of ['Remove', 'Replace', 'delete']) {
+      const c = `${verb} the line "${sentence}" from the instructions.`
+      expect(
+        await judgeFreshness({ proposal: proposal({ change: c }), path: PATH, runs, history: history({ text }) }),
+      ).toMatchObject({ ok: true })
+    }
+  })
+
   test('a file the history cannot read (a directory): filed', async () => {
     const out = await judgeFreshness({
       proposal: proposal({ change }),
@@ -178,6 +195,7 @@ describe('gitTargetHistory', () => {
     expect((await h.lastChange('other.md'))?.toISOString()).toBe('2026-12-20T10:00:00.000Z')
     expect((await h.lastChange('agents/research'))?.toISOString()).toBe('2026-12-10T10:00:00.000Z')
     expect(await h.read('agents/research/AGENTS.md')).toBe('first\n')
+    expect(await h.read('agents/research')).toBeNull() // a tree is not text
     writeFileSync(join(root, 'agents/research/AGENTS.md'), 'dirty\n')
     expect(await h.read('agents/research/AGENTS.md')).toBe('first\n')
   })

@@ -28,6 +28,14 @@ export class TrackedPaths {
 const SKIPPED_DIRS = new Set(['node_modules', '.git'])
 const GIT_WALL_MS = 30_000
 
+/** One git command in `dir`: its stdout, or a throw naming the exit code. Argv, never shell text. */
+export async function gitText(dir: string, args: readonly string[]): Promise<string> {
+  const proc = Bun.spawn(['git', '-C', dir, ...args], { stdout: 'pipe', stderr: 'pipe', timeout: GIT_WALL_MS })
+  const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
+  if (code !== 0) throw new Error(`git ${args[0]} failed (exit ${code})`)
+  return out
+}
+
 /**
  * What the deploy ships is what git tracks: `make deploy` exports the commit with `git archive` into a release
  * directory, then installs `node_modules` beside it. A release has no `.git`, so its tree minus `node_modules` is the
@@ -35,14 +43,7 @@ const GIT_WALL_MS = 30_000
  */
 export async function listTrackedFiles(root: string): Promise<TrackedPaths> {
   if (existsSync(join(root, '.git'))) {
-    const proc = Bun.spawn(['git', '-C', root, 'ls-files', '-z'], {
-      stdout: 'pipe',
-      stderr: 'pipe',
-      timeout: GIT_WALL_MS,
-    })
-    const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
-    if (code !== 0) throw new Error(`git ls-files failed (exit ${code})`)
-    return new TrackedPaths(out.split('\0').filter(Boolean))
+    return new TrackedPaths((await gitText(root, ['ls-files', '-z'])).split('\0').filter(Boolean))
   }
   const files: string[] = []
   const walk = async (relative: string) => {
