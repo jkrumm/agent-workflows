@@ -110,14 +110,17 @@ function isPlainAddition(change: string): boolean {
 function sentenceStarts(text: string): string[] {
   const blocks: string[] = []
   for (const line of text.split(/\r?\n/)) {
-    const item = /^\s*(?:[>*+#-]|\d+[.)])\s/.test(line)
+    const marker = /^\s*(?:(#{1,6})|[>*+-]|\d+[.)])\s+/.exec(line)
     const last = blocks.length - 1
     if (!line.trim()) blocks.push('')
-    else if (item || last < 0 || blocks[last] === '') blocks.push(line)
+    else if (marker) {
+      blocks.push(line.slice(marker[0].length))
+      if (marker[1]) blocks.push('') // a heading is its own block: the paragraph under it starts a new one
+    } else if (last < 0 || blocks[last] === '') blocks.push(line)
     else blocks[last] += ` ${line}`
   }
   return blocks.flatMap((block) => {
-    const plain = normalize(block.replace(/^[\s>*+#\-\d.)]+/, ''))
+    const plain = normalize(block)
     const starts = [plain]
     for (const m of plain.matchAll(/[.!?]\s+/g)) starts.push(plain.slice(m.index + m[0].length))
     return starts.filter(Boolean)
