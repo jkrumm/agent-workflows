@@ -17,12 +17,12 @@ import { UNKNOWN_LABEL_RE } from '../voices/library.ts'
 export const MEETING_STT_ROUTE = 'audio.stt.voxtral-small'
 const FALLBACK_ROUTE = 'audio.stt.openai'
 /** The longest chunk in seconds: Voxtral v3 caps a request at 60 minutes. */
-export const MAX_CHUNK_SECONDS = 3300
+const MAX_CHUNK_SECONDS = 3300
 /**
  * The longest chunk of a track that is not diarized. Nothing has to span it, and on long, mostly silent microphone
  * audio the model falls into loops and the upstream times out.
  */
-export const MAX_UNDIARIZED_CHUNK_SECONDS = 600
+const MAX_UNDIARIZED_CHUNK_SECONDS = 600
 /** The final chunk's `-t` overshoots the end, so float rounding never clips the tail (as the door's prep does). */
 const TAIL_OVERSHOOT_SEC = 2
 const RETRY_DELAY_MS = 2000

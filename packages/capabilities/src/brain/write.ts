@@ -49,11 +49,11 @@ const LOCK_TTL_MS = 10 * 60_000
 const PIDLESS_GRACE_MS = 60_000
 const DAY_MS = 24 * 60 * 60_000
 /** At most this many `derived` commits in the last 24 hours. */
-export const DERIVED_CAP = 3
+const DERIVED_CAP = 3
 /** At most this many `records` commits in the last 24 hours, counted apart from `derived`. */
-export const RECORDS_CAP = 10
+const RECORDS_CAP = 10
 /** At most this many patches (a write with `--expect-hash`) in the last 7 days. */
-export const PATCH_CAP = 5
+const PATCH_CAP = 5
 const CLASS_CAPS = { derived: DERIVED_CAP, records: RECORDS_CAP } as const
 const CAPPED_CLASSES = Object.keys(CLASS_CAPS) as (keyof typeof CLASS_CAPS)[]
 const GIT_TIMEOUT_MS = 60_000

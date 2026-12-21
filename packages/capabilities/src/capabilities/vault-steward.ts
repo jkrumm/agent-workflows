@@ -17,7 +17,7 @@ import {
 
 export const MAX_STEWARD_FINDINGS = 200
 /** The writer's answer when a finding cannot be fixed inside the one page. */
-export const VAULT_PATCH_CANNOT = 'CANNOT:'
+const VAULT_PATCH_CANNOT = 'CANNOT:'
 
 const finding = z.object({
   page: z.string().min(1).max(500),

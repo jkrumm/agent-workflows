@@ -8,7 +8,7 @@ import { Worker } from 'node:worker_threads'
  */
 
 /** Busy seconds without a turn: twice the longest default test timeout (./load-timeout.ts CAP_MS). */
-export const STALL_SECONDS = 60
+const STALL_SECONDS = 60
 
 /** Watches this event loop from now on; under `bun test --isolate` the thread ends with the file that started it. */
 export function startWatchdog(seconds: number = STALL_SECONDS): void {

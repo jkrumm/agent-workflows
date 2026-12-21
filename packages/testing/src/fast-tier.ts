@@ -56,7 +56,7 @@ function git(args: string[]): string | null {
 }
 
 /** This checkout against its merge base with origin/master: the selection and the tests to run first. */
-export function selectHere(): { selection: Selection; near: string[] } {
+function selectHere(): { selection: Selection; near: string[] } {
   const base = git(['merge-base', 'HEAD', 'origin/master'])
   const diff = base ? git(['diff', '--name-only', base]) : null
   const others = git(['ls-files', '--others', '--exclude-standard'])

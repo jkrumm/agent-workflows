@@ -17,8 +17,8 @@ import {
 // document is in no error text (caller-schema.ts says why).
 
 export const MAX_READ_TEXT_CHARS = 120_000
-export const MAX_READ_INSTRUCTIONS_CHARS = 8_000
-export const MAX_READ_SCHEMA_CHARS = 20_000
+const MAX_READ_INSTRUCTIONS_CHARS = 8_000
+const MAX_READ_SCHEMA_CHARS = 20_000
 
 const readSchema = z
   .record(z.string(), z.unknown())
@@ -71,7 +71,7 @@ say, use what the request or the schema provides for that (null, an empty list, 
 field out).`
 
 /** The document under a per-call fence, then a re-assertion: nothing in it comes last. */
-export function buildReadPrompt(input: Pick<ReadInput, 'text'>, nonce: string): string {
+function buildReadPrompt(input: Pick<ReadInput, 'text'>, nonce: string): string {
   return `${fencePreamble({
     heading: '## The document',
     label: 'DOCUMENT',

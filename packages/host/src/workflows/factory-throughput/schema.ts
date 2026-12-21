@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 /** The most items one answer carries; the guard cuts the rest. */
 export const MAX_ITEMS = 5
-export const ITEM_KINDS = ['file', 'next-lever', 'revert-ask', 'mute-finder', 'owner-report'] as const
+const ITEM_KINDS = ['file', 'next-lever', 'revert-ask', 'mute-finder', 'owner-report'] as const
 
 /** A repo, kpi or unit goes into the prompt and into comparisons: plain characters, no prose rides on it. */
 const name = z
@@ -21,7 +21,7 @@ const figure = z.object({ kpi: name, value: z.number(), unit: name })
  * What the factory builds in code from its own reads. Every list may be left out. Texts (subjects, titles, test names,
  * paths, session labels) are data; `repos` and their checkouts are the factory's routing.
  */
-export const ThroughputPacket = z.object({
+const ThroughputPacket = z.object({
   at,
   since: at.optional().describe('The last run, which `deploys` count from'),
   repos: z

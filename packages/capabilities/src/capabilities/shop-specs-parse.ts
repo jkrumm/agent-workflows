@@ -4,7 +4,7 @@ import { textOf } from './shop-parse.ts'
 // The facts an idealo product page states about the product itself (size, weight, capacity), read in code from the chips of
 // its "Produktübersicht" line. Pure functions; a number the page does not state is null, never a guess.
 
-export const specPairSchema = z.object({
+const specPairSchema = z.object({
   key: z
     .string()
     .nullable()

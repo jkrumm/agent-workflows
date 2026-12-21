@@ -556,7 +556,7 @@ export function sanitizeTurns(
   return mergeShortAdjacent(split, maxChars)
 }
 
-export const countWords = (text: string): number => (text.match(/\S+/g) ?? []).length
+const countWords = (text: string): number => (text.match(/\S+/g) ?? []).length
 
 // ---------------------------------------------------------------------------
 // System prompt

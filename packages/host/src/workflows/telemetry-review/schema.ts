@@ -50,7 +50,7 @@ export const TelemetryReviewRequest = z.object({
 })
 export type TelemetryReviewRequest = z.output<typeof TelemetryReviewRequest>
 
-export const FindingShape = z.object({
+const FindingShape = z.object({
   type: z.enum(FINDING_TYPES),
   title: line,
   /** the query ids cited and what they returned */
@@ -115,7 +115,7 @@ export type ReviewDraft = z.output<typeof ReviewDraft>
  * call's arguments as JSON, so the entries naming an alert id go before the list read. A call with no entry fails the way
  * a failed read does. Eval-only: a run whose purpose is not `eval` refuses it.
  */
-export const EvalFixture = z.object({
+const EvalFixture = z.object({
   hdx: z
     .array(
       z.object({ tool: z.string().min(1).max(200), match: z.string().min(1).max(500).optional(), answer: z.unknown() }),
