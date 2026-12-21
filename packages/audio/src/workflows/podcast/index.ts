@@ -79,7 +79,7 @@ import type { Dossier, EpisodeBrief, EpisodeProfile, EpisodeSummary } from './ty
 import { EMPTY_DOSSIER } from './types.ts'
 import { mapConcurrent } from './vocab.ts'
 
-const PODCAST_VERSION = '2026-12-10.1'
+const PODCAST_VERSION = '2026-12-21.1'
 
 /** What the workflow is apart from its body: the host process holds it to start and score eval runs (`foreignOf`). */
 export const PODCAST_SHELL = {
