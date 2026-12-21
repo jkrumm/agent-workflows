@@ -96,6 +96,16 @@ describe('judgeFreshness: guidance already in the target', () => {
     expect(out.ok).toBe(true)
   })
 
+  test('a quote inside a longer or negated sentence is not held', async () => {
+    const out = await judgeFreshness({
+      proposal: proposal({ change: 'Add the line "Stop at the first failure" to the instructions.' }),
+      path: PATH,
+      runs,
+      history: history({ text: '- Do not stop at the first failure.\n' }),
+    })
+    expect(out.ok).toBe(true)
+  })
+
   test('one of two quoted sentences missing: filed', async () => {
     const both = `Add "${sentence}" and "Never answer from memory for a version number".`
     const out = await judgeFreshness({

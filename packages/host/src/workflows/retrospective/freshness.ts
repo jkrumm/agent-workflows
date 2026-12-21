@@ -102,6 +102,17 @@ function isPlainAddition(change: string): boolean {
   return words.some((w) => ADDITION_VERBS.has(w)) && words.every((w) => ADDITION_VERBS.has(w) || FILLER.has(w))
 }
 
+/**
+ * The file's sentences and list items, normalised, bullet and heading marks cut: a quote counts as held only where a
+ * sentence starts with it, so "Stop at the first failure" is not held by "Do not stop at the first failure".
+ */
+function sentencesOf(text: string): string[] {
+  return text
+    .split(/\r?\n|(?<=[.!?])\s+/)
+    .map((s) => normalize(s.replace(/^[\s>*+#\-\d.)]+/, '')))
+    .filter(Boolean)
+}
+
 /** An agent target is a directory; its guidance lives in the `AGENTS.md` under it. */
 async function readGuidance(history: TargetHistory, path: string): Promise<string | null> {
   return (await history.read(path)) ?? history.read(`${path}/AGENTS.md`)
@@ -149,8 +160,8 @@ export async function judgeFreshness(args: {
   if (phrases.length > 0) {
     const text = await readGuidance(history, path)
     if (text !== null) {
-      const held = normalize(text)
-      if (phrases.every((p) => held.includes(p))) {
+      const held = sentencesOf(text)
+      if (phrases.every((p) => held.some((s) => s.startsWith(p)))) {
         return {
           ok: false,
           status: 'present',
