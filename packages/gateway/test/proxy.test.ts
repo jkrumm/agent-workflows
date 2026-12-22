@@ -1009,10 +1009,30 @@ describe('usage row', () => {
     await (await gw.call(MESSAGES, init)).text()
     const rows = gw.rows().records.map(({ row }) => row)
     expect(rows.map((row) => row.lane_detail.route)).toEqual(['title', undefined, undefined])
-    expect(rows.map((row) => row.effort)).toEqual(['low', null, null])
+    expect(rows.map((row) => row.effort)).toEqual(['low', 'default', 'default'])
     expect(anthropic.seen.every((seen) => [...seen.headers.keys()].every((name) => !name.startsWith('x-agw-')))).toBe(
       true,
     )
+  })
+
+  test('the effort column is what the body says on every wire, before the header; a path without an effort has none', async () => {
+    iu.reply(() => Response.json({ ok: true }))
+    const gw = start({ registry: [pool('iu')] })
+    const send = async (path: string, body: Record<string, unknown>, headers: Record<string, string> = {}) =>
+      (
+        await gw.call(path, {
+          method: 'POST',
+          body: JSON.stringify(body),
+          headers: { 'content-type': 'application/json', ...headers },
+        })
+      ).text()
+    await send(MESSAGES, request({ output_config: { effort: 'medium' } }), { 'x-agw-effort': 'low' })
+    await send(MESSAGES, request({ thinking: { type: 'disabled' } }))
+    await send('/openai/v1/chat/completions', { model: 'm', reasoning_effort: 'high' })
+    await send('/openai/v1/responses', { model: 'm', reasoning: { effort: 'xhigh' } })
+    await send('/openai/v1/responses', { model: 'm', reasoning: { effort: 'no such effort!' } })
+    await send('/openai/v1/embeddings', { model: 'm', input: 'x' })
+    expect(gw.rows().records.map(({ row }) => row.effort)).toEqual(['medium', 'none', 'high', 'xhigh', 'default', null])
   })
 
   test('origin and routeFallback land on a passthrough row too, and never change the pick', async () => {
