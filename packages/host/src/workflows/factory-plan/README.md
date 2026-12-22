@@ -49,6 +49,6 @@ echo '{"project":"example-app","checkout":"/path/to/example-app","event":{"kind"
 
 ## Route
 
-`factory.plan` (`packages/routes/src/table/factory.ts`): the `HARD` tier's agent seat (`HARD.agent`, OpenCode) at effort
-`high`, an explicit override of the tier's `medium`: it weighs Issues, a wrong answer costs a lead hours, and it is called only
+`factory.plan` (`packages/routes/src/table/factory.ts`): the `EXPERT` tier's agent seat (`EXPERT.agent`, OpenCode: Opus at
+effort `low`): it weighs Issues, a wrong answer costs a lead hours, and it is called only
 a few times a day.
