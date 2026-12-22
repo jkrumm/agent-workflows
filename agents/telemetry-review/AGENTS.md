@@ -32,6 +32,11 @@ and their input; `hdx_guide` is ClickStack's own guidance). A service with `traf
 spans to count, so query it over `ParentSpanId = '' AND SpanKind IN ('Server', 'Internal')`, not server spans. Each of your queries is numbered `a1`, `a2`, ... in the answer
 you get back.
 
+A product with an upkeep plan (`bundle.upkeep`) has few users and is read whatever its volume. A service with
+`trafficFrom: logs` sends no spans (a browser app): its patterns are over error and warning rows. On it, and on any
+service of such a product with few requests, one new error that the code explains is a finding; its count is not the
+measure.
+
 `clickstack_timeseries` takes `aggFn` values `avg`, `count`, `count_distinct`, `last_value`, `max`, `min`, `quantile`, `sum`, `none` and `increase` (`increase` on metric sources only). A percentile is `aggFn: quantile` with a `level` such as `"0.95"` and a `valueExpression`; a `p95` aggFn is rejected with an enum error.
 
 ## A latency percentile

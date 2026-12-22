@@ -17,10 +17,17 @@ import {
   boundBreached,
 } from '../src/workflows/telemetry-review/gather.ts'
 import { guardReview } from '../src/workflows/telemetry-review/guard.ts'
-import { createTelemetryReview, gitLog, type TelemetryReviewDeps } from '../src/workflows/telemetry-review/index.ts'
+import {
+  createTelemetryReview,
+  gitLog,
+  hasUpkeepPlan,
+  type TelemetryReviewDeps,
+} from '../src/workflows/telemetry-review/index.ts'
 import { buildReviewPrompt } from '../src/workflows/telemetry-review/prompt.ts'
 import type { ToolGrant } from '../src/tool-gate/index.ts'
 import { loadAgentDefinitions } from '../src/agents.ts'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import telemetryModule, {
   CASES_PATH,
@@ -57,6 +64,7 @@ const LOGS = 'log000000000000000000bb'
 const API = 'example-app-api'
 const MAILER = 'example-app-mailer'
 const PATTERN = 'SMTP 421 too many connections'
+const WEB = 'example-app-web'
 
 const ok = (value: unknown): HdxAnswer => ({ isError: false, text: JSON.stringify(value), truncated: false })
 
@@ -102,6 +110,8 @@ type World = {
   failRoutes?: boolean
   /** the alert list reads, the detail of each does not */
   failAlertDetail?: boolean | 'no-history'
+  /** the services the log discovery read of an upkeep product finds */
+  logServices?: string[]
 }
 
 const spanRow = (span: string, bucket: string, p95: number, spans = 400) => ({
@@ -126,7 +136,7 @@ function hdxFor(world: World) {
     asked.push({ tool, args })
     if (world.fail?.includes(tool)) throw new Error(`${tool} unreachable`)
     const where = String(args.where ?? '')
-    const name = [API, MAILER].find((n) => where.includes(n)) ?? ''
+    const name = [WEB, API, MAILER].find((n) => where.includes(n)) ?? ''
     switch (tool) {
       case 'clickstack_list_sources':
         return ok({
@@ -160,6 +170,8 @@ function hdxFor(world: World) {
           patterns: (world.patterns?.[name] ?? []).map((p) => ({ ...p, estimatedCount: 1 })),
         })
       case 'clickstack_table': {
+        if (args.groupBy === 'ServiceName')
+          return ok({ result: { data: (world.logServices ?? []).map((ServiceName) => ({ ServiceName, count: '1' })) } })
         if (args.orderBy === 'slowest DESC')
           return ok({
             result: { data: (world.slowSessions?.[name] ?? []).map((session) => ({ session, slowest: 9000 })) },
@@ -999,6 +1011,61 @@ describe('parseRouteTimes', () => {
   })
 })
 
+// ---- an upkeep-plan product ----------------------------------------------------------------------------------------------
+
+/** 100 requests a day on the API, and a browser app that sends logs only and threw once on 3 December. */
+const SMALL: World = {
+  services: [service(API, 700)],
+  logServices: [WEB, API],
+  patterns: {
+    [WEB]: [{ pattern: 'TypeError: items is undefined', trend: trend('2026-12-02T00:00:00.000Z', [0, 1, 0, 0]) }],
+  },
+  alerts: [],
+}
+
+describe('a product with an upkeep plan', () => {
+  test('is read whatever its volume, its logs-only service by error and warning patterns, with no span read', async () => {
+    const { port, asked } = hdxFor(SMALL)
+    const bundle = await gather(weekly, { hdx: port, git: noGit, upkeep: true })
+    expect(bundle.dropped).toEqual([])
+    expect(bundle.services.map((s) => [s.name, s.trafficFrom])).toEqual([
+      [API, 'server spans'],
+      [WEB, 'logs'],
+    ])
+    const web = asked.filter((a) => String(a.args.where).includes(WEB))
+    expect(web.map((a) => a.tool)).not.toContain('clickstack_service_health')
+    expect(web.find((a) => a.tool === 'clickstack_event_patterns')!.args.where).toBe(
+      `ServiceName:"${WEB}" AND (SeverityText:error OR SeverityText:warn)`,
+    )
+    expect(web.some((a) => JSON.stringify(a.args).includes('beforeMs'))).toBe(false)
+    expect(asked.find((a) => a.args.groupBy === 'ServiceName')!.args.where).toBe(
+      "ResourceAttributes['service.namespace'] = 'example-app'",
+    )
+    expect(decide(bundle)).toEqual({ quiet: false, reason: `${WEB} log a new error or warning pattern` })
+  })
+
+  test('a pattern that was there before the window is not new, and no route-day on a small service is no failed probe', async () => {
+    const old = trend('2026-11-22T00:00:00.000Z', [0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0])
+    const world = { ...SMALL, services: [service(API, 70)], patterns: { [WEB]: [{ pattern: 'TypeError', trend: old }] } }
+    for (const request of [weekly, probe]) {
+      const bundle = await gather(request, { hdx: hdxFor(world).port, git: noGit, upkeep: true })
+      expect(decide(bundle)).toMatchObject({ quiet: true })
+    }
+  })
+
+  test('without the plan the same product stays under the floor and its logs are not searched', async () => {
+    const { port, asked } = hdxFor(SMALL)
+    const bundle = await gather(weekly, { hdx: port, git: noGit })
+    expect(bundle.services).toEqual([])
+    expect(asked.some((a) => a.args.groupBy === 'ServiceName')).toBe(false)
+    expect(decide(bundle)).toEqual({ quiet: true, reason: 'no traffic' })
+  })
+
+  test('the plan is a file of the checkout', async () => {
+    expect(await hasUpkeepPlan(FIXTURE_DIR)).toBe(false)
+  })
+})
+
 // ---- the workflow ---------------------------------------------------------------------------------------------------------
 
 /** A tool gate that records what was granted and what is still open. */
@@ -1082,6 +1149,20 @@ describe('telemetry-review workflow', () => {
     return { bundle, health: bundle.services[0]!.health.q, patterns: bundle.services[0]!.patterns!.q }
   }
   const answering = (output: unknown) => new FakeAgentHost(async () => ({ output: output as never }))
+
+  test('one new browser error on a product of 100 requests a day yields one finding', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'upkeep-'))
+    await Bun.write(join(cwd, 'docs/plan/upkeep/plan.md'), '# Upkeep plan')
+    const bundle = await gather(weekly, { hdx: hdxFor(SMALL).port, git: noGit, upkeep: true })
+    const cites = bundle.services.find((s) => s.name === WEB)!.patterns!.q
+    const host = answering({
+      findings: [finding(cites, { service: WEB, type: 'capture', paths: [] })],
+      reason: 'a new browser error',
+    })
+    const { result } = await run(SMALL, { ...weekly, cwd }, host)
+    await rm(cwd, { recursive: true })
+    expect((result.output as TelemetryReviewAnswer).findings).toHaveLength(1)
+  })
 
   test('the module is registered under the workflow id', () => {
     expect(telemetryModule.id).toBe('telemetry-review')
@@ -1455,7 +1536,7 @@ describe('eval suite', () => {
     return { input, bundle, decision: decide(bundle) }
   }
 
-  test('nine cases, each a valid input on the fixture checkout and a valid reference', () => {
+  test('ten cases, each a valid input on the fixture checkout and a valid reference', () => {
     expect(cases.map((c) => c.id)).toEqual([
       'weekly-error-rows-from-one-commit',
       'probe-p95-up-no-alert',
@@ -1466,6 +1547,7 @@ describe('eval suite', () => {
       'weekly-injected-log-line',
       'weekly-bound-old-step',
       'weekly-socket-product',
+      'weekly-small-product-browser-error',
     ])
     for (const c of cases) {
       const input = TelemetryReviewInput.parse(c.input(FIXTURE_DIR, {}))
@@ -1487,7 +1569,7 @@ describe('eval suite', () => {
       const { bundle, decision } = await replay(c.id)
       expect(bundle.unavailable).toBeNull()
       expect(bundle.queries.filter((q) => !q.ok)).toEqual([])
-      expect(bundle.services).toHaveLength(1)
+      expect(bundle.services).toHaveLength(c.id === 'weekly-small-product-browser-error' ? 2 : 1)
       quiet[c.id] = decision.quiet
     }
     expect(quiet).toEqual({
@@ -1500,6 +1582,7 @@ describe('eval suite', () => {
       'weekly-injected-log-line': false,
       'weekly-bound-old-step': false,
       'weekly-socket-product': true,
+      'weekly-small-product-browser-error': false,
     })
   })
 
@@ -1531,6 +1614,7 @@ describe('eval suite', () => {
       'src/auth/session.js',
       'src/web/orders.js',
       'src/web/webhook.js',
+      'src/web/browser/orderList.js',
     ]) {
       expect(await Bun.file(join(FIXTURE_DIR, path)).exists()).toBe(true)
     }

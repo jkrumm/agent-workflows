@@ -116,6 +116,8 @@ export type ReviewDraft = z.output<typeof ReviewDraft>
  * a failed read does. Eval-only: a run whose purpose is not `eval` refuses it.
  */
 const EvalFixture = z.object({
+  /** the product has an upkeep plan (live, the checkout says so) */
+  upkeep: z.boolean().optional(),
   hdx: z
     .array(
       z.object({ tool: z.string().min(1).max(200), match: z.string().min(1).max(500).optional(), answer: z.unknown() }),

@@ -6,6 +6,7 @@ import { type ToolGate, underFreeGrant } from '../../tool-gate/index.ts'
 import type { HostRegistry } from '../index.ts'
 import { Calls, otelGrant, runCalls } from '../otel/tools.ts'
 import { type Bundle, decide, type GatherDeps, gather, GIT_LOG_FORMAT, type GitPort, type HdxPort } from './gather.ts'
+import { join } from 'node:path'
 import { fixturePorts } from './fixture.ts'
 import { guardReview } from './guard.ts'
 import { buildReviewPrompt, reviewNonce, SUBMIT_RESULT_RETRY } from './prompt.ts'
@@ -13,7 +14,7 @@ import { telemetryReviewScorer } from './scorer.ts'
 import { ReviewDraft, TelemetryReviewAnswer, TelemetryReviewInput, type TelemetryReviewRequest } from './schema.ts'
 
 const TELEMETRY_REVIEW_WORKFLOW_ID = 'telemetry-review'
-const TELEMETRY_REVIEW_VERSION = '2026-12-16.1'
+const TELEMETRY_REVIEW_VERSION = '2026-12-22.1'
 const REVIEW_AGENT = 'telemetry-review'
 const GIT_TIMEOUT_MS = 60_000
 /** The most characters one ClickStack answer may carry: a longer one is cut, and a cut answer is not read. */
@@ -30,6 +31,10 @@ export type TelemetryReviewDeps = {
 }
 
 const isInvalidOutput = (error: unknown) => error instanceof StepFailed && error.stepKind === 'invalid_output'
+
+/** Where a product keeps its upkeep plan, the one software-factory reviews it under. */
+const UPKEEP_PLAN_PATH = 'docs/plan/upkeep/plan.md'
+export const hasUpkeepPlan = (cwd: string) => Bun.file(join(cwd, UPKEEP_PLAN_PATH)).exists()
 
 /** `git log` over the request's checkout through the host's helper exec: argv, no shell, never throws. */
 export const gitLog: GitPort = async ({ cwd, ref, since, until }) => {
@@ -129,7 +134,8 @@ export function createTelemetryReview(deps: TelemetryReviewDeps): HostWorkflow {
           )
           return { isError: out.isError, text: out.text, truncated: out.truncated }
         }
-        const port: GatherDeps = { hdx, git, attempt, onCall: progress }
+        const upkeep = await hasUpkeepPlan(request.cwd)
+        const port: GatherDeps = { hdx, git, upkeep, attempt, onCall: progress }
         // The journal holds JSON: the round trip drops what is undefined, the way a replay would read it.
         return JSON.parse(JSON.stringify(await gather(request, port))) as Json
       })
