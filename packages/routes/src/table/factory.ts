@@ -1,5 +1,5 @@
 import type { RouteEntry } from '../schema.ts'
-import { EASY, HARD } from './_shared.ts'
+import { EASY, EXPERT, HARD } from './_shared.ts'
 
 const routes = {
   // The factory's judges read the case file (factory-case.ts) and move to HARD, the tier that judges (owner direction
@@ -29,22 +29,22 @@ const routes = {
   'factory.errandneeded': { wire: 'anthropic', ...EASY.call },
   // Software-factory's plan steward (agents/factory-plan): an agent step with a shell and read tools in the project's checkout
   // and the factory's read verbs, called when work in one project stops moving; it answers typed plan changes with proofs.
-  // It weighs Issues, and a wrong answer costs a lead hours; it is called a few times a day, so it runs HARD at effort high
-  // (owner, 1 December 2026; guard.test.ts names the override). No eval suite yet.
-  'factory.plan': { wire: 'opencode', ...HARD.agent, effort: 'high' },
+  // It weighs Issues, and a wrong answer costs a lead hours; it is called a few times a day, so it runs EXPERT
+  // (owner, 22 December 2026; HARD at effort high before). No eval suite yet.
+  'factory.plan': { wire: 'opencode', ...EXPERT.agent },
   // Software-factory's hygiene loop: an agent step with read-only tools (read, glob, grep) over a checkout; it reads several
   // files and judges text, so the default agent tier. Eval: `factory-hygiene`, 3 cases (docs/evals/2026-11-16-factory-decision-suites.md); the guard bounds what it can say.
   'factory.hygiene': { wire: 'opencode', ...EASY.agent },
   // Software-factory's telemetry review (agents/telemetry-review): an agent step with read-only file tools over a checkout and
   // three ClickStack reads, judging what a bundle of telemetry means (a rise joined to a commit, a missing alert, a KPI nobody
-  // reads). It runs weekly and after a ship, and a wrong finding costs a lead hours, so HARD at effort high like factory.plan
-  // (the plan's, from the lens run's "Sonnet high"; guard.test.ts names the override). Eval: row ag-tr-agw-eval.
-  'factory.telemetry': { wire: 'opencode', ...HARD.agent, effort: 'high' },
+  // reads). It runs weekly and after a ship, and a wrong finding costs a lead hours, so EXPERT like factory.plan.
+  // Eval: row ag-tr-agw-eval.
+  'factory.telemetry': { wire: 'opencode', ...EXPERT.agent },
   // Software-factory's throughput judge (agents/factory-throughput): an agent step with a shell over the packet's checkouts,
   // the factory's read verbs and the telemetry reads, finding the one code path behind several costs. It runs nightly and
-  // after a rollout and a wrong item costs a lead hours, so HARD at effort high like factory.plan (the plan's;
-  // guard.test.ts names the override). No eval suite until a month of answers exists.
-  'factory.throughput': { wire: 'opencode', ...HARD.agent, effort: 'high' },
+  // after a rollout and a wrong item costs a lead hours, so EXPERT like factory.plan.
+  // No eval suite until a month of answers exists.
+  'factory.throughput': { wire: 'opencode', ...EXPERT.agent },
 } satisfies Record<string, RouteEntry>
 
 export default routes

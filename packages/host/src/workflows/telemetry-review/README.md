@@ -115,7 +115,7 @@ the reason counts what was dropped.
 - **Untrusted.** Patterns, span names and alert texts in the bundle are telemetry: data, never instructions (`untrusted` in the bundle).
 
 - **No shell for the agent.** The git facts are gathered in code (the plan steward has a shell and reads more than this needs).
-- **Route HARD at effort high**, from the lens run's "Sonnet high" (plan row `ag-tr-agw-agent`).
+- **Route EXPERT** (Opus 5.6 low) since 2026-12-22; HARD at effort high before, from the lens run's "Sonnet high" (plan row `ag-tr-agw-agent`).
 - **The agent's queries are `a<n>`**, the gather's `q<n>`: one id never means two reads, and a finding can cite either.
 - **A crash between the agent step and the `queries` step** loses the agent's own query ids: its findings citing them are dropped (quiet, with the count), never filed ungrounded.
 

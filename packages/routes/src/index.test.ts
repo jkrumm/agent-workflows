@@ -509,18 +509,11 @@ describe('fallback', () => {
       expect(resolveRoute(id, {})).toMatchObject({ wire: 'opencode', model: 'claude-sonnet-5-6', effort: 'medium' })
       expect(resolveRoute(id, {}).fallback).toMatchObject({ ...terraMedium, wire: 'opencode', rate: terraRate })
     }
-    // the plan steward: HARD at effort high, the tier's fallback unchanged
-    expect(resolveRoute('factory.plan', {})).toMatchObject({
-      wire: 'opencode',
-      model: 'claude-sonnet-5-6',
-      effort: 'high',
-    })
-    expect(resolveRoute('factory.plan', {}).fallback).toMatchObject({ ...terraMedium, wire: 'opencode' })
-    expect(resolveRoute('factory.throughput', {})).toMatchObject({
-      wire: 'opencode',
-      model: 'claude-sonnet-5-6',
-      effort: 'high',
-    })
+    // EXPERT: Opus low for the three agent judges, HARD's fallback
+    for (const id of ['factory.plan', 'factory.telemetry', 'factory.throughput'] as const) {
+      expect(resolveRoute(id, {})).toMatchObject({ wire: 'opencode', model: 'claude-opus-5-6', effort: 'low' })
+      expect(resolveRoute(id, {}).fallback).toMatchObject({ ...terraMedium, wire: 'opencode' })
+    }
     for (const id of ['check', 'brain.agent', 'research.agent', 'otel.agent', 'factory.hygiene'] as const) {
       expect(resolveRoute(id, {})).toMatchObject({ wire: 'opencode', model: 'claude-haiku-5-5', effort: 'high' })
       expect(resolveRoute(id, {}).fallback).toMatchObject({ ...terraLow, wire: 'opencode', rate: terraRate })

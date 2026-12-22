@@ -64,14 +64,15 @@ provenance (which legacy seat it copies, and why) is its file's comments and its
 
 ## Tiers
 
-A text model is chosen once, in `src/table/_shared.ts`, as one of four **tiers** (owner, 2026-10-31; `QUICK` below is EASY's call at effort low, added 2026-11-20) or a named cross-lab constant. A route spreads it and nothing else names a model. **The tiers are Claude** (owner decision 2026-11-01, measured per route since: `docs/evals/`; what is still open is in `docs/audits/2026-11-17-maturity-round-two.md` §Proposals) so the monthly credit is spent, except `DECIDE`; the rate of each Claude tier is `CLAUDE_RATES` (`claude.ts`, the one source):
+A text model is chosen once, in `src/table/_shared.ts`, as one of five **tiers** (owner, 2026-10-31; `QUICK` below is EASY's call at effort low, added 2026-11-20; `EXPERT` added 2026-12-22) or a named cross-lab constant. A route spreads it and nothing else names a model. **The tiers are Claude** (owner decision 2026-11-01, measured per route since: `docs/evals/`; what is still open is in `docs/audits/2026-11-17-maturity-round-two.md` §Proposals) so the monthly credit is spent, except `DECIDE`; the rate of each Claude tier is `CLAUDE_RATES` (`claude.ts`, the one source):
 
 | Tier | Primary today | Routes |
 |-|-|-|
 | `FAST` | Haiku 5.5, effort none | `cheap.title`, `hermes.title`, `hermes.approval`, `hermes.vision`, `digest.items`, `audio.tts.prep`, `audio.tts.summary` (the prep follows the route's wire), the image enhance planner (effort high); `.agent`: `diagram.agent` |
 | `EASY` | Haiku 5.5, effort high | `cheap.summarize` (the iris gist: below high it ignores the 30-word bound), `cheap.extract`, `overview.classify`, `check`, `brain.agent`, `otel.agent`, `research.agent`, `podcast.metadata`, `hermes.compress`, `factory.errandneeded`, `factory.hygiene`, `factory.triage` (the judge; `docs/evals/2026-12-08-factory-triage-case-file.md`) |
 | `QUICK` | Haiku 5.5, effort low (`EASY.call` with the effort changed, so ceiling, rate and fallback are EASY's); `.call` only | `triage` (iris waits on it; `docs/evals/2026-11-20-iris-effort-arms.md`: quality held at low, 2.0 s p50 against 3.4 s; none lost answers) |
-| `HARD` | Sonnet 5.6, effort medium | `factory.plan`, `factory.telemetry` and `factory.throughput` (at effort high, the three overrides; `factory.throughput` is the throughput judge, an agent with a shell over the packet's checkouts; `factory.plan` is an agent with a shell over the project's checkout: the plan steward, `factory.telemetry` an agent with read tools and three ClickStack reads: the telemetry review), `factory.steward` (an agent with a shell over a stalled Issue's checkout and worktree), `factory.errand` (an agent with a shell that tries an Errand's other way first), the factory judge `factory.screen` (it reads the case file), `prose.write` (no fallback: GPT never writes it), `llm.read`, the retro agent, the podcast writers' room (`podcast.research`, `.editorial`, `.outline`, `.write`), `hermes.brain` (at effort low, an override: a person waits on it) |
+| `HARD` | Sonnet 5.6, effort medium | `factory.steward` (an agent with a shell over a stalled Issue's checkout and worktree), `factory.errand` (an agent with a shell that tries an Errand's other way first), the factory judge `factory.screen` (it reads the case file), `prose.write` (no fallback: GPT never writes it), `llm.read`, the retro agent, the podcast writers' room (`podcast.research`, `.editorial`, `.outline`, `.write`), `hermes.brain` (at effort low, an override: a person waits on it) |
+| `EXPERT` | Opus 5.6, effort low; `.agent` only | `factory.plan` (the plan steward, an agent with a shell over the project's checkout), `factory.telemetry` (the telemetry review, an agent with read tools and three ClickStack reads), `factory.throughput` (the throughput judge, an agent with a shell over the packet's checkouts): a wrong answer costs a lead hours |
 | `DECIDE` | `decision-1` (IU decision API), input-priced, no fallback | `decide` |
 
 A tier holds one entry per step kind, `.call` (a single call) and `.agent` (an OpenCode step), each `{ model, effort, rate, fallback }` (a `.call` also its `maxOutputTokens`); the route picks the kind and owns the wire:
@@ -82,9 +83,11 @@ A tier holds one entry per step kind, `.call` (a single call) and `.agent` (an O
 'research.agent': { wire: 'opencode', ...EASY.agent },
 ```
 
-Only the kinds in use exist: `DECIDE` and `QUICK` have `.call` only, `FAST`, `EASY` and `HARD` have both. The tier owns the output ceiling (FAST 16 000, EASY and HARD 32 000) along with model, effort, rate and fallback; a route adds only its `wire` and overrides nothing, except an effort `guard.test.ts` names (`EFFORT_OVERRIDES`: `factory.plan`, `factory.telemetry` and `factory.throughput` at `high`, `hermes.brain` at `low`). Moving every route of a tier to another model, rate, effort or ceiling is one edit to the tier. The wire is the route's own (a transport is code, an arm cannot change it), so a tier that moves to another provider family also needs its routes' `wire` changed where the family speaks another dialect (the Claude tiers did: single calls moved from `iu-openai` to `anthropic`).
+Only the kinds in use exist: `DECIDE` and `QUICK` have `.call` only, `EXPERT` has `.agent` only, `FAST`, `EASY` and `HARD` have both. The tier owns the output ceiling (FAST 16 000, EASY and HARD 32 000) along with model, effort, rate and fallback; a route adds only its `wire` and overrides nothing, except an effort `guard.test.ts` names (`EFFORT_OVERRIDES`: `hermes.brain` at `low`). Moving every route of a tier to another model, rate, effort or ceiling is one edit to the tier. The wire is the route's own (a transport is code, an arm cannot change it), so a tier that moves to another provider family also needs its routes' `wire` changed where the family speaks another dialect (the Claude tiers did: single calls moved from `iu-openai` to `anthropic`).
 
 Sonnet 5.6 replaced 5.5 in `HARD` on 2026-12-21: the same price per token and a clearly stronger model at the same effort (modelpick `docs/decisions/claude-5-6.md`). 5.6 answers an edited history with a 400 on every account; the pinned OpenCode build is append-only through a shell loop and a compaction (measured the same day on both 5.6 models through the live gateway, 10 calls each, thinking blocks replayed, all 200).
+
+`EXPERT` replaced `HARD` at effort high on 2026-12-22: Opus 5.6 at `low` is ahead of Sonnet 5.6 at `high` on third-party benchmarks, for the same cost a task on one and a third more on another, so no route runs Sonnet above `medium`. Its tokens cost twice as much, so a judge that reads much and thinks little costs more: compare a week of the three routes.
 
 Evidence (agw's 2026-10-31 eval, `docs/evals/2026-10-31-review-claude-direct.md`): Haiku at effort high is the Haiku knee, Haiku at max is unusable for agent steps. Sonnet at medium was not measured; `HARD` was Terra medium until this change.
 
@@ -98,7 +101,7 @@ A single-call route on a Claude tier takes `wire: 'anthropic'` (native Messages 
 | `EASY.call` | Terra low on `iu-openai` |
 | `EASY.agent` | Terra low on `opencode` (Responses API) |
 | `HARD.call` | Terra medium on `iu-openai` |
-| `HARD.agent` | Terra medium on `opencode` |
+| `HARD.agent`, `EXPERT.agent` | Terra medium on `opencode` |
 
 Every fallback has `maxOutputTokens` 32000. The GPT models are constants (`LUNA`, `TERRA_LOW`, `TERRA_MEDIUM`), not tiers: a tier's fallback is built from one.
 
