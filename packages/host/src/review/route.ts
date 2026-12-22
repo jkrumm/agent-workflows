@@ -14,7 +14,8 @@ export const SEATS: Record<Tier, Seat | null> = {
   // standard runs on Haiku at high since 2026-12-17: 1,319 of 1,335 standard reviews of the 7 days before ran there through the factory's override
   light: { model: 'haiku', effort: 'high' },
   standard: { model: 'haiku', effort: 'high' },
-  deep: { model: 'sonnet', effort: 'high', vote: 1 },
+  // deep runs on Sonnet at medium since 2026-12-22: a third-party review benchmark finds the same share of known bugs with Sonnet 5.6 at low, medium and high
+  deep: { model: 'sonnet', effort: 'medium', vote: 1 },
 }
 
 const DEEP_CODE_LINES = 800

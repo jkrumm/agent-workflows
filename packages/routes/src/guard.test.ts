@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { CLAUDE_MODELS, claudeRate, DEFAULT_ROUTES, resolveRoute, routeIds } from './index.ts'
-import { CRITIC, DECIDE, EASY, FAST, HARD, QUICK } from './table/_shared.ts'
+import { CRITIC, DECIDE, EASY, EXPERT, FAST, HARD, QUICK } from './table/_shared.ts'
 
 // The home-of-model-ids rule: no source outside `packages/routes/src/table/` names a model that the table names. The
 // routes package's own test files may (they pin what the table says): exactly the files `bun test` runs, by its
@@ -289,12 +289,9 @@ test('the literal scan catches a planted model literal in a text route with file
 
 // Every route on a Claude model spreads a tier: model, effort, rate, output ceiling and fallback are exactly those of the
 // tier's step kind (a single call on the `anthropic` wire, an agent step on `opencode`). Only `wire` is the route's own.
-const CLAUDE_TIERS = { FAST, QUICK, EASY, HARD }
+const CLAUDE_TIERS = { FAST, QUICK, EASY, HARD, EXPERT }
 // The routes that run their tier at another effort, each an owner decision written beside its entry in the table.
 const EFFORT_OVERRIDES: Record<string, string> = {
-  'factory.plan': 'high',
-  'factory.telemetry': 'high',
-  'factory.throughput': 'high',
   'hermes.brain': 'low',
 }
 type StepShape = { model: string; effort: string; rate: object; maxOutputTokens?: number; fallback: object | undefined }

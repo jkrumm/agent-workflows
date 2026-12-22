@@ -1,7 +1,7 @@
 import { CLAUDE_RATES } from './claude.ts'
 
 // The models and fallbacks every route group shares. Model ids live only under this directory (guard.test.ts), and a text
-// model is chosen once, here, in one of two places: the TIERS below (FAST, EASY, HARD, DECIDE, and QUICK, which is EASY's call at effort low), or a named cross-lab constant. A route spreads
+// model is chosen once, here, in one of two places: the TIERS below (FAST, EASY, HARD, EXPERT, DECIDE, and QUICK, which is EASY's call at effort low), or a named cross-lab constant. A route spreads
 // one (`{ wire: 'anthropic', ...FAST.call }`) and nothing else names a model, so moving every route of a tier to another
 // model, rate, effort or output ceiling is one edit here. The tier owns the ceiling: a route adds only its `wire` and
 // overrides nothing after the spread, except an effort guard.test.ts names (`EFFORT_OVERRIDES`). A new rate goes next to the constant that uses it.
@@ -61,6 +61,7 @@ const claudeRate = (id: string) => {
 }
 const HAIKU = { model: 'claude-haiku-5-5', rate: claudeRate('claude-haiku-5-5') } as const
 const SONNET = { model: 'claude-sonnet-5-6', rate: claudeRate('claude-sonnet-5-6') } as const
+const OPUS = { model: 'claude-opus-5-6', rate: claudeRate('claude-opus-5-6') } as const
 /** The eval seats' Sonnet, pinned: the recorded labels and grades were made on it, so a new Sonnet in the tiers never moves the ground truth. */
 const EVAL_SONNET = { model: 'claude-sonnet-5-5', rate: claudeRate('claude-sonnet-5-5') } as const
 
@@ -80,6 +81,10 @@ export const QUICK = { call: { ...EASY.call, effort: 'low' } } as const
 export const HARD = {
   call: { ...SONNET, effort: 'medium', maxOutputTokens: 32_000, fallback: callFallback(TERRA_MEDIUM) },
   agent: { ...SONNET, effort: 'medium', fallback: agentFallback(TERRA_MEDIUM) },
+} as const
+/** The few agent judges whose wrong answer costs a lead hours (the plan steward, the telemetry review, the throughput judge). Opus low: on third-party coding and general benchmarks it is ahead of Sonnet at `high` for the same to a third more a task (modelpick docs/decisions/claude-5-6.md). Agent steps only, falls back to Terra medium. */
+export const EXPERT = {
+  agent: { ...OPUS, effort: 'low', fallback: agentFallback(TERRA_MEDIUM) },
 } as const
 // The IU decision API. Gateway: DEFAULT_DECISION_MODEL = pplx-decider-v1-27b, which IU serves through its "Requesty
 // decision compatibility API" (response header x-middleware-forwarded-server, probed 2026-10-29). Owner direction:
