@@ -36,7 +36,7 @@ which is re-serialised with the concrete id. **Not forwarded:** every credential
 | Header | Effect |
 |-|-|
 | `x-agw-session`, `x-agw-run-id`, `x-agw-workflow`, `x-agw-step`, `x-agw-purpose` | the session binding, `lane_detail`, `run_id` |
-| `x-agw-route`, `x-agw-effort` | `lane_detail.route` and the `effort` column, and the span's `agw.gateway.route` / `agw.gateway.effort`; the route id the call dispatches on and the effort it asks for. A value over 200 characters is dropped. Attribution only |
+| `x-agw-route`, `x-agw-effort` | `lane_detail.route` and the `effort` column, and the span's `agw.gateway.route` / `agw.gateway.effort`; the route id the call dispatches on and the effort it asks for. An effort in the request body wins over the header; a text call with neither is stored as `default`. A value over 200 characters is dropped. Attribution only |
 | `x-agw-project` | `project_raw`, and `repo` when it is a plain slug and the workspace is not `work` |
 | `x-agw-workspace` | `workspace`, when it is `work` or `private` |
 | `x-agw-origin` | `lane_detail.origin`, when it matches the caller pattern `[a-z][a-z0-9-]{0,31}`; else dropped. Who asked agw (the root run's caller), not the door caller. Attribution only |

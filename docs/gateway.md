@@ -332,7 +332,8 @@ Schema changes in usage-tracker (`migrations/pg`, it owns the `usage` schema):
   `repo`, `project_raw`, `workspace` from the caller's headers, `issue_id` (lane `lead` only), `lane_detail {caller, raw, role, session, run_id, workflow, step,
   purpose, route, origin, routeFallback, pool, fallback}` (`raw` on lane `other` only, `role` on lane `lead` only; `origin` and `routeFallback` only when the
   caller sent a valid `x-agw-origin` / `x-agw-route-fallback`; `route` only when it sent `x-agw-route`) and the `effort`
-  column from `x-agw-effort`. Spend per route is `select lane_detail->>'route', sum(cost_usd) from usage.records where
+  column: what the request body names (`output_config.effort`, `reasoning_effort`, `reasoning.effort`; thinking switched off is `none`), else
+  `x-agw-effort`, else `default` on a text path (the model's own default ran); null only where no effort exists (audio, images, embeddings, decisions). Spend per route is `select lane_detail->>'route', sum(cost_usd) from usage.records where
   source = 'gateway' group by 1`; a row with a null route is a caller that sends none (OpenCode steps, Hermes, Claude Code).
 - `usage.credit_cycles` (account, cycle start/end, grant, metered, reconciled, unspent at close).
 - `usage.gateway_picks` (ts, caller, session, picked, reason, machine, request_id), modelled on `account_picks`, one row

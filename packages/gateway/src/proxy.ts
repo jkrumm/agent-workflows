@@ -147,6 +147,8 @@ interface Exchange {
   model: string | null
   /** What an estimate needs of the request. */
   shape: RequestShape
+  /** The effort the request body names; null when it names none. */
+  bodyEffort: string | null
   /** `thread.type` of a message-threads request (`create` | `continue`), else null. */
   thread: string | null
   system: string
@@ -329,14 +331,41 @@ const boundedHeader = (inbound: Headers, name: string): string | null => {
   return value === null || value === '' || value.length > MAX_CALLER_VALUE_CHARS ? null : value
 }
 
-/** `x-agw-route` and `x-agw-effort`: what the call is (the route id, the effort it asked for), beside who it is for. */
-const callOf = (inbound: Headers): { route: string | null; effort: string | null } => ({
-  route: boundedHeader(inbound, 'x-agw-route'),
-  effort: boundedHeader(inbound, 'x-agw-effort'),
+/** The paths a model answers in text, each with an effort control: a call there without one runs at the model's default. */
+const EFFORT_PATHS: ReadonlySet<string> = new Set([
+  MESSAGES_PATH,
+  '/openai/v1/chat/completions',
+  '/openai/v1/responses',
+])
+const EFFORT_VALUE = /^[a-z]{1,16}$/
+/** The call named no effort: the model's own default ran. */
+const DEFAULT_EFFORT = 'default'
+
+/**
+ * The effort in a request body, as each wire spells it: `output_config.effort` (Messages), `reasoning_effort` (chat
+ * completions), `reasoning.effort` (Responses); thinking switched off is `none`. Null when the body names none.
+ */
+function bodyEffort(parsed: Record<string, unknown> | null): string | null {
+  if (parsed === null) return null
+  const nested = (key: string): unknown => (isRecord(parsed[key]) ? parsed[key].effort : undefined)
+  for (const value of [nested('output_config'), parsed.reasoning_effort, nested('reasoning')]) {
+    if (typeof value === 'string' && EFFORT_VALUE.test(value)) return value
+  }
+  return isRecord(parsed.thinking) && parsed.thinking.type === 'disabled' ? 'none' : null
+}
+
+/**
+ * What the call is, beside who it is for: the route id (`x-agw-route`) and the effort it ran at. The body says what the
+ * model was told, so it wins over the caller's `x-agw-effort`; no caller can leave the effort of a text call unknown.
+ */
+const callOf = (x: Exchange): { route: string | null; effort: string | null } => ({
+  route: boundedHeader(x.inbound, 'x-agw-route'),
+  effort:
+    x.bodyEffort ?? boundedHeader(x.inbound, 'x-agw-effort') ?? (EFFORT_PATHS.has(x.path) ? DEFAULT_EFFORT : null),
 })
 
-const routeAttributes = (inbound: Headers): Attributes => {
-  const { route, effort } = callOf(inbound)
+const routeAttributes = (x: Exchange): Attributes => {
+  const { route, effort } = callOf(x)
   return {
     ...(route === null ? {} : { 'agw.gateway.route': route }),
     ...(effort === null ? {} : { 'agw.gateway.effort': effort }),
@@ -475,7 +504,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
     const lane = leadIssue === null ? laneOf(x.caller) : 'lead'
     const origin = originOf(x.inbound)
     const routeFallback = routeFallbackOf(x.inbound)
-    const call = callOf(x.inbound)
+    const call = callOf(x)
     const row: RecordRow = {
       source: 'gateway',
       source_id: x.requestId,
@@ -990,6 +1019,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       requestedModel: null,
       model: null,
       shape: { bytes: 0, maxTokens: null, streamed: false },
+      bodyEffort: null,
       thread: null,
       system,
       span,
@@ -1042,6 +1072,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
     x.requestedModel ??= modelFromPath(x.path)
     x.model ??= x.requestedModel
     x.session = boundedSession(sessionId(x.inbound, parsed))
+    x.bodyEffort = bodyEffort(parsed)
     x.shape = {
       bytes: bytes?.byteLength ?? 0,
       maxTokens: typeof parsed?.max_tokens === 'number' ? parsed.max_tokens : null,
@@ -1054,7 +1085,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       'agw.gateway.caller': x.caller,
       'agw.gateway.request_id': x.requestId,
       ...(isProbe(x) ? { 'agw.gateway.probe': true } : {}),
-      ...routeAttributes(x.inbound),
+      ...routeAttributes(x),
       ...(x.thread === null ? {} : { 'agw.gateway.thread': x.thread }),
       ...(x.session === null ? {} : { 'agw.gateway.session': x.session }),
       ...(x.model === null ? {} : { 'gen_ai.request.model': x.model }),
