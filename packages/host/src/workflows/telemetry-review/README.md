@@ -90,7 +90,7 @@ service list cannot be read the run ends `unavailable` with that cause, and the 
 
 ## The review
 
-One agent step, `review`, on `factory.telemetry` (a Sonnet agent at effort high, like `factory.plan`). Its tools: `hdx_tools`,
+One agent step, `review`, on `factory.telemetry` (the `EXPERT` tier's agent seat: Opus at effort low, like `factory.plan`). Its tools: `hdx_tools`,
 `hdx_guide` and `hdx_query` through the host's tool gate (prod only, read-only: it cannot change ClickStack, so an alert retune is
 a finding of type `alert` the factory files), and `read`, `glob`, `grep` over the request's `cwd` (`allowDirectories`). No shell, no
 edit, no network. The prompt fences the bundle and the open Issues as untrusted data under a per-call nonce and states `noGos`

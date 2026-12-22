@@ -29,6 +29,6 @@ echo '{"at":"2026-12-08T03:00:00Z","repos":[{"repo":"example-app","checkout":"/p
 
 ## Route
 
-`factory.throughput` (`packages/routes/src/table/factory.ts`): the `HARD` tier's agent seat at effort `high`.
+`factory.throughput` (`packages/routes/src/table/factory.ts`): the `EXPERT` tier's agent seat (Opus at effort `low`).
 
 No eval suite yet: one comes once a month of answers exists.

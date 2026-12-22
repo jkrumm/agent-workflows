@@ -46,7 +46,7 @@ may raise the tier (`--min`), never lower it:
 Both line counts (the 800-line and the 40-line rule) leave out a file deleted whole whose blob a file the range does not
 touch still holds (a byte copy).
 
-Seats (owner decision 2026-11-04): `standard` Sonnet medium, `deep` Sonnet with ONE verifier per `important` finding, at high until 2026-12-22 and at medium since
+Seats (owner decision 2026-11-04): `standard` Sonnet medium (Haiku at high since 2026-12-17), `deep` Sonnet with ONE verifier per `important` finding, at high until 2026-12-22 and at medium since
 (Sonnet 5.6 finds the same share of known bugs at low, medium and high in CodeRabbit's benchmark of 2026-12-21).
 `light` is Haiku at high effort: the trial from 2026-12-08, kept on its 7-day read on 2026-12-15 (docs/evals/2026-12-review-light-haiku.md).
 Opus high is not a tier; it stays an owner option for `deep` on the `sensitive` paths if Wave 11 shows Sonnet missing
