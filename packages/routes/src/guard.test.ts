@@ -295,6 +295,7 @@ const EFFORT_OVERRIDES: Record<string, string> = {
   'factory.plan': 'high',
   'factory.telemetry': 'high',
   'factory.throughput': 'high',
+  'hermes.brain': 'low',
 }
 type StepShape = { model: string; effort: string; rate: object; maxOutputTokens?: number; fallback: object | undefined }
 const shapeOf = (r: StepShape) => ({
