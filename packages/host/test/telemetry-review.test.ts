@@ -1046,7 +1046,11 @@ describe('a product with an upkeep plan', () => {
 
   test('a pattern that was there before the window is not new, and no route-day on a small service is no failed probe', async () => {
     const old = trend('2026-11-22T00:00:00.000Z', [0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0])
-    const world = { ...SMALL, services: [service(API, 70)], patterns: { [WEB]: [{ pattern: 'TypeError', trend: old }] } }
+    const world = {
+      ...SMALL,
+      services: [service(API, 70)],
+      patterns: { [WEB]: [{ pattern: 'TypeError', trend: old }] },
+    }
     for (const request of [weekly, probe]) {
       const bundle = await gather(request, { hdx: hdxFor(world).port, git: noGit, upkeep: true })
       expect(decide(bundle)).toMatchObject({ quiet: true })

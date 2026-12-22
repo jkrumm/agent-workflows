@@ -1134,7 +1134,8 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
       if (routes.ok) read.routeTime = parseRouteTimes(routes.data, routes.id)
     }
 
-    if (trafficFrom !== 'logs' && (request.trigger === 'probe' || request.bound)) await readRouteDays(read, request.bound ?? null)
+    if (trafficFrom !== 'logs' && (request.trigger === 'probe' || request.bound))
+      await readRouteDays(read, request.bound ?? null)
 
     // the alerts whose texts name the service: their history is the fires and the noise
     if (alertList?.ok) {
@@ -1224,7 +1225,9 @@ export function decide(bundle: Bundle): Decision {
     // A service over the traffic floor has spans of its `trafficFrom`: no route-day of 20 or more read back means the read
     // is wrong, or its traffic is spread too thin to judge. Neither shows the service is flat.
     const unread = bundle.services
-      .filter((s) => !s.patterns || (s.trafficFrom !== 'logs' && (!s.spans || (!isSmall(s) && s.spans.rows.length === 0))))
+      .filter(
+        (s) => !s.patterns || (s.trafficFrom !== 'logs' && (!s.spans || (!isSmall(s) && s.spans.rows.length === 0))),
+      )
       .map((s) => s.name)
     if (unread.length > 0) return { quiet: false, reason: `the probe reads of ${unread.join(', ')} are incomplete` }
     const above = bundle.services.filter(
