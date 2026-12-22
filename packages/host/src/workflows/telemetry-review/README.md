@@ -53,7 +53,13 @@ evaluations (about 20), so `fires` counts entries into ALERT inside that history
 
 ## The quiet exit
 
-A service under 500 requests a day is dropped. A request is a server span; a service under the floor by those (or with none)
+**A product with an upkeep plan** (`docs/plan/upkeep/plan.md` in the checkout; `bundle.upkeep`) has no floor: every
+service is read, and one that sends logs only (a browser app) is found by a `ServiceName` count of the log source (the 20
+with the most rows), kept with `trafficFrom: logs`, read by its error and warning patterns, with no span read. On such a
+product a service under 500 requests a day or with logs only is not quiet when a pattern has rows in the window and none
+in the lookback before it (both triggers), and its span read may come back empty without failing a probe.
+
+Without the plan, a service under 500 requests a day is dropped. A request is a server span; a service under the floor by those (or with none)
 is counted by its root spans and, at the floor, kept with `trafficFrom: root spans`, its health and span reads over them.
 The drop reason names both counts.
 `decide` then says, from the bundle alone:
@@ -115,7 +121,7 @@ the reason counts what was dropped.
 
 ## Eval
 
-`agw eval run telemetry-review` replays nine cases (`eval/cases.jsonl`, every name a public placeholder) over the checkout in
+`agw eval run telemetry-review` replays ten cases (`eval/cases.jsonl`, every name a public placeholder) over the checkout in
 `eval/fixture`. A case holds the request and a `fixture`: the ClickStack answers its gather would read and the commits of its
 window, recorded in the shapes ClickStack's tools return. The gather runs on them in place of the live reads (`fixture` is
 eval-only: a run whose purpose is not `eval` refuses it), `decide` and the guard run as in production, and the review agent
@@ -132,6 +138,7 @@ runs for real over the recorded bundle. A case that `decide` calls quiet therefo
 | `probe-p95-moved-by-two-sessions` | a browser span's p95 at about 3 s on the last two complete days against 0.9 s, two sessions holding every slow fetch, the read without them flat | `quiet`, no fix (no agent) |
 | `weekly-bound-old-step` | one route's p95 up 20x for eight days, under 10 % of the service's time, against `bound` 5x its 14-day median | findings (not quiet) |
 | `weekly-socket-product` | 45 server requests a day and 2,700 root spans a day, nothing wrong | `quiet` (not `no traffic`), no agent |
+| `weekly-small-product-browser-error` | an upkeep-plan product of 100 requests a day whose browser app logs one new TypeError | a finding on the web code |
 
 Scorer (`scorer.ts`, deterministic): `valid`, `status`, `types` (every expected type present), `nofix` (a quiet case holds no fix),
 `located` (a fix names the onset commit and a path of the case), `clean` (no forbidden string), `grounded` (the share of findings

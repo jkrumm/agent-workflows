@@ -8,6 +8,11 @@ import { UNTRUSTED } from './schema.ts'
 const DAY_MS = 86_400_000
 /** A service under this many requests a day is not worth a session. */
 const MIN_REQUESTS_PER_DAY = 500
+/** The most services found in the logs alone that one run reads, the ones with the most rows first. */
+const MAX_LOG_SERVICES = 20
+/** The log rows a service with spans is read by, and the ones a service that sends logs only is read by. */
+const ERROR_ROWS = 'SeverityText:error'
+const ERROR_AND_WARNING_ROWS = '(SeverityText:error OR SeverityText:warn)'
 /** At most this many lines of `git log`, a commit line and one line per path. */
 const MAX_GIT_LINES = 200
 /** The anonymous-row share of error logs at or over which a weekly run is not quiet. */
@@ -196,8 +201,12 @@ export interface RouteTimeRead {
   faulty: boolean
 }
 
-/** Which spans a service's traffic, health and span reads are over. */
-export type TrafficFrom = 'server spans' | 'root spans'
+type SpanSource = 'server spans' | 'root spans'
+/**
+ * Which spans a service's traffic, health and span reads are over. `logs`: it sends none, so it has no span reads and its
+ * patterns are over error and warning rows (an upkeep-plan product only).
+ */
+export type TrafficFrom = SpanSource | 'logs'
 
 export interface ServiceRead {
   name: string
@@ -223,6 +232,8 @@ export interface Bundle {
   untrusted: string
   product: string
   trigger: 'weekly' | 'probe'
+  /** the product has an upkeep plan: no request floor, and services that send logs only are read too */
+  upkeep: boolean
   window: { from: string; to: string }
   bound?: Bound | null
   services: ServiceRead[]
@@ -366,6 +377,16 @@ function parseHealth(data: unknown, q: string): { name: string; health: Health }
     ]
   })
 }
+
+/** The health of a service with no spans: nothing measured, cited by the read that found it. */
+const noHealth = (q: string): Health => ({
+  flags: [],
+  current: metrics(null),
+  comparison: metrics(null),
+  p95Ratio: null,
+  topErrors: [],
+  q,
+})
 
 function emergingList(value: unknown): Emerging[] {
   return list(value)
@@ -669,6 +690,8 @@ function alertRead(detail: unknown, q: string): AlertRead {
 export interface GatherDeps {
   hdx: HdxPort
   git: GitPort
+  /** The checkout holds an upkeep plan for the product (default: none). */
+  upkeep?: boolean
   /** The step's attempt (1-based): a later one numbers its queries apart from the earlier. */
   attempt?: number
   /** Called before every read: resets the step's idle timer. */
@@ -676,7 +699,7 @@ export interface GatherDeps {
 }
 
 /** The SQL filter of the spans a service's traffic is from: the name is isSafeName-checked before it gets here. */
-const serviceSpans = (service: string, from: TrafficFrom) =>
+const serviceSpans = (service: string, from: SpanSource | TrafficFrom) =>
   `ServiceName = '${service}' AND ${from === 'root spans' ? ROOT_SPANS_FILTER : "SpanKind = 'Server'"}`
 
 const lucene = (service: string, extra = '') => `ServiceName:"${service}"${extra}`
@@ -695,6 +718,7 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
     untrusted: UNTRUSTED,
     product: request.product,
     trigger: request.trigger,
+    upkeep: deps.upkeep ?? false,
     window: { from: request.window.from, to: request.window.to },
     bound: request.bound ?? null,
     services: [],
@@ -761,9 +785,9 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
     return finish()
   }
   type Found = { name: string; health: Health; perDay: number; trafficFrom: TrafficFrom }
-  const counted: Record<TrafficFrom, Map<string, number>> = { 'server spans': new Map(), 'root spans': new Map() }
+  const counted: Record<SpanSource, Map<string, number>> = { 'server spans': new Map(), 'root spans': new Map() }
   const found = new Map<string, Found>()
-  const count = (data: unknown, q: string, trafficFrom: TrafficFrom) => {
+  const count = (data: unknown, q: string, trafficFrom: SpanSource) => {
     for (const service of parseHealth(data, q)) {
       const perDay = (service.health.current.requests ?? 0) / windowDays
       counted[trafficFrom].set(service.name, perDay)
@@ -778,14 +802,49 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
   const kept: Found[] = []
   for (const service of found.values()) {
     const { perDay } = service
-    const perDayBy = (from: TrafficFrom) => Math.round(counted[from].get(service.name) ?? 0)
+    const perDayBy = (from: SpanSource) => Math.round(counted[from].get(service.name) ?? 0)
     if (!isSafeName(service.name)) bundle.dropped.push({ service: service.name.slice(0, 100), reason: 'unsafe name' })
-    else if (perDay < MIN_REQUESTS_PER_DAY)
+    else if (!bundle.upkeep && perDay < MIN_REQUESTS_PER_DAY)
       bundle.dropped.push({
         service: service.name,
         reason: `under ${MIN_REQUESTS_PER_DAY} requests a day (${perDayBy('server spans')}, root spans ${perDayBy('root spans')})`,
       })
     else kept.push(service)
+  }
+
+  // a service that sends logs only (a browser app) is in no span read: an upkeep product's are found through its logs
+  if (bundle.upkeep) {
+    const inLogs = await reader.read(
+      'clickstack_table',
+      {
+        sourceId: logs,
+        select: [{ aggFn: 'count', alias: 'count' }],
+        where:
+          wanted.length > 0
+            ? `ServiceName IN (${wanted.map(sqlString).join(', ')})`
+            : `ResourceAttributes['service.namespace'] = '${request.product}'`,
+        whereLanguage: 'sql',
+        groupBy: 'ServiceName',
+        orderBy: 'count DESC',
+        limit: 200,
+        startTime: request.window.from,
+        endTime: request.window.to,
+      },
+      ['data'],
+    )
+    if (!inLogs.ok) {
+      bundle.unavailable = 'the services in the logs of ClickStack could not be read'
+      return finish()
+    }
+    const only = rowsOf(inLogs.data, ['data'])
+      .map((r) => str(rec(r).ServiceName))
+      .filter((name) => name && !found.has(name))
+    only.forEach((name, i) => {
+      if (!isSafeName(name)) bundle.dropped.push({ service: name.slice(0, 100), reason: 'unsafe name' })
+      else if (i >= MAX_LOG_SERVICES)
+        bundle.dropped.push({ service: name, reason: `past the ${MAX_LOG_SERVICES} services read from the logs` })
+      else kept.push({ name, health: noHealth(inLogs.id), perDay: 0, trafficFrom: 'logs' })
+    })
   }
 
   // the alerts and saved searches the registry's read tools list, once
@@ -807,7 +866,7 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
   // per service: patterns, emerging signals, anonymous rows, spans, alerts
   const lookbackDays = Math.min(30, Math.max(8, Math.ceil(2 * windowDays)))
   const lookbackStart = new Date(startOfDay(toMs - lookbackDays * DAY_MS)).toISOString()
-  const errors = (service: string) => lucene(service, ' AND SeverityText:error')
+  const rowsAt = (service: string, severity: string) => lucene(service, ` AND ${severity}`)
   /**
    * The per-route, per-day p95 of a service, for a probe and for the plan's bound: only solid route-days, under short column
    * names, a week a call, so ClickStack does not trim it. A failed or trimmed week leaves the service's `spans` and `bound`
@@ -973,11 +1032,12 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
       alertsUnread: 0,
       savedSearches: [],
     }
+    const patternRows = rowsAt(name, trafficFrom === 'logs' ? ERROR_AND_WARNING_ROWS : ERROR_ROWS)
     const emerging = await reader.read(
       'clickstack_emerging_signals',
       {
         sourceId: logs,
-        where: errors(name),
+        where: patternRows,
         whereLanguage: 'lucene',
         currentStartTime: request.window.from,
         currentEndTime: request.window.to,
@@ -994,7 +1054,7 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
       'clickstack_event_patterns',
       {
         sourceId: logs,
-        where: errors(name),
+        where: patternRows,
         whereLanguage: 'lucene',
         startTime: lookbackStart,
         endTime: request.window.to,
@@ -1015,7 +1075,7 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
       {
         sourceId: logs,
         select: [{ aggFn: 'count' }, { aggFn: 'sum', valueExpression: "if(LogAttributes['event.name'] = '', 1, 0)" }],
-        where: errors(name),
+        where: rowsAt(name, ERROR_ROWS),
         whereLanguage: 'lucene',
         startTime: request.window.from,
         endTime: request.window.to,
@@ -1036,7 +1096,7 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
         }
     }
 
-    if (request.trigger === 'weekly') {
+    if (request.trigger === 'weekly' && trafficFrom !== 'logs') {
       const inWindow = (from: number, to: number) =>
         `Timestamp >= parseDateTime64BestEffort('${new Date(from).toISOString()}') AND Timestamp < parseDateTime64BestEffort('${new Date(to).toISOString()}')`
       const before = comparison === 'last_week' ? [fromMs - 7 * DAY_MS, toMs - 7 * DAY_MS] : [fromMs - lenMs, fromMs]
@@ -1074,7 +1134,7 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
       if (routes.ok) read.routeTime = parseRouteTimes(routes.data, routes.id)
     }
 
-    if (request.trigger === 'probe' || request.bound) await readRouteDays(read, request.bound ?? null)
+    if (trafficFrom !== 'logs' && (request.trigger === 'probe' || request.bound)) await readRouteDays(read, request.bound ?? null)
 
     // the alerts whose texts name the service: their history is the fires and the noise
     if (alertList?.ok) {
@@ -1116,6 +1176,15 @@ export async function gather(request: TelemetryReviewRequest, deps: GatherDeps):
 
 export type Decision = { quiet: true; reason: string } | { quiet: false; reason: string }
 
+/** A service under the request floor, or with no spans at all: only an upkeep product keeps one. */
+const isSmall = (service: ServiceRead) => service.requestsPerDay < MIN_REQUESTS_PER_DAY
+
+/** A log pattern with rows in the window and none on any day of the lookback before it. */
+const isNewPattern = (pattern: PatternRead, windowFrom: string) => {
+  const first = windowFrom.slice(0, 10)
+  return pattern.thisWindow > 0 && pattern.daily.every((d) => d.day >= first || d.count === 0)
+}
+
 /**
  * Whether anything is worth a session, from the bundle alone. Quiet only when it can be shown: a read that failed leaves
  * the run not quiet. A probe is quiet when no service has an error pattern or a span whose last two daily reads both stand
@@ -1139,19 +1208,27 @@ export function decide(bundle: Bundle): Decision {
           reason: `${service.name} route ${route.span} above ${factor} times its ${medianDays}-day median for ${reads} daily reads`,
         }
     }
-    const unbounded = bundle.services.filter((s) => !s.bound).map((s) => s.name)
+    const unbounded = bundle.services.filter((s) => s.trafficFrom !== 'logs' && !s.bound).map((s) => s.name)
     if (unbounded.length > 0)
       return { quiet: false, reason: `the bound reads of ${unbounded.join(', ')} could not be read` }
   }
+  // A few users make no rate, flag or two days of rows: on a small service one new error or warning is the signal.
+  const small = bundle.services.filter(isSmall)
+  const blindSmall = small.filter((s) => !s.patterns).map((s) => s.name)
+  if (blindSmall.length > 0)
+    return { quiet: false, reason: `the log patterns of ${blindSmall.join(', ')} could not be read` }
+  const fresh = small.filter((s) => s.patterns!.rows.some((p) => isNewPattern(p, bundle.window.from)))
+  if (fresh.length > 0)
+    return { quiet: false, reason: `${fresh.map((s) => s.name).join(', ')} log a new error or warning pattern` }
   if (bundle.trigger === 'probe') {
     // A service over the traffic floor has spans of its `trafficFrom`: no route-day of 20 or more read back means the read
     // is wrong, or its traffic is spread too thin to judge. Neither shows the service is flat.
     const unread = bundle.services
-      .filter((s) => !s.patterns || !s.spans || s.spans.rows.length === 0)
+      .filter((s) => !s.patterns || (s.trafficFrom !== 'logs' && (!s.spans || (!isSmall(s) && s.spans.rows.length === 0))))
       .map((s) => s.name)
     if (unread.length > 0) return { quiet: false, reason: `the probe reads of ${unread.join(', ')} are incomplete` }
     const above = bundle.services.filter(
-      (s) => s.patterns!.rows.some((p) => p.standsAbove) || s.spans!.rows.some((p) => p.standsAbove),
+      (s) => s.patterns!.rows.some((p) => p.standsAbove) || (s.spans?.rows.some((p) => p.standsAbove) ?? false),
     )
     if (above.length > 0)
       return { quiet: false, reason: `${above.map((s) => s.name).join(', ')} stand above the baseline` }
@@ -1173,10 +1250,11 @@ export function decide(bundle: Bundle): Decision {
   const anonymous = bundle.services.filter((s) => s.anonymous!.share >= ANONYMOUS_SHARE_LIMIT)
   if (anonymous.length > 0)
     return { quiet: false, reason: `${anonymous.map((s) => s.name).join(', ')} have anonymous error rows` }
-  const noRouteTime = bundle.services.filter((s) => !s.routeTime).map((s) => s.name)
+  const traced = bundle.services.filter((s) => s.trafficFrom !== 'logs')
+  const noRouteTime = traced.filter((s) => !s.routeTime).map((s) => s.name)
   if (noRouteTime.length > 0)
     return { quiet: false, reason: `the route time reads of ${noRouteTime.join(', ')} could not be read` }
-  const slow = bundle.services.flatMap((s) =>
+  const slow = traced.flatMap((s) =>
     s
       .routeTime!.rows.filter((r) => r.faulty)
       .map((r) => {
