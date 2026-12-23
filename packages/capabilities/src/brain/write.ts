@@ -1,3 +1,4 @@
+import { exec } from '@agent-workflows/eval'
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import {
@@ -122,40 +123,18 @@ interface Repo {
 /** All a caller-named checkout's processes inherit: none of the host's secrets, and no `GIT_*` that could point elsewhere. */
 const CHECKOUT_ENV = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR']
 
-/**
- * One process, argv only (never a shell); a non-zero exit, a spawn failure and a timeout are `ok: false`. In its own
- * process group: a deploy signals the host's group, and a child cut by that reads as a real failure.
- */
-async function exec(repo: Repo, file: string, args: string[], timeout: number): Promise<Exec> {
+/** One process, argv only (never a shell); a non-zero exit, a spawn failure and a timeout are `ok: false`. */
+async function run(repo: Repo, file: string, args: string[], timeoutMs: number): Promise<Exec> {
   try {
-    const proc = Bun.spawn([file, ...args], {
-      cwd: repo.root,
-      env: { ...repo.env, GIT_TERMINAL_PROMPT: '0' },
-      stdin: 'ignore',
-      stdout: 'pipe',
-      stderr: 'pipe',
-      maxBuffer: 32 * 1024 * 1024,
-      detached: true,
-    })
-    // The whole group: a grandchild (ssh under `git push`, a hook) would otherwise hold the pipes past the timeout.
-    const timer = setTimeout(() => process.kill(-proc.pid, 'SIGKILL'), timeout)
-    try {
-      const [stdout, stderr, code] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-      ])
-      const why = code === 0 ? '' : `${file} exited ${proc.signalCode ?? code}`
-      return { ok: code === 0, stdout, stderr: stderr || why }
-    } finally {
-      clearTimeout(timer)
-    }
+    const env = { ...repo.env, GIT_TERMINAL_PROMPT: '0' }
+    const { code, stdout, stderr } = await exec(file, args, { cwd: repo.root, env, inheritEnv: false, timeoutMs })
+    return { ok: code === 0, stdout, stderr: stderr || (code === 0 ? '' : `${file} exited ${code}`) }
   } catch (error) {
     return { ok: false, stdout: '', stderr: error instanceof Error ? error.message : String(error) }
   }
 }
 
-const git = (repo: Repo, args: string[]) => exec(repo, 'git', args, GIT_TIMEOUT_MS)
+const git = (repo: Repo, args: string[]) => run(repo, 'git', args, GIT_TIMEOUT_MS)
 
 async function gitOrThrow(repo: Repo, args: string[]): Promise<string> {
   const out = await git(repo, args)
@@ -376,7 +355,7 @@ async function writePage(abs: string, content: string): Promise<() => Promise<vo
 
 /** Gate 5: `.scripts/vault-lint.mjs --json` over the vault; a lint that does not answer `ok: true` refuses. */
 async function lintErrors(repo: Repo, node: string): Promise<string[] | null> {
-  const out = await exec(repo, node, ['.scripts/vault-lint.mjs', '--json'], LINT_TIMEOUT_MS)
+  const out = await run(repo, node, ['.scripts/vault-lint.mjs', '--json'], LINT_TIMEOUT_MS)
   let report: { ok?: unknown; errors?: unknown }
   try {
     report = JSON.parse(out.stdout) as typeof report

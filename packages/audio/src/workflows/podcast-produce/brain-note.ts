@@ -1,3 +1,4 @@
+import { exec } from '@agent-workflows/eval'
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -258,19 +259,8 @@ const GIT_TIMEOUT_MS = 2 * 60_000
 
 /** Runs one git command in `cwd` (argv, never a shell); `ok` is exit 0. */
 async function git(cwd: string, args: string[]): Promise<GitOutcome & { exitCode: number; stderr: string }> {
-  // Its own process group: a deploy signals the host's. No signal reaches it, so the timeout bounds it.
-  const proc = Bun.spawn(['git', ...args], { cwd, stdout: 'pipe', stderr: 'pipe', detached: true })
-  const timer = setTimeout(() => process.kill(-proc.pid, 'SIGKILL'), GIT_TIMEOUT_MS)
-  try {
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ])
-    return { ok: exitCode === 0, stdout, stderr, exitCode }
-  } finally {
-    clearTimeout(timer)
-  }
+  const { code, stdout, stderr } = await exec('git', args, { cwd, timeoutMs: GIT_TIMEOUT_MS })
+  return { ok: code === 0, stdout, stderr, exitCode: code }
 }
 
 /** Runs one git step; logs stderr on a non-zero exit. */

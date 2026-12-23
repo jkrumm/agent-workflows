@@ -2,6 +2,8 @@
 export interface ExecOptions {
   cwd?: string
   env?: Record<string, string | undefined>
+  /** `false`: `env` is the whole environment, not added to the parent's. */
+  inheritEnv?: boolean
   stdin?: string
   timeoutMs?: number
 }
@@ -14,26 +16,45 @@ export interface ExecResult {
 
 export type Exec = (cmd: string, args: string[], options?: ExecOptions) => Promise<ExecResult>
 
+/** How long after the group kill a call waits for the pipes: a holder outside the group must not hold the caller. */
+const DRAIN_GRACE_MS = 5_000
+
+/**
+ * Its own process group, since a deploy signals the host's; the timeout kills that group, grandchildren holding the
+ * pipes included.
+ */
 export const exec: Exec = async (cmd, args, options = {}) => {
-  // Its own process group: a deploy signals the host's, and the timeout kills a grandchild holding the pipes too.
   const proc = Bun.spawn([cmd, ...args], {
     cwd: options.cwd,
-    env: { ...process.env, ...options.env },
+    env: options.inheritEnv === false ? options.env : { ...process.env, ...options.env },
     stdin: options.stdin === undefined ? 'ignore' : new TextEncoder().encode(options.stdin),
     stdout: 'pipe',
     stderr: 'pipe',
     detached: true,
   })
-  const timer = options.timeoutMs ? setTimeout(() => process.kill(-proc.pid, 'SIGKILL'), options.timeoutMs) : undefined
+  const finished = Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]).then(
+    ([stdout, stderr, code]) => ({ code, stdout, stderr }),
+  )
+  const { timeoutMs } = options
+  if (!timeoutMs) return finished
+  const timers: ReturnType<typeof setTimeout>[] = []
+  const deadline = new Promise<ExecResult>((resolve) => {
+    timers.push(
+      setTimeout(() => {
+        try {
+          process.kill(-proc.pid, 'SIGKILL')
+        } catch {
+          // ESRCH: the group is already empty.
+        }
+        const late = { code: 124, stdout: '', stderr: `${cmd} timed out` }
+        timers.push(setTimeout(resolve, DRAIN_GRACE_MS, late))
+      }, timeoutMs),
+    )
+  })
   try {
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ])
-    return { code, stdout, stderr }
+    return await Promise.race([finished, deadline])
   } finally {
-    clearTimeout(timer)
+    for (const timer of timers) clearTimeout(timer)
   }
 }
 
