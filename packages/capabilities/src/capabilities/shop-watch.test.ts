@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir } from '@agent-workflows/testing/tmp'
 import type { Offer } from './shop-offers-parse.ts'
 import { geizhalsSearchUrl, idealoSearchUrl } from './shop-offers-parse.ts'
 import {
@@ -149,7 +149,7 @@ const WATCH = {
 const NTFY = { NTFY_URL: 'https://ntfy.example.com/', NTFY_TOKEN: 'token-1' }
 
 async function watchRig(options: { ntfyStatus?: number[]; env?: Record<string, string>; walled?: boolean } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'shop-watch-'))
+  const dir = tempDir('shop-watch-')
   writeFileSync(join(dir, 'watch.json'), JSON.stringify(WATCH))
   const sent: { url: string; headers: Record<string, string>; body: string }[] = []
   const statuses = options.ntfyStatus ?? [200]
@@ -310,7 +310,7 @@ describe('shop.watch', () => {
     const invalid = await failure(r.watch.call({}, r.options))
     expect(invalid.code).toBe('INVALID_INPUT')
     expect(invalid.message).toContain('watch.json')
-    const empty = mkdtempSync(join(tmpdir(), 'shop-watch-empty-'))
+    const empty = tempDir('shop-watch-empty-')
     const none = rig({ watch: { dir: empty } })
     const missing = await failure(none.watch.call({}, none.options))
     expect(missing.message).toContain('does not exist')

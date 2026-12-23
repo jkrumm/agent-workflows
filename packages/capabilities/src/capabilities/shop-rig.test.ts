@@ -1,8 +1,6 @@
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { fakeTransports } from '@agent-workflows/testing/transports'
 import { expect } from 'bun:test'
+import { tempDir } from '@agent-workflows/testing/tmp'
 import type { Usage } from '../context.ts'
 import { CapabilityCallError } from '../errors.ts'
 import { BrowserFailure, type BrowserRead } from '../web/browser.ts'
@@ -95,7 +93,7 @@ export function rig({ pages = {}, env = {}, directFetch, watch, browser = true, 
       }),
   }
   const time = clock()
-  const shopDir = dir ?? mkdtempSync(join(tmpdir(), 'shop-reads-'))
+  const shopDir = dir ?? tempDir('shop-reads-')
   const caps = createShopCapabilities({ transports: fakeTransports({}), env: {}, warn: () => {} }, web, {
     pace: time,
     dir: shopDir,

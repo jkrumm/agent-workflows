@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   alternateProductId,
@@ -17,6 +16,7 @@ import {
   parseMindfactoryProduct,
   parseMindfactorySearch,
 } from './shop-direct-parse.ts'
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { geizhalsSearchUrl, idealoSearchUrl } from './shop-offers-parse.ts'
 import {
   failure,
@@ -327,7 +327,7 @@ const NTFY = { NTFY_URL: 'https://ntfy.example.com/', NTFY_TOKEN: 'token-1' }
 
 describe('the watch reads the tech shops', () => {
   async function watchRig(entry: Record<string, unknown>, legacyState?: unknown) {
-    const dir = mkdtempSync(join(tmpdir(), 'shop-watch-direct-'))
+    const dir = tempDir('shop-watch-direct-')
     writeFileSync(join(dir, 'watch.json'), JSON.stringify({ products: [entry] }))
     if (legacyState) writeFileSync(join(dir, 'state.json'), JSON.stringify(legacyState))
     const alternateSearch = await fixture('alternate-search-cmk')

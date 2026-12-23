@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { CapabilityError } from '../errors.ts'
 import { createReadBudget, DEFAULT_DAILY_CAPS, parseDailyCaps, shopDataDir } from './shop-budget.ts'
 
-const scratch = () => mkdtempSync(join(tmpdir(), 'shop-budget-'))
+const scratch = () => tempDir('shop-budget-')
 const at = (iso: string) => new Date(iso).getTime()
 
 describe('the daily read budget', () => {

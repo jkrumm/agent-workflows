@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { FakeAgentHost } from '@agent-workflows/testing/agent-host'
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { createCheckWorkflows } from '../src/workflows/check/index.ts'
 import { bunExec, type Exec } from '../src/workflows/check/exec.ts'
 import { freshSchema, testRuntime } from '@agent-workflows/testing/pg'
@@ -14,7 +14,7 @@ const exec: Exec = {
   which: (command) => (command === 'factory' ? null : bunExec.which(command)),
 }
 const db = freshSchema('checkreal')
-const stateDir = mkdtempSync(join(tmpdir(), 'agw-check-state-'))
+const stateDir = tempDir('agw-check-state-')
 
 beforeAll(async () => {
   const rt = testRuntime({ schema: db.schema, workflows: [] })
@@ -26,7 +26,7 @@ afterAll(async () => {
 })
 
 function repo(makefile: string) {
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'agw-check-real-')))
+  const cwd = realpathSync(tempDir('agw-check-real-'))
   const git = Bun.spawnSync(['git', 'init', '--quiet'], { cwd })
   if (git.exitCode !== 0) throw new Error(`git init failed: ${git.stderr.toString()}`)
   writeFileSync(join(cwd, 'Makefile'), makefile)
@@ -78,7 +78,7 @@ test('a Makefile with only check-foo is not a contract: the agent takes over', a
 })
 
 test('a directory that is not a git work tree is refused', async () => {
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'agw-check-plain-')))
+  const cwd = realpathSync(tempDir('agw-check-plain-'))
   writeFileSync(join(cwd, 'Makefile'), 'check:\n\t@true\n')
   const result = await run({ cwd })
   expect(result).toMatchObject({ status: 'failed', error: { kind: 'invalid_input' } })
@@ -119,7 +119,7 @@ test('credentials of the host never reach make check or the make -p -q probe', a
   const saved = names.map((name) => [name, process.env[name]] as const)
   for (const name of names) process.env[name] = `leak-${name}`
   try {
-    const probeFile = join(realpathSync(mkdtempSync(join(tmpdir(), 'agw-probe-'))), 'probe-env')
+    const probeFile = join(realpathSync(tempDir('agw-probe-')), 'probe-env')
     // `:=` runs the $(shell …) while make reads the Makefile, i.e. during `make -p -q`, and again for `make check`
     const cwd = repo(
       `PROBED := $(shell env > ${probeFile})\ncheck:\n\t@env | grep leak- || true\n\t@echo "path-set=$$(test -n "$$PATH" && echo yes)"\n\t@exit 1\n`,
