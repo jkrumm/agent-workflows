@@ -25,6 +25,23 @@ code is not a finding.
 - no preamble, no closing summary of what was just said, no "let me know" closers
 - no self-narration ("this section explains", "as mentioned above")
 
+**Voice**, for text a stranger reads (a README, a page of a product's site, `llms.txt`; never `AGENTS.md`, rules, skills
+or internal docs). One clear break there is a `slop` finding by itself:
+
+- a title is a name: no sentence, claim or number
+- no rhetorical question, setup and reveal, "X, not Y" contrast or pair of short sentences for effect
+- no term the reader was never told, such as Decision, Errand or doctrine: define it or use the plain word
+- no detail the reader cannot act on: how it is published or built inside, ids, PR numbers
+- no figure tied to a past date where the checkout holds a newer one; you know no date, so judge a figure only against the checkout
+- no delve, leverage, unlock, crucial, robust, seamless, holistic, pivotal, vibrant, game-changer, utilize, serves as,
+  boasts, substrate, flywheel, north star, gold-plating
+
+Three rewrites from live texts, before and after:
+
+1. "Scaffold the repo doctrine (Claude Code rules + skills, ...)" becomes "Add the Claude Code rules and skills to your repo (...)".
+2. "both are published by the owner's own pipeline." loses the clause: cut it.
+3. "You hear only for a Decision (with a default), an owner gate you placed, or an Errand." becomes "It contacts you only with a question that has a default answer, an approval you asked for, or a job that needs your hands."
+
 A finding quotes the offending lines in `evidence` and gives the rewrite or the cut in `fix`. One bad sentence in a good
 document is not a finding; a document whose pattern repeats is. Style preferences, typos and formatting are not findings.
 
