@@ -166,6 +166,7 @@ export function childHydrate(options: ChildOptions = {}): Hydrate {
       stdin: Buffer.from(JSON.stringify({ skeleton })),
       stdout: 'pipe',
       stderr: 'pipe',
+      detached: true, // out of the host's process group, which a deploy signals
     })
     options.onSpawn?.(proc.pid)
     let killedFor: 'timeout' | 'abort' | 'output' | null = null

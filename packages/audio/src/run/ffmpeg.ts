@@ -23,6 +23,9 @@ const spawn = (cmd: string[], o: ProcessOptions) =>
     stderr: 'pipe',
     timeout: ffmpegTimeoutMs(o.inputBytes),
     killSignal: 'SIGKILL',
+    // Its own process group: a deploy signals the whole group of the process, and an ffmpeg that takes that signal
+    // exits 255, which the step would record as its own failure. The shutdown cuts it through `signal` instead.
+    detached: true,
   })
 
 /** Read stdout and stderr while writing `stdin`, so the output pipe never deadlocks. */

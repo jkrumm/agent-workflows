@@ -255,7 +255,7 @@ interface GitOutcome {
 
 /** Runs one git command in `cwd` (argv, never a shell); `ok` is exit 0. */
 async function git(cwd: string, args: string[]): Promise<GitOutcome & { exitCode: number; stderr: string }> {
-  const proc = Bun.spawn(['git', ...args], { cwd, stdout: 'pipe', stderr: 'pipe' })
+  const proc = Bun.spawn(['git', ...args], { cwd, stdout: 'pipe', stderr: 'pipe', detached: true })
   const [stdout, stderr, exitCode] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
