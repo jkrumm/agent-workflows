@@ -15,21 +15,26 @@ export interface ExecResult {
 export type Exec = (cmd: string, args: string[], options?: ExecOptions) => Promise<ExecResult>
 
 export const exec: Exec = async (cmd, args, options = {}) => {
+  // Its own process group: a deploy signals the host's, and the timeout kills a grandchild holding the pipes too.
   const proc = Bun.spawn([cmd, ...args], {
     cwd: options.cwd,
     env: { ...process.env, ...options.env },
     stdin: options.stdin === undefined ? 'ignore' : new TextEncoder().encode(options.stdin),
     stdout: 'pipe',
     stderr: 'pipe',
-    detached: true, // out of the host's process group, which a deploy signals
-    ...(options.timeoutMs ? { timeout: options.timeoutMs, killSignal: 'SIGKILL' as const } : {}),
+    detached: true,
   })
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ])
-  return { code, stdout, stderr }
+  const timer = options.timeoutMs ? setTimeout(() => process.kill(-proc.pid, 'SIGKILL'), options.timeoutMs) : undefined
+  try {
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ])
+    return { code, stdout, stderr }
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export const brief = (text: string, max = 400) => (text.length > max ? `${text.slice(0, max)}…` : text).trim()

@@ -134,17 +134,22 @@ async function exec(repo: Repo, file: string, args: string[], timeout: number): 
       stdin: 'ignore',
       stdout: 'pipe',
       stderr: 'pipe',
-      timeout,
       maxBuffer: 32 * 1024 * 1024,
       detached: true,
     })
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ])
-    const why = code === 0 ? '' : `${file} exited ${proc.signalCode ?? code}`
-    return { ok: code === 0, stdout, stderr: stderr || why }
+    // The whole group: a grandchild (ssh under `git push`, a hook) would otherwise hold the pipes past the timeout.
+    const timer = setTimeout(() => process.kill(-proc.pid, 'SIGKILL'), timeout)
+    try {
+      const [stdout, stderr, code] = await Promise.all([
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+        proc.exited,
+      ])
+      const why = code === 0 ? '' : `${file} exited ${proc.signalCode ?? code}`
+      return { ok: code === 0, stdout, stderr: stderr || why }
+    } finally {
+      clearTimeout(timer)
+    }
   } catch (error) {
     return { ok: false, stdout: '', stderr: error instanceof Error ? error.message : String(error) }
   }
