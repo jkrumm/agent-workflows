@@ -11,7 +11,7 @@ The fakes that more than one package's tests use, and the `bun test` preload. Pr
 | `/opencode`, `/opencode-bin` | the fake OpenCode server, and the same as a spawnable `opencode` stand-in |
 | `/pg` | the Postgres test support every database-backed suite shares: `PG_URL`, `freshSchema`, `testRuntime`, `inspector`, `captureLogger`, `silentLogger`, `until` |
 | `/platform` | `FakeUsage`, `testPlatform` (needs `AGW_TEST_PG_URL`) |
-| `/usage-migrations` | `usageMigrations`: where usage-tracker's migrations are, and why the suites that apply them skip (or fail, under `make usage`) |
+| `/usage-migrations` | `usageMigrations`: the vendored copy of usage-tracker's migrations (`fixtures/usage-migrations`), and why the suites that apply it skip (or fail, under `make usage`). `make usage` also checks the copy against the sibling checkout's `origin/master`; `bun packages/testing/src/usage-migrations.ts` copies it again |
 
 `src/preload.ts` (bunfig `[test] preload`) scales each test file's default timeout to the host load; `src/load-timeout.ts` is its logic.
 

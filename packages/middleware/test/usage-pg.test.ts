@@ -17,9 +17,9 @@ import { usageMigrations } from '@agent-workflows/testing/usage-migrations'
 import { captureLogger, freshSchema, inspector, PG_URL, testRuntime, until } from './support.ts'
 
 // The real `usage` schema in a scratch database: usage-tracker owns the DDL, so its migrations are applied as they are
-// (`usageMigrations` finds them). Creating a database needs an admin connection
+// (a vendored copy, `usageMigrations`). Creating a database needs an admin connection
 // (`USAGE_TEST_PG_URL`, as usage-tracker's own tests: `scripts/test-env.sh` sets it on its private cluster).
-// Either one absent skips the suite, with the reason in its name and on stderr.
+// Absent, it skips the suite, with the reason in its name and on stderr.
 
 const ADMIN_URL = process.env.USAGE_TEST_PG_URL
 const { dir: MIGRATIONS_DIR, skipReason } = usageMigrations()
