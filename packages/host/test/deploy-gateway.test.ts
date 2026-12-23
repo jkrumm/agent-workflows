@@ -847,7 +847,9 @@ describeZsh('deploy.sh: the gap probe never outlives its deploy', () => {
       stderr: 'ignore',
     })
     try {
-      expect(await until(() => t.launchctlLog().includes('bootstrap ') && pidsOf(script).length >= 2, 10_000)).toBe(true)
+      expect(await until(() => t.launchctlLog().includes('bootstrap ') && pidsOf(script).length >= 2, 10_000)).toBe(
+        true,
+      )
       proc.kill(signal)
       await proc.exited
       await until(() => pidsOf(script).length === 0, 5_000)
