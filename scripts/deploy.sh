@@ -146,13 +146,18 @@ runtime_changes() {  # $1 git dir, $2 from sha, $3 to sha
 # gets one `<epoch> <process> up|down` line per change; a process that was down when the probe began has no gap.
 PROBE_FILE=""
 PROBE_PID=""
+# The probe's own end, for a deploy no trap speaks for (SIGKILL): each round it asks whether the deploy that started it
+# still runs, and it never outlives this limit (a reused pid). A switch and its rollback at full waits is under 25 min.
+PROBE_LIMIT_SECS="${PROBE_LIMIT_SECS:-1800}"
 probe_start() {
   PROBE_FILE="$DATA_DIR/.gap.$$"
   : > "$PROBE_FILE" || { PROBE_FILE=""; return 0; }
   (
     typeset -A last
     local p code now
-    while :; do
+    local deadline=$(( EPOCHREALTIME + PROBE_LIMIT_SECS ))
+    # In a subshell $$ is still the deploy's pid.
+    while kill -0 $$ 2>/dev/null && (( EPOCHREALTIME < deadline )); do
       for p in host audio gateway; do
         code=$(curl -s -o /dev/null --max-time 1 -w '%{http_code}' "$(health_url "$p")" 2>/dev/null)
         if [[ -z "$code" || "$code" == 000 ]]; then now=down; else now=up; fi
@@ -795,6 +800,10 @@ main() {
   print $$ > "$LOCK/pid"
   mkdir -p -m 700 "$DATA_DIR/gateway"  # the gateway's ledger (SQLite)
   trap 'rm -rf "$LOCK"' EXIT
+  # zsh runs no EXIT trap for a signal it has no trap for: exit on these, so the lock goes and the probe stops.
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
 
   # --- the release: exported and installed beside the live one
   if [[ -z "${AGW_DEPLOY_SHA:-}" ]]; then
