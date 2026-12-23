@@ -11,9 +11,10 @@ The fakes that more than one package's tests use, and the `bun test` preload. Pr
 | `/opencode`, `/opencode-bin` | the fake OpenCode server, and the same as a spawnable `opencode` stand-in |
 | `/pg` | the Postgres test support every database-backed suite shares: `PG_URL`, `freshSchema`, `testRuntime`, `inspector`, `captureLogger`, `silentLogger`, `until` |
 | `/platform` | `FakeUsage`, `testPlatform` (needs `AGW_TEST_PG_URL`) |
+| `/tmp` | `tempDir(prefix)`: a directory under `TMPDIR` that the preload removes when the test file ends. Use it rather than a bare `mkdtempSync` |
 | `/usage-migrations` | `usageMigrations`: the vendored copy of usage-tracker's migrations (`fixtures/usage-migrations`), and why the suites that apply it skip (or fail, under `make usage`). `make usage` also checks the copy against the sibling checkout's `origin/master`; `bun packages/testing/src/usage-migrations.ts` copies it again |
 
-`src/preload.ts` (bunfig `[test] preload`) scales each test file's default timeout to the host load; `src/load-timeout.ts` is its logic.
+`src/preload.ts` (bunfig `[test] preload`) scales each test file's default timeout to the host load (`src/load-timeout.ts` is its logic) and removes the `tempDir` directories after each file.
 
 ## Stays in its package
 
