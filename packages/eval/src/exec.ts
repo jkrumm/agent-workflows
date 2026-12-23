@@ -21,6 +21,7 @@ export const exec: Exec = async (cmd, args, options = {}) => {
     stdin: options.stdin === undefined ? 'ignore' : new TextEncoder().encode(options.stdin),
     stdout: 'pipe',
     stderr: 'pipe',
+    detached: true, // out of the host's process group, which a deploy signals
     ...(options.timeoutMs ? { timeout: options.timeoutMs, killSignal: 'SIGKILL' as const } : {}),
   })
   const [stdout, stderr, code] = await Promise.all([

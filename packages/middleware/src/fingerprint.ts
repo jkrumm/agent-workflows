@@ -168,7 +168,7 @@ async function agentFiles(dir: string): Promise<[string, number, number][]> {
 // The probe is not a run: with the SDK on, each `--version` logged a row as environment dev.
 async function readOpencodeVersion(bin: string): Promise<string> {
   const env = { ...process.env, OTEL_SDK_DISABLED: 'true' }
-  const proc = Bun.spawn([bin, '--version'], { stdout: 'pipe', stderr: 'pipe', timeout: 15_000, env })
+  const proc = Bun.spawn([bin, '--version'], { stdout: 'pipe', stderr: 'pipe', timeout: 15_000, env, detached: true })
   const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
   const version = stdout.trim()
   if (code !== 0 || !version) throw new Error(`${bin} --version exited ${code} with "${version}"`)

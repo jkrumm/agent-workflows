@@ -27,7 +27,7 @@ export type Run = (argv: string[], env: Env, signal: AbortSignal) => Promise<num
 const run: Run = (argv, env, signal) =>
   new Promise((resolve, reject) => {
     const [command, ...args] = argv
-    const child = spawn(command!, args, { env, stdio: 'ignore', signal })
+    const child = spawn(command!, args, { env, stdio: 'ignore', signal, detached: true })
     child.once('error', reject)
     child.once('close', (code) => resolve(code ?? 1))
   })

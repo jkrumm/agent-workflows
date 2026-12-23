@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import {
@@ -123,16 +122,32 @@ interface Repo {
 /** All a caller-named checkout's processes inherit: none of the host's secrets, and no `GIT_*` that could point elsewhere. */
 const CHECKOUT_ENV = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR']
 
-/** One process, argv only (never a shell); a non-zero exit, a spawn failure and a timeout are `ok: false`. */
-function exec(repo: Repo, file: string, args: string[], timeout: number): Promise<Exec> {
-  return new Promise((done) => {
-    execFile(
-      file,
-      args,
-      { cwd: repo.root, timeout, maxBuffer: 32 * 1024 * 1024, env: { ...repo.env, GIT_TERMINAL_PROMPT: '0' } },
-      (error, stdout, stderr) => done({ ok: !error, stdout, stderr: stderr || error?.message || '' }),
-    )
-  })
+/**
+ * One process, argv only (never a shell); a non-zero exit, a spawn failure and a timeout are `ok: false`. In its own
+ * process group: a deploy signals the host's group, and a child cut by that reads as a real failure.
+ */
+async function exec(repo: Repo, file: string, args: string[], timeout: number): Promise<Exec> {
+  try {
+    const proc = Bun.spawn([file, ...args], {
+      cwd: repo.root,
+      env: { ...repo.env, GIT_TERMINAL_PROMPT: '0' },
+      stdin: 'ignore',
+      stdout: 'pipe',
+      stderr: 'pipe',
+      timeout,
+      maxBuffer: 32 * 1024 * 1024,
+      detached: true,
+    })
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ])
+    const why = code === 0 ? '' : `${file} exited ${proc.signalCode ?? code}`
+    return { ok: code === 0, stdout, stderr: stderr || why }
+  } catch (error) {
+    return { ok: false, stdout: '', stderr: error instanceof Error ? error.message : String(error) }
+  }
 }
 
 const git = (repo: Repo, args: string[]) => exec(repo, 'git', args, GIT_TIMEOUT_MS)
