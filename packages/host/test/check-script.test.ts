@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test'
-import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { expectDead } from './support/process.ts'
 
 // The agent path's idle watchdog: `agents/check/skills/run-step/run-step.sh`, a port of agent-gateway's run_step.
 const script = join(import.meta.dir, '../../../agents/check/skills/run-step/run-step.sh')
-const dir = realpathSync(mkdtempSync(join(tmpdir(), 'agw-runstep-')))
+const dir = realpathSync(tempDir('agw-runstep-'))
 
 async function runStep(idle: number, command: string, extra: { slot?: boolean; env?: Record<string, string> } = {}) {
   const proc = Bun.spawn(['sh', script, dir, String(idle), command, ...(extra.slot ? ['slot'] : [])], {
@@ -57,7 +57,7 @@ describe('run-step.sh', () => {
   describe('the factory test slot', () => {
     /** A `factory` on PATH that records its arguments and either runs the command after `--` or reports no slot. */
     function fakeFactory(behaviour: 'grant' | 'busy') {
-      const bin = realpathSync(mkdtempSync(join(tmpdir(), 'agw-factory-')))
+      const bin = realpathSync(tempDir('agw-factory-'))
       const log = join(bin, 'calls.log')
       const body =
         behaviour === 'grant'
@@ -99,7 +99,7 @@ describe('run-step.sh', () => {
     })
 
     test('the wait for a slot is silent and does not count against the idle window', async () => {
-      const bin = realpathSync(mkdtempSync(join(tmpdir(), 'agw-factory-')))
+      const bin = realpathSync(tempDir('agw-factory-'))
       writeFileSync(join(bin, 'factory'), '#!/bin/sh\nsleep 3\nshift 4; shift; exec "$@"\n')
       chmodSync(join(bin, 'factory'), 0o755)
       const waited = await runStep(1, 'echo started', {

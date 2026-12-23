@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { commandEnv } from '../src/workflows/check/env.ts'
 import { bunExec, createBunExec, drainStream } from '../src/workflows/check/exec.ts'
 import { expectDead, isAlive } from './support/process.ts'
 
-const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'agw-exec-')))
+const cwd = realpathSync(tempDir('agw-exec-'))
 const sh = (script: string) => ['sh', '-c', script]
 
 describe('bunExec', () => {
@@ -166,7 +166,7 @@ describe('make recursion state', () => {
   })
 
   test('a make under a host that is itself inside make runs top-level', async () => {
-    const makefile = join(mkdtempSync(join(tmpdir(), 'agw-make-')), 'Makefile')
+    const makefile = join(tempDir('agw-make-'), 'Makefile')
     writeFileSync(makefile, 'check:\n\t@echo "level=[$(MAKELEVEL)] flags=[$(MAKEFLAGS)]"\n')
     const result = await createBunExec({ env: inherited }).run({ argv: ['make', '-f', makefile, 'check'], cwd })
     expect(result.output).not.toContain('Entering directory')
@@ -177,7 +177,7 @@ describe('make recursion state', () => {
 })
 
 describe('orphans of a crashed host', () => {
-  const groupFile = () => join(mkdtempSync(join(tmpdir(), 'agw-groups-')), 'check', 'run_step.group')
+  const groupFile = () => join(tempDir('agw-groups-'), 'check', 'run_step.group')
   const startOf = (pid: number) =>
     Bun.spawnSync(['ps', '-o', 'lstart=', '-p', String(pid)])
       .stdout.toString()

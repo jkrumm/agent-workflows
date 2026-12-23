@@ -1,6 +1,4 @@
-import { mkdtempSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import {
@@ -20,6 +18,7 @@ import {
   deliveryByDate,
   parseIdealoShopName,
 } from './shop-offers-parse.ts'
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { createShopNames, NAME_TTL_MS } from './shop-names.ts'
 import { readSource } from './shop-offers.ts'
 import { parseItem } from './shop-parse.ts'
@@ -609,7 +608,7 @@ const sidsOf = (html: string) => [...new Set([...html.matchAll(/relocate\?[^"]*?
 
 describe('idealo shop names', () => {
   test('puts at the same time all stay kept', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'shop-names-'))
+    const dir = tempDir('shop-names-')
     const names = createShopNames({ dir, now: () => 1_000 })
     await Promise.all(['1', '2', '3'].map((sid) => names.put(sid, `shop-${sid}.de`)))
     expect(await Promise.all(['1', '2', '3'].map((sid) => names.get(sid)))).toEqual([

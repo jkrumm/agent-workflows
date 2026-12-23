@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FakeAgentHost } from '@agent-workflows/testing/agent-host'
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { createCheckWorkflows } from '../src/workflows/check/index.ts'
 import type { Exec, ExecRequest, ExecResult } from '../src/workflows/check/exec.ts'
 import { makeDatabaseHasCheckTarget } from '../src/workflows/check/make.ts'
@@ -70,7 +71,7 @@ function fakeExec(
 }
 
 function repo(makefile = true) {
-  const cwd = mkdtempSync(join(tmpdir(), 'agw-check-'))
+  const cwd = tempDir('agw-check-')
   if (makefile) writeFileSync(join(cwd, 'Makefile'), 'check:\n\t@true\n')
   return cwd
 }

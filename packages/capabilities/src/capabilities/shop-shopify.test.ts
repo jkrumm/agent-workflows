@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { failure, rig } from './shop-rig.test.ts'
 import {
   capacityOf,
@@ -364,7 +364,7 @@ const NTFY = { NTFY_URL: 'https://ntfy.example.com/', NTFY_TOKEN: 'token-1' }
 
 describe('the watch reads Shopify stores', () => {
   async function watchRig(list: unknown, extra: Record<string, () => Response> = {}) {
-    const dir = mkdtempSync(join(tmpdir(), 'shop-watch-shopify-'))
+    const dir = tempDir('shop-watch-shopify-')
     writeFileSync(join(dir, 'watch.json'), JSON.stringify(list))
     const suggest = await fixture('shopify-suggest-cmk')
     const product = await fixture('shopify-product-cmk')

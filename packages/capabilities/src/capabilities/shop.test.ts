@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { resolveRoute } from '@agent-workflows/routes'
+import { tempDir } from '@agent-workflows/testing/tmp'
 import type { Usage } from '../context.ts'
 import { CapabilityCallError, fail } from '../errors.ts'
 import { fakeTransports } from '@agent-workflows/testing/transports'
@@ -109,7 +109,7 @@ function rig({ shopRoutes = {}, anthropic, vision, browser }: Rig = {}) {
   })
   const caps = createShopCapabilities({ transports, env: IU, warn: () => {} }, net.deps, {
     pace: time.pace,
-    dir: mkdtempSync(join(tmpdir(), 'shop-reads-')),
+    dir: tempDir('shop-reads-'),
   })
   const [imageRead, search, item, find] = caps
   const usage: Usage[] = []
@@ -503,7 +503,7 @@ describe('shop.search', () => {
     }
     const caps = createShopCapabilities({ transports: r.transports, env: IU }, net.deps, {
       pace: r.time.pace,
-      dir: mkdtempSync(join(tmpdir(), 'shop-reads-')),
+      dir: tempDir('shop-reads-'),
     })
     await caps[1].call({ query: 'a' }, r.options)
     const headers = seen[0]!.headers as Record<string, string>
@@ -594,7 +594,7 @@ describe('image.read', () => {
   })
 
   test('a file on the host: absolute path, judged on its bytes', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'image-read-'))
+    const dir = tempDir('image-read-')
     writeFileSync(join(dir, 'a.jpg'), JPEG)
     writeFileSync(join(dir, 'b.jpg'), 'not an image at all')
     const r = rig()
