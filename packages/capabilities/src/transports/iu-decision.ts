@@ -7,7 +7,12 @@ import type { DecisionAnswer, DecisionPort, DecisionRequest, DecisionResult, OnU
 // The wire is `POST <origin>/decisions/v1/systemone`, as the official TypeSafe SDK sends it (checked
 // against `@ai-sdk/typesafe-ai` 3.0.17). A boolean question is `noul` on the wire. One POST and a
 // small response, so this calls the API directly instead of taking `ai` and the provider package.
-const usageSchema = z.object({ input_tokens: z.number().nullish(), output_tokens: z.number().nullish() })
+const usageSchema = z.object({
+  input_tokens: z.number().nullish(),
+  output_tokens: z.number().nullish(),
+  // The USD billed; only some of the vendors behind this wire report it.
+  cost: z.number().nullish(),
+})
 const responseSchema = z.object({
   model: z.string().nullish(),
   answers: z.record(
@@ -29,7 +34,7 @@ function reportUsage(usage: z.output<typeof usageSchema>, model: string, onUsage
   onUsage?.({
     model,
     tokens: { input: usage.input_tokens ?? 0, output: usage.output_tokens ?? 0, cacheRead: 0, reasoning: 0 },
-    cost: null,
+    cost: usage.cost ?? null,
   })
 }
 

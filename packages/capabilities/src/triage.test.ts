@@ -292,6 +292,12 @@ describe('decide', () => {
     expect(out.latencyMs).toBeGreaterThanOrEqual(0)
   })
 
+  test('a cost the provider reports wins over the rate', async () => {
+    iu.on('decide', () => Response.json({ ...WIRE, usage: { ...WIRE.usage, cost: 0.0000021 } }))
+    expect((await decide()).usage.costUsd).toBe(0.0000021)
+    expect(usages.at(-1)).toMatchObject({ cost: 0.0000021, costSource: 'provider' })
+  })
+
   test('cancelling ends a call that is waiting on a slow provider', async () => {
     const arrived = Promise.withResolvers<void>()
     iu.on('decide', () => {

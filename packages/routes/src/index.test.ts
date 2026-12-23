@@ -581,7 +581,7 @@ describe('fallback', () => {
     }
   })
 
-  // Owner direction (2026-10-29): no region-pinned ids, nothing via Requesty. A route is proven by its response header,
+  // Owner direction (2026-10-29): no region-pinned ids, nothing via Requesty (`decide` is the one exception, 2026-12-23). A route is proven by its response header,
   // not its id; the ids below are the ones the endpoint's header named Requesty (probed 2026-10-29).
   test('no route or fallback anywhere in the table is region-pinned', () => {
     for (const id of routeIds()) {
@@ -590,7 +590,7 @@ describe('fallback', () => {
     }
   })
 
-  // The Requesty check covers the cheap seat and its fallback; no route runs a Requesty model any more. It runs on Claude and falls back to a GPT model.
+  // The Requesty check covers the cheap seat and its fallback; `decide` is the one route on Requesty. The cheap seat runs on Claude and falls back to a GPT model.
   test('the cheap seat and its fallback name no Requesty model', () => {
     const requesty = /^(eu\/)?deepseek-v4\.1-flash|^DeepSeek-V4|^pplx-decider|^kimi-k3|^kimi-k2\.7/i
     for (const id of ['cheap.title'] as const) {

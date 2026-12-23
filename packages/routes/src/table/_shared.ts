@@ -23,7 +23,8 @@ const TERRA_RATE = {
 // (1.25x input, the 30-minute write rate of every GPT-5.6 and later model: developers.openai.com/api/docs/guides/prompt-caching,
 // 2026-12-18; a call that marks a cache breakpoint writes).
 const LUNA_RATE = { inputPerM: 0.1, outputPerM: 0.5, cacheReadPerM: 0.01, cacheWritePerM: 0.125 }
-// The UE price list in the gateway's decision.ts, input only ($0.042/M, output $0).
+// TypeSafe's list price for Jev 1.16, input only ($0.042/M, output $0). A promotion halves it until 2026-12-31; the wire
+// reports the cost billed and that wins, so this prices only an answer without one.
 const DECISION_RATE = { inputPerM: 0.042, outputPerM: 0 }
 
 // ---- The GPT stack (owner direction 2026-10-30), by how much thinking the role needs. These are not tiers: each is the
@@ -86,14 +87,13 @@ export const HARD = {
 export const EXPERT = {
   agent: { ...OPUS, effort: 'low', fallback: agentFallback(TERRA_MEDIUM) },
 } as const
-// The IU decision API. Gateway: DEFAULT_DECISION_MODEL = pplx-decider-v1-27b, which IU serves through its "Requesty
-// decision compatibility API" (response header x-middleware-forwarded-server, probed 2026-10-29). Owner direction:
-// nothing routes via Requesty and no region is pinned, so this is `decision-1` (Microsoft; header "Global Sink Sweden
-// Decisions API", probed 2026-10-29: 200, the same `microsoft-decision-1` model the region-pinned twin serves from the
-// "GDPR Sink"): same wire and request shape, same 60k-character cap.
-/** The IU decision API: `decision-1` (Microsoft), input-priced, no effort, no limit. The one tier with no fallback and no `.agent`, by design: the decision API has no second vendor and is no agent step. */
+// The IU decision API. `jev-1.16.0` (TypeSafe) replaced `decision-1` (Microsoft) on 2026-12-23: on the paper inbox it no
+// longer takes private bills for business costs (docs/evals/2026-12-23-decide-jev.md). IU serves it only through its
+// "Requesty decision compatibility API" (header x-middleware-forwarded-server): the owner's one exception to "nothing
+// routes via Requesty" (2026-12-23). Same wire, request shape and 60k-character cap.
+/** The IU decision API: `jev-1.16.0` (TypeSafe), input-priced, no effort, no limit. The one tier with no fallback and no `.agent`, by design: another decision model calibrates its confidences differently, and callers threshold on them; it is no agent step. */
 export const DECIDE = {
-  call: { model: 'decision-1', rate: DECISION_RATE },
+  call: { model: 'jev-1.16.0', rate: DECISION_RATE },
 } as const
 
 // ---- Cross-lab seats: named constants, not tiers. They stay off Claude on purpose: a reviewer of Claude-written output sits on
