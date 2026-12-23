@@ -26,7 +26,7 @@ code is not a finding.
 - no self-narration ("this section explains", "as mentioned above")
 
 **Voice**, for text a stranger reads (a README, a page of a product's site, `llms.txt`; never `AGENTS.md`, rules, skills
-or internal docs). One clear break there is a `slop` finding by itself:
+or internal docs). One clear break there is a `slop` finding by itself, overriding the one-sentence rule below:
 
 - a title is a name: no sentence, claim or number
 - no rhetorical question, setup and reveal, "X, not Y" contrast or pair of short sentences for effect

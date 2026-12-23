@@ -50,7 +50,7 @@ back to Terra low); the model lives only in the tier. Reading several files and 
 `.git`; `.js` because the repo's `tsc` skips it). It costs model calls: `--yes` confirms the spend.
 
 - **Plants.** Five stale documents, each a line that is false against a named code line, of five kinds: a wrong default
-  (the port), a wrong count (retries), a flag the CLI does not parse, a removed module, a renamed function. Three
+  (the port), a wrong count (retries), a flag the CLI does not parse, a removed module, a renamed function. Four
   filler documents (empty marketing, throat-clearing, a restated heading, a contrast slogan on a product page at
   `docs/site/index.md`). Controls: three stale candidates whose every
   claim is true, two of them also listed as slop candidates and tight.
