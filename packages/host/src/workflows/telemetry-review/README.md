@@ -53,7 +53,7 @@ evaluations (about 20), so `fires` counts entries into ALERT inside that history
 
 ## The quiet exit
 
-**A product with an upkeep plan** (`docs/plan/upkeep/plan.md` in the checkout; `bundle.upkeep`) has no floor: every
+**A product with an upkeep plan** (the product's upkeep plan in its checkout; `bundle.upkeep`) has no floor: every
 service is read, and one that sends logs only (a browser app) is found by a `ServiceName` count of the log source (the 20
 with the most rows), kept with `trafficFrom: logs`, read by its error and warning patterns, with no span read. On such a
 product a service under 500 requests a day or with logs only is not quiet when a pattern has rows in the window and none
