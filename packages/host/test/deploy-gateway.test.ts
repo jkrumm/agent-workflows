@@ -854,6 +854,8 @@ describeZsh('deploy.sh: the gap probe never outlives its deploy', () => {
       await proc.exited
       await until(() => pidsOf(script).length === 0, 5_000)
       expect(pidsOf(script)).toEqual([])
+      // A trapped signal cleaned up too; SIGKILL runs none and leaves the lock for the next deploy to take.
+      expect(existsSync(join(t.aw, 'data', 'deploy.lock'))).toBe(signal === 'SIGKILL')
     } finally {
       proc.kill('SIGKILL')
       for (const pid of pidsOf(script)) process.kill(pid, 'SIGKILL')

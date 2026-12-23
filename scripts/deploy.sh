@@ -175,6 +175,9 @@ probe_stop() {
   return 0
 }
 
+# What a deploy drops however it ends (SIGKILL aside, which the probe notices itself).
+release_deploy() { probe_stop; rm -rf "$LOCK"; }
+
 # Stops the probe and prints `gap host 7.4s audio 7.1s ...` for each process that was up, refused and answered again.
 probe_report() {  # $1 sha
   [[ -n "$PROBE_FILE" && -f "$PROBE_FILE" ]] || return 0
@@ -799,11 +802,11 @@ main() {
   fi
   print $$ > "$LOCK/pid"
   mkdir -p -m 700 "$DATA_DIR/gateway"  # the gateway's ledger (SQLite)
-  trap 'rm -rf "$LOCK"' EXIT
-  # zsh runs no EXIT trap for a signal it has no trap for: exit on these, so the lock goes and the probe stops.
-  trap 'exit 129' HUP
-  trap 'exit 130' INT
-  trap 'exit 143' TERM
+  trap release_deploy EXIT
+  # A signal skips the EXIT trap (untrapped, or an exit from a function below main): each one cleans up itself.
+  trap 'release_deploy; exit 129' HUP
+  trap 'release_deploy; exit 130' INT
+  trap 'release_deploy; exit 143' TERM
 
   # --- the release: exported and installed beside the live one
   if [[ -z "${AGW_DEPLOY_SHA:-}" ]]; then
@@ -871,7 +874,6 @@ main() {
   log "deploying ${sha[1,12]} (live: ${old:-none}), stopping ${PROCESSES[*]}"
   T0=$EPOCHREALTIME
   probe_start
-  trap 'probe_stop; rm -rf "$LOCK"' EXIT
   if ! stop_all "$unload_secs"; then
     restore_unloaded "$old"
     die "a process is still loaded ${unload_secs}s after bootout (ExitTimeOut + 10); not bootstrapping over it. It may still be shutting down: retry the deploy. deployed-sha unchanged."
