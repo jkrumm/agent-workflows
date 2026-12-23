@@ -829,38 +829,41 @@ describeZsh('deploy.sh: the gap report', () => {
 })
 
 describeZsh('deploy.sh: the gap probe never outlives its deploy', () => {
-  test.each(['SIGKILL', 'SIGTERM', 'SIGHUP'] as const)('%s mid-switch leaves no probe behind', async (signal) => {
-    const t = liveThenNew('v1', 'v2')
-    // A copy of the script, so its command line is this test's own.
-    const script = join(t.home, 'deploy.sh')
-    cpSync(join(ROOT, 'scripts', 'deploy.sh'), script)
-    t.markDown(7791) // the deploy stays in its health wait, the probe running
-    const proc = Bun.spawn([ZSH, script], {
-      env: {
-        PATH: process.env.PATH ?? '',
-        HOME: t.home,
-        AGW_DEPLOY_SHA: NEW,
-        AGW_DEPLOY_REEXEC: '1',
-        HEALTH_WAIT_SECS: '20',
-      },
-      stdout: 'ignore',
-      stderr: 'ignore',
-    })
-    try {
-      expect(await until(() => t.launchctlLog().includes('bootstrap ') && pidsOf(script).length >= 2, 10_000)).toBe(
-        true,
-      )
-      proc.kill(signal)
-      await proc.exited
-      await until(() => pidsOf(script).length === 0, 5_000)
-      expect(pidsOf(script)).toEqual([])
-      // A trapped signal cleaned up too; SIGKILL runs none and leaves the lock for the next deploy to take.
-      expect(existsSync(join(t.aw, 'data', 'deploy.lock'))).toBe(signal === 'SIGKILL')
-    } finally {
-      proc.kill('SIGKILL')
-      for (const pid of pidsOf(script)) process.kill(pid, 'SIGKILL')
-    }
-  })
+  test.each(['SIGKILL', 'SIGTERM', 'SIGHUP', 'SIGINT'] as const)(
+    '%s mid-switch leaves no probe behind',
+    async (signal) => {
+      const t = liveThenNew('v1', 'v2')
+      // A copy of the script, so its command line is this test's own.
+      const script = join(t.home, 'deploy.sh')
+      cpSync(join(ROOT, 'scripts', 'deploy.sh'), script)
+      t.markDown(7791) // the deploy stays in its health wait, the probe running
+      const proc = Bun.spawn([ZSH, script], {
+        env: {
+          PATH: process.env.PATH ?? '',
+          HOME: t.home,
+          AGW_DEPLOY_SHA: NEW,
+          AGW_DEPLOY_REEXEC: '1',
+          HEALTH_WAIT_SECS: '20',
+        },
+        stdout: 'ignore',
+        stderr: 'ignore',
+      })
+      try {
+        expect(await until(() => t.launchctlLog().includes('bootstrap ') && pidsOf(script).length >= 2, 10_000)).toBe(
+          true,
+        )
+        proc.kill(signal)
+        await proc.exited
+        await until(() => pidsOf(script).length === 0, 5_000)
+        expect(pidsOf(script)).toEqual([])
+        // A trapped signal cleaned up too; SIGKILL runs none and leaves the lock for the next deploy to take.
+        expect(existsSync(join(t.aw, 'data', 'deploy.lock'))).toBe(signal === 'SIGKILL')
+      } finally {
+        proc.kill('SIGKILL')
+        for (const pid of pidsOf(script)) process.kill(pid, 'SIGKILL')
+      }
+    },
+  )
 
   test('a probe ends at its hard limit while its deploy still runs', () => {
     const t = setup()
