@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { HostWorkflow } from '@agent-workflows/host'
 import { caught, hasFfmpeg, toneFile } from '../../../test/support.ts'
@@ -8,7 +8,7 @@ import { createVoiceLibrary } from '../../voices/library.ts'
 import { createVoiceWorkflows } from './index.ts'
 import module from './module.ts'
 
-const dir = mkdtempSync(join(tmpdir(), 'agw-voices-wf-'))
+const dir = tempDir('agw-voices-wf-')
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 const stateDir = join(dir, 'state')

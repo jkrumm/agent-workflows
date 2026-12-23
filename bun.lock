@@ -72,6 +72,9 @@
       "dependencies": {
         "zod": "4.6.7",
       },
+      "devDependencies": {
+        "@agent-workflows/testing": "workspace:*",
+      },
     },
     "packages/gateway": {
       "name": "@agent-workflows/gateway",
@@ -125,6 +128,9 @@
     "packages/hyperdx": {
       "name": "@agent-workflows/hyperdx",
       "version": "0.0.0",
+      "devDependencies": {
+        "@agent-workflows/testing": "workspace:*",
+      },
     },
     "packages/limits": {
       "name": "@agent-workflows/limits",
@@ -178,6 +184,9 @@
       "version": "0.0.0",
       "dependencies": {
         "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@agent-workflows/testing": "workspace:*",
       },
     },
     "packages/runtime": {

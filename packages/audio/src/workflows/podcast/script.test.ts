@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { describe, expect, spyOn, test } from 'bun:test'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ResolvedRoute } from '../../../../routes/src/index.ts'
 import { lintNotes, lintSegments } from './lint.ts'
@@ -772,7 +772,7 @@ describe('metadata parsing', () => {
 
 describe('house texts', () => {
   test('loadShowBible reads a file, and resolves to "" with a warning when it is missing', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'podcast-show-bible-test-'))
+    const dir = tempDir('podcast-show-bible-test-')
     const path = join(dir, 'show-bible.md')
     writeFileSync(path, 'House style rules.')
     expect(await loadShowBible(path)).toBe('House style rules.')
@@ -786,14 +786,14 @@ describe('house texts', () => {
   })
 
   test('loadVoiceGuide reads a file', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'podcast-voice-test-'))
+    const dir = tempDir('podcast-voice-test-')
     const path = join(dir, 'voice.md')
     writeFileSync(path, 'Verdict first.')
     expect(await loadVoiceGuide(path)).toBe('Verdict first.')
   })
 
   test('a missing voice guide resolves to "" and warns once per path', async () => {
-    const path = join(mkdtempSync(join(tmpdir(), 'podcast-voice-missing-')), 'voice.md')
+    const path = join(tempDir('podcast-voice-missing-'), 'voice.md')
     const warn = spyOn(log, 'warn').mockImplementation(() => {})
     try {
       expect(await loadVoiceGuide(path)).toBe('')
@@ -805,7 +805,7 @@ describe('house texts', () => {
   })
 
   test('a non-ENOENT read error is logged as unreadable with its code, once per path', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'podcast-voice-dir-'))
+    const dir = tempDir('podcast-voice-dir-')
     const warn = spyOn(log, 'warn').mockImplementation(() => {})
     try {
       expect(await loadVoiceGuide(dir)).toBe('')

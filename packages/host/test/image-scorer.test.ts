@@ -1,13 +1,13 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { casesPath, PlainCase, readCases, writeCases } from '@agent-workflows/eval'
 import { pngFixture } from '@agent-workflows/testing/image-server'
 import { ImageInput, type ImageInputValue, type ImageOutputValue } from '../src/workflows/image/schema.ts'
 import { imageScorer } from '../src/workflows/image/scorer.ts'
 
-const root = mkdtempSync(join(tmpdir(), 'agw-image-scorer-'))
+const root = tempDir('agw-image-scorer-')
 const dir = join(root, 'run')
 const ctx = { source: 'regression' as const, signal: new AbortController().signal }
 

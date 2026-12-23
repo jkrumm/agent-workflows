@@ -1,6 +1,7 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { BALANCE_MARKER, isBalanceFailure } from '@agent-workflows/routes'
 import type { AgentResult, Attribution, Json } from '@agent-workflows/runtime'
@@ -177,7 +178,7 @@ function print(title: string, seen: readonly Seen[]) {
 describe.skipIf(!live)('live: the pinned build on the gateway (a loopback stand-in, no LLM)', () => {
   const seen: Seen[] = []
   let answer: (leg: 'anthropic' | 'responses', r: Seen) => Response = () => new Response(null, { status: 500 })
-  const stateDir = mkdtempSync(join(tmpdir(), 'och-live-gw-'))
+  const stateDir = tempDir('och-live-gw-')
   const gateway = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,

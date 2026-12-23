@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Usage } from '../context.ts'
 import { classOf, loadClasses } from './classes.ts'
@@ -9,7 +9,7 @@ import { linksOf } from './read.ts'
 import { cleanPath, readable } from './vault.ts'
 
 // A temp vault with the real vault's shape, a secret outside it, and every way out a path can take.
-const base = mkdtempSync(join(tmpdir(), 'agw-brain-'))
+const base = tempDir('agw-brain-')
 const vault = join(base, 'vault')
 const outside = join(base, 'outside')
 

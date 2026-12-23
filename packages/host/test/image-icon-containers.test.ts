@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { describe, expect, test } from 'bun:test'
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import sharp from 'sharp'
 import { decodeArgb, premultiply } from './support/icns.ts'
@@ -137,7 +137,7 @@ describe('encodeIcns', () => {
         ),
       )
 
-      const dir = await mkdtemp(join(tmpdir(), 'icns-'))
+      const dir = tempDir('icns-')
       try {
         const icnsPath = join(dir, 'AppIcon.icns')
         const iconsetPath = join(dir, 'out.iconset')

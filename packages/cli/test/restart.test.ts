@@ -1,9 +1,9 @@
 // A deploy restarts the host: the CLI waits it out (a refused connection sent nothing, so every command may wait) and
 // retries a lost answer itself with the key it already carries. Black-box, as the conformance suite: spawn
 // `bin/agw.ts` against a fake host that is down first and comes up later.
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { restartBoundS } from '../src/config.ts'
 import { type FakeHost, FIXTURE_WORKFLOWS, type RunStore, startFakeHost, type Workflow } from './fake-host.ts'
@@ -28,7 +28,7 @@ afterAll(() => {
 
 /** A sandbox HOME; `deploying` writes the marker `scripts/deploy.sh` leaves when it stops the host on purpose. */
 function sandbox({ deploying }: { deploying: boolean }) {
-  const dir = mkdtempSync(join(tmpdir(), 'agw-restart-'))
+  const dir = tempDir('agw-restart-')
   dirs.push(dir)
   if (deploying) markRestart(dir, Math.floor(Date.now() / 1000))
   return dir

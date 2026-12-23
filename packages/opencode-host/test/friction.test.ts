@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentWaitOptions } from '@agent-workflows/runtime'
 import {
@@ -269,7 +269,7 @@ describe('session counters on messages', () => {
 
 function setup() {
   const logs: { message: string; meta?: Record<string, unknown> }[] = []
-  const dir = mkdtempSync(join(tmpdir(), 'och-friction-'))
+  const dir = tempDir('och-friction-')
   const statePath = join(dir, 'fake.json')
   const fake: FakeServer = startFake({ password: 'pw', statePath })
   const server = {

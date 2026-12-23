@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, expect } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { testZsh, ZSH } from '@agent-workflows/testing/zsh'
 
@@ -35,7 +35,7 @@ const stub = (name: string, body: string) => {
 }
 
 beforeAll(() => {
-  dir = mkdtempSync(join(tmpdir(), 'agw-live-routes-'))
+  dir = tempDir('agw-live-routes-')
   bin = join(dir, 'bin')
   Bun.spawnSync(['mkdir', bin])
   root = join(dir, 'release')

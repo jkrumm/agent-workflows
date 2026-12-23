@@ -1,9 +1,9 @@
 // A door token is a door credential only: the audio process serves the door and the whole host API on one port, and
 // the API's only credential is the API secret.
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { freshSchema, inspector, PG_URL, until } from '@agent-workflows/testing/pg'
 import { bootAudio, type DoorHandlers, loadAudioProcessConfig } from '../src/process/index.ts'
 import { testConfig } from './support.ts'
@@ -12,7 +12,7 @@ const SECRET = 'test-secret-0123456789abcdef-0123456789'
 const ARGO = 'argo-token-0123456789abcdef-0123456789a'
 const db = freshSchema('audioiso')
 const sql = inspector(db.schema)
-const stateDir = mkdtempSync(join(tmpdir(), 'agw-audio-iso-'))
+const stateDir = tempDir('agw-audio-iso-')
 
 afterAll(async () => {
   await sql.close()

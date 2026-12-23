@@ -1,11 +1,11 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CALLER_PATTERN, PROJECT_PATTERN } from '../../host/src/auth.ts'
 import { CALLER_NAME, callerHeaders, callerTraceparent, gitProject, PROJECT_NAME } from '../src/host.ts'
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), 'agw-caller-')))
+const base = realpathSync(tempDir('agw-caller-'))
 afterAll(() => rmSync(base, { recursive: true, force: true }))
 
 /** A repo `<place>/<name>` with a `.git` directory. */

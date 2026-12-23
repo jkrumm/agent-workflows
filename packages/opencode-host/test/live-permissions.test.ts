@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   type AgentDefinition,
@@ -55,7 +55,7 @@ async function run(
   options: { allowDirectories: string[] },
   prompt: string,
 ): Promise<{ tools: ToolCall[]; answer: string; usage: unknown }> {
-  const stateDir = mkdtempSync(join(tmpdir(), 'och-live-'))
+  const stateDir = tempDir('och-live-')
   const server = new OpenCodeServer({ stateDir, livenessIntervalMs: 1_000 })
   const host = new OpenCodeHost({
     server,
@@ -111,7 +111,7 @@ async function run(
 test.skipIf(!live)(
   live ? name : `${name} (skipped: runs only with AGW_LIVE=1)`,
   async () => {
-    const root = mkdtempSync(join(tmpdir(), 'agw-perm-'))
+    const root = tempDir('agw-perm-')
     const repo = join(root, 'repo')
     mkdirSync(repo)
     writeFileSync(join(repo, 'top.txt'), 'TOKEN-TOP-4417\n')
@@ -260,7 +260,7 @@ const patch = 'live: PATCH /api/session/{id} swaps a session’s permissions bet
 test.skipIf(!live)(
   live ? patch : `${patch} (skipped: runs only with AGW_LIVE=1)`,
   async () => {
-    const stateDir = mkdtempSync(join(tmpdir(), 'och-live-'))
+    const stateDir = tempDir('och-live-')
     const server = new OpenCodeServer({ stateDir, livenessIntervalMs: 1_000 })
     const host = new OpenCodeHost({
       server,

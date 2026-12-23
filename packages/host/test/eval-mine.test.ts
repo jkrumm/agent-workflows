@@ -1,16 +1,15 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import {
   appendFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { CapabilityCallError } from '@agent-workflows/capabilities'
 import {
@@ -156,7 +155,7 @@ const read = async <T>(name: string, value: T | Error) => {
 }
 
 beforeAll(async () => {
-  sandbox = mkdtempSync(join(tmpdir(), 'agw-evalmine-'))
+  sandbox = tempDir('agw-evalmine-')
   home = join(sandbox, 'home')
   isolatedHome = join(sandbox, 'empty-home')
   mkdirSync(isolatedHome)

@@ -1,6 +1,5 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CheckCase, casesPath, readCases, writeCases } from '../src/index.ts'
 
@@ -17,13 +16,13 @@ const check = {
 
 describe('eval cases', () => {
   test('round-trip through a jsonl file', () => {
-    const path = join(mkdtempSync(join(tmpdir(), 'agw-eval-')), 'check', 'cases.jsonl')
+    const path = join(tempDir('agw-eval-'), 'check', 'cases.jsonl')
     writeCases(path, CheckCase, [check])
     expect(readCases(path, CheckCase)).toEqual([check] as never)
   })
 
   test('invalid cases are refused', () => {
-    const path = join(mkdtempSync(join(tmpdir(), 'agw-eval-')), 'cases.jsonl')
+    const path = join(tempDir('agw-eval-'), 'cases.jsonl')
     expect(() => writeCases(path, CheckCase, [{ ...check, baseSha: 'short' }])).toThrow()
     expect(() => CheckCase.parse({ ...check, repo: '/Users/someone/SourceRoot/dotfiles' })).toThrow()
   })

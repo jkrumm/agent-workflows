@@ -1,16 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, describe, expect, test } from 'bun:test'
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { CLAUDE_MODELS, claudeRate, effortsOf, opencodeModels, resolveRoute } from '@agent-workflows/routes'
 import type { AgentWaitOptions } from '@agent-workflows/runtime'
@@ -105,7 +95,7 @@ function server(stateDir: string, over: Partial<ServerOptions> = {}) {
 }
 
 const scratch = () => {
-  const d = mkdtempSync(join(tmpdir(), 'och-srv-'))
+  const d = tempDir('och-srv-')
   dirs.push(d)
   return d
 }

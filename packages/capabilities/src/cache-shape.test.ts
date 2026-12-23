@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type FakeGateway, messageResponse, startFakeGateway } from '@agent-workflows/testing/gateway'
 import { resolveRoute, type RouteId, routeIds } from '@agent-workflows/routes'
@@ -89,7 +89,7 @@ function cacheProblems(body: MessagesBody): string[] {
 let gateway: FakeGateway
 let dir: string
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'cache-shape-'))
+  dir = tempDir('cache-shape-')
   // A stand-in a fraction of the real guide's size: the sheet writer's own rules are under the minimum, so its cached
   // prefix is the guide plus the rules.
   await writeFile(join(dir, 'voice.md'), 'Write plainly, and name the mechanism.\n'.repeat(30))

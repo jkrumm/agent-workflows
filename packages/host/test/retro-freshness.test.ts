@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   gitTargetHistory,
@@ -291,7 +291,7 @@ describe('gitTargetHistory', () => {
       stderr: 'pipe',
     })
   function repo() {
-    const root = mkdtempSync(join(tmpdir(), 'agw-freshness-'))
+    const root = tempDir('agw-freshness-')
     mkdirSync(join(root, 'agents/research'), { recursive: true })
     git(root, ['init', '-q', '-b', 'master'], '2026-12-01T00:00:00Z')
     writeFileSync(join(root, 'agents/research/AGENTS.md'), 'first\n')
@@ -331,7 +331,7 @@ describe('gitTargetHistory', () => {
   })
 
   test('a release (no .git, no clone beside it): no history, files read from its tree', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'agw-release-'))
+    const root = tempDir('agw-release-')
     writeFileSync(join(root, 'AGENTS.md'), 'shipped\n')
     const h = gitTargetHistory({ root })
     expect(await h.lastChange('AGENTS.md')).toBeNull()

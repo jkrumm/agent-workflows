@@ -1,7 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { realpathSync, rmSync } from 'node:fs'
 import { assertValues, coerceStdin, parseArgs } from '../../cli/src/args.ts'
 import { buildCommands, resolveCommand } from '../../cli/src/spec.ts'
 import { createReviewService, type ReviewService, reviewOperations } from '../src/review/index.ts'
@@ -11,7 +10,7 @@ import { fakeReviewer, lines, makeRepo, write } from './support/review-repo.ts'
 
 let t: TestHost
 let service: ReviewService
-const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'agw-rv4-http-')))
+const stateDir = realpathSync(tempDir('agw-rv4-http-'))
 let root: string
 /** The service needs the host's schema, which exists once the host does: the operations delegate. */
 let prepareFailure: Error | null = null

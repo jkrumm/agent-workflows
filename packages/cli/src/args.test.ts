@@ -1,11 +1,11 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { coerce, helpText, parseArgs } from './args.ts'
 import { type Command, type Field, nextWords, resolveCommand } from './spec.ts'
 
-const dir = mkdtempSync(join(tmpdir(), 'agw-cli-args-'))
+const dir = tempDir('agw-cli-args-')
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 const arm = { name: 'arm', flag: 'arm', required: false, schema: { type: 'object' } } as unknown as Field

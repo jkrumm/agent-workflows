@@ -1,8 +1,8 @@
 // What an agent sees on its first call: group help that exits 0, a wait that names its own resume budget, time flags
 // that take a duration, a cut text that says so, and error lines whose first 400 bytes already hold the answer.
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { AgwError, EXIT } from '../src/exit.ts'
 import { adviceFor, FOREGROUND_CAP_S } from '../src/pending.ts'
@@ -25,7 +25,7 @@ interface Out {
 
 let host: FakeHost
 async function agw(args: string[], env: Record<string, string> = {}): Promise<Out> {
-  const dir = mkdtempSync(join(tmpdir(), 'agw-ux-'))
+  const dir = tempDir('agw-ux-')
   dirs.push(dir)
   const proc = Bun.spawn(['bun', BIN, ...args], {
     env: {

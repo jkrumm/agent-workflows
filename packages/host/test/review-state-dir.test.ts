@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { expect, test } from 'bun:test'
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { realpathSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { boot } from '../src/boot.ts'
 import { loadConfig } from '../src/config.ts'
@@ -12,7 +12,7 @@ import { lines, makeRepo, write } from './support/review-repo.ts'
 
 test('a booted host writes review jobs under BootOptions.stateDir', async () => {
   const fresh = freshSchema('reviewstate')
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'review-state-home-')))
+  const home = realpathSync(tempDir('review-state-home-'))
   const stateDir = join(home, 'state')
   const repo = makeRepo({ 'src/a.ts': lines(2) })
   const env = {

@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { factoryPlanKey, MAX_PLAN_OPS } from '@agent-workflows/capabilities'
 import { FakeAgentHost } from '@agent-workflows/testing/agent-host'
@@ -19,7 +19,7 @@ beforeAll(async () => {
   const rt = testRuntime({ schema: db.schema, workflows: [] })
   await rt.open()
   await rt.close()
-  checkout = mkdtempSync(join(tmpdir(), 'agw-plan-'))
+  checkout = tempDir('agw-plan-')
   roots.push(checkout)
   mkdirSync(join(checkout, 'src', 'plan'), { recursive: true })
   mkdirSync(join(checkout, 'docs'))
@@ -29,7 +29,7 @@ beforeAll(async () => {
   )
   writeFileSync(join(checkout, 'src', 'shared.ts'), 'export const shared = 1\n')
   writeFileSync(join(checkout, 'docs', 'plan.md'), '# Plan\n\nA held row is freed by removing its after edge.\n')
-  const outside = mkdtempSync(join(tmpdir(), 'agw-plan-outside-'))
+  const outside = tempDir('agw-plan-outside-')
   roots.push(outside)
   writeFileSync(join(outside, 'secret.txt'), 'nothing\n')
   symlinkSync(outside, join(checkout, 'escape'))

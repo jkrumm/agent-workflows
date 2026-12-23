@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { exec } from '../src/exec.ts'
 import { cleanup, materialize } from '../src/materialize.ts'
@@ -15,7 +15,7 @@ const git = (cwd: string, ...args: string[]) => {
 describe('materialize isolate', () => {
   test('no ref reaches a commit after the reviewed one', async () => {
     const fx = fixtureHome()
-    const tmpRoot = mkdtempSync(join(tmpdir(), 'agw-eval-tmp-'))
+    const tmpRoot = tempDir('agw-eval-tmp-')
     git(fx.repo, 'tag', 'v1')
     git(fx.repo, 'checkout', '--quiet', '-b', 'fix')
     writeFileSync(join(fx.repo, 'app.ts'), 'export const a = 1\nexport const b = 4\n')

@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Arm } from '@agent-workflows/runtime'
 import { computeFingerprint, type FingerprintInputs, fsFingerprintSource } from '../src/index.ts'
@@ -62,7 +62,7 @@ describe('computeFingerprint', () => {
 })
 
 describe('fsFingerprintSource', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'agw-fp-'))
+  const dir = tempDir('agw-fp-')
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
   const agents = join(dir, 'agents')

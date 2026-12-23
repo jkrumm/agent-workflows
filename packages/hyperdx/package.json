@@ -8,5 +8,8 @@
   },
   "scripts": {
     "test": "bun test --isolate"
+  },
+  "devDependencies": {
+    "@agent-workflows/testing": "workspace:*"
   }
 }

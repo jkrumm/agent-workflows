@@ -1,6 +1,5 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createCapabilities, createRegistry } from '@agent-workflows/capabilities'
 import { fakeTransports } from '@agent-workflows/testing/transports'
@@ -143,7 +142,7 @@ describe('workflow discovery', () => {
     expect(await rejection(discoverWorkflowModules(at('bad-id')))).toContain(
       `${at('bad-id/y/module.ts')}: id "not-y" is not its directory "y"`,
     )
-    const empty = mkdtempSync(join(tmpdir(), 'agw-registry-'))
+    const empty = tempDir('agw-registry-')
     expect(await rejection(discoverWorkflowModules(empty))).toContain(`no */module.ts under ${empty}`)
     expect(await rejection(discoverRoutes(empty))).toContain(`no route group under ${empty}`)
   })

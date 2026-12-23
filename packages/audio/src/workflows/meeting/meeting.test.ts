@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Usage } from '@agent-workflows/runtime'
 import { type FakeGateway, startFakeGateway } from '@agent-workflows/testing/gateway'
@@ -17,7 +17,7 @@ import {
 } from './index.ts'
 import module from './module.ts'
 
-const dir = mkdtempSync(join(tmpdir(), 'agw-meeting-'))
+const dir = tempDir('agw-meeting-')
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 const micPath = join(dir, 'mic.wav')

@@ -1,7 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { createWorkflows } from '../src/workflows/index.ts'
 import { ToolGate } from '../src/tool-gate/index.ts'
 import { startTestHost, type TestHost } from './support.ts'
@@ -47,7 +46,7 @@ describe('internal capabilities at the host door', () => {
   })
 
   test('can never be granted to an agent: the tool gate treats them as unknown', async () => {
-    const stateDir = mkdtempSync(join(tmpdir(), 'agw-internal-gate-'))
+    const stateDir = tempDir('agw-internal-gate-')
     const gate = new ToolGate({ stateDir, call: async () => ({ ok: true }) })
     try {
       await createWorkflows({ logger: silentLogger(), registry: t.registry, toolGate: gate }, [])

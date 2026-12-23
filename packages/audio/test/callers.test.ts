@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { describe, expect, test } from 'bun:test'
-import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   callerAuth,
@@ -53,7 +53,7 @@ describe('parseDoorTokens', () => {
 
 describe('readDoorTokens', () => {
   test('a regular file at 0600 is read; a wider mode, a symlink or no file refuses', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'door-tokens-'))
+    const dir = tempDir('door-tokens-')
     try {
       const file = join(dir, 'door-tokens')
       writeFileSync(file, `hermes=${TOKEN}\n`)

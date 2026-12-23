@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import { BALANCE_MARKER, fallbackRoute, isBalanceFailure, type Rate, resolveRoute } from '@agent-workflows/routes'
 import type { AgentWaitOptions, Arm, Json, Usage } from '@agent-workflows/runtime'
@@ -50,7 +50,7 @@ function setup(
     ready?: ServerPort['ready']
   } = {},
 ) {
-  const dir = mkdtempSync(join(tmpdir(), 'och-host-'))
+  const dir = tempDir('och-host-')
   const statePath = join(dir, 'fake.json')
   let fake: FakeServer = startFake({ password: 'pw', statePath, defaultTurnMs: options.turnMs })
   const port = fake.port

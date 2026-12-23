@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { AGENT_SAFE_HDX, createCapabilities, createRegistry } from '@agent-workflows/capabilities'
 import { fakeTransports } from '@agent-workflows/testing/transports'
@@ -24,7 +24,7 @@ import { freshSchema, inspector, testRuntime, silentLogger } from '@agent-workfl
 
 const db = freshSchema('otel')
 const sql = inspector(db.schema)
-const stateDir = mkdtempSync(join(tmpdir(), 'agw-otel-'))
+const stateDir = tempDir('agw-otel-')
 
 const TRACE = '4bf92f3577b34da6a3ce929d0e0e4736'
 const ERROR_LOG = 'connection refused: payments-db:5432'

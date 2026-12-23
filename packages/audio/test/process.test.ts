@@ -1,10 +1,10 @@
 // The audio process booted for real (Postgres, HTTP on port 0) with stub door handlers of the lanes' interface
 // (`createSpeechHandler(deps)`, `createTranscriptionsHandler(deps)`): the process core, the ping workflow, the door's
 // auth and its one run per request.
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, describe, expect, spyOn, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { defineWorkflowModule, type RunningHost } from '@agent-workflows/host'
 import { defineWorkflow } from '@agent-workflows/runtime'
 import { z } from 'zod'
@@ -30,7 +30,7 @@ const HERMES = 'hermes-token-0123456789abcdef-0123456789'
 const GATEWAY_ONLY = 'agw-opencode-token-0123456789abcdef-0123'
 const db = freshSchema('audio')
 const sql = inspector(db.schema)
-const stateDir = mkdtempSync(join(tmpdir(), 'agw-audio-state-'))
+const stateDir = tempDir('agw-audio-state-')
 
 afterAll(async () => {
   await sql.close()

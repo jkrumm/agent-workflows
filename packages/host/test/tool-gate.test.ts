@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Json, Usage } from '@agent-workflows/runtime'
 import {
@@ -62,7 +62,7 @@ async function post(tool: string, session: string, args: Record<string, Json> = 
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'agw-tool-gate-'))
+  dir = tempDir('agw-tool-gate-')
   capabilityCalls = []
   errors = []
   gate = makeGate()

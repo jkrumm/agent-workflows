@@ -1,9 +1,9 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
   existsSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -11,7 +11,6 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
   type FactoryReads,
@@ -57,7 +56,7 @@ test('every shell agent names its sandbox; a reading one gets the strict default
 
 describe('the shell wrapper', () => {
   test('refuses a command of no session and of a session without a grant', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'agw-sandbox-'))
+    const root = tempDir('agw-sandbox-')
     try {
       const shell = installShell(root)
       for (const session of [undefined, 'ses_none', '../../x']) {
@@ -157,7 +156,7 @@ for (const agent of shellAgents) {
       })
 
     beforeAll(async () => {
-      base = realpathSync(mkdtempSync(join(tmpdir(), 'agw-sandbox-')))
+      base = realpathSync(tempDir('agw-sandbox-'))
       checkout = join(base, 'checkout')
       worktree = join(base, 'worktree')
       const root = join(base, 'root')

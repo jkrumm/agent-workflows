@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, existsSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { boot, lazyOpenCodeHost } from '../src/boot.ts'
 import { loadConfig } from '../src/config.ts'
@@ -12,7 +12,7 @@ const MAIN = new URL('../src/main.ts', import.meta.url).pathname
 
 /** The door-tokens file every spawned host reads (`AGW_DOOR_CALLERS_FILE`): the process refuses to start without a good one. */
 const DOOR_TOKEN = 'studio-token-0123456789abcdef-0123456789'
-const tokensDir = mkdtempSync(join(tmpdir(), 'agw-main-tokens-'))
+const tokensDir = tempDir('agw-main-tokens-')
 const TOKENS_FILE = join(tokensDir, 'door-tokens')
 writeFileSync(TOKENS_FILE, `studio=${DOOR_TOKEN}\n`, { mode: 0o600 })
 afterAll(() => rmSync(tokensDir, { recursive: true, force: true }))
@@ -118,7 +118,7 @@ describe('lazyOpenCodeHost', () => {
   })
 
   test('a real server runs on the given state directory, never the real one', async () => {
-    const stateDir = mkdtempSync(join(tmpdir(), 'agw-lazy-'))
+    const stateDir = tempDir('agw-lazy-')
     try {
       // no opencode binary on this PATH: the start fails after the server has made its directories
       const host = lazyOpenCodeHost({ PATH: '/nonexistent' }, () => undefined, { stateDir })
@@ -245,7 +245,7 @@ describe('process entry', () => {
   ])(
     'refuses to start on a door-tokens file with %s, naming the file and never a token',
     async (_name, make, message) => {
-      const dir = mkdtempSync(join(tmpdir(), 'agw-main-bad-tokens-'))
+      const dir = tempDir('agw-main-bad-tokens-')
       try {
         const file = make(dir)
         const child = start(valid('agw_t_main_refuse', { AGW_DOOR_CALLERS_FILE: file }))

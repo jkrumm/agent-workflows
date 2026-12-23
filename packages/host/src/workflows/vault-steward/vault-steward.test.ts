@@ -1,7 +1,7 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createCapabilities, type VaultPatchOutput } from '@agent-workflows/capabilities'
 import { createVaultSteward, MAX_PAGES, planPages } from './index.ts'
@@ -12,7 +12,7 @@ import { blobHash, parseAudit, vaultPorts } from './vault.ts'
 /** What the fake registry and context read of an input; the workflow's own types are checked by tsc. */
 type Loose = { page: string; content: string; text: string; findings?: { check: string }[] }
 
-const base = mkdtempSync(join(tmpdir(), 'agw-vault-steward-test-'))
+const base = tempDir('agw-vault-steward-test-')
 afterAll(() => rmSync(base, { recursive: true, force: true }))
 
 const PAGE = 'Areas/Home/Router.md'

@@ -1,5 +1,5 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tempDir } from '@agent-workflows/testing/tmp'
+import { chmodSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import {
@@ -113,7 +113,7 @@ const REAL_SCRIPT_TIMEOUT_MS = 60_000
 describe('claudeAccountCli (a real script)', () => {
   let dir: string
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'claude-account-'))
+    dir = tempDir('claude-account-')
   })
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 

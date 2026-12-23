@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 // The gateway tool-token block of scripts/launch.sh, run in /bin/sh the way the secrets-run child runs it (fake HOME,
@@ -15,7 +15,7 @@ afterEach(() => {
 })
 
 function run(content: string | null, options: { process?: string; env?: Record<string, string> } = {}) {
-  const home = mkdtempSync(join(tmpdir(), 'agw-tool-token-'))
+  const home = tempDir('agw-tool-token-')
   dirs.push(home)
   const file = join(home, '.agent-workflows/data/door-tokens')
   if (content !== null) {
@@ -55,7 +55,7 @@ describe('launch.sh gateway tool token', () => {
   })
 
   test('AGW_DOOR_CALLERS_FILE (what the plist sets) wins over the default path', () => {
-    const elsewhere = mkdtempSync(join(tmpdir(), 'agw-tool-token-file-'))
+    const elsewhere = tempDir('agw-tool-token-file-')
     dirs.push(elsewhere)
     writeFileSync(join(elsewhere, 'tokens'), `agw-opencode=${TOKEN}\n`)
     const r = run(null, { env: { AGW_DOOR_CALLERS_FILE: join(elsewhere, 'tokens') } })

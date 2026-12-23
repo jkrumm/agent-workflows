@@ -1,7 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { realpathSync, rmSync } from 'node:fs'
 import { Pool } from 'pg'
 import { freshSchema, PG_URL, testRuntime } from '@agent-workflows/testing/pg'
 import { createReviewService, ReviewError } from '../src/review/index.ts'
@@ -11,7 +10,7 @@ import { fakeReviewer, lines, makeRepo, write } from './support/review-repo.ts'
 
 const db = freshSchema('rv4stats')
 const pool = new Pool({ connectionString: PG_URL, max: 4 })
-const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'agw-rv4-stats-')))
+const stateDir = realpathSync(tempDir('agw-rv4-stats-'))
 const repos: string[] = []
 const service = createReviewService({ pool, schema: db.schema, stateDir, git: gitRunner, env: { ...process.env } })
 

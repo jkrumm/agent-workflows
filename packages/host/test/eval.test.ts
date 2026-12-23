@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CheckCase, casesPath, writeCases } from '@agent-workflows/eval'
 import type { FinalScore, Runtime } from '@agent-workflows/runtime'
@@ -15,7 +15,7 @@ const HOST_SUITES = suitesOf(await hostModules())
 
 const db = freshSchema('evalwf')
 const sql = inspector(db.schema)
-const root = mkdtempSync(join(tmpdir(), 'agw-evaltest-'))
+const root = tempDir('agw-evaltest-')
 const home = join(root, 'home')
 const evalDir = join(root, 'eval')
 const tmpRoot = join(root, 'tmp')

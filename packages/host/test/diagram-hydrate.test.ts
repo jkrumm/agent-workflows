@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { describe, expect, test } from 'bun:test'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { copyFileSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { InfraError, WorkflowError } from '@agent-workflows/runtime'
 import { registerFonts } from '../src/workflows/diagram/dom-shim.ts'
@@ -181,7 +181,7 @@ describe('limiter abort races', () => {
 
 describe('font registration', () => {
   test('a family that registers no file throws instead of measuring in a fallback font', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'agw-fonts-'))
+    const dir = tempDir('agw-fonts-')
     try {
       mkdirSync(join(dir, 'Excalifont'))
       writeFileSync(join(dir, 'Excalifont', 'not-a-font.woff2'), 'nope')
@@ -299,7 +299,7 @@ describe('limits on a call', () => {
 
 describe('a release-like tree', () => {
   test('the real child runs from a copied tree, from its package dir, with only PATH, HOME, TMPDIR and its own variables', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'agw-release-'))
+    const root = tempDir('agw-release-')
     try {
       const dir = join(root, 'packages', 'host', 'src', 'workflows', 'diagram')
       mkdirSync(dir, { recursive: true })

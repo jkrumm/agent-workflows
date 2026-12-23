@@ -1,13 +1,13 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import sharp from 'sharp'
 import { parseLabels, createImageSheetWorkflows } from '../src/workflows/image-sheet/index.ts'
 import { CELL_HEIGHT, CELL_WIDTH } from '../src/workflows/image-sheet/render.ts'
 import { startTestHost, type TestHost } from './support.ts'
 
-const root = mkdtempSync(join(tmpdir(), 'agw-image-sheet-'))
+const root = tempDir('agw-image-sheet-')
 const artifacts = join(root, 'artifacts')
 
 const GUTTER = 16

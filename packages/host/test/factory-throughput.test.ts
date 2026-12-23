@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { FakeAgentHost } from '@agent-workflows/testing/agent-host'
 import { freshSchema, inspector, testRuntime } from '@agent-workflows/testing/pg'
@@ -20,8 +20,8 @@ beforeAll(async () => {
   const rt = testRuntime({ schema: db.schema, workflows: [] })
   await rt.open()
   await rt.close()
-  checkout = mkdtempSync(join(tmpdir(), 'agw-throughput-'))
-  const outside = mkdtempSync(join(tmpdir(), 'agw-throughput-outside-'))
+  checkout = tempDir('agw-throughput-')
+  const outside = tempDir('agw-throughput-outside-')
   roots.push(checkout, outside)
   mkdirSync(join(checkout, 'src'))
   mkdirSync(join(checkout, '.github'))

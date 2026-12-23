@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineCapability, fail } from '@agent-workflows/capabilities'
 import { casesPath } from '@agent-workflows/eval'
@@ -21,7 +21,7 @@ const HOST_SUITES = suitesOf(await hostModules())
 // A suite without a tree (`PlainCase`): the case input runs as recorded, `--args` win, nothing is materialized.
 const db = freshSchema('evalplain')
 const sql = inspector(db.schema)
-const root = mkdtempSync(join(tmpdir(), 'agw-evalplain-'))
+const root = tempDir('agw-evalplain-')
 const tmpRoot = join(root, 'tmp')
 const env = { AGW_EVAL_DIR: join(root, 'eval'), AGW_EVAL_HOME: join(root, 'home'), AGW_DRIFT_RATE: '0' }
 

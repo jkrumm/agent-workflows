@@ -1,8 +1,8 @@
 // A deploy's SIGTERM on the real audio process (`src/main.ts`) with a door request in flight: the request is answered in
 // full and its run ends `done`, a request sent meanwhile reads a retryable 503, and the process then exits 0.
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { startFakeGateway } from '@agent-workflows/testing/gateway'
 import { freshSchema, inspector, PG_URL, until } from '@agent-workflows/testing/pg'
@@ -13,7 +13,7 @@ const HERMES = 'hermes-token-0123456789abcdef-0123456789'
 /** Long enough that the SIGTERM and the second request land well inside it. */
 const UPSTREAM_MS = 3000
 
-const dir = mkdtempSync(join(tmpdir(), 'agw-audio-drain-'))
+const dir = tempDir('agw-audio-drain-')
 const tokensFile = join(dir, 'door-tokens')
 writeFileSync(tokensFile, `hermes=${HERMES}\n`, { mode: 0o600 })
 afterAll(() => rmSync(dir, { recursive: true, force: true }))

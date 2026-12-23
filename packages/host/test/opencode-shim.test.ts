@@ -1,8 +1,8 @@
 // scripts/opencode: the shim defaults OTEL_RESOURCE_ATTRIBUTES for a bare run and never overrides a caller's value. A
 // stand-in binary under a throwaway HOME prints the variable it received.
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const SCRIPT = join(import.meta.dir, '../../../scripts/opencode')
@@ -12,7 +12,7 @@ afterEach(() => {
 })
 
 async function run(opts: { marker?: string; env?: Record<string, string> }) {
-  const home = mkdtempSync(join(tmpdir(), 'agw-opencode-shim-'))
+  const home = tempDir('agw-opencode-shim-')
   cleanups.push(() => rmSync(home, { recursive: true, force: true }))
   const bin = join(home, '.local/share/agent-workflows/opencode-bin/current/node_modules/.bin')
   mkdirSync(bin, { recursive: true })

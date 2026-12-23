@@ -1,9 +1,9 @@
 // `agw eval run <workflow> --arm <file>`: the arm is in eval.run's input and fingerprint, refused at admission when
 // bad, and applies to every run below the eval run (the case runs and their fan-out children) while a run outside it
 // resolves the plain table. The judge, inline or regression, grades on the plain table even inside the eval.
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineCapability } from '@agent-workflows/capabilities'
 import { casesPath, PlainCase, writeCases } from '@agent-workflows/eval'
@@ -20,7 +20,7 @@ import { createEvalWorkflows, wireEval } from '../src/workflows/eval/index.ts'
 
 const db = freshSchema('evalarm')
 const sql = inspector(db.schema)
-const root = mkdtempSync(join(tmpdir(), 'agw-evalarm-'))
+const root = tempDir('agw-evalarm-')
 const env = { AGW_EVAL_DIR: join(root, 'eval'), AGW_EVAL_HOME: join(root, 'home'), AGW_DRIFT_RATE: '0' }
 
 /** The patched routes: an agent route's effort and model, a single-call route's effort. */

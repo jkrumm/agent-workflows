@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, afterEach, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { gatewayHeaders } from '@agent-workflows/capabilities'
 import { type AgentDefinition, createClient, OpenCodeHost } from '@agent-workflows/opencode-host'
@@ -42,7 +42,7 @@ async function pluginHeaders(session: (id: string) => Promise<unknown>, sessionI
 }
 
 function start() {
-  const dir = mkdtempSync(join(tmpdir(), 'attr-opencode-'))
+  const dir = tempDir('attr-opencode-')
   const fake = startFake({ password: 'pw', statePath: join(dir, 'fake.json') })
   const endpoint = () => ({ baseUrl: fake.url, password: 'pw' })
   const server = { endpoint, ready: async () => {}, grantShell: () => {} }

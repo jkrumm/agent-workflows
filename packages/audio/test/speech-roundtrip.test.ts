@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { audioRoutes } from '../src/routes.ts'
 import { type FakeGateway, geminiAudio, startFakeGateway } from '@agent-workflows/testing/gateway'
@@ -204,7 +204,7 @@ describe('speech-roundtrip suite', () => {
 
 describe('speech-roundtrip workflow', () => {
   const db = freshSchema('speechrt')
-  const root = mkdtempSync(join(tmpdir(), 'agw-speech-rt-'))
+  const root = tempDir('agw-speech-rt-')
   let iu: FakeGateway | undefined
   afterEach(() => iu?.stop())
   afterAll(async () => {

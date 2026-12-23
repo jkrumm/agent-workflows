@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createCapabilities } from './capabilities/index.ts'
 import { VOICE_MAX_BYTES } from './capabilities/prose-write.ts'
@@ -10,7 +10,7 @@ import { splitDropped } from './capabilities/prose-prompts.ts'
 import { createRegistry } from './registry.ts'
 import { fakeTransports } from '@agent-workflows/testing/transports'
 
-const dir = mkdtempSync(join(tmpdir(), 'agw-prose-write-'))
+const dir = tempDir('agw-prose-write-')
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 const VOICE = join(dir, 'voice.md')
 writeFileSync(VOICE, 'SECRET-VOICE-RULES: write plainly.')

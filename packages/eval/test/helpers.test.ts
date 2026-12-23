@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { exec } from '../src/exec.ts'
 import { cleanup, createdPaths, materialize, setupSteps } from '../src/materialize.ts'
@@ -25,7 +25,8 @@ describe('materialize', () => {
 
   test('a diff that does not apply is apply_failed; a missing repo or sha is named', async () => {
     const fx = fixtureHome()
-    const options = { exec, home: fx.home, setup: false }
+    // The refused clones stay where they were made, so they go under a tracked dir.
+    const options = { exec, home: fx.home, setup: false, tmpRoot: tempDir('agw-eval-clones-') }
     const bad = await materialize({ repo: 'SourceRoot/fixture', baseSha: fx.baseSha, patch: BAD_DIFF }, options)
     expect(bad).toMatchObject({ ok: false, reason: 'apply_failed' })
     const missing = await materialize({ repo: 'SourceRoot/nope', baseSha: fx.baseSha }, options)
@@ -65,7 +66,7 @@ describe('materialize', () => {
   })
 
   test('setup runs bun install only when the Makefile check does not install itself', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'agw-eval-setup-'))
+    const dir = tempDir('agw-eval-setup-')
     expect(setupSteps(dir)).toEqual([])
     writeFileSync(join(dir, 'bun.lock'), '{}')
     expect(setupSteps(dir)).toEqual([{ cmd: 'bun', args: ['install', '--frozen-lockfile'] }])

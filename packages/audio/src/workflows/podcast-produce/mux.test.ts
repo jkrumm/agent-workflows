@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { describe, expect, test } from 'bun:test'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { caught } from '../../../test/support.ts'
 import {
@@ -48,7 +48,7 @@ interface Probe {
 }
 
 async function probe(mp3: Uint8Array): Promise<Probe> {
-  const dir = await mkdtemp(join(tmpdir(), 'agw-podcast-mux-test-'))
+  const dir = tempDir('agw-podcast-mux-test-')
   try {
     const path = join(dir, 'episode.mp3')
     await Bun.write(path, mp3)

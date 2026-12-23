@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createCapabilities, createRegistry } from '@agent-workflows/capabilities'
 import { fakeTransports } from '@agent-workflows/testing/transports'
@@ -106,7 +106,7 @@ const ANSWER = JSON.stringify({
   citations: [{ path: 'wiki/engineering/model-routing.md', claim: 'two billing lanes' }],
 })
 
-const root = mkdtempSync(join(tmpdir(), 'agw-brain-oc-'))
+const root = tempDir('agw-brain-oc-')
 const vault = join(root, 'vault')
 const stateDir = join(root, 'state')
 const SECRET_LINE = 'Two billing lanes, kept private.'
@@ -120,6 +120,7 @@ const gate = new ToolGate({
 })
 
 beforeAll(() => {
+  mkdirSync(join(root, 'tmp'))
   mkdirSync(join(vault, 'wiki', 'engineering'), { recursive: true })
   mkdirSync(join(vault, 'Inbox'), { recursive: true })
   writeFileSync(
@@ -138,6 +139,8 @@ async function runAgent(script: Step[]) {
   const model = fakeModel(script)
   const env = {
     ...process.env,
+    // The real opencode unpacks its native libraries into TMPDIR: under `root` they go with it.
+    TMPDIR: join(root, 'tmp'),
     AGW_GATEWAY_TOOL_TOKEN: 'fake',
     AGW_GATEWAY_URL: `http://127.0.0.1:${model.server.port}`,
   }

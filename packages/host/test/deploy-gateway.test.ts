@@ -4,20 +4,19 @@
 // that did not change leaves the gateway running, a changed one restarts and is awaited on `build`, a failed deploy
 // that restarted it puts the previous build's directory back, a failure that did not touch it leaves it alone, and the
 // build directories are immutable, deterministic and pruned without ever losing the live or the previous one.
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, expect, setDefaultTimeout, test } from 'bun:test'
 import {
   chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const ROOT = join(import.meta.dir, '../../..')
@@ -73,7 +72,7 @@ type Setup = ReturnType<typeof setup>
 
 /** A fake HOME with releases, the stand-ins on its PATH and a runner for the real deploy.sh at one sha. */
 function setup() {
-  const home = mkdtempSync(join(tmpdir(), 'agw-deploy-gateway-'))
+  const home = tempDir('agw-deploy-gateway-')
   dirs.push(home)
   const bin = join(home, '.local', 'bin')
   mkdirSync(bin, { recursive: true })

@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { defineWorkflow } from '@agent-workflows/runtime'
 import { z } from 'zod'
@@ -17,7 +17,7 @@ import { captureLogger, freshSchema, inspector, testRuntime, until } from './sup
 
 const db = freshSchema('lim_wallet')
 const sql = inspector(db.schema)
-const dir = await mkdtemp(join(tmpdir(), 'agw-wallet-'))
+const dir = tempDir('agw-wallet-')
 
 afterAll(async () => {
   await sql.close()
