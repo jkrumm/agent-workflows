@@ -492,13 +492,16 @@ describe('request bodies', () => {
     )
     await Bun.sleep(150)
     abort.abort()
+    let hangDeadline: ReturnType<typeof setTimeout> | undefined
     const outcome = await Promise.race([
       waiting.then(
         () => 'returned',
         () => 'returned',
       ),
-      Bun.sleep(3000).then(() => 'hung'),
-    ])
+      new Promise<string>((resolve) => {
+        hangDeadline = setTimeout(() => resolve('hung'), 3000)
+      }),
+    ]).finally(() => clearTimeout(hangDeadline))
     expect(outcome).toBe('returned')
     await t.call(`/runs/${started.body.runId}/cancel`, { method: 'POST' })
     const key = await t.pool.query(`select id from "${t.schema}".runs where idempotency_key = 'abort-key'`)

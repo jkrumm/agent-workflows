@@ -38,8 +38,7 @@ const busy = defineWorkflow({
   output: n,
   async run(ctx, { n }) {
     await ctx.step('prep', () => n) // no usage: marked, never posted
-    await ctx.step('two-models', async ({ addUsage }) => {
-      await Bun.sleep(Math.random() * 30)
+    await ctx.step('two-models', ({ addUsage }) => {
       addUsage({ model: 'whisper', tokens: { input: 100, output: 30, cacheRead: 20, reasoning: 10 }, cost: 0.01 })
       addUsage({ model: 'gpt-transcribe', tokens: { input: 50, output: 5, cacheRead: 0, reasoning: 0 }, cost: null })
       return 1
@@ -50,8 +49,7 @@ const busy = defineWorkflow({
   },
 })
 
-const host = new FakeAgentHost(async (s) => {
-  await s.sleep(Math.random() * 30)
+const host = new FakeAgentHost(async () => {
   return { output: { ok: true }, usage: usageFromOpenCodeMessages(toolTurns, { model: 'deepseek-v4.1-flash' }) }
 })
 

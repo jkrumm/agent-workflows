@@ -1489,7 +1489,7 @@ describe('provider-balance fallback', () => {
     const controller = new AbortController()
     const first = t.host.wait(handle, waitOptions({ signal: controller.signal }))
     // Abort once the fallback session exists, as a crashed process would stop waiting.
-    while (sessions(t).length < 2) await Bun.sleep(10)
+    await until(() => sessions(t).length >= 2, 'the fallback session')
     controller.abort(new Error('crash'))
     await first.catch(() => {})
     const again = t.makeHost()
@@ -1660,7 +1660,7 @@ describe('provider-balance fallback', () => {
     // The attempt's wait fails while the fallback turn goes on server-side (a throwing onTool, say).
     const controller = new AbortController()
     const waiting = t.host.wait(first, waitOptions({ signal: controller.signal }))
-    while (sessions(t).length < 2) await Bun.sleep(10)
+    await until(() => sessions(t).length >= 2, 'the fallback session')
     controller.abort(new Error('the wait failed'))
     await waiting.catch(() => {})
     const fallbackId = sessions(t)[1]?.id as string
@@ -1682,7 +1682,7 @@ describe('provider-balance fallback', () => {
     const controller = new AbortController()
     const waiting = t.host.wait(handle, waitOptions({ signal: controller.signal }))
     // The fallback turn is running.
-    while (!sessions(t)[1]?.messages.some((m) => m.type === 'assistant')) await Bun.sleep(10)
+    await until(() => !!sessions(t)[1]?.messages.some((m) => m.type === 'assistant'), 'the fallback turn running')
     t.fake.failInterruptFor(sid(handle))
     expect(await failure(t.host.abort(handle))).toContain('HTTP 500')
     controller.abort(new Error('cancel'))
@@ -1698,7 +1698,7 @@ describe('provider-balance fallback', () => {
     await t.host.prompt(handle, '[balance][slow:1500] long')
     const controller = new AbortController()
     const waiting = t.host.wait(handle, waitOptions({ signal: controller.signal }))
-    while (sessions(t).length < 2) await Bun.sleep(10)
+    await until(() => sessions(t).length >= 2, 'the fallback session')
     await t.host.abort(handle)
     controller.abort(new Error('cancel'))
     await waiting.catch(() => {})

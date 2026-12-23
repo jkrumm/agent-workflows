@@ -623,19 +623,28 @@ describe('threshold job', () => {
   })
 
   test('close() aborts the job and waits a bounded time, however long gh would take', async () => {
+    /** Resolves once the job has entered createIssue, so close() lands while the call is in flight. */
+    const entered = () => {
+      let enter!: () => void
+      const promise = new Promise<void>((resolve) => (enter = resolve))
+      return { enter, promise }
+    }
     await clear()
     await runs('review', 10, 10)
     let aborted = false
+    const inHanging = entered()
     const hanging: GhPort = {
       issueState: async () => ({ state: 'open', closedAt: null }),
       findIssuesByTitle: noSearch,
-      createIssue: (_repo, _title, _body, signal) =>
-        new Promise<string>((_resolve, reject) => {
+      createIssue: (_repo, _title, _body, signal) => {
+        inHanging.enter()
+        return new Promise<string>((_resolve, reject) => {
           signal?.addEventListener('abort', () => {
             aborted = true
             reject(signal.reason)
           })
-        }),
+        })
+      },
     }
     const job = startFrictionJob({
       db: journal,
@@ -645,17 +654,23 @@ describe('threshold job', () => {
       firstDelayMs: 10,
       closeWaitMs: 2_000,
     })
-    await Bun.sleep(300) // the job is inside createIssue
+    await inHanging.promise // the job is inside createIssue
     const started = Date.now()
     await job.close()
     expect(Date.now() - started).toBeLessThan(1_000)
     expect(aborted).toBe(true)
 
     // A gh that ignores the signal still cannot hold shutdown past the cap.
+    await clear() // the aborted job's intent would make this one leave the filing alone
+    await runs('review', 10, 10)
+    const inDeaf = entered()
     const deaf: GhPort = {
       issueState: async () => ({ state: 'open', closedAt: null }),
       findIssuesByTitle: noSearch,
-      createIssue: () => new Promise<string>(() => {}),
+      createIssue: () => {
+        inDeaf.enter()
+        return new Promise<string>(() => {})
+      },
     }
     const stubborn = startFrictionJob({
       db: journal,
@@ -665,7 +680,7 @@ describe('threshold job', () => {
       firstDelayMs: 10,
       closeWaitMs: 200,
     })
-    await Bun.sleep(300)
+    await inDeaf.promise
     const t0 = Date.now()
     await stubborn.close()
     expect(Date.now() - t0).toBeLessThan(1_000)
