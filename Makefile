@@ -7,7 +7,7 @@ help:
 	@echo "make test-fast  first the repo scans and the tests near the change, then the tests the branch touches (bun test --changed against the merge base with origin/master; the whole suite when a change is outside the import graph), stopping at the first failed file: one test slot, which the factory may place on its step host"
 	@echo "make static  basalt-config pin compare, bun fmt check, bun lint type-aware (zero warnings), the Effect lint, bun check: no test slot"
 	@echo "make test    bun test --parallel against a private Postgres cluster (CI: its service): one test slot, which the factory may place on its step host"
-	@echo "make usage   the suites that need the usage-tracker checkout's migrations (USAGE_TESTS); they run where this target runs, never on the step host"
+	@echo "make usage   the suites that apply usage-tracker's vendored migrations, and the copy's drift check (USAGE_TESTS); they run where this target runs, never on the step host"
 	@echo "make test-timings  re-record .bun-test-timings.json (how long each test file takes, so the slowest start first); run it on an idle machine and commit the result"
 	@echo "make fmt     apply formatting"
 	@echo "make deploy  deploy origin/master on the mini: release, LaunchAgents host and audio, the gateway as a third (restarted only when its build changed), health, agw on PATH (DRY_RUN=1 prints the plan)"
@@ -39,9 +39,11 @@ TEST_WORKERS ?= 3
 # workers, never next to each other on the parallel workers. Both passes together run every test file once.
 HEAVY_WORKERS ?= 1
 HEAVY_TESTS := $(shell sed -e 's/\#.*//' .heavy-tests)
-# The suites that apply the usage-tracker checkout's migrations (a sibling repository only the mini has; they skip visibly without it,
-# as on CI; where it is there, `make usage` fails rather than skip). `make usage` runs them on the mini, so the step host's `make test` leaves them out.
-USAGE_TESTS := packages/middleware/test/usage-pg.test.ts packages/gateway/test/outbox-pg.test.ts
+# The suites that apply usage-tracker's migrations (vendored in packages/testing/fixtures) and the check that the copy matches
+# the sibling checkout (only the mini has it; it skips without). `make usage` runs them, on the mini and on CI, and fails rather
+# than skip for want of USAGE_TEST_PG_URL; the step host's `make test` leaves them out.
+USAGE_TESTS := packages/middleware/test/usage-pg.test.ts packages/gateway/test/outbox-pg.test.ts \
+	packages/testing/test/usage-migrations-drift.test.ts
 # make test-fast runs these first: the repo scans and the tests near the change (NEAR, packages/testing/src/fast-tier.ts),
 # the heavy and usage suites left to their own passes. AFTER_FIRST=1 then leaves them out of the rest, so none runs twice.
 NEAR :=
@@ -140,9 +142,9 @@ first-steps:
 	@for f in $(SCAN_TESTS); do [ -f "$$f" ] || { echo "SCAN_TESTS names $$f, which is not a file"; exit 1; }; done
 	@bun test --parallel=$(TEST_WORKERS) --bail=$(TEST_BAIL) $(BUN_TEST_BASE) $(call junit,scan) $(FIRST_TESTS)
 
-# Home, and no slot: two light files on one worker (a slot would queue it behind a guessed 3.5 GiB first), and the suites need the usage-tracker checkout.
+# Home, and no slot: three light files on one worker (a slot would queue it behind a guessed 3.5 GiB first), and the drift check needs the usage-tracker checkout.
 usage:
-	@echo "==> usage (the suites that need the usage-tracker checkout's migrations)"
+	@echo "==> usage (the suites that apply usage-tracker's migrations)"
 	@USAGE_REQUIRED=1 sh scripts/test-env.sh bun test --parallel=1 $(BUN_TEST_BASE) $(USAGE_TESTS)
 
 test-steps:

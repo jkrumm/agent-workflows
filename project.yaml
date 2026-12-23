@@ -15,8 +15,8 @@ checks: { fast: make check-fast, full: make check, ci: true }
 # `test` and `test-fast`, `$(call slot,<step>)`; `factory slot run` places them). None needs a secret or a mini service on the host:
 # `test` starts a private Postgres cluster from the image's server binaries (scripts/test-env.sh), as it does on the mini. `test` and `test-fast` name their own image because the suite also runs zsh scripts, the real ffmpeg and Node
 # (tools/step-image/Dockerfile; CI has all three, and a step has CI set, so a missing one fails). The install and the mini-registry lint stay in
-# `make check` on the mini, and so does `usage` (the two suites that apply the usage-tracker checkout's migrations: a sibling repository
-# only the mini has), which takes no slot.
+# `make check` on the mini, and so does `usage` (the two suites that apply usage-tracker's vendored migrations, and the check of that
+# copy against the sibling checkout only the mini has), which takes no slot.
 steps:
   test: { make: test, remote: true, dockerfile: tools/step-image/Dockerfile }
   test-fast: { make: test-fast, remote: true, dockerfile: tools/step-image/Dockerfile }

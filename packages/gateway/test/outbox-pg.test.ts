@@ -22,8 +22,8 @@ import {
   recordRow,
 } from './support.ts'
 
-// The outbox guarantees against the real `usage` schema: a scratch database with usage-tracker's migrations applied as
-// they are (the pattern of packages/middleware/test/usage-pg.test.ts). Either input absent skips, with the reason in the name.
+// The outbox guarantees against the real `usage` schema: a scratch database with usage-tracker's migrations (vendored copy) applied as
+// they are (the pattern of packages/middleware/test/usage-pg.test.ts). No admin connection skips, with the reason in the name.
 
 const ADMIN_URL = process.env.USAGE_TEST_PG_URL
 const { dir: MIGRATIONS_DIR, skipReason } = usageMigrations()
