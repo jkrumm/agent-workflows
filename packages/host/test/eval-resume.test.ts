@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CheckCase, casesPath, type Exec, exec, writeCases } from '@agent-workflows/eval'
 import type { Logger, Middleware, Runtime } from '@agent-workflows/runtime'
@@ -16,7 +16,7 @@ const HOST_SUITES = suitesOf(await hostModules())
 /** A resumed or cancelled `eval.run`: what it adopts, what it starts, what it leaves behind. */
 const db = freshSchema('evalres')
 const sql = inspector(db.schema)
-const root = mkdtempSync(join(tmpdir(), 'agw-evalres-'))
+const root = tempDir('agw-evalres-')
 const home = join(root, 'home')
 const tmpRoot = join(root, 'tmp')
 const env = { AGW_EVAL_DIR: join(root, 'eval'), AGW_EVAL_HOME: home, AGW_DRIFT_RATE: '0' }
@@ -371,7 +371,7 @@ describe('eval.run resume and cancel', () => {
   })
 
   test('a sweep never overlaps itself, and close waits for the running one', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'agw-evalsweep-'))
+    const root = tempDir('agw-evalsweep-')
     const dir = join(root, 'agw_eval_case_old')
     mkdirSync(dir)
     writeFileSync(join(dir, '.agw-case.json'), JSON.stringify({ workflow: 'check', key: 'k' }))

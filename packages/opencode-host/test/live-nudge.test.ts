@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { createClient, type Message, type OpenCodeHandle, OpenCodeHost, OpenCodeServer } from '../src/index.ts'
 import { inputId } from '../src/session.ts'
@@ -33,7 +33,7 @@ const summary = (m: Message) => {
 test.skipIf(!live)(
   live ? name : `${name} (skipped: runs only with AGW_LIVE=1)`,
   async () => {
-    const stateDir = mkdtempSync(join(tmpdir(), 'och-live-nudge-'))
+    const stateDir = tempDir('och-live-nudge-')
     const server = new OpenCodeServer({ stateDir, livenessIntervalMs: 1_000 })
     const host = new OpenCodeHost({
       server,

@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { describe, expect, test } from 'bun:test'
-import { mkdtemp, readdir, readFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readdir, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -200,7 +200,7 @@ describe('exportDefinitions', () => {
     const { hdx } = fakeHdx()
     const defs = await loadDefinitions(DEFINITIONS)
     await apply(hdx, defs, { dryRun: false })
-    const dir = await mkdtemp(join(tmpdir(), 'hdx-export-'))
+    const dir = tempDir('hdx-export-')
     const files = await exportDefinitions(hdx, dir, 'agw', 'agw')
     expect(files).toHaveLength(1 + 6)
     const back = await loadDefinitions(dir)

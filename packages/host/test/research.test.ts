@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { CapabilityCallError } from '@agent-workflows/capabilities'
 import type { Json, ScoreJudge } from '@agent-workflows/runtime'
@@ -24,7 +24,7 @@ import { freshSchema, inspector, testRuntime, silentLogger } from '@agent-workfl
 
 const db = freshSchema('research')
 const sql = inspector(db.schema)
-const stateDir = mkdtempSync(join(tmpdir(), 'agw-research-'))
+const stateDir = tempDir('agw-research-')
 
 const PG_DOCS = 'https://www.postgresql.org/docs/current/runtime-config-connection.html'
 const PG_BLOG = 'https://example.com/seen-only'
@@ -1018,7 +1018,7 @@ describe('the tool gate ledger: the evidence the grounding rule rests on', () =>
   })
 
   test('a ledger write that keeps failing is logged and never fails the call', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'agw-gate-ledger-'))
+    const dir = tempDir('agw-gate-ledger-')
     const errors: string[] = []
     const own = new ToolGate({
       stateDir: dir,
@@ -1076,7 +1076,7 @@ describe('the tool gate ledger: the evidence the grounding rule rests on', () =>
   })
 
   test('closing a grant waits for the calls in flight, so their rows are written before evidence is read', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'agw-gate-drain-'))
+    const dir = tempDir('agw-gate-drain-')
     const memory = memoryToolLedger() // no run row for this grant: the Postgres ledger's foreign key would refuse it
     const started = Promise.withResolvers<void>()
     const own = new ToolGate({
@@ -1118,7 +1118,7 @@ describe('the tool gate ledger: the evidence the grounding rule rests on', () =>
   })
 
   test("close removes gate.json only while it holds this instance's key", async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'agw-gate-own-'))
+    const dir = tempDir('agw-gate-own-')
     const file = join(dir, 'gate.json')
     const first = new ToolGate({ stateDir: dir, call: fakeCapability })
     first.ensureServing()
@@ -1136,7 +1136,7 @@ describe('the tool gate ledger: the evidence the grounding rule rests on', () =>
   })
 
   test('close stops the gate and removes gate.json', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'agw-gate-close-'))
+    const dir = tempDir('agw-gate-close-')
     const own = new ToolGate({ stateDir: dir, call: fakeCapability })
     own.ensureServing()
     const file = join(dir, 'gate.json')

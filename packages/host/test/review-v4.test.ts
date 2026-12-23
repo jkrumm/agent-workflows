@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Pool } from 'pg'
 import { freshSchema, PG_URL, testRuntime } from '@agent-workflows/testing/pg'
@@ -14,7 +14,7 @@ import { commit, fakeReviewer, git, lines, makeRepo, write } from './support/rev
 
 const db = freshSchema('rv4')
 const pool = new Pool({ connectionString: PG_URL, max: 4 })
-const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'agw-rv4-state-')))
+const stateDir = realpathSync(tempDir('agw-rv4-state-'))
 const repos: string[] = []
 
 beforeAll(async () => {
@@ -1525,7 +1525,7 @@ describe('prompt fingerprint', () => {
     return root
   }
   const agents = (files: Record<string, string>) => {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'agw-rv4-agents-')))
+    const dir = realpathSync(tempDir('agw-rv4-agents-'))
     repos.push(dir)
     for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text)
     return dir

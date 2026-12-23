@@ -1,13 +1,13 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { computeFingerprint } from '@agent-workflows/middleware'
 import { basePolicyDigest } from '@agent-workflows/opencode-host'
 import { hostFingerprintSource } from '../src/boot.ts'
 
 describe('the host’s fingerprint source', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'agw-fpwire-'))
+  const dir = tempDir('agw-fpwire-')
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
   const agents = join(dir, 'agents')
   mkdirSync(join(agents, 'angle'), { recursive: true })

@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { caught } from '../../test/support.ts'
 import { pcmToWav } from '../media/audio.ts'
@@ -20,7 +20,7 @@ const files = () => readdirSync(voices(), { recursive: true, withFileTypes: true
 const day = (n: number) => new Date(Date.UTC(2026, 11, n))
 
 beforeEach(() => {
-  stateDir = mkdtempSync(join(tmpdir(), 'agw-voices-'))
+  stateDir = tempDir('agw-voices-')
   library = createVoiceLibrary(stateDir)
 })
 afterEach(() => rmSync(stateDir, { recursive: true, force: true }))

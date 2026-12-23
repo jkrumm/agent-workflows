@@ -1,14 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { expect, test } from 'bun:test'
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Usage } from '@agent-workflows/runtime'
@@ -26,7 +18,7 @@ const name = 'live: kill the server mid-turn, re-attach, finish without a second
 test.skipIf(!live)(
   live ? name : `${name} (skipped: runs only with AGW_LIVE=1)`,
   async () => {
-    const stateDir = mkdtempSync(join(tmpdir(), 'och-live-'))
+    const stateDir = tempDir('och-live-')
     const server = new OpenCodeServer({ stateDir, livenessIntervalMs: 1_000 })
     const host = new OpenCodeHost({
       server,
@@ -126,7 +118,7 @@ const guard = 'live: a non-shell agent cannot read, search or write outside its 
 test.skipIf(!live)(
   live ? guard : `${guard} (skipped: runs only with AGW_LIVE=1)`,
   async () => {
-    const stateDir = mkdtempSync(join(tmpdir(), 'och-live-'))
+    const stateDir = tempDir('och-live-')
     const server = new OpenCodeServer({ stateDir, livenessIntervalMs: 1_000 })
     const host = new OpenCodeHost({
       server,
@@ -203,7 +195,7 @@ const allow = 'live: allowDirectories lets an agent read one directory, and only
 test.skipIf(!live)(
   live ? allow : `${allow} (skipped: runs only with AGW_LIVE=1)`,
   async () => {
-    const stateDir = mkdtempSync(join(tmpdir(), 'och-live-'))
+    const stateDir = tempDir('och-live-')
     const server = new OpenCodeServer({ stateDir, livenessIntervalMs: 1_000 })
     const host = new OpenCodeHost({
       server,
@@ -216,7 +208,7 @@ test.skipIf(!live)(
         },
       ],
     })
-    const root = mkdtempSync(join(tmpdir(), 'agw-allow-'))
+    const root = tempDir('agw-allow-')
     const repo = join(root, 'repo')
     const lookalike = join(root, 'repo-evil') // shares the allowed directory's name as a prefix
     const outside = join(root, 'other')
@@ -306,7 +298,7 @@ const link = 'live: a symlink inside an allowed directory (measurement: the gran
 test.skipIf(!live)(
   live ? link : `${link} (skipped: runs only with AGW_LIVE=1)`,
   async () => {
-    const stateDir = mkdtempSync(join(tmpdir(), 'och-live-'))
+    const stateDir = tempDir('och-live-')
     const server = new OpenCodeServer({ stateDir, livenessIntervalMs: 1_000 })
     const host = new OpenCodeHost({
       server,
@@ -319,7 +311,7 @@ test.skipIf(!live)(
         },
       ],
     })
-    const root = mkdtempSync(join(tmpdir(), 'agw-link-'))
+    const root = tempDir('agw-link-')
     const repo = join(root, 'repo')
     const outside = join(root, 'other')
     mkdirSync(repo)

@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type CaseResult, summarize } from '../src/workflows/eval/run.ts'
 import { depthSuite } from '../src/workflows/suite.ts'
@@ -55,7 +55,7 @@ describe('summarize by group', () => {
 
 describe('depthSuite', () => {
   test('the group is the depth the case runs at: the arm`s depth wins, a missing depth is standard', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'agw-depth-suite-'))
+    const dir = tempDir('agw-depth-suite-')
     try {
       const path = join(dir, 'cases.jsonl')
       const line = (id: string, input: object) => JSON.stringify({ id, input, reference: { expect: { any: ['x'] } } })

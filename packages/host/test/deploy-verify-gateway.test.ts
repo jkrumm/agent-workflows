@@ -1,9 +1,9 @@
 // The gateway part of scripts/verify.sh (sections 8 and 9), run by the real zsh against a stand-in gateway (Bun.serve)
 // with psql and secrets-run replaced. The script's header (constants, fail/ok) and the sections are cut out of the file,
 // so the rest of verify.sh (which needs the journal and the installed CLI) is not involved.
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const ROOT = join(import.meta.dir, '../../..')
@@ -118,7 +118,7 @@ ${JOURNAL_STUB}`
 async function verify(options: Options = {}) {
   const requests: Request[] = []
   const server = standInGateway(options, requests)
-  const home = mkdtempSync(join(tmpdir(), 'agw-verify-gateway-'))
+  const home = tempDir('agw-verify-gateway-')
   cleanups.push(() => {
     void server.stop(true)
     rmSync(home, { recursive: true, force: true })

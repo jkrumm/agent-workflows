@@ -1,11 +1,11 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createExec, helperEnv, networkEnv, tail } from '../src/process.ts'
 import { expectDead } from './support/process.ts'
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'agw-process-')))
+const scratch = realpathSync(tempDir('agw-process-'))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))
 
 function git(cwd: string, ...args: string[]): string {

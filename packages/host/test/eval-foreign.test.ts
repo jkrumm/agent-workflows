@@ -1,8 +1,8 @@
 // The audio process's suites through the host's `agw eval run`: the host reads the audio modules' suites, starts and
 // scores a case with the audio module's own scorer, and the audio runtime alone executes it. Two runtimes, one journal.
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AnyWorkflow, Runtime } from '@agent-workflows/runtime'
 import { type FakeGateway, geminiAudio, startFakeGateway } from '@agent-workflows/testing/gateway'
@@ -26,7 +26,7 @@ const SENTENCE = 'The quick brown fox jumps over the lazy dog near the old stone
 
 const db = freshSchema('evalforeign')
 const sql = inspector(db.schema)
-const root = mkdtempSync(join(tmpdir(), 'agw-evalforeign-'))
+const root = tempDir('agw-evalforeign-')
 
 describe('the audio tree as the host reads it', () => {
   test('its suites join the eval enum and its workflows are foreign, with the audio module’s own scorer', async () => {

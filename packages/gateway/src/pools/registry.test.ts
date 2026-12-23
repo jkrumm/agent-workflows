@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { parseRegistry, registryFile, reserveAboveCredit } from './registry.ts'
@@ -16,7 +16,7 @@ const platform = {
 
 describe('registryFile', () => {
   const withHome = (run: (home: string) => void) => {
-    const home = mkdtempSync(join(tmpdir(), 'registry-home-'))
+    const home = tempDir('registry-home-')
     try {
       run(home)
     } finally {

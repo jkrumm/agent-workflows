@@ -1,10 +1,10 @@
 // Black-box conformance for the generated `agw` (ADR-004, contract v1): spawn `bin/agw.ts`, assert
 // stdout, the one stderr error line and the exit code. Against the in-test fake host always; against
 // a live host too when AGW_CONFORMANCE_URL is set (read-only and pending cases only).
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Socket } from 'bun'
 import { EXIT } from '../src/exit.ts'
@@ -33,7 +33,7 @@ interface Sandbox {
 
 const sandboxes: string[] = []
 function sandbox(extra: Record<string, string> = {}): Sandbox {
-  const dir = mkdtempSync(join(tmpdir(), 'agw-conformance-'))
+  const dir = tempDir('agw-conformance-')
   sandboxes.push(dir)
   const env = {
     PATH: process.env.PATH ?? '',

@@ -1,9 +1,9 @@
 // scripts/deploy.sh's rollback, run by the real zsh with launchd and health stubbed: which LaunchAgent plists stay on
 // disk after a failed deploy. A plist this deploy rendered for a failed sha goes when its process is left down; a
 // redeploy of the live sha keeps its plists; a plist this deploy never wrote is never removed.
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, expect, test } from 'bun:test'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const ROOT = join(import.meta.dir, '../../..')
@@ -20,7 +20,7 @@ afterEach(() => {
 
 /** A fake HOME with releases NEW (both templates) and PREV (`prevHas`), and the deploy functions sourced. */
 function setup(prevHas: string[]) {
-  const home = mkdtempSync(join(tmpdir(), 'agw-rollback-'))
+  const home = tempDir('agw-rollback-')
   dirs.push(home)
   const releases = join(home, '.agent-workflows', 'releases')
   for (const [sha, labels] of [

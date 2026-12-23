@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   type OpenCodeHandle,
@@ -112,7 +112,7 @@ const REPORT = JSON.stringify({
   unverified: [],
 })
 
-const stateDir = mkdtempSync(join(tmpdir(), 'agw-research-oc-'))
+const stateDir = tempDir('agw-research-oc-')
 const calls: { id: string; input: Json }[] = []
 const ledger = memoryToolLedger()
 const gate = new ToolGate({
@@ -135,6 +135,7 @@ const gate = new ToolGate({
 })
 
 beforeAll(() => {
+  mkdirSync(join(stateDir, 'tmp'))
   gate.ensureServing()
 })
 afterAll(async () => {
@@ -146,6 +147,8 @@ async function runAgent(agent: string, script: Step[], grantTools: string[]) {
   const model = fakeModel(script)
   const env = {
     ...process.env,
+    // The real opencode unpacks its native libraries into TMPDIR: under `stateDir` they go with it.
+    TMPDIR: join(stateDir, 'tmp'),
     AGW_GATEWAY_TOOL_TOKEN: 'fake',
     AGW_GATEWAY_URL: `http://127.0.0.1:${model.server.port}`,
   }
@@ -268,7 +271,7 @@ test("an agent's plugins are written to its location's .opencode/plugins/ and mo
   const { compileLocation } = await import('@agent-workflows/opencode-host')
   const { fsFingerprintSource } = await import('@agent-workflows/middleware')
   const { cpSync, readFileSync, writeFileSync } = await import('node:fs')
-  const dir = mkdtempSync(join(tmpdir(), 'agw-plugins-'))
+  const dir = tempDir('agw-plugins-')
   try {
     const base = { name: 'probe', agentsMd: '# p\n', plugins: { 'agw-tools.ts': 'export default {}\n' } }
     const loc = compileLocation(base, { stateDir: dir })
@@ -289,7 +292,8 @@ test("an agent's plugins are written to its location's .opencode/plugins/ and mo
     const source = fsFingerprintSource({
       agentsDir,
       workflows: { research: [{ agent: 'research', route: 'research.agent' }] },
-      opencodeBin: binary ?? '/bin/echo',
+      // A stand-in: the version probe runs the binary with this process's TMPDIR, and the real one leaves files there.
+      opencodeBin: '/bin/echo',
     })
     const before = JSON.stringify(await source.inputs({ id: 'research' } as never))
     expect(before).toContain('plugins/agw-tools.ts')

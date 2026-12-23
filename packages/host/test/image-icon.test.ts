@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createRegistry } from '@agent-workflows/capabilities'
 import { fakeTransports } from '@agent-workflows/testing/transports'
@@ -21,7 +21,7 @@ import { icoFrame, tileMaster } from './image-icon-fixtures.ts'
 import { startTestHost, type TestHost } from './support.ts'
 
 const fake = startFakeImageServer()
-const root = mkdtempSync(join(tmpdir(), 'agw-image-icon-wf-'))
+const root = tempDir('agw-image-icon-wf-')
 const artifacts = join(root, 'artifacts')
 let cdn: Record<string, Uint8Array<ArrayBuffer>> = {}
 

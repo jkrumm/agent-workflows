@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { freshSchema, inspector, testRuntime, until } from '@agent-workflows/testing/pg'
 import { geminiAudio, startFakeGateway } from '@agent-workflows/testing/gateway'
@@ -24,7 +24,7 @@ setProduceLogger({ warn: () => {}, error: () => {} })
 const db = freshSchema('produce')
 const sql = inspector(db.schema)
 const journal = postgresProduceJournal(sql.pool, db.schema)
-const scratch = mkdtempSync(join(tmpdir(), 'agw-produce-'))
+const scratch = tempDir('agw-produce-')
 const artifactRoot = join(scratch, 'artifacts')
 const lockDir = join(scratch, 'brain-sync.lock')
 const ABS = { url: 'https://abs.example.com', apiKey: 'test-abs-key', library: 'Podcasts' }

@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { OPENCODE_VERSION } from '@agent-workflows/opencode-host'
 
@@ -28,7 +28,7 @@ test('a relative root override is rejected', () => {
 })
 
 test('check fails naming make install-opencode when the pinned install is missing, passes when it is present', () => {
-  const prefix = mkdtempSync(join(tmpdir(), 'agw-pins-'))
+  const prefix = tempDir('agw-pins-')
   scratch.push(prefix)
   const env = { AGW_OPENCODE_ROOT: join(prefix, 'opencode-bin') }
   const missing = run(['check'], env)

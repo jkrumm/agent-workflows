@@ -1,5 +1,5 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tempDir as trackedDir } from '@agent-workflows/testing/tmp'
+import { rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { Context } from '@opentelemetry/api'
 import { Ledger, type PickRow, type RecordRow } from '../src/ledger.ts'
@@ -29,7 +29,7 @@ export const silentLogger = (): Logger & {
 }
 
 export function tempDir(): { path: string; remove(): void } {
-  const path = mkdtempSync(join(tmpdir(), 'gateway-test-'))
+  const path = trackedDir('gateway-test-')
   return { path, remove: () => rmSync(path, { recursive: true, force: true }) }
 }
 

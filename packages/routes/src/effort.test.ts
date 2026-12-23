@@ -1,9 +1,9 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { describe, expect, test } from 'bun:test'
 import { EFFORTS, effortsOf, RouteOverrideError, resolveRoute, routeSchema, takesEffort, validateArm } from './index.ts'
 import { discoverRoutes } from './registry.ts'
 import { join } from 'node:path'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 
 const sonnet = { wire: 'anthropic', model: 'claude-sonnet-5-5', effort: 'none' } as const
 
@@ -40,7 +40,7 @@ describe('Sonnet or Opus at effort none is a configuration error', () => {
   })
 
   test('the table import names the route', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'routes-sonnet-'))
+    const dir = tempDir('routes-sonnet-')
     writeFileSync(
       join(dir, 'x.ts'),
       "export default { 'x.sonnet': { wire: 'anthropic', model: 'claude-sonnet-5-5', effort: 'none' } }\n",

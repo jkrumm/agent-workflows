@@ -1,11 +1,12 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadAgentDefinitions } from '../src/agents.ts'
 
 function agentsDir(files: Record<string, string>) {
-  const dir = mkdtempSync(join(tmpdir(), 'agw-agents-'))
+  const dir = tempDir('agw-agents-')
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(join(dir, path, '..'), { recursive: true })
     writeFileSync(join(dir, path), content)

@@ -1,5 +1,5 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tempDir } from '@agent-workflows/testing/tmp'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 function git(cwd: string, ...args: string[]): string {
@@ -10,7 +10,7 @@ function git(cwd: string, ...args: string[]): string {
 
 /** A home root with `SourceRoot/fixture`: one commit, and a diff on it that applies cleanly. */
 export function fixtureHome() {
-  const home = mkdtempSync(join(tmpdir(), 'agw-eval-home-'))
+  const home = tempDir('agw-eval-home-')
   const repo = join(home, 'SourceRoot', 'fixture')
   mkdirSync(repo, { recursive: true })
   git(repo, 'init', '--quiet', '--initial-branch=main')

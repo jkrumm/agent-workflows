@@ -1,9 +1,9 @@
 // The audio process booted for real, its spans read off the wire: the tracing the host hands the process, its install, the
 // door's `inStep` and the parent the process names (run-spans.test.ts covers the runner itself, in memory).
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { freshSchema, inspector, PG_URL, until } from '@agent-workflows/testing/pg'
 import { runProcess } from '../src/run/index.ts'
 import { bootAudio, loadAudioProcessConfig } from '../src/process/index.ts'
@@ -12,7 +12,7 @@ import { testConfig } from './support.ts'
 const SECRET = 'test-secret-0123456789abcdef-0123456789'
 const db = freshSchema('audio_spans')
 const sql = inspector(db.schema)
-const stateDir = mkdtempSync(join(tmpdir(), 'agw-audio-spans-'))
+const stateDir = tempDir('agw-audio-spans-')
 
 const posts: Uint8Array[] = []
 const collector = Bun.serve({

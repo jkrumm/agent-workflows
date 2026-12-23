@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createCapabilities, createRegistry } from '@agent-workflows/capabilities'
 import { fakeTransports } from '@agent-workflows/testing/transports'
@@ -24,7 +24,7 @@ const HOST_SUITES = suitesOf(await hostModules())
 
 const db = freshSchema('brain')
 const sql = inspector(db.schema)
-const root = mkdtempSync(join(tmpdir(), 'agw-brain-wf-'))
+const root = tempDir('agw-brain-wf-')
 const vault = join(root, 'vault')
 const stateDir = join(root, 'state')
 

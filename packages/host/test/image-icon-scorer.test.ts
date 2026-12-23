@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import sharp from 'sharp'
 import imageIconModule, { EVAL_DIR, imageIconSuite } from '../src/workflows/image-icon/module.ts'
@@ -18,7 +18,7 @@ import {
 import { ImageIconInput, type ImageIconOutputValue } from '../src/workflows/image-icon/schema.ts'
 import { ImageIconReference, imageIconScorer } from '../src/workflows/image-icon/scorer.ts'
 
-const root = mkdtempSync(join(tmpdir(), 'agw-icon-scorer-'))
+const root = tempDir('agw-icon-scorer-')
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 const fixture = (name: string) => {

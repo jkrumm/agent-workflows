@@ -1,7 +1,7 @@
 // Real git repos in tmp dirs and a fake reviewer agent for the review v4 tests.
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll } from 'bun:test'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { cpSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 // No auto maintenance: git would detach one after a commit, racing the template copy below.
@@ -39,7 +39,7 @@ afterAll(() => {
 })
 
 function buildRepo(files: Record<string, string>): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'agw-rv4-')))
+  const root = realpathSync(tempDir('agw-rv4-'))
   git(root, 'init', '-q', '-b', 'master')
   for (const [path, content] of Object.entries(files)) write(root, path, content)
   git(root, 'add', '-A')
@@ -55,7 +55,7 @@ export function makeRepo(files: Record<string, string>): string {
     template = buildRepo(files)
     templates.set(key, template)
   }
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'agw-rv4-')))
+  const root = realpathSync(tempDir('agw-rv4-'))
   cpSync(template, root, { recursive: true })
   return root
 }

@@ -1,5 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FakeAgentHost } from '@agent-workflows/testing/agent-host'
@@ -30,7 +31,7 @@ afterAll(async () => {
 
 /** A checkout with the fixture's candidate files; the fixture's placeholder cwd becomes this directory. */
 function checkout() {
-  const cwd = mkdtempSync(join(tmpdir(), 'agw-hygiene-'))
+  const cwd = tempDir('agw-hygiene-')
   roots.push(cwd)
   mkdirSync(join(cwd, 'docs'))
   const candidates = [...fixture.hygiene.input.stale, ...fixture.hygiene.input.slop].map((c) => c.path)

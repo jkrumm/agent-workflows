@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   type EpisodeNoteInput,
@@ -184,7 +184,7 @@ describe('writeEpisodeBrainNote', () => {
   })
 
   function tmp(prefix: string): string {
-    const dir = mkdtempSync(join(tmpdir(), prefix))
+    const dir = tempDir(prefix)
     cleanup.push(dir)
     return dir
   }

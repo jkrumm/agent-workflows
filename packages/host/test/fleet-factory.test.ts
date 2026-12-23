@@ -1,5 +1,5 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tempDir } from '@agent-workflows/testing/tmp'
+import { chmodSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { deriveState, mapFleet } from '../src/fleet/derive.ts'
@@ -487,7 +487,7 @@ describe('readFactoryFleet', () => {
 describe('the real runner and a fake `factory` script', () => {
   let dir: string
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'fleet-factory-'))
+    dir = tempDir('fleet-factory-')
     env = { PATH: process.env.PATH, HOME: dir, AGW_API_SECRET: 'host-secret', FACTORY_TOKEN: 'tok' }
   })
   afterEach(() => rmSync(dir, { recursive: true, force: true }))

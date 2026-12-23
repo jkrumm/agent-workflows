@@ -3,9 +3,9 @@
 // `exec bun gateway.js`. What is asserted: the template's key wins over a planted iu.env (the Athena team key), the label
 // is `personal`, an unresolved or empty ref refuses with 78 naming the ref and never a value, and the composite values are
 // built while the raw password/authorization are dropped.
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, expect, test } from 'bun:test'
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const ROOT = join(import.meta.dir, '../../..')
@@ -55,7 +55,7 @@ const REFS: Record<string, string> = {
 }
 
 function run(options: { refs?: Record<string, string>; iuEnv?: string } = {}) {
-  const home = mkdtempSync(join(tmpdir(), 'agw-launch-gateway-'))
+  const home = tempDir('agw-launch-gateway-')
   dirs.push(home)
   const build = join(home, 'build')
   mkdirSync(build)

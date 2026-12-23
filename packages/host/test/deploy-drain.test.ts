@@ -1,8 +1,8 @@
 // scripts/deploy.sh's wait for door requests in flight before the switch, run by the real zsh with curl and sleep
 // stubbed.
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describeZsh, ZSH } from '@agent-workflows/testing/zsh'
 
@@ -10,7 +10,7 @@ const ROOT = join(import.meta.dir, '../../..')
 
 /** Sources every function of deploy.sh; curl answers the host's `/health` with `inFlight` for the first `busy` probes. */
 function waitDoorsIdle(busy: number, capSecs: number): string {
-  const home = mkdtempSync(join(tmpdir(), 'agw-drain-deploy-'))
+  const home = tempDir('agw-drain-deploy-')
   const fns = readFileSync(join(ROOT, 'scripts', 'deploy.sh'), 'utf8').replace(/\nmain\s*$/, '\n')
   const script = `${fns}
 curl() {

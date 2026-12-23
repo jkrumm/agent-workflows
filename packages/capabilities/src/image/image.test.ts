@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEFAULT_ROUTES as IMAGE_ROUTES } from '@agent-workflows/routes'
 import type { Usage } from '../context.ts'
@@ -22,7 +22,7 @@ import {
 const fake = startFakeImageServer()
 let cdn: Record<string, Uint8Array<ArrayBuffer> | (() => Response)> = {}
 let delivered: { url: string; init: RequestInit }[] = []
-const root = mkdtempSync(join(tmpdir(), 'agw-image-cap-'))
+const root = tempDir('agw-image-cap-')
 
 const POST_GEN = '/openai/v1/images/generations'
 const POST_EDIT = '/openai/v1/images/edits'

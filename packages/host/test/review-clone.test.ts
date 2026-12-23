@@ -1,8 +1,8 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, describe, expect, test } from 'bun:test'
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   readlinkSync,
@@ -12,7 +12,6 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createExec, defaultExec } from '../src/process.ts'
 import {
@@ -27,7 +26,7 @@ import {
 import { branchProblem, scopeProblem, splitRange } from '../src/review/scope.ts'
 
 // realpath'd: the clone root is one spelling everywhere (macOS tmpdir is a symlink)
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'agw-review-clone-')))
+const scratch = realpathSync(tempDir('agw-review-clone-'))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))
 
 function git(cwd: string, ...args: string[]): string {

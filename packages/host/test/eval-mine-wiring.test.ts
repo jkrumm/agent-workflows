@@ -1,7 +1,7 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { tmpdir } from 'node:os'
 import { gtPath } from '@agent-workflows/eval'
 import { pgLabelStepCosts } from '../src/workflows/eval-mine/history.ts'
 import type { HostRegistry } from '../src/workflows/index.ts'
@@ -17,7 +17,7 @@ let sandbox: string
 let t: TestHost
 
 beforeAll(async () => {
-  sandbox = mkdtempSync(join(tmpdir(), 'agw-evalmine-wiring-'))
+  sandbox = tempDir('agw-evalmine-wiring-')
   // One repository with three intro/fix pairs, so mining plans three candidates to label.
   const repo = join(sandbox, 'home', 'SourceRoot', 'alpha')
   mkdirSync(repo, { recursive: true })

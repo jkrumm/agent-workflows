@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   MAX_SIGNALS_PER_RUN,
@@ -183,7 +183,7 @@ describe('scrubForPrompt', () => {
 
 describe('tracked files', () => {
   test('a release tree (no .git): every file except node_modules, directories included', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'agw-tracked-'))
+    const root = tempDir('agw-tracked-')
     mkdirSync(join(root, 'agents/a'), { recursive: true })
     mkdirSync(join(root, 'node_modules/dep'), { recursive: true })
     writeFileSync(join(root, 'agents/a/AGENTS.md'), '#')
@@ -201,7 +201,7 @@ describe('tracked files', () => {
   })
 
   test('a git checkout asks git: an untracked file does not count', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'agw-tracked-git-'))
+    const root = tempDir('agw-tracked-git-')
     const git = (...args: string[]) => Bun.spawnSync(['git', '-C', root, ...args], { stdout: 'pipe', stderr: 'pipe' })
     git('init', '-q')
     writeFileSync(join(root, 'tracked.md'), '#')

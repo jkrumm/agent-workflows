@@ -2,9 +2,9 @@
 // studio, agw-opencode, oc, modelpick, ntfy-mac), a file that exists gains a line for each of studio, agw-opencode, oc, modelpick and ntfy-mac
 // it lacks (its other lines untouched, mode 0600, no token printed, the names added recorded for the gateway restart),
 // and the release's own parser refuses a bad file before anything is stopped.
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readDoorTokens } from '../src/door-tokens.ts'
 
@@ -22,7 +22,7 @@ afterEach(() => {
 
 /** A fake HOME whose data dir holds `content` as door-tokens (none: no file), and `run` for deploy.sh's functions. */
 function setup(content?: string, mode = 0o600) {
-  const home = mkdtempSync(join(tmpdir(), 'agw-door-tokens-'))
+  const home = tempDir('agw-door-tokens-')
   dirs.push(home)
   const data = join(home, '.agent-workflows', 'data')
   mkdirSync(data, { recursive: true })

@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { anchorFindings, anchorKey, changedLines, countLines, nearChange } from '../src/review/anchor.ts'
 
@@ -96,7 +96,7 @@ describe('nearChange and countLines', () => {
 describe('anchorFindings', () => {
   const dirs: string[] = []
   const fixture = (files: Record<string, string>, diff: string | null) => {
-    const dir = mkdtempSync(join(tmpdir(), 'agw-anchor-'))
+    const dir = tempDir('agw-anchor-')
     dirs.push(dir)
     const worktree = join(dir, 'tree')
     mkdirSync(worktree)

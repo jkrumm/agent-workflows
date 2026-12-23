@@ -1,3 +1,4 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { FakeAgentHost } from '@agent-workflows/testing/agent-host'
 import { freshSchema, inspector, testRuntime } from '@agent-workflows/testing/pg'
@@ -26,8 +27,7 @@ import {
 import { buildReviewPrompt } from '../src/workflows/telemetry-review/prompt.ts'
 import type { ToolGrant } from '../src/tool-gate/index.ts'
 import { loadAgentDefinitions } from '../src/agents.ts'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import telemetryModule, {
   CASES_PATH,
@@ -1155,7 +1155,7 @@ describe('telemetry-review workflow', () => {
   const answering = (output: unknown) => new FakeAgentHost(async () => ({ output: output as never }))
 
   test('one new browser error on a product of 100 requests a day yields one finding', async () => {
-    const cwd = await mkdtemp(join(tmpdir(), 'upkeep-'))
+    const cwd = tempDir('upkeep-')
     await Bun.write(join(cwd, 'docs/plan/upkeep/plan.md'), '# Upkeep plan')
     const bundle = await gather(weekly, { hdx: hdxFor(SMALL).port, git: noGit, upkeep: true })
     const cites = bundle.services.find((s) => s.name === WEB)!.patterns!.q

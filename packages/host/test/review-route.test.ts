@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
   atLeast,
@@ -354,7 +354,7 @@ describe('routeRange', () => {
   }
 
   test('rename, whitespace, REVIEW.md at base, classifier seam', async () => {
-    const repo = mkdtempSync(join(tmpdir(), 'agw-route-'))
+    const repo = tempDir('agw-route-')
     await git(repo, 'init', '-q')
     const body = Array.from({ length: 50 }, (_, i) => `line ${i}`).join('\n')
     write(repo, 'REVIEW.md', '---\nsensitive: [src/secret.ts]\n---\n')
@@ -422,7 +422,7 @@ describe('routeRange', () => {
   })
 
   test('a deleted byte copy of an untouched file is not changed code; a move and a lone deletion are', async () => {
-    const repo = mkdtempSync(join(tmpdir(), 'agw-route-'))
+    const repo = tempDir('agw-route-')
     await git(repo, 'init', '-q')
     const spec = Array.from({ length: 900 }, (_, i) => `line ${i}`).join('\n')
     write(repo, 'api/openapi.json', `${spec}\n`)
@@ -458,7 +458,7 @@ describe('routeRange', () => {
   })
 
   test('REVIEW.md missing at base means defaults', async () => {
-    const repo = mkdtempSync(join(tmpdir(), 'agw-route-'))
+    const repo = tempDir('agw-route-')
     await git(repo, 'init', '-q')
     write(repo, 'a.txt', 'x\n')
     const c0 = await commit(repo, 'base')

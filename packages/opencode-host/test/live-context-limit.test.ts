@@ -1,6 +1,7 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { readFileSync, rmSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { CONTEXT_LIMITS, claudeRate } from '@agent-workflows/routes'
 import type { AgentResult, Attribution } from '@agent-workflows/runtime'
@@ -103,7 +104,7 @@ describe.skipIf(!live)('live: a bounded route on the pinned build (a loopback st
   let host: OpenCodeHost
 
   beforeAll(async () => {
-    stateDir = mkdtempSync(join(tmpdir(), 'och-live-ctx-'))
+    stateDir = tempDir('och-live-ctx-')
     gateway = Bun.serve({
       hostname: '127.0.0.1',
       port: 0,

@@ -1,14 +1,14 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createBrainCapabilities } from './index.ts'
 import type { VaultWriteDeps } from './write.ts'
 
 // Each case gets its own temp vault: a git repo with the real class map's shape, a fake lint that fails on any file
 // holding LINT-ERROR, and a bare remote to push to.
-const base = mkdtempSync(join(tmpdir(), 'agw-vault-write-'))
+const base = tempDir('agw-vault-write-')
 afterAll(() => rmSync(base, { recursive: true, force: true }))
 
 const CLASSES = {

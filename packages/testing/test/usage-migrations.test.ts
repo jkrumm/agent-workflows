@@ -1,7 +1,7 @@
+import { tempDir } from '../src/tmp.ts'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   shippedMigrations,
@@ -10,7 +10,7 @@ import {
   VENDORED_MIGRATIONS,
 } from '../src/usage-migrations.ts'
 
-const root = realpathSync(mkdtempSync(join(tmpdir(), 'agw-usage-mig-')))
+const root = realpathSync(tempDir('agw-usage-mig-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 function git(cwd: string, ...args: string[]) {

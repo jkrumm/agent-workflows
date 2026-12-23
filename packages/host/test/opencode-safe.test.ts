@@ -1,9 +1,9 @@
 // scripts/opencode-safe: which base it probes and what counts as up. A stand-in endpoint (Bun.serve) records the probed
 // path and answers /health with `health`; a stand-in `opencode` on PATH prints its arguments, so a run that passes the
 // probe is visible.
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const SCRIPT = join(import.meta.dir, '../../../scripts/opencode-safe')
@@ -28,7 +28,7 @@ async function run(env: Record<string, string>, answer: Answer = {}) {
       return new Response('', { status: answer.status ?? 404 })
     },
   })
-  const bin = mkdtempSync(join(tmpdir(), 'agw-opencode-safe-'))
+  const bin = tempDir('agw-opencode-safe-')
   cleanups.push(() => {
     void server.stop(true)
     rmSync(bin, { recursive: true, force: true })

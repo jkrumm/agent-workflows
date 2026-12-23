@@ -1,11 +1,11 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { caught, hasFfmpeg, toneFile } from '../../test/support.ts'
 import { cleanRun, cutClip, type Segment } from './clip.ts'
 
-const dir = mkdtempSync(join(tmpdir(), 'agw-clip-'))
+const dir = tempDir('agw-clip-')
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 describe.skipIf(!hasFfmpeg)('cutClip', () => {

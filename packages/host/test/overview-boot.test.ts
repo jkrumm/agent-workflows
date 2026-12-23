@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { boot } from '../src/boot.ts'
 import { loadConfig } from '../src/config.ts'
@@ -10,7 +10,7 @@ import { freshSchema, PG_URL, SECRET } from './support.ts'
 
 test('a booted host serves agents, quota and quota-report beside the overview workflow, and journals none of the reads', async () => {
   const fresh = freshSchema('overviewboot')
-  const home = mkdtempSync(join(tmpdir(), 'overview-boot-'))
+  const home = tempDir('overview-boot-')
   const env = {
     PATH: process.env.PATH ?? '',
     HOME: home,

@@ -1,12 +1,12 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ARTIFACT_ROOT, artifactDir, RETENTION_MS, sweep } from '../src/artifacts.ts'
 
 let root: string
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'agw-artifacts-'))
+  root = tempDir('agw-artifacts-')
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 

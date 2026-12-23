@@ -1,6 +1,6 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
   acceptRecord,
@@ -83,7 +83,7 @@ const sha = {} as Record<string, string>
 const shaOf = (key: string) => sha[key] as string
 
 beforeAll(() => {
-  sandbox = mkdtempSync(join(tmpdir(), 'agw-mine-test-'))
+  sandbox = tempDir('agw-mine-test-')
   isolatedHome = join(sandbox, 'home')
   mkdirSync(isolatedHome)
   root = join(sandbox, 'root')

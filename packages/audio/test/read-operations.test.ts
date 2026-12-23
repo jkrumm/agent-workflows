@@ -1,10 +1,9 @@
 // The host serves the overview reads (`agents`, `quota`, `quota-report`); the audio process must not. The CLI refuses a
 // command two processes declare unless every owner is a run command, so both processes are booted for real and their
 // contracts checked against that rule.
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { boot } from '../../host/src/boot.ts'
 import { loadConfig } from '../../host/src/config.ts'
 import { freshSchema, PG_URL } from '@agent-workflows/testing/pg'
@@ -18,7 +17,7 @@ type Doc = { paths: Record<string, Record<string, { 'x-cli'?: { command: string[
 test('the reads are declared by the host only: no command is served by both processes unless it is a run command', async () => {
   const hostDb = freshSchema('readshost')
   const audioDb = freshSchema('readsaudio')
-  const home = mkdtempSync(join(tmpdir(), 'agw-reads-'))
+  const home = tempDir('agw-reads-')
   const hostEnv = {
     PATH: process.env.PATH ?? '',
     HOME: home,

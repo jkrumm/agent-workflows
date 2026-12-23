@@ -1,14 +1,14 @@
+import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { createRegistry } from '@agent-workflows/capabilities'
 import { createBrainCapabilities } from '../../capabilities/src/brain/index.ts'
 import { run } from '../src/run.ts'
 
 // `agw vault write` end to end over two temp vaults: the one the host is configured for and the one the caller names.
-const base = mkdtempSync(join(tmpdir(), 'agw-cli-vault-'))
+const base = tempDir('agw-cli-vault-')
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 
 function vault(name: string): string {
