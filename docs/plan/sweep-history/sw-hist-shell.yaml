@@ -1,0 +1,23 @@
+title: "Agent shells pass an unmatched pattern on, and gh prints clean JSON"
+kind: chore
+repo: dotfiles
+prio: 0
+after: [dotfiles:sw-dot-session-start, dotfiles:sw-dot-setup-loud, dotfiles:sw-dot-dead-make, dotfiles:sw-dot-weak-tests, dotfiles:sw-dot-red-record]
+paths:
+  - Makefile
+  - config/zsh/secrets.zsh
+facts:
+  why: |-
+    In 7 days zsh ended 260 interactive and 49 sampled lead commands with "no matches found", because agents write bash: an unquoted ?per_page or --include=*.ts. About 115 were sent again. gh 2.107 adds a hint line when it sees an agent, so JSON.parse of `gh ... --json` fails, and it refuses job logs that hold colour codes (26 requests).
+  what: |-
+    Makefile _setup-zshenv (line 1574); config/zsh/secrets.zsh:59-66, the gh() wrapper that the agents' shell snapshot carries.
+  change: |-
+    1. A managed block of its own, with its own marker, in ~/.zshenv: `[[ -n $CLAUDECODE ]] && setopt no_nomatch`.
+    2. gh(): when the arguments hold --json or --jq, or the command is `gh api`, run it without AI_AGENT, CLAUDECODE and OPENCODE.
+    3. gh(): for an agent only, `gh api` on */actions/jobs/*/logs gets --allow-escape-sequences.
+  acceptance: |-
+    In a new agent session `ls /x/no*such` says "No such file", and in the owner's own shell it still says "no matches found". `gh pr view <open pr> --json number | jq .number` prints a number, a failed job's log prints. The IU account branch still picks its own login. make check passes.
+  decided: |-
+    The sweep's, each point confirmed by a second reader on 2026-12-24; re-check each line before acting. A point whose line no longer reads as described is dropped and named in the ship.
+  not: |-
+    Plain gh calls keep the hint: it led agents to `gh event listen` instead of polling.

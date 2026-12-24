@@ -1,0 +1,26 @@
+title: "One stray path no longer throws a finished review away"
+kind: bug
+prio: 30
+after: [sw-agw-covered, sw-agw-review-leftovers]
+paths:
+  - packages/host/src/review/submit.ts
+  - packages/host/src/review/index.ts
+  - packages/host/src/review/operations.ts
+  - packages/host/test/review-v4.test.ts
+  - docs/review-v4.md
+  - packages/host/src/review/README.md
+facts:
+  why: |-
+    submit refuses a reply whose files list holds one path that is not in stat.txt, and a second reviewer reads the whole change again: about 17 of 30 second attempts in 7 days, 0.32 M weighted tokens each. The extras seen are a leading slash, a path without its package prefix, "stat.txt" itself, a stray word.
+  what: |-
+    packages/host/src/review/submit.ts:84-103 (checkFiles), index.ts:143 (dispose), operations.ts:155 (the verb's description) and the `covered` input, packages/host/src/review/README.md:153, test/review-v4.test.ts:370 and 447.
+  change: |-
+    1. checkFiles first normalises each echoed path: a leading ./ or / goes, and a suffix that matches exactly one stat.txt path stands for it. What is still unknown is ignored. A reply that echoes none of the files stays refused.
+    2. dispose on a job that is still prepared answers that `agw review submit` comes first and prints the finding ids.
+    3. `agw review covered` without --cwd takes the caller's directory, filled in by the CLI, never by the host process.
+  acceptance: |-
+    review-v4.test.ts: "/src/a.ts" counts as src/a.ts, "a.ts" too when only one path ends so, "stat.txt" and a word are ignored, a list with only unknown paths is refused, the cut after twenty names is still tested on the missing list. make check-fast passes. The ship counts attempt 2 jobs of the 7 days before.
+  decided: |-
+    The sweep's, each point confirmed by a second reader on 2026-12-24; re-check each line before acting. A point whose line no longer reads as described is dropped and named in the ship.
+  not: |-
+    The verdict of covered. The sentence in the reviewer's prompt goes in sw-hist-review-text, after this.

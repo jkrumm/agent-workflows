@@ -1,0 +1,22 @@
+title: "A lead starts with the skills leads use, the rest by name only"
+kind: chore
+repo: software-factory
+prio: 20
+after: [sw-hist-listing]
+paths:
+  - apps/server/src/adapters/programs/claude-code.ts
+  - apps/server/test
+facts:
+  why: |-
+    A lead carries the owner's whole skill listing, about 17,800 characters. In 723 sampled lead threads 17 of his skills were never called; their descriptions cost 7 M weighted tokens in the sample, about 35 M a week over all leads. What leads called: review 465, basalt skills 48, prose 20.
+  what: |-
+    apps/server/src/adapters/programs/claude-code.ts, argv() beside --strict-mcp-config, and its test.
+  change: |-
+    For a lead (no member) add `--settings` with one JSON argument: skillOverrides "name-only" for analyze, archify, backend-audit, backend-standard, brain, documents, draw, factory, fin, herdr, home, lenses, mail, maturation-cycle, plan, podcast, router and upgrade-deps. It stands before --resume and the prompt.
+  acceptance: |-
+    The argv test holds the flag for a lead and none for a team member. One started lead: its skill_listing is at least 7,000 characters shorter than one of the day before, still names all skills, the user-level overrides still hold and the factory hooks still fire. make check-fast passes.
+  decided: |-
+    The sweep's, each point confirmed by a second reader on 2026-12-24; re-check each line before acting. A point whose line no longer reads as described is dropped and named in the ship.
+    Name only, never off: a lead can still load any of them.
+  not: |-
+    Interactive sessions and team members keep the full descriptions. The bundled skills are sw-hist-listing.

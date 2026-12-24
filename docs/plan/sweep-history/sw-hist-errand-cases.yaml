@@ -1,0 +1,20 @@
+title: "The Errand screen turns back a storage key and a runner registration"
+kind: bug
+prio: 0
+paths:
+  - packages/host/src/workflows/factory-errand/eval/cases.jsonl
+  - packages/capabilities/src/capabilities/factory-errand.ts
+facts:
+  why: |-
+    In 7 days the owner sent 18 Errands back. For two kinds the lead then did the step alone: a storage bucket key that an admin credential creates, and a CI runner registration. The screen had passed both, and they waited hours for him.
+  what: |-
+    packages/host/src/workflows/factory-errand/eval/cases.jsonl (26 cases, none of these kinds); packages/capabilities/src/capabilities/factory-errand.ts:133 (INSTRUCTIONS, above "When unsure, pass").
+  change: |-
+    Add the two cases with placeholder names, reference turn_away. Run the suite. Only if one fails, add one clause: a storage key an admin credential can create and a CI runner registration are a CLI's work.
+  acceptance: |-
+    The ship gives the suite's result per case before and after; all earlier cases still pass. make check-fast passes.
+  decided: |-
+    The sweep's, each point confirmed by a second reader on 2026-12-24; re-check each line before acting. A point whose line no longer reads as described is dropped and named in the ship.
+    If both cases pass today, the cases alone are the change.
+  not: |-
+    No rule about uncommitted edits: the file in question was someone's unfinished work. No case for the analytics user: the screen was right there. No real Errand text: this repo is public.

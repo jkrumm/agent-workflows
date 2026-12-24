@@ -1,0 +1,23 @@
+title: "Long threads compact at 400,000 tokens instead of 600,000"
+kind: chore
+repo: dotfiles
+prio: 20
+after: [sw-hist-listing, dotfiles:sw-dot-statusline]
+paths:
+  - config/settings.template.json
+  - docs/statusline.md
+  - docs/writing-for-agents.md
+facts:
+  why: |-
+    In 7 days 5,152 interactive requests ran on more than 300,000 tokens of context, in 71 of 189 main threads. They carried 266 M of 849 M weighted tokens; 2,188 of them wrote under 600 tokens. A replay of the same threads with a 400,000 window saves 62 to 75 M a week with 92 compactions. 300,000 would save 88 to 114 M with 260, near break-even if reading in again is dear.
+  what: |-
+    config/settings.template.json:186 (autoCompactWindow, set by 01c8a78 on 2026-10-27) and the AUTO-COMPACT sentence of _NOTE; docs/statusline.md:26; docs/writing-for-agents.md:99.
+  change: |-
+    autoCompactWindow 600000 becomes 400000, with the three sentences that name the figure. make setup on both Macs, every account home included.
+  acceptance: |-
+    Every account settings file on both Macs holds 400000 (path and value listed). The ship gives the query for the reading after 3 days: weighted tokens per main thread, compactions, and files read again within 30 calls after a compaction (before: 110 reads after 37 compactions). make check passes.
+  decided: |-
+    The sweep's: 400000 first; it reverses a deliberate setting whose commit gives no reason. Revert: set 600000 and run make setup.
+    It reaches leads too: 1,043 sample requests ran above 300,000, and no lead in the sample ever compacted.
+  not: |-
+    Idle compaction and the 1 h cache stay as they are.

@@ -1,0 +1,28 @@
+title: "Sessions start without the skill and agent texts nobody uses"
+kind: chore
+repo: dotfiles
+prio: 20
+after: [dotfiles:sw-dot-session-start]
+paths:
+  - config/settings.template.json
+  - agents/general-purpose.md
+  - rules/browser.md
+  - docs/writing-for-agents.md
+facts:
+  why: |-
+    Every session and subagent pays for listings at its start and again as cache on each request. In 7 days five bundled skills cost about 10 M weighted tokens (sample, leads not multiplied) and were called twice; the web-fetch and claude-code-guide agents about 9 M, and all 5 web-fetch spawns failed on the hook that denies WebFetch; the skill listing of general-purpose subagents 5 M, for one skill call in 236 threads.
+  what: |-
+    config/settings.template.json (skillOverrides at line 189, permissions.deny at 13, _NOTE); agents/general-purpose.md frontmatter; rules/browser.md:21; docs/writing-for-agents.md where it names the listing.
+  change: |-
+    1. skillOverrides: "name-only" for dataviz, claude-api, update-config, loop and run. Not user-invocable-only: the model may still load them and /loop keeps working.
+    2. permissions.deny: "Agent(web-fetch)" and "Agent(claude-code-guide)".
+    3. agents/general-purpose.md: `disallowedTools: Skill`. Agent stays.
+    4. rules/browser.md:21: delete ", `WebFetch`".
+    5. Correct the _NOTE sentences on skillOverrides and deny.
+  acceptance: |-
+    After make setup one new main session and one spawned general-purpose agent are read from their transcripts: characters of the skill_listing and agent_listing_delta attachments before and after, for both. The general-purpose thread has no skill_listing. make check passes.
+  decided: |-
+    The sweep's, each point confirmed by a second reader on 2026-12-24; re-check each line before acting. A point whose line no longer reads as described is dropped and named in the ship.
+    If the listing keeps a denied agent type, the deny entry stays (its spawns fail anyway) and the ship says that no text was saved.
+  not: |-
+    The skills of a lead (sw-hist-lead-skills). statusline-setup, claude and Plan stay allowed: together 600 characters, and Plan was used once.
