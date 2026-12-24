@@ -19,6 +19,9 @@ agent's `tools` counts. `--depth` defaults to `standard`. A long run waits like 
   partial unique index on them stay in the table: nullable, never written or read by this code. The previous release,
   the rollback target of a failed deploy, still uses them; they are dropped by a later migration once no rollback
   target reads them.
+- **Talira** (a software catalog, `talira.ai`) is an optional lead for an open "which tool" question, read through `web_fetch`.
+  The rule stands in `web_search`'s description (`agents/research/plugins/agw-tools.ts`): one read at most, a generic
+  query because the site logs it, never a source for a claim about a tool.
 - **Call budget** (`TOOL_BUDGET` in `prompts.ts`: quick 4, standard 12, deep 40): the prompt gives the agent its depth's
   figure and `agents/research/AGENTS.md` its stop rule (one primary source per part of the question plus the depth's
   cross-check; at the budget write the report and list what stayed open under `unverified`). The tool gate counts the
