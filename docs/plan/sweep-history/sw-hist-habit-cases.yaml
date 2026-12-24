@@ -1,0 +1,27 @@
+title: "A changed agent text is replayed on cases before it ships"
+kind: feature
+repo: dotfiles
+prio: 10
+after: [sw-hist-review-text]
+paths:
+  - evals/habits/cases.jsonl
+  - evals/habits/run.js
+  - evals/habits/score.ts
+  - evals/habits/README.md
+  - rules/writing-for-agents.md
+facts:
+  why: |-
+    Until now a rule, skill or brief changed on opinion. 19 cases built from real failures of 7 days told the texts apart in three minutes: one rewrite was right, two proposed sentences were needless because the model already did the right thing.
+  what: |-
+    New folder evals/habits: the cases, the replay script and the scorer. Source: ~/.local/state/plan/sweep/out/history/evals/habits (cases.jsonl, run.js, and the scoring rules in score.md). One line in rules/writing-for-agents.md.
+  change: |-
+    1. cases.jsonl in the format of `agw eval` ({id, input, reference}); input names the texts by their path in this repo, not a copy.
+    2. run.js: a Workflow script that puts the texts and the situation into a tool-less agent, with arm, model and repeats as parameters.
+    3. score.ts: reads the script's result file and prints passes per case and arm.
+    4. The rule: a change to a text a case names is replayed in that session, today's text against the new one, three times each; the result stands in the commit.
+  acceptance: |-
+    score.ts on the two stored runs gives the table of docs/evals/2026-12-25-agent-habits.md in agent-workflows. The cases name no host, person or private repo (this repo is public). make context-load stays within its budgets; make check passes.
+  decided: |-
+    The sweep's: replays run on the subscription inside a session, never through `claude -p` or a paid call. Not part of make check: a model answer is no gate.
+  not: |-
+    A runner in agent-workflows: `agw eval run` replays workflows through the paid gateway.

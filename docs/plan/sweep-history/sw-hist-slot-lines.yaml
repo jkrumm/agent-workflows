@@ -1,0 +1,21 @@
+title: "A queued step says why it waits once per reason, not once per figure"
+kind: bug
+repo: software-factory
+prio: 0
+after: [software-factory:sw-sf-slot-renew, software-factory:sw-sf-slot-held]
+paths:
+  - apps/cli/src/slot.ts
+  - apps/cli/test
+facts:
+  why: |-
+    `factory slot run` prints its waiting line again whenever the reason text changes, and the reason carries live load and memory figures, so it changes on nearly every poll. 468 results in the sampled leads and the interactive sessions of 7 days held such repeats, about 3 M weighted tokens a week over the fleet.
+  what: |-
+    apps/cli/src/slot.ts, the branch `reason !== told` in the wait loop, and its test.
+  change: |-
+    Keep a set of the reasons already said, with their digits removed, and print only a kind that is new. The printed line keeps the full reason with its figures.
+  acceptance: |-
+    A test in which the load figure changes on five polls prints one line, and one in which the reason turns from load to memory and back prints two. The first line, the grant line and the exit codes stay. make check-fast passes.
+  decided: |-
+    The sweep's, each point confirmed by a second reader on 2026-12-24; re-check each line before acting. A point whose line no longer reads as described is dropped and named in the ship.
+  not: |-
+    Poll intervals and the grant rules.

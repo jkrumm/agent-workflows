@@ -1,0 +1,24 @@
+title: "A clean review ends the review, and its skill is a third as long"
+kind: chore
+repo: dotfiles
+prio: 30
+paths:
+  - skills/review/SKILL.md
+  - agents/reviewer.md
+facts:
+  why: |-
+    A clean review with one nit starts another round: 642 such rounds in 7 days, up to 145 M weighted tokens and 42 hours, the largest avoidable cost found. The skill says every finding gets fixed and re-reviewed. It is also loaded about 2,300 times a week by leads at 8,908 characters, and its prepare line is refused by the REPL when the intent holds a backtick or a dollar sign (34 times).
+  what: |-
+    skills/review/SKILL.md (whole file); agents/reviewer.md:33 (the REVIEW.md row) and the sentence "`worktree` is checked out at the change's head".
+  change: |-
+    1. Replace the skill by the tested text in agent-workflows docs/evals/2026-12-25-agent-habits.md, section "The review skill", as it stands. New in it: clean ends the review, a nit is fixed only when a caller can hit it or the change made a statement false; `set --` and "$@" instead of the shell array.
+    2. reviewer.md: REVIEW.md is read from the job directory (the base version, always there), AGENTS.md from the worktree; both paths stand in job.json `files`.
+    3. reviewer.md: search output is returned without the worktree prefix; `file:line` in findings stays relative to it.
+    4. make setup, so OpenCode's rendered reviewer follows.
+  acceptance: |-
+    The skill file equals the tested text. The prepare line runs from the REPL with an intent that holds `, $ and <title>. One lead review after the change is read end to end. The ship names the query for the count after a week: rounds that follow a round with nits only (642 before, from the review ledger). make check passes.
+  decided: |-
+    The sweep's, from replays (same report): clean review with one nit lands at once in 7 of 24 today, 16 of 16 after, on Sonnet; 0 of 12 and 10 of 11 on Haiku. A real bug tagged nit and an important finding were still fixed in every replay. The text on what no gate can catch leaves the skill: no replay needed it.
+    Points 2 and 3 were not replayed.
+  not: |-
+    The reply file written by a hook: sw-hist-review-hook. The review-verifier stays: it refuted 9 of 126 findings.
