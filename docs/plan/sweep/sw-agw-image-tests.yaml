@@ -1,0 +1,25 @@
+title: "Image tests cover the shared Replicate flow once"
+kind: chore
+prio: 0
+after: [sw-agw-media-wires, sw-agw-agent-steps]
+paths:
+  - packages/capabilities/src/image
+  - packages/host/src/workflows/image/scorer.ts
+  - packages/host/test/image-scorer.test.ts
+facts:
+  why: |-
+    Cutout, upscale and vectorize share one request flow, but its polling, billing and refusal cases are tested two to four times. A hand-written PNG decoder has one user, which already depends on sharp.
+  what: |-
+    packages/capabilities/src/image (png.ts, header.test.ts, image.test.ts, index.ts, enhance.ts), packages/host/src/workflows/image/scorer.ts and its test.
+  change: |-
+    1. image.test.ts:388-937: one describe for the flow, and delete the copies only. Per capability stay: request shape, price, input limits, deadline, the output bound of upscale and the SVG checks of vectorize.
+    2. png.ts:74-175: delete decodeAlphaStats. The scorer counts alpha from sharp's raw pixels, with the same pixel cap; raise its version.
+    3. One EXIF fixture instead of three.
+    4. enhance.ts:308: an apostrophe inside a word is no quote, so "the lighthouse's lamp" is not reported as missing text.
+  acceptance: |-
+    One test stays for each of: a create is not sent twice, sent again only when refused or on a 429, billed after a failed poll, redirect refused, foreign host never fetched. A truncated PNG still "does not decode". The ship gives the net lines removed (about 350 expected).
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s019}.json.
+  not: |-
+    readPng, the 5 percent thresholds and the 64 megapixel cap stay. A test named in ~/.local/state/plan/sweep/out/good-tests/agent-workflows.json stays: it has caught a real fault.

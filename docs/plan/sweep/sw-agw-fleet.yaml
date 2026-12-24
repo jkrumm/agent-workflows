@@ -1,0 +1,26 @@
+title: "agw agents names the repo and starts four processes less"
+kind: bug
+prio: 10
+after: [sw-agw-review-leftovers]
+paths:
+  - packages/host/src/fleet
+  - packages/host/test/fleet-factory.test.ts
+  - packages/host/test/fleet-quota.test.ts
+  - packages/host/test/fleet-agents.test.ts
+facts:
+  why: |-
+    agw agents is the most frequent call of the host: 57,297 in 7 days. It names each project by an opaque terminal space id instead of the repo, and starts four `claude-account pick` processes whose result nobody reads.
+  what: |-
+    packages/host/src/fleet (factory.ts, derive.ts, quota.ts, index.ts, schema.ts) and its tests.
+  change: |-
+    1. factory.ts:219-236: group and name by card.repo, and by the space only when there is no repo. The space id goes into workspaceId, which schema.ts already describes.
+    2. quota.ts:253: delete picks(), its cache, its parser and quota.picks in the payload.
+    3. Delete the fields that are always null inside the fleet model, with their branches. The payload keeps its keys.
+    4. Correct the test fixtures to the ids the factory really sends.
+  acceptance: |-
+    A test with a real space id gives the repo's name. No test or code names LANE_PICK. The ship gives the net lines removed (about 190 expected).
+  decided: |-
+    The sweep's: before deleting quota.picks, search the sibling repos for a reader again. The poll every 10 s is removed in dotfiles, by its own plan.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{hunt-h-agents-poll,read-s031}.json.
+  not: |-
+    accounts() and `claude-account usage` stay: agw quota and review prepare use them. The --text view and the overview merge are the owner's question.

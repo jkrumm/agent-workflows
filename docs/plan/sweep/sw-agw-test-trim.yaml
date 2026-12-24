@@ -1,0 +1,38 @@
+title: "Repeated tests, unused exports and hand-made test helpers go"
+kind: chore
+prio: 0
+after: [sw-agw-routes, sw-agw-fleet, sw-agw-image-tests, sw-agw-web-legs, sw-agw-audio-surface, sw-agw-deploy-script, sw-agw-seen-failures, sw-agw-cli, sw-agw-gateway-health, sw-agw-shop-watch]
+seat:
+  tier: opus
+  effort: medium
+  why: "Seat: opus because a purge through about 35 test files"
+paths:
+  - packages/capabilities/src/index.ts
+  - packages/eval/src/index.ts
+  - packages/host/src/index.ts
+  - packages/testing
+  - packages/host/test/research.test.ts
+  - packages/host/test/brain.test.ts
+  - packages/runtime/test
+  - packages/capabilities/src/registry.test.ts
+  - packages/capabilities/src/capabilities/shop-direct.test.ts
+  - packages/capabilities/src/capabilities/shop.test.ts
+  - packages/middleware/test
+facts:
+  why: |-
+    Every new capability is entered by hand into two lists of 38 names. 87 of 232 names the capabilities package exports have no reader. Several tests repeat another one word for word or cannot fail.
+  what: |-
+    The barrels of capabilities, eval and host; packages/testing; tests in host, runtime, middleware and capabilities.
+  change: |-
+    1. Delete the export lines nobody imports; bun check proves it.
+    2. registry.test.ts:269-384: check a rule over all capabilities instead of two lists of 38.
+    3. Delete: research.test.ts:1127-1155 and the ledger-hook copy in brain.test.ts; score.test.ts:735-768 (learnings.test.ts:52 keeps it); four of five tests in usage-caller.test.ts, whose callerOf table moves to usage-rows.test.ts; the network and defaults tests in shop.test.ts.
+    4. packages/testing: one fixed 30 s test timeout instead of load-timeout.ts; until() in a file that needs no Postgres, for its four copies.
+    5. Make three tests able to fail: kill.test.ts checks what a resumed run returns, infra.test.ts:45 pins the lock key, arm.test.ts:239 uses the real Ctx.
+  acceptance: |-
+    Each test in 5 is shown red once. The ship gives the net lines removed, and the seconds of make test before and after from its own runs. make check passes.
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s020,read-s026,read-s032,read-s038,read-s044,read-s050,read-s057,read-s058,read-s059}.json.
+  not: |-
+    No explicit test timeout is tightened. A test named in ~/.local/state/plan/sweep/out/good-tests/agent-workflows.json stays: it has caught a real fault.

@@ -16,6 +16,8 @@ paths:
   - packages/audio/test
   - packages/audio/README.md
   - packages/audio/package.json
+  - packages/audio/src/workflows/podcast/log.ts
+  - packages/audio/src/workflows/podcast-produce/log.ts
 facts:
   why: |-
     audioConfig reads 31 TTS_ and STT_ variables of which one is set anywhere. The barrel exports about 50 names for 7 importers. The gateway headers, raceAbort and a test helper are copies.
@@ -27,6 +29,7 @@ facts:
     3. index.ts: export the 7 names that are imported or shown in the README.
     4. process/race-abort.ts: use the runtime's. process/tokens.ts and callers.ts: one import of the host's door tokens.
     5. Nine test files copy `rejected`: use test/support.ts `caught`.
+    6. log.info in the two podcast log.ts files writes to stderr, not to the warn sink: 40 of the process's 66 warnings in 7 days were information.
   acceptance: |-
     Before the change the running audio LaunchAgent is shown to have no TTS_ or STT_ variable but STT_PROMPT. audioTransports returns the same shape. The ship gives the net lines removed (about 300 expected). make check-fast passes.
   decided: |-

@@ -1,0 +1,37 @@
+title: "One helper retries an agent step whose answer was invalid"
+kind: chore
+prio: 0
+after: [sw-agw-drop-workflows, sw-agw-media-wires, sw-agw-check-slot]
+seat:
+  tier: opus
+  effort: medium
+  why: "Seat: opus because one change of the agent step through eight workflows"
+paths:
+  - packages/host/src/workflows/factory-errand
+  - packages/host/src/workflows/factory-hygiene
+  - packages/host/src/workflows/factory-steward
+  - packages/host/src/workflows/factory-throughput
+  - packages/host/src/workflows/telemetry-review
+  - packages/host/src/workflows/retrospective
+  - packages/host/src/workflows/check
+  - packages/host/src/workflows/brain
+  - packages/host/src/workflows/otel/index.ts
+  - packages/host/src/workflows/research
+  - packages/host/src/artifacts.ts
+facts:
+  why: |-
+    Eight workflows hold the same retry of an invalid answer, and three the same 60 lines that open, bind and close a tool grant. One of them already differs: a fix has to be found eight times.
+  what: |-
+    packages/host/src/workflows: errand, hygiene, steward, throughput, telemetry-review, retrospective, check, brain, otel, research.
+  change: |-
+    1. One helper with step id, spec, prompt, directive and an optional grant for the step. The directive goes into tail, as retrospective does.
+    2. One helper for the grant's lifecycle in brain, otel and research. ctx.step, ctx.agent and ctx.continue stay at the call site: step ids are literals.
+    3. telemetry-review/gather.ts:92,1170: match commits by committer date, as the git log filter does.
+    4. One atomic write for the image, image-sheet and image-icon artifacts, in artifacts.ts.
+  acceptance: |-
+    Every workflow test passes with unchanged step ids and journaled shapes, and `rg "isInvalidOutput =" packages/host/src` finds one. The ship gives the net lines removed (about 120 expected).
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s035,read-s036,read-s037}.json.
+  not: |-
+    No prompt text changes; only the directive moves behind the learned facts. In check a second invalid answer stays a failed result, not a throw. Research's degraded path and brain's second grant stay.

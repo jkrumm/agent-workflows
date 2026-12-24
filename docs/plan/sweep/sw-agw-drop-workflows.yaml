@@ -15,7 +15,10 @@ paths:
   - packages/capabilities/src/factory-plan.test.ts
   - packages/capabilities/src/cache-shape.test.ts
   - packages/capabilities/src/index.ts
-  - packages/routes/src
+  - packages/routes/src/table/digest.ts
+  - packages/routes/src/table/factory.ts
+  - packages/routes/src/rates.ts
+  - packages/routes/src/index.test.ts
   - agents/factory-plan
   - packages/host/test/factory-plan.test.ts
   - packages/host/test/digest.test.ts

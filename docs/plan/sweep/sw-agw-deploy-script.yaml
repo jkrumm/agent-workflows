@@ -1,0 +1,32 @@
+title: "The deploy cannot be cut halfway and has no second description of itself"
+kind: bug
+prio: 10
+after: [sw-agw-opencode-host]
+paths:
+  - scripts/deploy.sh
+  - scripts/verify.sh
+  - tools/step-image/Dockerfile
+  - Makefile
+  - docs/validate-deploy-verify.md
+  - packages/host/test/deploy-rollback.test.ts
+  - packages/host/test/deploy-gateway.test.ts
+  - packages/host/test/deploy-drain.test.ts
+  - packages/host/README.md
+facts:
+  why: |-
+    A signal between the stop and the start of a deploy leaves the host's processes unloaded until somebody deploys again. verify.sh says "no quarantined usage steps" when its query failed. And the suite on the step host runs on PostgreSQL 16, while CI, the mini and production run 18.
+  what: |-
+    scripts/deploy.sh, scripts/verify.sh, tools/step-image/Dockerfile, the deploy tests and the docs that name DRY_RUN.
+  change: |-
+    1. deploy.sh:805-906: ignore HUP, INT and TERM from the first bootout until the release is healthy or rolled back, then set the traps again.
+    2. Delete the DRY_RUN branch (about 100 lines that restate the deploy, with no test). For one release DRY_RUN=1 is refused with a message: it must not become a real deploy.
+    3. deploy.sh:301-314,624: delete the rollback branch for releases without the audio process, with its test.
+    4. verify.sh:241: a failed query ends the verify. :95: cleanup removes the three probe files too.
+    5. The step image installs PostgreSQL 18; PG_BIN_DIR and PATH follow.
+  acceptance: |-
+    A test sends TERM after the bootout and sees the processes started. A failed journal query makes verify exit non-zero. The step host reports server_version 18. make check-fast passes, and the ship's own deploy and verify are green.
+  decided: |-
+    The sweep's: the token parser in launch.sh stays, it is tested and fails closed.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s060,read-s061}.json.
+  not: |-
+    The healthy path and the rollback path do not change. The test "the gap probe never outlives its deploy" stays.

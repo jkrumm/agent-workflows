@@ -1,0 +1,28 @@
+title: "Telemetry counts real failures and names their route"
+kind: chore
+prio: 10
+after: [sw-agw-covered, sw-agw-web-read]
+paths:
+  - packages/middleware/src/telemetry.ts
+  - packages/middleware/test/telemetry.test.ts
+  - packages/middleware/README.md
+  - packages/host/src/app.ts
+  - packages/host/src/capability-runs.ts
+  - packages/hyperdx/src/sync.ts
+  - packages/hyperdx/test/sync.test.ts
+facts:
+  why: |-
+    83 of the host's 103 server errors in 7 days were answers, not faults: a page that is gone or walled. The line for a real failed request does not say which route.
+  what: |-
+    packages/middleware/src/telemetry.ts:276, packages/host/src/app.ts and capability-runs.ts, packages/hyperdx/src/sync.ts.
+  change: |-
+    1. A run that is marked as an answer keeps its server span out of the error status. The 502 and the status attribute stay.
+    2. app.ts:190,316: "request failed" carries method and route template.
+    3. sync.ts:250-272: the export reads the alerts and builds every file before it removes one, and an unknown tile or webhook is an error with the alert's name.
+  acceptance: |-
+    Tests: a gone page leaves the span without error, a thrown handler does not; a failed alert read leaves the old files. The ship names the query for errors by route a day after the deploy.
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{hunt-p-telemetry,read-s048}.json.
+  not: |-
+    Status and body for the caller stay. No trace id is derived from a run id: it would be wrong for child runs.

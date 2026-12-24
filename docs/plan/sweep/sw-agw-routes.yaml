@@ -1,0 +1,25 @@
+title: "The route table is written once and its test pins behaviour"
+kind: chore
+prio: 0
+after: [sw-agw-drop-workflows, sw-agw-tts-rates]
+paths:
+  - packages/routes/src
+  - packages/routes/README.md
+  - packages/gateway/test/start.test.ts
+facts:
+  why: |-
+    rates.ts imports all 21 route groups and registry.ts finds the same files again by a directory scan. index.test.ts types the table a second time, so each route edit is made three times.
+  what: |-
+    packages/routes/src and one assertion in packages/gateway/test/start.test.ts:428.
+  change: |-
+    1. Build DEFAULT_ROUTES and RouteId from ROUTE_GROUPS; delete the scan and the per-file type declarations. Use satisfies, or RouteId becomes string.
+    2. rates.test.ts:6-12 stays: it is then the only guard against a group nobody listed. Tests that look for the words discoverRoutes or Bun.Glob become a check of the table itself.
+    3. index.test.ts: delete the retyped table and what guard.test.ts repeats. Keep one literal case per tier: model, effort, fallback.
+    4. Delete the two effort families no route names, unused exports and three stale comments.
+  acceptance: |-
+    `agw routes` answers the same before and after, shown by a diff. The ship gives the net lines removed (about 270 expected). make check-fast passes.
+  decided: |-
+    The sweep's: which tier a route uses is no longer pinned by a second copy.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s055}.json.
+  not: |-
+    Values, the duplicate check, the schema parse and the deep freeze stay. pricing.ts still does not reach the registry.
