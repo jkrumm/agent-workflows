@@ -52,7 +52,7 @@ back to Terra low); the model lives only in the tier. Reading several files and 
 - **Plants.** Five stale documents, each a line that is false against a named code line, of five kinds: a wrong default
   (the port), a wrong count (retries), a flag the CLI does not parse, a removed module, a renamed function. Four
   filler documents (empty marketing, throat-clearing, a restated heading, a contrast slogan on a product page at
-  `docs/site/index.md`). Controls: three stale candidates whose every
+  `eval/fixture/docs/site/index.md`). Controls: three stale candidates whose every
   claim is true, two of them also listed as slop candidates and tight.
 - **Cases.** `all-plants-and-controls` (every plant and control, `max` 10), `controls-only` (only the controls: the
   answer is `findings: []`) and `mixed` (two stale plants, two filler plants, one control of each kind, `max` 5).
