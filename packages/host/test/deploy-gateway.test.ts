@@ -20,9 +20,10 @@ import {
 import { join } from 'node:path'
 
 const ROOT = join(import.meta.dir, '../../..')
-// Each test runs the real deploy.sh under zsh with stand-in launchctl and curl: seconds when idle, over the 5 s default at a load
-// average of 20 on the mini (four tests failed there, all green alone). A fixed 30 s hang guard, above the preload's load-scaled cap.
-setDefaultTimeout(30_000)
+// Each test runs the real deploy.sh under zsh up to three times with stand-in launchctl and curl: seconds when idle, over
+// 80 s at a load average of 40 on the mini. A hang guard, not a budget, far above the preload's load-scaled cap and with no
+// shorter per-test override: a timeout kills the deploy mid-run, which fails as exit 143.
+setDefaultTimeout(180_000)
 import { describeZsh, ZSH } from '@agent-workflows/testing/zsh'
 const NEW = 'a'.repeat(40)
 const PREV = 'b'.repeat(40)
@@ -278,7 +279,7 @@ describeZsh('deploy.sh gateway: the restart rule', () => {
     expect(result.err).toContain(`gateway back to build ${t.oldBuild}`)
     expect(result.err).toContain('ROLLBACK FAILED: the gateway')
     expect(result.err).toContain('host and audio were not started')
-  }, 60_000)
+  })
 
   test('forward path and rollback: host and audio are bootstrapped only after the gateway answered healthy', () => {
     const forward = liveThenNew('v1', 'v2')
@@ -303,7 +304,7 @@ describeZsh('deploy.sh gateway: the restart rule', () => {
     expect(startedBeforeGateway(log)).toEqual([])
     expect(t.loadedPlist(GATEWAY)).toContain(join(t.aw, 'gateway', t.oldBuild))
     expect(t.loadedPlist(HOST)).toContain(`<string>${PREV}</string>`)
-  }, 60_000)
+  })
 
   test('a redeploy of the live sha that fails starts the gateway first again, and host and audio only after it is healthy', () => {
     const t = setup()
@@ -324,7 +325,7 @@ describeZsh('deploy.sh gateway: the restart rule', () => {
     expect(touches(log, HOST, 'bootstrap')).toBe(2)
     expect(startedBeforeGateway(log)).toEqual([])
     expect(result.err).toContain('up again: audio gateway; down: host')
-  }, 60_000)
+  })
 
   test('an unchanged build restarts anyway when the deploy added a caller to door-tokens; the digest is recorded', () => {
     const t = liveThenNew('v1', 'v1')
@@ -386,7 +387,7 @@ describeZsh('deploy.sh gateway: the restart rule', () => {
     const result = unhealthy.deploy(NEW)
     expect(touches(unhealthy.launchctlLog(), GATEWAY, 'bootout')).toBeGreaterThanOrEqual(1)
     expect(result.code).toBe(1)
-  }, 60_000)
+  })
 })
 
 describeZsh('deploy.sh gateway: rollback', () => {
@@ -410,7 +411,7 @@ describeZsh('deploy.sh gateway: rollback', () => {
     expect(t.loadedPlist(GATEWAY)).toContain(`<key>AGW_GATEWAY_BUILD</key>\n    <string>${t.oldBuild}</string>`)
     expect(t.data('gateway-build')).toBe(t.oldBuild)
     expect(t.data('deployed-sha')).toBe(PREV)
-  }, 60_000)
+  })
 
   test('a host failure on a deploy that left the gateway running does not touch the gateway', () => {
     const t = liveThenNew('v1', 'v1')
@@ -432,7 +433,7 @@ describeZsh('deploy.sh gateway: rollback', () => {
     expect(t.loadedPlist(HOST)).toContain(`<string>${PREV}</string>`)
     expect(t.loadedPlist(GATEWAY)).not.toBeNull()
     expect(t.data('gateway-build')).toBe(t.oldBuild)
-  }, 60_000)
+  })
 
   test('a first gateway that never becomes healthy has its plist removed, and host and audio roll back', () => {
     // PREV is live from before the gateway existed: only its deployed-sha is recorded, no gateway build.
@@ -449,7 +450,7 @@ describeZsh('deploy.sh gateway: rollback', () => {
     expect(u.loadedPlist(GATEWAY)).toBeNull()
     expect(u.loadedPlist(HOST)).toContain(`<string>${PREV}</string>`)
     expect(u.data('gateway-build')).toBeNull()
-  }, 60_000)
+  })
 
   test('a process stuck loaded after the bootout wait: the ones that unloaded come back from their plists, the deploy names both', () => {
     const t = liveThenNew('v1', 'v2')
@@ -470,7 +471,7 @@ describeZsh('deploy.sh gateway: rollback', () => {
     expect(touches(t.launchctlLog(), GATEWAY, 'bootstrap')).toBe(0)
     expect(t.data('deployed-sha')).toBe(PREV)
     expect(t.data('gateway-build')).toBe(t.oldBuild)
-  }, 60_000)
+  })
 
   test('a live sha whose release lost its .complete marker is refused before anything is stopped', () => {
     const t = liveThenNew('v1', 'v2')
@@ -487,7 +488,7 @@ describeZsh('deploy.sh gateway: rollback', () => {
     }
     expect(t.loadedPlist(HOST)).toContain(`<string>${PREV}</string>`)
     expect(t.data('deployed-sha')).toBe(PREV)
-  }, 60_000)
+  })
 })
 
 /** Runs build_gateway / prune_gateway_builds from the real script, with the stand-ins on PATH. */
@@ -725,7 +726,7 @@ describeZsh('deploy.sh: a deploy that cannot change a running process', () => {
     expect(result.out).toContain('audio is not healthy')
     expect(result.out).not.toContain('nothing restarted')
     expect(touches(t.launchctlLog(), HOST, 'bootout')).toBeGreaterThanOrEqual(1) // the stand-in audio never answers: it rolls back
-  }, 60_000)
+  })
 
   test('a diff the clone cannot read, or no running sha at all, is a full deploy', () => {
     const t = setup()
@@ -849,12 +850,12 @@ describeZsh('deploy.sh: the gap probe never outlives its deploy', () => {
         stderr: 'ignore',
       })
       try {
-        expect(await until(() => t.launchctlLog().includes('bootstrap ') && pidsOf(script).length >= 2, 10_000)).toBe(
+        expect(await until(() => t.launchctlLog().includes('bootstrap ') && pidsOf(script).length >= 2, 60_000)).toBe(
           true,
         )
         proc.kill(signal)
         await proc.exited
-        await until(() => pidsOf(script).length === 0, 5_000)
+        await until(() => pidsOf(script).length === 0, 30_000)
         expect(pidsOf(script)).toEqual([])
         // A trapped signal cleaned up too; SIGKILL runs none and leaves the lock for the next deploy to take.
         expect(existsSync(join(t.aw, 'data', 'deploy.lock'))).toBe(signal === 'SIGKILL')
