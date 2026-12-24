@@ -2,8 +2,7 @@
 
 ## What this repo is
 
-The one platform for every repetitive agent job on the Mac mini: review, check, research, otel, brain, diagrams, prose, podcasts, images. The unit is the **workflow** (typed in/out, versioned, evaluated); every workflow runs inside the same middleware; Claude Code and Hermes reach all of it through one generated `agw` CLI. **`docs/concept.md` is the design and wins on any difference with this file.** Plan and status per wave: `docs/waves/PLAN.md`.
-
+The one platform for every repetitive agent job on the Mac mini: review, check, research, otel, brain, diagrams, prose, podcasts, images. The unit is the **workflow** (typed in/out, versioned, evaluated); every workflow runs inside the same middleware; Claude Code and Hermes reach all of it through one generated `agw` CLI. **`docs/concept.md` is the design and wins on any difference with this file.**
 Every text and agent seat sits on a Claude tier (`FAST`, `EASY`, `HARD`, `DECIDE` in `packages/routes`). The inference gateway (`packages/gateway`) holds every provider key; agw holds none.
 
 ## Principles (concept §0)

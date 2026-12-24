@@ -3,8 +3,7 @@
 **For the owner (2026-11-01).** Every LLM call from the mini goes through one local gateway. It forwards native requests
 byte for byte. Claude calls are paid first from the monthly API credit of each Claude subscription, then from IU, and
 every request becomes one usage row. Spending the credit is the point: ~$400 a month expires unspent today, while agw's
-IU spend runs over the personal key's $500 cap and lands on the Athena team key. Plan: `docs/waves/PLAN.md` Waves 1–4.
-
+IU spend runs over the personal key's $500 cap and lands on the Athena team key.
 Owner decisions (2026-11-01): build it, don't adopt one; agw's seats move to Claude to spend the credit; EU endpoints
 don't matter (the `-eu` model ids go); the Athena team key belongs to Athena Teamchat only.
 

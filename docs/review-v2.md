@@ -3,7 +3,7 @@
 **For the owner (2026-11-01).** Verdict: reset the review to finders plus a per-finding verification vote. No angles,
 router, synthesis agent, adversary or OCR. Build a ground-truth eval from our own fix history first, so v2 and every
 tier pick is chosen on recall, false alarms, cost and wall time. Eval foundations and ground truth come before v2;
-central tiers wait for the arm sweep (`docs/waves/PLAN.md`). Decisions I need from you:
+central tiers wait for the arm sweep. Decisions I need from you:
 1. **IU repos in the case set?** I'd say no. `~/SourceRoot` holds about 3,000 of your fix commits, enough for 200 confirmed cases; IU stays out unless a stack gap shows.
 2. **Your labelling time:** about two hours, once. You confirm 70 mined cases and 100 judge decisions. I'd say yes: without it no number in this plan is trustworthy.
 3. **Native `/code-review` arm:** I'd run it once, on 60 cases in interactive herdr-core sessions, spending Max quota. It sets the ceiling and decides whether `/review --deep` keeps its native merge. It stays out of routine rescoring.
