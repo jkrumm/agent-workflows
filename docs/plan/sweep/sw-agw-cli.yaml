@@ -1,0 +1,26 @@
+title: "The agw CLI keeps every value of a repeated list flag"
+kind: bug
+prio: 10
+paths:
+  - packages/cli/src
+  - packages/cli/test
+  - packages/cli/package.json
+  - packages/cli/README.md
+facts:
+  why: |-
+    --images a --images b silently sends only b, for every list flag. A full disk or a read-only cache makes a command fail although its contract was fetched. One test sleeps 20 s in a worker.
+  what: |-
+    packages/cli/src/args.ts, packages/cli/src/host.ts, packages/cli/src/run.ts, packages/cli/src/spec.ts, packages/cli/src/index.ts and packages/cli/test; one new test in packages/host/test.
+  change: |-
+    1. args.ts:351: a repeated string-list flag adds to the earlier values.
+    2. host.ts:346: a failed cache write still uses the fetched contract.
+    3. spec.ts:117: delete the CLI's own contract sha. Its known-answer vector moves to a host test against host/src/canonical.ts.
+    4. Delete src/index.ts and the exports field, and one of the two abortable sleeps (run.ts:87, host.ts:206).
+    5. restart.test.ts:117: start the fake host once both children have printed the waiting notice, instead of after 20 s.
+  acceptance: |-
+    Tests for 1 and 2. The vector passes against the host's code. The ship gives restart.test.ts's seconds before and after. make check-fast passes.
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s024,read-s025,read-s026}.json.
+  not: |-
+    Commas, JSON, @file and last-wins for single values stay. The live-host block of conformance.test.ts stays: it is a documented manual check.

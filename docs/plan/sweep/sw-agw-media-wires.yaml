@@ -1,0 +1,31 @@
+title: "Image calls wait out a gateway restart and keep a paid picture"
+kind: bug
+prio: 20
+paths:
+  - packages/capabilities/src/image/wire.ts
+  - packages/capabilities/src/image/replicate.ts
+  - packages/capabilities/src/image/image.test.ts
+  - packages/capabilities/src/transports/iu-openai.ts
+  - packages/capabilities/src/transports/http.test.ts
+  - packages/host/src/workflows/image/index.ts
+  - packages/host/src/workflows/image-icon/pipeline.ts
+  - packages/capabilities/src/fallback.test.ts
+facts:
+  why: |-
+    A deploy closes the gateway for 2 to 8 s. Text calls wait up to 60 s for it; image, cutout, upscale and vectorize calls give up after 2 s. A picture Replicate has billed is lost when its one download fails.
+  what: |-
+    packages/capabilities/src/image/wire.ts and replicate.ts, transports/iu-openai.ts, the image and image-icon workflows, and tests.
+  change: |-
+    1. wire.ts:69: mark a refused connection, as transports/http.ts:101-112 does, so the same wait applies.
+    2. replicate.ts:162-166: repeat the download after a dropped connection or a 5xx. An oversize body is not fetched again, and the cost is recorded once.
+    3. iu-openai.ts:70-90: cancel the reader when a chunk is bad, before the retry.
+    4. workflows/image/index.ts:32-54: when one file fails to write, wait for the others and remove all, temp files too.
+    5. image-icon/pipeline.ts:39-45: import CUTOUT_LIMITS instead of the copy.
+    6. fallback.test.ts:230: the hang-guard test counts its calls (one) and expects no warning.
+  acceptance: |-
+    One test per point; for 1, four refused connections and then an answer succeed. make check-fast passes.
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s018,read-s019,read-s020,read-s021,read-s036}.json.
+  not: |-
+    A create is never sent twice. redirect: manual and the host allowlist stay. No test waits the full 60 s.

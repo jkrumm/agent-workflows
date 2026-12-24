@@ -1,0 +1,36 @@
+title: "The audio process loses its unused settings, exports and copies"
+kind: chore
+prio: 0
+after: [sw-agw-podcast-dedupe, sw-agw-review-leftovers]
+seat:
+  tier: opus
+  effort: medium
+  why: "Seat: opus because about 25 files, most of them tests that share a helper"
+paths:
+  - packages/audio/src/config.ts
+  - packages/audio/src/gateway.ts
+  - packages/audio/src/gateway.test.ts
+  - packages/audio/src/index.ts
+  - packages/audio/src/scope.ts
+  - packages/audio/src/process
+  - packages/audio/test
+  - packages/audio/README.md
+  - packages/audio/package.json
+facts:
+  why: |-
+    audioConfig reads 31 TTS_ and STT_ variables of which one is set anywhere. The barrel exports about 50 names for 7 importers. The gateway headers, raceAbort and a test helper are copies.
+  what: |-
+    packages/audio/src/config.ts, packages/audio/src/gateway.ts, packages/audio/src/index.ts, packages/audio/src/scope.ts, packages/audio/src/process, packages/audio/test, packages/audio/README.md and packages/audio/package.json.
+  change: |-
+    1. config.ts:148-207: read only STT_PROMPT. The defaults stay, and so do the fields tests set.
+    2. gateway.ts and config.ts:113: use gatewayHeaders and gatewayBases of the capabilities package; delete the copied tests (gateway.test.ts:41-93).
+    3. index.ts: export the 7 names that are imported or shown in the README.
+    4. process/race-abort.ts: use the runtime's. process/tokens.ts and callers.ts: one import of the host's door tokens.
+    5. Nine test files copy `rejected`: use test/support.ts `caught`.
+  acceptance: |-
+    Before the change the running audio LaunchAgent is shown to have no TTS_ or STT_ variable but STT_PROMPT. audioTransports returns the same shape. The ship gives the net lines removed (about 300 expected). make check-fast passes.
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s004,read-s005,read-s006,read-s008}.json.
+  not: |-
+    AudioConfigError and its texts stay, and no value is echoed in one. A test named in ~/.local/state/plan/sweep/out/good-tests/agent-workflows.json stays: it has caught a real fault.

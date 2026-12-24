@@ -1,0 +1,38 @@
+title: "Delete the factory-plan and digest workflows, which nothing calls"
+kind: chore
+prio: 0
+seat:
+  tier: opus
+  effort: medium
+  why: "Seat: opus because the deletion runs through about 30 files of five packages"
+paths:
+  - packages/host/src/workflows/factory-plan
+  - packages/host/src/workflows/digest
+  - packages/host/src/workflows/factory-throughput
+  - packages/capabilities/src/capabilities/factory-plan.ts
+  - packages/capabilities/src/capabilities/digest.ts
+  - packages/capabilities/src/capabilities/llm.ts
+  - packages/capabilities/src/factory-plan.test.ts
+  - packages/capabilities/src/cache-shape.test.ts
+  - packages/capabilities/src/index.ts
+  - packages/routes/src
+  - agents/factory-plan
+  - packages/host/test/factory-plan.test.ts
+  - packages/host/test/digest.test.ts
+  - packages/host/test/registry.test.ts
+facts:
+  why: |-
+    Software-factory removed the plan steward on 2026-12-06 and the endeavour words on 2026-12-11. They were the only callers of `agw factory-plan` and `agw digest`. About 2,250 lines, two routes and an agent are kept for nobody.
+  what: |-
+    The two workflow directories with their capability, route, agent, eval cases and tests, and every list that names them (packages/routes, cache-shape, structured-output and registry tests, the READMEs of host, routes and opencode-host, docs/factory-input.md, the comment in .env.tpl).
+  change: |-
+    1. Move what factory-throughput uses first: quoteKey, PathLook, PathLooks and lookPaths (workflows/factory-plan/paths.ts).
+    2. Delete both workflows and what only they use.
+    3. Take them out of the lists above.
+  acceptance: |-
+    `rg "factory-plan|factoryPlan|factory\.plan|digest\.items" packages agents` finds only history or nothing. `agw schema --index` no longer lists the two verbs. The factory-throughput tests pass. The ship gives the net lines removed. make check-fast passes.
+  decided: |-
+    The sweep's: AGENTS.md lets a verb go once no caller is left. On 2026-12-25 a search over the sibling repos found only the fakes in software-factory's scenario tests. Repeat it before deleting, with 7 days of spans.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{hunt-l-dead-surface}.json.
+  not: |-
+    The factory.telemetry and factory.throughput routes, FACTORY_READ_TOKEN and one-line.ts stay. Rows of past runs stay in the journal. The overview, eval mine and iris eval workflows are the owner's question.

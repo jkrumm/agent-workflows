@@ -1,0 +1,33 @@
+title: "Review loses its resume path and its tests catch what they name"
+kind: chore
+prio: 0
+after: [sw-agw-review-prepare]
+paths:
+  - packages/host/src/review/clone.ts
+  - packages/host/src/review/ledger.ts
+  - packages/host/src/review/operations.ts
+  - packages/host/test/review-clone.test.ts
+  - packages/host/test/review-v4.test.ts
+  - packages/host/test/review-v4-http.test.ts
+  - packages/host/test/review-route.test.ts
+  - packages/host/test/fleet-quota.test.ts
+  - packages/gateway/test/reconcile.test.ts
+  - packages/audio/test/speech-roundtrip.test.ts
+facts:
+  why: |-
+    Code for resuming a review clone has no caller. And four tests stay green when the thing they name breaks: one leaves no file unreviewed, one checks a secret that is never set, one tests a new object instead of the one that failed, one finds files of earlier tests.
+  what: |-
+    packages/host/src/review/clone.ts, ledger.ts and operations.ts, and the tests named below.
+  change: |-
+    1. clone.ts:46-179: delete expected and keep with their tests. ledger.ts:405: delete dispose, which nothing calls. operations.ts:55: the logger is required.
+    2. review-v4.test.ts:1664: two commits, a reply that reviewed only the first one's file; the first is covered, the second says unreviewed.
+    3. fleet-quota.test.ts:117: the parent environment holds AGW_API_SECRET; the child must not see it.
+    4. gateway reconcile.test.ts:124: one instance fails, succeeds, fails again.
+    5. speech-roundtrip.test.ts:310: look in this run's directory.
+  acceptance: |-
+    Each changed test is shown red once with its production line broken, then green. make check-fast passes.
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s013,read-s030,read-s032,read-s041,read-s045,read-s046}.json.
+  not: |-
+    The classifier hook of the router stays: a recorded plan still names it. The error logging assertion of review-v4-http.test.ts moves to the logger, it is not dropped.

@@ -1,0 +1,25 @@
+title: "The gateway health check reads an index instead of the whole ledger"
+kind: chore
+prio: 10
+paths:
+  - packages/gateway/src/ledger.ts
+  - packages/gateway/src/reconcile.ts
+  - packages/gateway/src/proxy.ts
+  - packages/gateway/test/ledger.test.ts
+  - packages/gateway/test/proxy.test.ts
+facts:
+  why: |-
+    Every /health scans two ledger tables on the event loop that also relays all model streams, and the tables grow with 62 days of calls. A fault inside the reconcile shows as "malformed", without its message.
+  what: |-
+    packages/gateway/src/ledger.ts, reconcile.ts and proxy.ts, with tests.
+  change: |-
+    1. ledger.ts:81-102: partial indexes on records and picks (written_at_ms) where quarantine_error is not null. Look at the plan of prune() (277) too.
+    2. reconcile.ts: an error that is no report failure is "internal", with its message in the log.
+    3. proxy.ts:42,424: an IU passthrough path with an encoded slash or backslash has no route, as on the model list route.
+  acceptance: |-
+    EXPLAIN QUERY PLAN of the stats() queries shows no full scan, asserted in a test. A test per point 2 and 3. /health answers as before.
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s027,read-s028,hunt-n-doors}.json.
+  not: |-
+    Real slashes in Replicate and Gemini paths, the query string and byte-exact forwarding stay. The admin key is never logged. If a caller sends an encoded slash today, leave point 3 out and say so.

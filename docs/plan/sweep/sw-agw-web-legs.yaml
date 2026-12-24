@@ -1,0 +1,34 @@
+title: "Fetched pages keep code indentation, and a failed leg says why"
+kind: bug
+prio: 10
+after: [sw-agw-x-thread]
+paths:
+  - packages/capabilities/src/web/text.ts
+  - packages/capabilities/src/web/stackexchange.ts
+  - packages/capabilities/src/web/search.ts
+  - packages/capabilities/src/web/youtube.ts
+  - packages/capabilities/src/web/fetch.ts
+  - packages/capabilities/src/web/fake.ts
+  - packages/capabilities/src/web/web.test.ts
+  - packages/capabilities/README.md
+  - packages/testing/README.md
+facts:
+  why: |-
+    A page read by the plain, Wayback or Stack Exchange leg loses the indentation inside <pre>, so Python, YAML and Makefile code arrives broken for the agent that reads it. Three legs also hide their real failure.
+  what: |-
+    packages/capabilities/src/web: text.ts, stackexchange.ts, search.ts, youtube.ts, fetch.ts, fake.ts, web.test.ts; two READMEs.
+  change: |-
+    1. text.ts:50-162: whitespace inside <pre> survives tidy, in text and in linked. A page cannot forge the placeholder.
+    2. text.ts:3-32: decode the common named entities (rsquo, ldquo, times, euro, umlauts), exact case first.
+    3. search.ts:105-118: warn about the second provider's error too. The first one is still thrown.
+    4. stackexchange.ts:165: a timeout in the body is timeout, not an unreadable answer.
+    5. youtube.ts:270: LOGIN_REQUIRED counts as a wall.
+    6. fetch.ts:683-699: a second humanAssist caller asks again when only the first one cancelled.
+    7. Delete fake.ts and its own test: no other user.
+  acceptance: |-
+    One test per point 1 to 6; an indented Python block comes back with its indentation. make check-fast passes.
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s021,read-s022,read-s023,read-s024}.json.
+  not: |-
+    The parseHtml cases, the length rules for main and article, and one owner dialog per host stay. A test named in ~/.local/state/plan/sweep/out/good-tests/agent-workflows.json stays: it has caught a real fault.

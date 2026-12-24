@@ -1,0 +1,27 @@
+title: "Agent tools take a number that arrives as text"
+kind: bug
+prio: 10
+paths:
+  - agents/research/plugins/agw-tools.ts
+  - agents/brain/plugins/agw-tools.ts
+  - agents/factory-steward/plugins/agw-tools.ts
+  - agents/factory-throughput/plugins/agw-tools.ts
+  - agents/otel/plugins/agw-tools.ts
+  - agents/telemetry-review/plugins/agw-tools.ts
+  - packages/host/src/tool-gate/index.ts
+  - packages/host/test/tool-gate.test.ts
+facts:
+  why: |-
+    The small model sends maxResults as "8". OpenCode refuses the call before it runs and the model sends it again: about 10 percent of research's spend on Haiku goes into such turns. The tool gate also hands on humanAssist, so a page could make a research agent open the owner's dialog.
+  what: |-
+    The six agents/*/plugins/agw-tools.ts with a number input, and packages/host/src/tool-gate/index.ts:414.
+  change: |-
+    1. Each plugin accepts a number or a numeric string and gives the gate a number. Text that is no number is refused. Check on the pinned OpenCode which schema the model is shown.
+    2. The gate drops humanAssist from an agent's arguments before it adds the fixed ones.
+  acceptance: |-
+    A test calls a plugin tool with maxResults "8" and it runs; "x" is refused. A gate test shows that humanAssist does not reach web.fetch. make check-fast passes.
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{hunt-h-opencode-money,hunt-n-doors}.json.
+  not: |-
+    The plugins stay separate files: the agent compiler copies nothing outside plugins/. Names, descriptions, defaults and bounds stay.

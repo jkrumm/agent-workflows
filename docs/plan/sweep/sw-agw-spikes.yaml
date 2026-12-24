@@ -1,0 +1,19 @@
+title: "Delete the code of the finished spikes and keep their reports"
+kind: chore
+prio: 0
+paths:
+  - docs/spikes
+facts:
+  why: |-
+    docs/spikes holds 65 code files (5,977 lines) with their own lockfiles. Every tool excludes them and nothing runs them, yet searches and readers meet them.
+  what: |-
+    docs/spikes only, but not its Markdown files and not docs/spikes/gateway/headers/.
+  change: |-
+    Delete the code, lockfiles and package.json files. In the reports, change each command or path that names deleted code to the commit that holds it (00f6779a).
+  acceptance: |-
+    `git ls-files docs/spikes` lists only Markdown, the data a report shows, and gateway/headers/. No link in docs or package READMEs points at a deleted file. make check-fast passes.
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{hunt-l-dead-surface}.json.
+  not: |-
+    gateway/headers/ is run again on an OpenCode bump. The tool exclusions stay while it is there.

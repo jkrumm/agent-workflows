@@ -1,0 +1,25 @@
+title: "The agent shell cannot read the remaining credential files"
+kind: bug
+prio: 20
+after: [sw-agw-plugin-numbers]
+paths:
+  - packages/opencode-host/src/sandbox.ts
+  - packages/opencode-host/test/sandbox.test.ts
+  - packages/opencode-host/README.md
+  - packages/host/src/tool-gate/index.ts
+  - packages/host/test/tool-gate.test.ts
+facts:
+  why: |-
+    The sandbox of an agent's shell says that it closes every service's credentials on disk, but its list misses some that were added later.
+  what: |-
+    packages/opencode-host/src/sandbox.ts:29-56 and its test and README; packages/host/src/tool-gate/index.ts:186.
+  change: |-
+    1. Extend UNREADABLE with the homes listed in the finding file below.
+    2. The tool gate still writes its key to a second path for a cutover of 2026-10-29 that nothing reads: write gate.json only, and delete the old path's test and README paragraph.
+  acceptance: |-
+    sandbox.test.ts has a case per new entry and shows that the server's own state stays readable. After a start only one gate file exists. make check-fast passes.
+  decided: |-
+    The sweep's: name no owner path in the pull request text beyond what the code needs.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{hunt-n-shell,read-s047}.json.
+  not: |-
+    Never deny the whole state directory: the server's home and the test slots live under it. Write and network rules stay.
