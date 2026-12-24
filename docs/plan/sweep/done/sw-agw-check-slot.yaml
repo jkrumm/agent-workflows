@@ -5,6 +5,8 @@ paths:
   - packages/host/src/workflows/check/index.ts
   - packages/host/src/workflows/check/README.md
   - packages/host/test/check.test.ts
+issue: 10606
+outcome: done
 facts:
   why: |-
     With commands ["make check"] the step is named check, which HEAVY_STEP does not match. The full suite then runs beside the machine's test slots, and is stopped after 180 s of silence instead of the 600 s the schema promises.
