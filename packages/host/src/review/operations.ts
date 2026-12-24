@@ -3,7 +3,7 @@ import { type ResolvedCliSpec, withCli } from '@agent-workflows/capabilities'
 import { ORPCError, os } from '@orpc/server'
 import type { z } from 'zod'
 import type { Logger } from '@agent-workflows/runtime'
-import type { HostContext, HostOperation } from '../operations.ts'
+import type { Annotate, HostContext, HostOperation } from '../operations.ts'
 import type { ReviewService } from './index.ts'
 import {
   CancelInput,
@@ -52,10 +52,10 @@ function isConnectionExhausted(error: unknown): boolean {
  * the operation and its stack, then answered as the opaque 500: the access log line carries only the message.
  */
 const answer =
-  <I, O>(name: Name, work: (input: I) => Promise<O>, logger?: Logger) =>
-  async ({ input }: { input: I }): Promise<O> => {
+  <I, O>(name: Name, work: (input: I, annotate: Annotate) => Promise<O>, logger?: Logger) =>
+  async ({ input, context }: { input: I; context: HostContext }): Promise<O> => {
     try {
-      return await work(input)
+      return await work(input, context.annotate)
     } catch (error) {
       if (error instanceof ReviewError) throw new ORPCError('BAD_REQUEST', { message: error.message })
       if (isConnectionExhausted(error)) {
@@ -95,7 +95,7 @@ export function reviewOperations(
   const op = <I extends z.ZodType, O extends z.ZodType>(
     name: Name,
     spec: { summary: string; description?: string; cli?: Partial<ResolvedCliSpec>; input: I; output: O },
-    work: (input: z.output<I>) => Promise<z.input<O>>,
+    work: (input: z.output<I>, annotate: Annotate) => Promise<z.input<O>>,
   ): HostOperation => {
     const cli = cliOf(name, spec.cli)
     const path = `/review/${name}` as const
@@ -198,7 +198,7 @@ export function reviewOperations(
         input: CoveredInput,
         output: CoveredOutput,
       },
-      (input) => service.covered(input),
+      (input, annotate) => service.covered(input, annotate),
     ),
     reviewStats: op(
       'stats',

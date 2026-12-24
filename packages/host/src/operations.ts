@@ -38,9 +38,13 @@ export const DEFAULT_PURPOSE = 'prod'
 const EVAL_PURPOSE = 'eval'
 export const EVAL_WORKFLOW_IDS: ReadonlySet<string> = new Set(['eval.run', 'eval.compare', 'eval.mine'])
 
+/** Sets attributes on the server span of the request; nothing when the process traces none. */
+export type Annotate = (attributes: Record<string, string | number>) => void
+
 /** What the host's fetch hands every procedure. */
 export type HostContext = RequestContext & {
   headers: Headers
+  annotate: Annotate
   /** A handler sets these to override the success status (200 terminal, 202 not) and to add response headers. */
   response: { status?: number; headers?: Record<string, string> }
 }

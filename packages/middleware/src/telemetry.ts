@@ -271,9 +271,13 @@ export class Telemetry {
   /**
    * The span of one HTTP request: kind SERVER, named by method and route template, a child of the caller's span when
    * `traceparent` parses, else a root. `route` must be a bounded name, never a path with ids in it. A status of 500 or
-   * more makes it an error span; a 4xx is the caller's and leaves the status unset.
+   * more makes it an error span; a 4xx is the caller's and leaves the status unset. `setAttributes` is for what the
+   * operation measured of itself, before `end`.
    */
-  serverSpan(input: { method: string; route: string; traceparent: string | null }): { end: (status: number) => void } {
+  serverSpan(input: { method: string; route: string; traceparent: string | null }): {
+    setAttributes: (attributes: Attributes) => void
+    end: (status: number) => void
+  } {
     const caller = parseTraceparent(input.traceparent)
     const span = this.tracer.startSpan(
       `${input.method} ${input.route}`,
@@ -281,6 +285,7 @@ export class Telemetry {
       caller ? remoteParent(caller.traceId, caller.spanId) : ROOT_CONTEXT,
     )
     return {
+      setAttributes: (attributes) => void span.setAttributes(attributes),
       end: (status) => {
         span.setAttribute('http.response.status_code', status)
         if (status >= 500) {

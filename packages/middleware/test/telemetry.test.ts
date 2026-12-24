@@ -184,7 +184,9 @@ describe('telemetry', () => {
     const { t, spans } = telemetry()
     const traceId = 'a'.repeat(32)
     const spanId = 'b'.repeat(16)
-    t.serverSpan({ method: 'POST', route: '/llm/title', traceparent: `00-${traceId}-${spanId}-01` }).end(200)
+    const measured = t.serverSpan({ method: 'POST', route: '/llm/title', traceparent: `00-${traceId}-${spanId}-01` })
+    measured.setAttributes({ 'agw.review.commits': 2 })
+    measured.end(200)
     t.serverSpan({ method: 'GET', route: '/runs/{runId}', traceparent: null }).end(404)
     t.serverSpan({ method: 'GET', route: 'unmatched', traceparent: 'garbage' }).end(500)
     await t.flush()
@@ -197,6 +199,7 @@ describe('telemetry', () => {
       'http.request.method': 'POST',
       'http.route': '/llm/title',
       'http.response.status_code': 200,
+      'agw.review.commits': 2,
     })
     expect(root?.parentSpanContext).toBeUndefined()
     expect(root?.spanContext().traceId).not.toBe(traceId)

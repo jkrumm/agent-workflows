@@ -99,7 +99,7 @@ describe('server span', () => {
       serverSpan: ({ method, route, traceparent }) => {
         const span: (typeof spans)[number] = { name: `${method} ${route}`, traceparent }
         spans.push(span)
-        return { end: (status) => void (span.status = status) }
+        return { setAttributes: () => {}, end: (status) => void (span.status = status) }
       },
     })
     try {

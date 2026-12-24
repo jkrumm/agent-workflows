@@ -18,6 +18,7 @@ import { CONTRACT_FIELD, contractSha } from './canonical.ts'
 import { type CapabilityWorkflows, capabilityRuns } from './capability-runs.ts'
 import { routeMatcher } from './route-template.ts'
 import {
+  type Annotate,
   assertNoReservedFlags,
   type HostContext,
   type HostOperation,
@@ -265,7 +266,7 @@ export function createHost(options: HostOptions): Host {
     })
     let status = 500 // what the server answers if `answer` throws
     try {
-      const response = await answer(request, pathname)
+      const response = await answer(request, pathname, (attributes) => span?.setAttributes(attributes))
       status = response.status
       return response
     } finally {
@@ -273,7 +274,7 @@ export function createHost(options: HostOptions): Host {
     }
   }
 
-  async function answer(request: Request, pathname: string): Promise<Response> {
+  async function answer(request: Request, pathname: string, annotate: Annotate): Promise<Response> {
     if (!bearerMatches(request.headers.get('authorization'), secret)) return unauthorized()
     if (!isOpen()) {
       const refused = json(503, 'SERVICE_UNAVAILABLE', 'The runtime is not open')
@@ -306,6 +307,7 @@ export function createHost(options: HostOptions): Host {
       const context: HostContext = {
         ...registry.requestContext,
         headers: prepared.headers,
+        annotate,
         response: {},
         invoke: (capability, input, signal) => invoke({ capability, input, signal, context }),
       }

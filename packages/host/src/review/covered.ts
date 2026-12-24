@@ -6,8 +6,10 @@
 // ancestor of B, which commits are a job's, does the reviewed head exist) is answered from one in-process commit graph,
 // the commit facts come from one `git log`, what differs between two trees comes from batched `git diff-tree` calls, and
 // a git process for a (commit, job) pair is made only for a job those reads cannot rule out.
+import { createHash } from 'node:crypto'
+import type { Annotate } from '../operations.ts'
 import type { ReviewContext } from './context.ts'
-import type { Job } from './ledger.ts'
+import type { CoverJob } from './ledger.ts'
 import { diffTrees, patchId, replayTree, repoIdentity, resolveRoot, tryGit } from './repo.ts'
 import {
   atLeast,
@@ -167,10 +169,70 @@ function memo<T>(cache = new Map<string, Promise<T>>()) {
   }
 }
 
-export async function covered(ctx: ReviewContext, input: { cwd: string; range: string }): Promise<CoveredOutputValue> {
+type Phase = 'ledger' | 'graph' | 'index' | 'examine'
+
+/**
+ * Where one call's time goes, as attributes of its request span. A phase is the wall time in which at least one commit
+ * was in it, so commits examined side by side are not added up; `graph` and `index` lie inside `examine`.
+ */
+function coverMeter() {
+  const phases = new Map<Phase, { ms: number; active: number; since: number }>()
+  const attributes: Record<string, string | number> = {}
+  let gitProcesses = 0
+  return {
+    spawned: () => void gitProcesses++,
+    set: (name: 'repo_hash' | 'commits' | 'candidate_jobs', value: string | number) =>
+      void (attributes[`agw.review.${name}`] = value),
+    async time<T>(name: Phase, work: () => Promise<T>): Promise<T> {
+      const phase = phases.get(name) ?? { ms: 0, active: 0, since: 0 }
+      phases.set(name, phase)
+      if (phase.active++ === 0) phase.since = performance.now()
+      try {
+        return await work()
+      } finally {
+        if (--phase.active === 0) phase.ms += performance.now() - phase.since
+      }
+    },
+    /** A phase the call never entered is absent; one still running when another commit failed counts up to now. */
+    attributes: (): Record<string, string | number> => {
+      const now = performance.now()
+      const spent = [...phases].map(([name, { ms, active, since }]) => [
+        `agw.review.${name}_ms`,
+        Math.round(active > 0 ? ms + now - since : ms),
+      ])
+      return { ...attributes, 'agw.review.git_processes': gitProcesses, ...Object.fromEntries(spent) }
+    },
+  }
+}
+
+/** `annotate` gets the call's measures once, also when it fails. */
+export async function covered(
+  ctx: ReviewContext,
+  input: { cwd: string; range: string },
+  annotate?: Annotate,
+): Promise<CoveredOutputValue> {
+  const meter = coverMeter()
+  const git: GitRunner = (cwd, args, stdin) => {
+    meter.spawned()
+    return ctx.git(cwd, args, stdin)
+  }
+  try {
+    return await coverRange({ ...ctx, git }, input, meter)
+  } finally {
+    annotate?.(meter.attributes())
+  }
+}
+
+async function coverRange(
+  ctx: ReviewContext,
+  input: { cwd: string; range: string },
+  meter: ReturnType<typeof coverMeter>,
+): Promise<CoveredOutputValue> {
   const { git, ledger } = ctx
   const root = await resolveRoot(git, input.cwd)
   const repo = await repoIdentity(git, root)
+  // the span leaves the machine: it can group by repo, never name one
+  meter.set('repo_hash', createHash('sha256').update(repo).digest('hex').slice(0, 12))
   const halves = splitRange(input.range)
   const problem = scopeProblem(input.range)
   if (!halves || !halves.from || problem || input.range.includes('...')) {
@@ -197,16 +259,24 @@ export async function covered(ctx: ReviewContext, input: { cwd: string; range: s
       return { sha, parent: parents.split(' ')[0] || null, tree, subject }
     })
 
+  meter.set('commits', facts.length)
+
   const since = new Date(ctx.now().getTime() - CANDIDATE_DAYS * 86_400_000)
-  const candidates = await ledger.submittedSince(repo, since)
-  const threads = [...new Set(candidates.map((j) => j.thread))]
-  const [tiers, openImportant] = await Promise.all([
-    ledger.threadTiers(repo, threads, 'counted'),
-    ledger.openImportant(repo, threads),
-  ])
-  const coverTier = (job: Job): Tier =>
-    tiers
-      .filter((t) => t.thread === job.thread && t.round <= job.round)
+  const { candidates, jobsOf, tiersOf, openImportant } = await meter.time('ledger', async () => {
+    const jobs = await ledger.submittedSince(repo, since)
+    const byThread = Map.groupBy(jobs, (j) => j.thread)
+    const threads = [...byThread.keys()]
+    const [tiers, open] = await Promise.all([
+      ledger.threadTiers(repo, threads, 'counted'),
+      ledger.openImportant(repo, threads),
+    ])
+    const tiersByThread = Map.groupBy(tiers, (t) => t.thread)
+    return { candidates: jobs, jobsOf: byThread, tiersOf: tiersByThread, openImportant: open }
+  })
+  meter.set('candidate_jobs', candidates.length)
+  const coverTier = (job: CoverJob): Tier =>
+    (tiersOf.get(job.thread) ?? [])
+      .filter((t) => t.round <= job.round)
       .reduce<Tier>((tier, t) => maxTier(tier, t.tier), job.tier)
 
   // REVIEW.md of one revision is read once, whoever routes against it
@@ -216,7 +286,11 @@ export async function covered(ctx: ReviewContext, input: { cwd: string; range: s
 
   const graphOf = memo<Graph>()
   const graph = () =>
-    graphOf('graph', () => commitGraph(git, root, tip, [...new Set(candidates.flatMap((j) => [j.diffBase, j.head]))]))
+    graphOf('graph', () =>
+      meter.time('graph', () =>
+        commitGraph(git, root, tip, [...new Set(candidates.flatMap((j) => [j.diffBase, j.head]))]),
+      ),
+    )
 
   // A reviewed change that was rebased or replayed: another tree. Two shapes land it: a squash-merge (one commit that
   // carries the whole job's change) and a rebase-merge (one commit per job commit, every SHA new, merges remade). Both are
@@ -224,23 +298,25 @@ export async function covered(ctx: ReviewContext, input: { cwd: string; range: s
   // (base, head), and only for a job that touched the commit's files.
   const patchIds = memo<string | null>()
   const idOf = (base: string, head: string, options: { context?: 0 } = {}) =>
-    patchIds(`${options.context ?? 'full'} ${base} ${head}`, () => patchId(git, root, base, head, options))
+    patchIds(`${options.context ?? 'full'} ${base} ${head}`, () =>
+      patchId(git, root, base, head, { ...options, onSpawn: meter.spawned }),
+    )
   const replays = memo<string | null>()
   // A multi-round thread chains: round N's diffBase is round N-1's head, so a squash of the whole branch equals no single
   // job's patch but the cumulative one, from the first round's diffBase to this job's head.
-  const chainStart = (job: Job): string => {
+  const chainStart = (job: CoverJob): string => {
     let start = job
     for (;;) {
-      const prev = candidates
-        .filter((j) => j.thread === start.thread && j.round < start.round && j.head === start.diffBase)
-        .reduce<Job | null>((best, j) => (best && best.round > j.round ? best : j), null)
+      const prev = (jobsOf.get(start.thread) ?? [])
+        .filter((j) => j.round < start.round && j.head === start.diffBase)
+        .reduce<CoverJob | null>((best, j) => (best && best.round > j.round ? best : j), null)
       if (!prev) return start.diffBase
       start = prev
     }
   }
   // The reviewed changes a commit can repeat, cheapest first: the job's whole diff, the thread's chain up to it, each
   // of its commits. A change whose head or base no longer exists is not listed.
-  const changesOf = (known: Graph, job: Job): Change[] => {
+  const changesOf = (known: Graph, job: CoverJob): Change[] => {
     if (!known.has(job.head)) return []
     const first = chainStart(job)
     const whole: Change[] = [[job.diffBase, job.head]]
@@ -248,29 +324,42 @@ export async function covered(ctx: ReviewContext, input: { cwd: string; range: s
     return [...whole.filter(([base]) => known.has(base)), ...known.commitsOf(job.diffBase, job.head)]
   }
   // Equal patch-ids (with or without context) name the same files, so only a change of exactly the commit's files is ever
-  // asked for one. The file sets of all jobs' changes are read once, in batches.
-  const changeIndex = memo<Map<string, Change[]>>()
-  const indexed = () =>
-    changeIndex('changes', async () => {
-      const known = await graph()
-      const byJob = new Map(candidates.map((job) => [job.id, changesOf(known, job)]))
-      const distinct = [...new Map([...byJob.values()].flat().map((c) => [c.join(' '), c])).values()]
-      const trees = distinct.map(([base, head]): [string, string] => [known.treeOf(base)!, known.treeOf(head)!])
-      const listed = await diffTrees(git, root, trees, { args: ['--name-status'] })
-      const files = new Map(
-        distinct.map((c, i) => [c.join(' '), pathSet(listed[i]!.map((line) => line.slice(line.indexOf('\t') + 1)))]),
-      )
-      const index = new Map<string, Change[]>()
-      for (const [id, changes] of byJob) {
-        for (const change of changes) {
-          const key = `${id}\n${files.get(change.join(' '))}`
-          const same = index.get(key)
-          if (same) same.push(change)
-          else index.set(key, [change])
-        }
+  // asked for one. The file sets are read for the jobs that can cover the commit only: one batch per commit, of the
+  // changes no earlier commit has read (or is reading).
+  const changesByJob = new Map<string, Change[]>()
+  const filesByChange = new Map<string, Promise<string>>()
+  /** By job id, the changes of `jobs` that name exactly `files`. */
+  const repeatsAmong = async (jobs: CoverJob[], files: string): Promise<Map<string, Change[]>> => {
+    const known = await graph()
+    return meter.time('index', async () => {
+      const unread = new Map<string, Change>()
+      for (const job of jobs) {
+        if (changesByJob.has(job.id)) continue
+        const changes = changesOf(known, job)
+        changesByJob.set(job.id, changes)
+        for (const change of changes) if (!filesByChange.has(change.join(' '))) unread.set(change.join(' '), change)
       }
-      return index
+      const trees = [...unread.values()].map(([base, head]): [string, string] => [
+        known.treeOf(base)!,
+        known.treeOf(head)!,
+      ])
+      const listing = diffTrees(git, root, trees, { args: ['--name-status'] })
+      for (const [i, key] of [...unread.keys()].entries()) {
+        filesByChange.set(
+          key,
+          listing.then((listed) => pathSet(listed[i]!.map((line) => line.slice(line.indexOf('\t') + 1)))),
+        )
+      }
+      const repeats = await Promise.all(
+        jobs.map(async (job): Promise<[string, Change[]]> => {
+          const changes = changesByJob.get(job.id)!
+          const sets = await Promise.all(changes.map((change) => filesByChange.get(change.join(' '))!))
+          return [job.id, changes.filter((_, i) => sets[i] === files)]
+        }),
+      )
+      return new Map(repeats)
     })
+  }
   // the whole diff comes first and answers a squash: the others are asked only when it did not match
   const anyChange = async ([first, ...rest]: Change[], matches: (base: string, head: string) => Promise<boolean>) => {
     if (!first) return false
@@ -327,7 +416,7 @@ export async function covered(ctx: ReviewContext, input: { cwd: string; range: s
     return false
   }
   /** The head trees of `jobs` nothing disproves against `tree`: first over the commit's own files, then all. */
-  const notDisproven = async (jobs: Job[], tree: string, paths: string[]): Promise<Set<string>> => {
+  const notDisproven = async (jobs: CoverJob[], tree: string, paths: string[]): Promise<Set<string>> => {
     let left = [...new Set(jobs.map((j) => j.headTree))]
     const named = paths.length <= NAMED_PATHS ? [[...new Set([...paths, 'REVIEW.md'])]] : []
     for (const only of [...named, undefined]) {
@@ -349,30 +438,32 @@ export async function covered(ctx: ReviewContext, input: { cwd: string; range: s
     const { reaches, has } = await graph()
     const touched = new Set(required.changes.map((c) => c.path))
     // a job with no recorded files is not known to be unrelated
-    const overlaps = (job: Job) => job.files.length === 0 || job.files.some((f) => touched.has(f))
+    const overlaps = (job: CoverJob) => job.files.length === 0 || job.files.some((f) => touched.has(f))
 
     // The commit's files a job's reply left out: a review that did not read them does not cover the commit
-    const skipped = (job: Job) => (job.output?.unreviewed ?? []).filter((f) => touched.has(f))
+    const skipped = (job: CoverJob) => job.unreviewed.filter((f) => touched.has(f))
 
     // J.base ≤ c^ and the thread's tier up to J.round reaches the required one
     const lineage = candidates.filter((job) => reaches(job.base, parent))
     const related = lineage.filter(overlaps)
     const atRequired = lineage.filter((job) => atLeast(coverTier(job), required.tier))
     const eligible = atRequired.filter((job) => skipped(job).length === 0)
-    const atTier = eligible.some(overlaps)
+    const overlapping = eligible.filter(overlaps)
+    const atTier = overlapping.length > 0
 
-    const files = pathSet([...touched])
-    const repeats = async (job: Job) => (await indexed()).get(`${job.id}\n${files}`) ?? []
+    const repeatsOf = memo<Map<string, Change[]>>()
+    const repeats = async (job: CoverJob) =>
+      (await repeatsOf('repeats', () => repeatsAmong(overlapping, pathSet([...touched])))).get(job.id) ?? []
     const deltas = memo<Set<string>>()
     const undisproven = () =>
       deltas('heads', () => {
-        const jobs = eligible.filter((job) => overlaps(job) && has(job.head))
+        const jobs = overlapping.filter((job) => has(job.head))
         return notDisproven(jobs, tree, [...touched])
       })
 
     // The ways a job's head can cover the commit, cheapest first and each over every eligible job before the next one
     // starts: a covered commit is found by a free test and never pays for a git process per job.
-    const ways: ((job: Job) => boolean | Promise<boolean>)[] = [
+    const ways: ((job: CoverJob) => boolean | Promise<boolean>)[] = [
       (job) => job.headTree === tree || reaches(sha, job.head),
       async (job) => overlaps(job) && samePatch(await repeats(job), parent, sha),
       async (job) => overlaps(job) && sameReplay(await repeats(job), parent, sha, tree),
@@ -411,7 +502,7 @@ export async function covered(ctx: ReviewContext, input: { cwd: string; range: s
     return { ...base, reason: atTier ? 'stale' : 'tier-too-low', related: nearest }
   }
 
-  const commits = await pooled(facts, CONCURRENCY, examine)
+  const commits = await meter.time('examine', () => pooled(facts, CONCURRENCY, examine))
   const uncovered = commits.filter((c) => c.required !== 'none' && c.coveredBy === null)
   const state =
     uncovered.length === 0 ? 'covered' : uncovered.every((c) => c.reason === 'no-review') ? 'no-review' : 'uncovered'

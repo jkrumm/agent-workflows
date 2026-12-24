@@ -49,6 +49,15 @@ export interface Job {
   submittedAt: Date | null
 }
 
+/** What `covered` reads of a job: a busy repo holds thousands in the window, and their outputs are megabytes. */
+export interface CoverJob extends Pick<
+  Job,
+  'id' | 'thread' | 'round' | 'tier' | 'base' | 'diffBase' | 'head' | 'headTree' | 'files'
+> {
+  /** The stat paths the reply left out. */
+  unreviewed: string[]
+}
+
 export interface Finding {
   id: string
   repo: string
@@ -482,13 +491,25 @@ export function reviewLedger(pool: ReviewPool, schema: string) {
       return rows.map((r) => ({ ...toJob(r), openImportant: r.open_important as number }))
     },
 
-    async submittedSince(repo: string, since: Date): Promise<Job[]> {
+    async submittedSince(repo: string, since: Date): Promise<CoverJob[]> {
       const { rows } = await pool.query(
-        `select * from ${jobs} where repo = $1 and state = 'submitted' and created_at >= $2
+        `select id, thread, round, tier, base, diff_base, head, head_tree, files, output->'unreviewed' as unreviewed
+           from ${jobs} where repo = $1 and state = 'submitted' and created_at >= $2
             and ${COUNTED} order by created_at`,
         [repo, since],
       )
-      return rows.map(toJob)
+      return (rows as Row[]).map((r) => ({
+        id: r.id as string,
+        thread: r.thread as string,
+        round: r.round as number,
+        tier: r.tier as Tier,
+        base: r.base as string,
+        diffBase: r.diff_base as string,
+        head: r.head as string,
+        headTree: r.head_tree as string,
+        files: r.files as string[],
+        unreviewed: (r.unreviewed as string[] | null) ?? [],
+      }))
     },
 
     /** The ids of the open important findings of these threads, by thread. */
