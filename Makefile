@@ -5,7 +5,7 @@ help:
 	@echo "make check   install, mini-registry lint (when the dotfiles checkout is present), then make static and make test (the merge gate; TEST_WORKERS=n sets the workers; the files of .heavy-tests run after, HEAVY_WORKERS=n)"
 	@echo "make check-fast  the lead tier: install, registry lint, make static, make test-fast, make usage; CI runs make check (the full gate) on the pull request head"
 	@echo "make test-fast  first the repo scans and the tests near the change, then the tests the branch touches (bun test --changed against the merge base with origin/master; the whole suite when a change is outside the import graph), stopping at the first failed file: one test slot, which the factory may place on its step host"
-	@echo "make static  basalt-config pin compare, bun fmt check, bun lint type-aware (zero warnings), the Effect lint, bun check: no test slot"
+	@echo "make static  basalt-config pin compare, bun fmt check, bun lint type-aware (zero warnings), the Effect lint, bun check, the README picture check (basalt-ui diagram --check): no test slot"
 	@echo "make test    bun test --parallel against a private Postgres cluster (CI: its service): one test slot, which the factory may place on its step host"
 	@echo "make usage   the suites that apply usage-tracker's vendored migrations, and the copy's drift check (USAGE_TESTS); they run where this target runs, never on the step host"
 	@echo "make test-timings  re-record .bun-test-timings.json (how long each test file takes, so the slowest start first); run it on an idle machine and commit the result"
