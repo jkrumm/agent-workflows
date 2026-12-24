@@ -4,18 +4,22 @@ prio: 30
 paths:
   - packages/cli/src/host.ts
   - packages/cli/src/run.ts
+  - packages/cli/src/platform.ts
   - packages/cli/test/restart.test.ts
+  - packages/cli/test/fake-host.ts
+  - packages/cli/README.md
 facts:
   why: |-
     A deploy cuts every request the host holds open. A start command asks again, because it carries a key. `agw run wait` and `agw review covered` carry none and end with a network error, so a land that waits for its review check fails, and Hermes and the research skill lose the answer of a run that is still going. The host's own comment says that the CLI resumes.
   what: |-
     packages/cli/src/host.ts:389-420, packages/cli/src/run.ts:347-383, packages/cli/test/restart.test.ts.
   change: |-
-    1. host.ts:402: a command that changes nothing and starts no workflow is asked again after a lost answer, as a GET is.
-    2. A repeated request asks for the time that is left of the wait, not for the full wait again (host.ts:389 builds the header once). Time spent on a restart counts too, so a command that promises 110 s does not run 200 s into its caller's shell limit.
+    1. host.ts:402: two more commands are asked again after a lost answer, as a GET is: a run command that is not mutating (x.kind run, so run wait) and review covered (named by its words, no contract change). Never pick them by mutating false or "not a workflow" (this wins over the detail file): llm title and every other capability call match that too, the host runs each as a paid run that resumes after the restart, and a second send pays twice.
+       run wait is shared by the host and audio (deploy.sh writes AGW_PROCESSES=audio) and platform.ts calls the host with rideRestart false, so a lost answer there is thrown at once. For run wait, platform.ts goes on to the next process on a lost answer too, and the last one retries.
+    2. A repeated request asks for the time that is left of the wait, not for the full wait again (host.ts:389 builds the header once). Time spent on a restart counts too, so a command that promises 110 s does not run 200 s into its caller's shell limit. The time left is counted from the first request, across both processes. This replaces today's rule that a restart is not charged to the wait: remove run.ts:383, takeWaitedMs and that sentence in the README. The restart retries keep their own bound and ask with wait=0, so --wait 0 still starts through a restart.
     3. When the wait is over the run id is printed, as today.
   acceptance: |-
-    Tests with the fake host: a held run wait that is cut is asked again and prints the result; the second request's Prefer is smaller than the first; a command that changes something and carries no key is not sent twice. make check-fast passes.
+    Tests with the fake host (its lostAnswers cuts only workflow starts today, so extend it): a held run wait that is cut is asked again and prints the result, with one process and with AGW_PROCESSES naming a second; the second request's Prefer is smaller than the first; an llm title whose answer is lost is sent once. make check-fast passes.
   decided: |-
     The sweep's, found by walking the path of agw research through a deploy; read in the code, not reproduced.
     Read at 1ac92baf; re-check each line before acting. Detail: ~/.local/state/plan/sweep/out/agent-workflows/depth.json.
