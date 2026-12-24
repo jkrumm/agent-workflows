@@ -101,6 +101,8 @@ static:
 	@bunx --no-install effect-tsgo oxlint --type-aware -c .oxlintrc.effect.json --deny-warnings packages/audio/src/run
 	@echo "==> typecheck (bun check)"
 	@bun check --no-script
+	@echo "==> picture (basalt-ui diagram --check: the README picture files match their spec)"
+	@bunx --no-install basalt-ui diagram docs/pictures/overview.ts --out docs/pictures --check
 
 # scripts/test-env.sh gives the command its Postgres: AGW_TEST_PG_URL as set (CI), else a private cluster from the server
 # binaries in PG_BIN_DIR (the step image; on the mini Homebrew's, the default). TEST_WORKERS and HEAVY_WORKERS are forwarded because the step host does not

@@ -8,6 +8,11 @@ Effective OpenCode agent workflows: research, review, observability, briefings, 
 [GitHub](https://github.com/jkrumm/agent-workflows)
 <!-- about:end -->
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/overview-1.dark.svg">
+  <img src="docs/pictures/overview-1.light.svg" alt="A caller's single agw command starts a workflow on the host, which journals every step, while each model call reaches model providers through the gateway, the only part holding their keys.">
+</picture>
+
 A platform where repeated AI-agent jobs run as typed, versioned, evaluated workflows behind one generated CLI, used by Claude Code, chat agents and cron.
 
 About three dozen workflows cover research, diagrams, podcasts and images, all sharing one middleware for the run journal, OpenTelemetry, cost and scoring.
