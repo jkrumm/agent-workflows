@@ -16,7 +16,7 @@ import {
   RESEARCH_VERSION,
 } from '../src/workflows/research/index.ts'
 import { memoryToolLedger, pgToolLedger } from '../src/workflows/research/ledger.ts'
-import { TOOL_BUDGET } from '../src/workflows/research/prompts.ts'
+import { researchTask, TOOL_BUDGET } from '../src/workflows/research/prompts.ts'
 import { ResearchInput, ResearchOutput, type ResearchResult } from '../src/workflows/research/schema.ts'
 import { researchScorer } from '../src/workflows/research/scorer.ts'
 import { evidence, researchGrant } from '../src/workflows/research/tools.ts'
@@ -460,6 +460,13 @@ describe('research workflow on a fake host', () => {
       error: 'this session holds no tool grant',
       code: 'no_grant',
     })
+  })
+})
+
+describe('the tool-choice lead', () => {
+  test('stands in the prompt at standard and deep, not in quick with its four calls', () => {
+    const has = (depth: 'quick' | 'standard' | 'deep') => researchTask({ query: 'q', depth }).includes('talira.ai')
+    expect([has('quick'), has('standard'), has('deep')]).toEqual([false, true, true])
   })
 })
 

@@ -20,6 +20,16 @@ const EFFORT: Record<Depth, string> = {
   deep: 'DEEP: survey the question. Search from several angles, read the primary sources, cross-verify every key claim across independent sources, and name what stays uncertain. `web_ask` may orient the search or cross-check a claim; its answer is an unverified lead, never a source: cite only pages you read.',
 }
 
+/**
+ * One extra lead for an open "which tool" question. It stands in the run's prompt because the agent passed over the same
+ * rule in a tool description; `quick` has no call to spare for it.
+ */
+const TOOL_CHOICE_LEAD =
+  'If the Question asks which software, library or service solves a problem and names no candidates, also read ' +
+  '`https://talira.ai/?format=md&q=<the problem, URL-encoded>` with `web_fetch` once, early: a software catalog whose results are leads. ' +
+  'It logs queries: word the problem generically, without project, company, host or person names. ' +
+  "State only what a candidate's own site or repository says: no talira.ai link and no figure from the catalog in the report."
+
 /** research-gateway's synthesis length targets (`src/agent/prompt.ts`). */
 const LENGTH: Record<Depth, string> = {
   quick: 'Length target: under about 3,000 characters.',
@@ -99,6 +109,7 @@ export function researchTask(input: {
     `## Question\n\n${input.query.trim()}`,
     `## Depth\n\n${EFFORT[input.depth]} ${BUDGET_LINE(input.depth)} ${LENGTH[input.depth]}`,
   ]
+  if (input.depth !== 'quick') lines.push(`## Choosing a tool\n\n${TOOL_CHOICE_LEAD}`)
   if (input.earlier) lines.push(earlierSection(input.earlier))
   if (input.siblings?.length) lines.push(siblingsSection(input.siblings))
   if (input.context) lines.push(`## Given background\n\n${input.context.trim()}`)

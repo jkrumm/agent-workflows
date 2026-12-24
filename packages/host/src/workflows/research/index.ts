@@ -9,7 +9,7 @@ import { Blocked, Citation, Draft, ResearchInput, ResearchOutput, type ResearchR
 import { researchScorer } from './scorer.ts'
 import { evidence, normalizeUrl, researchGrant } from './tools.ts'
 
-export const RESEARCH_VERSION = '2026-12-24.1'
+export const RESEARCH_VERSION = '2026-12-24.2'
 
 /** The agent's definition (`agents/research`) allows exactly the gate's tools. */
 const AGENT = 'research'
