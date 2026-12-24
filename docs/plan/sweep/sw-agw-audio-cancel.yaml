@@ -1,0 +1,29 @@
+title: "Cancelling a meeting or a podcast stops its ffmpeg, upload and research"
+kind: bug
+prio: 10
+after: [sw-agw-audio-billing]
+paths:
+  - packages/audio/src/transcriptions/input.ts
+  - packages/audio/src/meeting/transcribe.ts
+  - packages/audio/src/workflows/podcast-produce/abs.ts
+  - packages/audio/src/workflows/podcast-produce/index.ts
+  - packages/audio/src/workflows/podcast/research-client.ts
+  - packages/audio/src/workflows/podcast/research-client.test.ts
+  - packages/audio/src/workflows/podcast-produce/abs.test.ts
+facts:
+  why: |-
+    A cancelled run keeps working and paying: ffmpeg goes on over the whole track, the Audiobookshelf upload and its 90 s poll go on, and a research run started by the podcast is not cancelled, because its id is only known after up to 240 s (p95 of a research run is 187 s).
+  what: |-
+    packages/audio/src: transcriptions/input.ts, meeting/transcribe.ts, workflows/podcast-produce/abs.ts and index.ts, workflows/podcast/research-client.ts, with tests.
+  change: |-
+    1. input.ts:76-127: pass scope.signal to the five media calls.
+    2. abs.ts:161,236,319: take the run's signal, join it with the request timeout, and end the poll on abort; index.ts:226 passes it.
+    3. research-client.ts:122-139: start with Prefer: wait=0, so the run id is known at once; the wait call keeps 240.
+    4. A test that an abort during transcribeTrack ends as cancelled, not as a network failure (transcribe.ts:95,163,315).
+  acceptance: |-
+    One test per point: after an abort no further media call, request or poll is made, and the research run gets its cancel. make check-fast passes.
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s005,read-s007,read-s010}.json.
+  not: |-
+    Only a cancel stops the research run; a shutdown leaves it running. A shutdown between upload and patch must still resume and find its upload. No new time limit on the wait.

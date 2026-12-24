@@ -1,0 +1,30 @@
+title: "Speech text, the script lint and the dossier parser stop changing words"
+kind: bug
+prio: 20
+paths:
+  - packages/audio/src/speech/core.ts
+  - packages/audio/src/speech/core.test.ts
+  - packages/audio/src/workflows/podcast/lint.ts
+  - packages/audio/src/workflows/podcast/lint.test.ts
+  - packages/audio/src/workflows/podcast/script.ts
+  - packages/audio/src/workflows/podcast/script.test.ts
+  - packages/audio/src/workflows/podcast/research.ts
+  - packages/audio/src/workflows/podcast/research.test.ts
+facts:
+  why: |-
+    Spoken text is wrong in plain cases: 2026-12-24 is read as "2026 bis 12 bis 24", "so, 5 Minuten" as "Sonntag, 5 Minuten", and "I am done." counts as German.
+  what: |-
+    packages/audio/src/speech/core.ts; workflows/podcast/lint.ts, script.ts and research.ts; their tests.
+  change: |-
+    1. core.ts:352-364: a chain of digits with a second hyphen is no range; the weekday and month rules need a real date beside them, and "im Aug.", "Aug. 2026" and "Mo, 14 Uhr" still expand.
+    2. core.ts:24,36: "I am" and a number before am no longer count as German. Do not delete the marker: "Meeting am Montag." must stay German.
+    3. lint.ts:167: the acronym pattern knows letters, not ASCII: ÖPNV is not cut to PNV.
+    4. script.ts:443: a single-shot segment with no valid turn is an error in writeSegment's parser, which asks once more. The revise path keeps null.
+    5. research.ts:273,288: use script.ts's extractJsonObject instead of the own copy, which breaks on a code fence inside a string.
+  acceptance: |-
+    One test per example above; the existing weekday, month, range and German look-alike tests pass unchanged. make check-fast passes.
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s006,read-s010,read-s011}.json.
+  not: |-
+    Prompts and lint rules. Inline tag protection stays.

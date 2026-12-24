@@ -1,0 +1,23 @@
+title: "web fetch reads an x.com status through api.fxtwitter.com first"
+kind: feature
+prio: 10
+after: [sw-agw-web-read]
+paths:
+  - packages/capabilities/src/web/xstatus.ts
+  - packages/capabilities/src/web/fetch.ts
+  - packages/capabilities/src/web/xstatus.test.ts
+  - packages/capabilities/README.md
+facts:
+  why: |-
+    agw web fetch on an x.com status returns the author's thread with long posts cut, through the headed browser (5 of 5 reads in 7 days, p50 5.1 s). The FixTweet API returns it whole without a login: checked on 2026-12-24 with status 2136193752117252340, HTTP 200.
+  what: |-
+    A new packages/capabilities/src/web/xstatus.ts beside stackexchange.ts, its call in web/fetch.ts, its own test file.
+  change: |-
+    For https://x.com/<user>/status/<id> and twitter.com, ask https://api.fxtwitter.com/2/thread/<id> first and render author, time and full text of each post, quotes included. Use /2/conversation/<id> when the thread has no answer. Add the leg to LEG_NAMES and VIA_NAMES (fetch.ts:53-66) and call it in lead() (about :954) before the plain read. Any miss, bad status or odd shape falls through to today's path.
+  acceptance: |-
+    Tests on a recorded, shortened answer: a thread of two long posts comes back whole and in order; a 400 and a malformed body fall through. After the deploy `agw web fetch https://x.com/theo/status/2136193752117252340` names the new leg in via.
+  decided: |-
+    The sweep's, on its assignment: this API first, today's path as the fallback.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{hunt-g-web-read}.json.
+  not: |-
+    Render and humanAssist requests skip the leg: test the inputs, not the local variable (fetch.ts:801). A remembered wall for x.com (fetch.ts:725) must not block it. Only the numeric id goes into the address.

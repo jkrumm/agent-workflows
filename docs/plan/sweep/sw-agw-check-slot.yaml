@@ -1,0 +1,21 @@
+title: "agw check runs a make check command in a test slot"
+kind: bug
+prio: 30
+paths:
+  - packages/host/src/workflows/check/index.ts
+  - packages/host/src/workflows/check/README.md
+  - packages/host/test/check.test.ts
+facts:
+  why: |-
+    With commands ["make check"] the step is named check, which HEAVY_STEP does not match. The full suite then runs beside the machine's test slots, and is stopped after 180 s of silence instead of the 600 s the schema promises.
+  what: |-
+    packages/host/src/workflows/check/index.ts:195-232, its README and test.
+  change: |-
+    Make the step named by the make check pattern heavy: HEAVY_STEP matches check for that command, so it takes the slot and the longer idle window. Raise the workflow's version and correct README.md:26 and :110.
+  acceptance: |-
+    A test with commands ["make check"] shows the slot wrapper and the 600 s window; a "bun check" command still takes no slot. make check-fast passes.
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s033}.json.
+  not: |-
+    Step names stay (the eval compares them). BUN_STATIC commands stay without a slot. A tool that is only called check, such as ./scripts/check, is not made heavy.

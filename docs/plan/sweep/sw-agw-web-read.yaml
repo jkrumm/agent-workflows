@@ -1,0 +1,24 @@
+title: "web read returns a page as read when no question was asked, and keeps a cut extract"
+kind: chore
+prio: 20
+paths:
+  - packages/capabilities/src/capabilities/web-read.ts
+  - packages/host/src/capability-runs.ts
+  - packages/capabilities/src/capabilities.test.ts
+  - packages/host/test/capability-web-attributes.test.ts
+facts:
+  why: |-
+    Without --ask, a page of 2,500 characters or more is retyped by the cheap model, which returns 80 to 86 percent of it. In 7 days 381 such runs on pages under 30,000 characters took 5,399 s and about 1.39 USD (p50 10 to 28 s). 11 more ran 90 s into the 32,000-token ceiling and failed, though the page had been read.
+  what: |-
+    packages/capabilities/src/capabilities/web-read.ts; packages/host/src/capability-runs.ts for the span; their tests.
+  change: |-
+    1. With no ask and page.text.length under 30,000: return the text with condensed: false (web-read.ts, beside SHORT_PAGE_CHARS). Correct the descriptions of ask and condensed.
+    2. When the extract stops at the output ceiling, return the partial text, visibly marked as cut, with a line that names --ask and --max-chars. Every other failure stays an error. Keep the event countable on the span.
+    3. capability-runs.ts:84-93 writes agw.web.* only for web.fetch, so the dashboard tile for web.read is always empty: write host, via, cached and the block reason for web.read too, from the fields its output has.
+  acceptance: |-
+    Tests: a 20,000-character page without ask calls no model; the same with ask does; a length stop gives a marked partial; a web.read span carries agw.web.host. The ship names the p50 of POST /web/read before and after, or "not measured yet".
+  decided: |-
+    The sweep's: 30,000 characters is the limit, about 450 more tokens for the caller on an affected read.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{hunt-g-web-read,hunt-o-slow-deps,hunt-p-telemetry}.json.
+  not: |-
+    The route, effort and prompt of cheap.extract. Never the path or query of a URL on a span. The 429 test in capabilities.test.ts reads a page without ask: give it one.

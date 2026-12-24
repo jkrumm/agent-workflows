@@ -1,0 +1,20 @@
+title: "The friction job files its issues with the stored gh login again"
+kind: bug
+prio: 20
+paths:
+  - packages/host/src/friction/gh.ts
+  - packages/host/test/friction.test.ts
+facts:
+  why: |-
+    Every gh issue create of the friction job fails with "Resource not accessible by personal access token (createIssue)": 6 errors on 2026-12-10, 2 on 12-23, 3 on 12-24. gh inherits the host's public read-only GITHUB_TOKEN, meant for web.package, and prefers it to its stored login.
+  what: |-
+    packages/host/src/friction/gh.ts:21 and its test.
+  change: |-
+    Spawn gh with GITHUB_TOKEN and GH_TOKEN removed from its environment.
+  acceptance: |-
+    A test shows that the child sees neither variable while the parent has both. After the deploy the job's next tick files the open breach or logs no createIssue error.
+  decided: |-
+    The sweep's: the variable stays in the host for web.package. If gh has no usable stored login under launchd, stop and say so: a write token is the owner's decision.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{hunt-p-telemetry}.json.
+  not: |-
+    The issue body stays on stdin; a missing gh still skips the tick.

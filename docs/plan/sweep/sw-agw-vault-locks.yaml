@@ -1,0 +1,25 @@
+title: "A vault write commits only its own page, and the podcast note holds its lock"
+kind: bug
+prio: 20
+paths:
+  - packages/capabilities/src/brain/write.ts
+  - packages/capabilities/src/brain/brain.test.ts
+  - packages/audio/src/workflows/podcast-produce/brain-note.ts
+  - packages/host/src/learnings/store.ts
+  - packages/host/test/learnings.test.ts
+facts:
+  why: |-
+    A page whose name holds *, ? or [ is handed to git as a pattern, so a write also commits other changed pages without their gates and pushes them. The podcast note takes the shared vault lock without an owner, so another writer takes it after 60 s and the note's release deletes that writer's lock.
+  what: |-
+    packages/capabilities/src/brain/write.ts, packages/audio/src/workflows/podcast-produce/brain-note.ts, packages/host/src/learnings/store.ts, tests.
+  change: |-
+    1. write.ts:137: --literal-pathspecs first in every git call of the helper.
+    2. brain-note.ts:225-247: write pid, expiry and owner token as acquireLock in write.ts does, and release only an own lock. Share the helper if both packages can import it.
+    3. learnings/store.ts:311-316: a proposal a person made is not retired after a run has seen it once: add source <> 'manual' to the retire update.
+  acceptance: |-
+    Tests: a page named with * beside another changed page commits one file; a lock taken over by another owner survives the note's release; a manual proposal with one sighting is still proposed after 10 weeks.
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s014,read-s007,read-s032}.json.
+  not: |-
+    The lock path, the commit message and its Effect-Key stay. A busy lock still returns, never throws.

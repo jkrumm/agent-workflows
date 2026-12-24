@@ -1,0 +1,23 @@
+title: "review prepare sweeps old jobs once an hour and says when REVIEW.md is broken"
+kind: bug
+prio: 20
+after: [sw-agw-covered]
+paths:
+  - packages/host/src/review/prepare.ts
+  - packages/host/src/review/schema.ts
+  - packages/host/test/review-v4.test.ts
+facts:
+  why: |-
+    Each of 4,869 prepares in 7 days walks all job directories (7,172 when read) with synchronous calls on the host's event loop. And a REVIEW.md with a frontmatter error turns its sensitive globs off without a word: a security path can get a cheaper review.
+  what: |-
+    packages/host/src/review/prepare.ts and schema.ts; tests in packages/host/test/review-v4.test.ts.
+  change: |-
+    1. Run sweepJobs (prepare.ts:86, called at :132) at most once an hour per process, as artifacts.ts:36-48 does. Keep 24 h for trees and 14 days for jobs, and keep sweepStaleClones in it.
+    2. prepare.ts:360 drops decision.warning. Join it into note on ready, reused, skipped and held, and correct the description at schema.ts:199.
+  acceptance: |-
+    Two tests: a second prepare inside the hour reads no job directory; a REVIEW.md with broken YAML gives a prepare answer whose note names it. make check-fast passes.
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{hunt-o-restart,read-s033}.json.
+  not: |-
+    The tier does not change, and prepare does not fail on a broken REVIEW.md.

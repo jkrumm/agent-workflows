@@ -1,0 +1,34 @@
+title: "review covered reads and diffs only the jobs that can cover the commit"
+kind: chore
+prio: 30
+seat:
+  tier: opus
+  effort: medium
+  why: "Seat: opus because performance change in the review gate every land waits for"
+paths:
+  - packages/host/src/review/covered.ts
+  - packages/host/src/review/ledger.ts
+  - packages/host/src/review/operations.ts
+  - packages/middleware/src/telemetry.ts
+  - packages/host/src/app.ts
+  - packages/runtime/src/migrations
+  - packages/host/test/review-v4.test.ts
+  - packages/middleware/README.md
+facts:
+  why: |-
+    POST /review/covered is the largest cost of the host: 11,408 calls and 37,546 s of server time in 7 days (2026-12-17 to 24), p50 0.9 s, p95 12 to 22 s a day. Every factory land waits for it. Its span says nothing about where the time goes.
+  what: |-
+    packages/host/src/review/covered.ts, ledger.ts and operations.ts; packages/middleware/src/telemetry.ts and packages/host/src/app.ts for the span; one migration.
+  change: |-
+    1. Measure first: serverSpan (telemetry.ts:276) returns only end(). Let an operation set attributes on it, and record for covered: a hash of the repo, commits, candidate jobs, git processes, and ms of ledger, graph, index and examine. No span per git call.
+    2. indexed() (covered.ts:253-272) diffs the trees of every submitted 30-day job, although only eligible jobs that overlap the commit are looked up. Index only those, in one batch per job set, reusing what earlier commits read.
+    3. submittedSince (ledger.ts:485) is select *; covered reads ten fields. Give it a narrow query and type: id, thread, round, tier, base, diff_base, head, head_tree, files, output->'unreviewed'.
+    4. coverTier (207) and chainStart (231) scan all jobs for each job: build the thread maps once.
+    5. Partial index on review_findings (repo, thread) where tag = 'important' and disposition = 'open'.
+  acceptance: |-
+    The covered cases of packages/host/test/review-v4.test.ts pass unchanged, with a new one: jobs that do not overlap the commit start no diff-tree. The ship gives p50 and p95 of POST /review/covered from `agw hdx query` for the day before and after the deploy, or says "not measured yet" with the query. make check-fast passes.
+  decided: |-
+    The sweep's: no cache across requests in this row; the new attributes decide whether one pays.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{hunt-g-covered,hunt-h-postgres,hunt-o-slow-deps}.json.
+  not: |-
+    The verdict, the order of the ways and the bounds on git processes (review-v4.test.ts, the cases on bounded and extra processes) stay. One git process per job is a regression. No repo name or path in clear on a span.

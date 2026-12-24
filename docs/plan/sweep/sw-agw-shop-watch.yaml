@@ -1,0 +1,28 @@
+title: "The price watch sends each price once and a cancelled shop read costs nothing"
+kind: bug
+prio: 20
+paths:
+  - packages/capabilities/src/capabilities/shop-watch.ts
+  - packages/capabilities/src/capabilities/shop-watch-rules.ts
+  - packages/capabilities/src/capabilities/shop-watch.test.ts
+  - packages/capabilities/src/capabilities/shop-fetch.ts
+  - packages/capabilities/src/capabilities/shop.test.ts
+  - docs/shop.md
+facts:
+  why: |-
+    The watch sent "new low" for 1134.47 and again for 1139 on the next run. A failed read forgets that the ceiling message was sent, and a stop in the middle of a run loses the state after messages went out, so they are sent again.
+  what: |-
+    packages/capabilities/src/capabilities/shop-watch.ts, shop-watch-rules.ts and shop-fetch.ts, tests, docs/shop.md §Watch.
+  change: |-
+    1. shop-watch-rules.ts:161-170: a drop alert sets recent to the alerted price, so the median starts anew.
+    2. shop-watch.ts:307: when nothing was read and sources failed, keep the product's state. Not on any error: two watched products carry one in each of their last 40 runs.
+    3. shop-watch.ts:518: write the state file (atomic rename) after each delivered message.
+    4. shop-fetch.ts:40,282,364: a call cancelled in the queue ends before it counts against the daily cap.
+    5. shop-fetch.ts:363: the cooldown error says how long it still lasts.
+  acceptance: |-
+    Tests: 1209.61 three times, 1134.47, 1139 gives one message; a failed read between two equal prices under the ceiling gives none; a crash after the first message does not repeat it; a cancelled queued read takes no budget. docs/shop.md says what the median covers.
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s016,read-s017}.json.
+  not: |-
+    A clean run without an offer still resets the ceiling. --dry-run writes and sends nothing. The prefix "shop.fetch: blocked (cooldown)" stays: callers match it.

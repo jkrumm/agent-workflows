@@ -1,0 +1,29 @@
+title: "Audio records every failed call and never buys a prediction twice"
+kind: bug
+prio: 20
+paths:
+  - packages/audio/src/http.ts
+  - packages/audio/src/speech/replicate.ts
+  - packages/audio/src/speech/gemini.ts
+  - packages/audio/src/door/transcriptions.ts
+  - packages/audio/src/process/door.ts
+  - packages/audio/src/step-usage.ts
+  - packages/audio/src/voices/clip.ts
+facts:
+  why: |-
+    A dropped connection after a Replicate create reached the vendor sends the create again, and both can be billed while one is recorded. Several failures leave no call event at all, so spend and errors are missing from the record.
+  what: |-
+    packages/audio/src: http.ts, speech/replicate.ts, speech/gemini.ts, door/transcriptions.ts, process/door.ts, step-usage.ts, voices/clip.ts and their tests.
+  change: |-
+    1. replicate.ts:176 through http.ts:141,167: createPrediction does not repeat after a transport error, except a refused connection; the error it throws is a non-retryable ReplicateSynthError.
+    2. gemini.ts:420,444,538: an error event, an unreadable event or the idle timeout before the first audio records one failed call.
+    3. transcriptions.ts:56-68: a body that is not multipart is a 400; a throw after that records the request summary with 500 and is thrown on.
+    4. process/door.ts:245 and step-usage.ts:9 map a call event to usage in two ways: one function, in which a call with errorText is failed.
+    5. clip.ts:45: a clip with no samples is refused (len 1, at past the end).
+  acceptance: |-
+    One test per point; for 1, a fake that accepts the create and drops the connection sees exactly one POST. make check-fast passes.
+  decided: |-
+    The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s004,read-s006,read-s007}.json.
+  not: |-
+    The 429 and 503 retries, the GET poll retries and the wait through a gateway restart stay. A client's cancel records nothing extra.
