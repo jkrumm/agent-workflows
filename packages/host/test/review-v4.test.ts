@@ -1157,6 +1157,59 @@ describe('covered', () => {
     expect(spawned).toBeLessThan(300)
   }, 120_000)
 
+  test('only the jobs that can cover the commit are diffed; the measures name the call, never the repo', async () => {
+    const asked: string[] = []
+    const listening = createReviewService({
+      pool,
+      schema: db.schema,
+      stateDir,
+      git: (cwd, args, stdin) => {
+        if (args.includes('diff-tree')) asked.push(stdin ?? '')
+        return gitRunner(cwd, args, stdin)
+      },
+      env: process.env,
+    })
+    const s = service()
+    const root = repo({ 'src/a.ts': lines(20) })
+    const headTrees = new Map<string, string>()
+    const reviewed = async (path: string, content: string) => {
+      write(root, path, content)
+      const { jobId, jobDir } = await ready(s.prepare({ cwd: root, thread: path }))
+      await s.submit({ jobId, attempt: 1, reply: fakeReviewer(jobDir) })
+      headTrees.set(path, (await jobRow(jobId)).head_tree)
+      git(root, 'clean', '-fdq')
+      git(root, 'checkout', '-q', '.')
+      return jobId
+    }
+    const edited = lines(20).replace('line10 = 10', 'line10 = 100')
+    const job = await reviewed('src/a.ts', edited)
+    for (const i of [1, 2, 3]) await reviewed(`src/other${i}.ts`, lines(i))
+
+    const upstream = commit(root, { 'src/upstream.ts': lines(2) }, 'unrelated')
+    const squash = commit(root, { 'src/a.ts': edited }, 'squash')
+    const measured: Record<string, string | number>[] = []
+    const out = await listening.covered({ cwd: root, range: `${upstream}..${squash}` }, (a) => void measured.push(a))
+    expect(out.commits.map((c) => [c.sha, c.coveredBy])).toEqual([[squash, job]])
+
+    const trees = asked.join('')
+    expect(trees).toContain(headTrees.get('src/a.ts')!)
+    for (const i of [1, 2, 3]) expect(trees).not.toContain(headTrees.get(`src/other${i}.ts`)!)
+
+    expect(measured).toEqual([
+      {
+        'agw.review.repo_hash': expect.stringMatching(/^[0-9a-f]{12}$/),
+        'agw.review.commits': 1,
+        'agw.review.candidate_jobs': 4,
+        'agw.review.git_processes': expect.any(Number),
+        'agw.review.ledger_ms': expect.any(Number),
+        'agw.review.graph_ms': expect.any(Number),
+        'agw.review.index_ms': expect.any(Number),
+        'agw.review.examine_ms': expect.any(Number),
+      },
+    ])
+    expect(measured[0]!['agw.review.git_processes']).toBeGreaterThan(0)
+  })
+
   // `covered` asks for a patch-id only of a reviewed change naming exactly the commit's files
   test('git patch-id differs for the same hunk in another file', async () => {
     const root = repo({ 'src/a.ts': lines(5), 'src/b.ts': lines(5) })

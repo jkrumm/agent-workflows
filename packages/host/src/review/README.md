@@ -196,6 +196,14 @@ per job. For a commit no free test covers, what differs between two trees is rea
   aside) in a file that needs review (`route.ts` `keepsReview`) and is no test means the delta is neither none nor
   tests-only. That check is one git process per distinct pair of blobs, not per job.
 
+The file sets of reviewed changes are read only for the jobs that can cover the commit (at its tier, no skipped file, a
+file in common): one batch per commit, of the changes no earlier commit of the range has read.
+
+**Measures.** Each call sets `agw.review.*` on its request span, a failed one included: `repo_hash` (12 hex of a sha256,
+never the name), `commits`, `candidate_jobs`, `git_processes`, and in ms `ledger_ms`, `graph_ms`, `index_ms` and
+`examine_ms`. A phase is the wall time in which at least one commit was in it; `graph` and `index` lie inside `examine`,
+and a phase the call never entered is absent.
+
 Measured on the live ledger, one stale 38-file commit against 1,341 jobs: 223 s before, 4 s after, the same verdict.
 
 **Patch-id and replay match.** A lead reviews, fixes, rebases on a master that moved and squash-merges, so the merged

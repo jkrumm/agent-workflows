@@ -1,5 +1,6 @@
 // Review v4, agw's side: prepare | submit | dispose | status | route | covered | stats over the review ledger. No LLM call
 // anywhere here; the reviewer agent runs in the caller's session. README.md.
+import type { Annotate } from '../operations.ts'
 import { createExec } from '../process.ts'
 import { parseSince, SINCE_HINT } from '../since.ts'
 import type { ReviewContext, QuotaReading } from './context.ts'
@@ -56,7 +57,8 @@ export interface ReviewService {
   dispose(input: z.output<typeof DisposeInput>): Promise<z.output<typeof DisposeOutput>>
   status(input: z.output<typeof StatusInput>): Promise<z.output<typeof StatusOutput>>
   route(input: z.output<typeof RouteInput>): Promise<z.output<typeof RouteOutput>>
-  covered(input: { cwd: string; range: string }): Promise<z.output<typeof CoveredOutput>>
+  /** `annotate` gets the call's measures (counts and phase times) once, for the request's span. */
+  covered(input: { cwd: string; range: string }, annotate?: Annotate): Promise<z.output<typeof CoveredOutput>>
   stats(input: z.input<typeof StatsInput>): Promise<z.output<typeof StatsOutput>>
 }
 
@@ -102,7 +104,7 @@ export function createReviewService(ports: ReviewServicePorts): ReviewService {
     async submit(input) {
       return submit(ctx, input)
     },
-    covered: (input) => covered(ctx, input),
+    covered: (input, annotate) => covered(ctx, input, annotate),
 
     async dispose(input) {
       const job = await ledger.job(input.jobId)

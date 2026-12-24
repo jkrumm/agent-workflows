@@ -11,6 +11,7 @@ import { fakeReviewer, lines, makeRepo, write } from './support/review-repo.ts'
 let t: TestHost
 let service: ReviewService
 const stateDir = realpathSync(tempDir('agw-rv4-http-'))
+const spans: { route: string; attributes: Record<string, unknown> }[] = []
 let root: string
 /** The service needs the host's schema, which exists once the host does: the operations delegate. */
 let prepareFailure: Error | null = null
@@ -21,12 +22,20 @@ const late: ReviewService = {
   status: (i) => service.status(i),
   route: (i) => service.route(i),
   cancel: (i) => service.cancel(i),
-  covered: (i) => service.covered(i),
+  covered: (i, annotate) => service.covered(i, annotate),
   stats: (i) => service.stats(i),
 }
 
 beforeAll(async () => {
-  t = await startTestHost({ prefix: 'rv4http', reads: reviewOperations(late) })
+  t = await startTestHost({
+    prefix: 'rv4http',
+    reads: reviewOperations(late),
+    serverSpan: ({ route }) => {
+      const span: (typeof spans)[number] = { route, attributes: {} }
+      spans.push(span)
+      return { setAttributes: (attributes) => void Object.assign(span.attributes, attributes), end: () => {} }
+    },
+  })
   service = createReviewService({ pool: t.pool, schema: t.schema, stateDir, git: gitRunner })
   root = makeRepo({ 'src/a.ts': lines(2) })
 })
@@ -156,6 +165,18 @@ describe('agw review prepare → submit through the host', () => {
       console.error = original
       prepareFailure = null
     }
+  })
+
+  test('covered leaves its measures on the span of its request, a refused range too', async () => {
+    const head = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: root }).stdout.toString().trim()
+    const answered = await agw(['review', 'covered', '--cwd', root, '--range', `${head}..HEAD`])
+    expect(answered.body).toMatchObject({ covered: true, commits: [] })
+    const refused = await agw(['review', 'covered', '--cwd', root, '--range', 'nope..HEAD'])
+    expect(refused.status).toBe(400)
+    const [first, second] = spans.filter((s) => s.route === '/review/covered').map((s) => s.attributes)
+    expect(first).toMatchObject({ 'agw.review.commits': 0, 'agw.review.ledger_ms': expect.any(Number) })
+    expect(second).toMatchObject({ 'agw.review.git_processes': expect.any(Number) })
+    expect(second).not.toHaveProperty(['agw.review.commits'])
   })
 
   test('stats answers over HTTP through the CLI parser; a bad --since is a 400', async () => {

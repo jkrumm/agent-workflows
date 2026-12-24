@@ -35,13 +35,14 @@ export async function patchId(
   cwd: string,
   base: string,
   head: string,
-  options: { context?: 0 } = {},
+  options: { context?: 0; onSpawn?: () => void } = {},
 ): Promise<string | null> {
   const unified = options.context === undefined ? [] : [`--unified=${options.context}`]
   const diff = await tryGit(git, cwd, ['diff', '--no-color', '--no-ext-diff', '--no-renames', ...unified, base, head])
   if (!diff?.trim()) return null
   try {
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')))
+    options.onSpawn?.() // the one git process that does not go through `git`
     const proc = Bun.spawn(['git', 'patch-id', '--stable'], {
       cwd,
       env,
