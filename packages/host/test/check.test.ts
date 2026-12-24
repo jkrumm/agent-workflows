@@ -465,6 +465,20 @@ describe('commands path', () => {
     expect(typecheck?.env?.VITEST_MAX_WORKERS).toBeDefined()
   })
 
+  test('a bare make check takes the slot and the test window; a tool merely named check does not', async () => {
+    const cwd = repo(false)
+    const { exec, calls } = fakeExec(() => undefined, ['make', 'factory'])
+    const { result } = await run({ exec, input: { cwd, commands: ['make check', './scripts/check'] } })
+    const output = result.output as { steps: { name: string }[] }
+    expect(output.steps.map((step) => step.name)).toEqual(['check', 'check'])
+    const make = calls.find((c) => c.argv.at(-1) === 'make check')
+    expect(make?.argv.slice(0, 3)).toEqual(['factory', 'slot', 'run'])
+    expect(make?.idleMs).toBe(600_000 + 45 * 60_000) // the test window plus the silent slot wait
+    const script = calls.find((c) => c.argv[2] === './scripts/check')
+    expect(script?.argv).toEqual(['sh', '-c', './scripts/check'])
+    expect(script?.idleMs).toBe(180_000)
+  })
+
   test.each([
     ['bun check --no-script', 'typecheck'],
     ['bun lint --no-script --type-aware --deny-warnings', 'lint'],

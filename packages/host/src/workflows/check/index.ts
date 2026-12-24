@@ -194,15 +194,17 @@ async function contractCheck(
   }
 }
 
+/** `make check` by hand: the repo contract, named `check` and heavy as on the contract path (it bundles the tests). */
+const MAKE_CHECK = /^\s*make\s+check\s*$/
 /** Step names by what the command runs, in the contract's vocabulary; any other command is named after its tool. */
 const STEP_KINDS: [name: string, pattern: RegExp][] = [
-  ['check', /^\s*make\s+check\s*$/], // the repo contract by hand: named as on the contract path
+  ['check', MAKE_CHECK],
   ['typecheck', /\b(tsc|typecheck|type-check|mypy|pyrefly|pyright)\b|\bty check\b|\bbun\s+check\b/],
   ['test', /\b(test|tests|pytest|vitest|jest)\b/],
   ['format', /\b(format|fmt|oxfmt|prettier|gofmt)\b|\bruff format\b/],
   ['lint', /\b(lint|eslint|oxlint|ruff|clippy|biome)\b/],
 ]
-/** The commands that hold the machine: the typecheck and the tests wait for a factory test slot, format and lint do not. */
+/** The commands that hold the machine: the typecheck, the tests and a `make check` wait for a factory test slot; format and lint do not. */
 const HEAVY_STEP = /^(typecheck|test)$/
 /** Bun's own static checks take seconds and a few hundred MiB: a command with one of them takes no slot. */
 const BUN_STATIC = /\bbun\s+(check|lint|fmt)\b/
@@ -229,7 +231,8 @@ async function commandsCheck(
   const { cwd, commands, stepSeconds, testSeconds } = options
   const plan = commands.map((command) => {
     const name = commandStepName(command)
-    const heavy = HEAVY_STEP.test(name) && !BUN_STATIC.test(command)
+    // Matched by the command, not the step name: a tool named `check` (`./scripts/check`) is not the contract.
+    const heavy = (HEAVY_STEP.test(name) || MAKE_CHECK.test(command)) && !BUN_STATIC.test(command)
     return { command, name, heavy, idleSeconds: heavy ? testSeconds : stepSeconds }
   })
   // The runtime's idle timer is fed by every output chunk of every command, so it needs the largest single silence.
@@ -311,7 +314,7 @@ export function createCheckWorkflows(shared: CheckDeps | WorkflowDeps = {}): Hos
   }
   const workflow = defineWorkflow({
     id: 'check',
-    version: '2026-12-19.1',
+    version: '2026-12-25.1',
     input: CHECK_INPUT,
     output: CHECK_OUTPUT,
     scorer: checkScorer,
