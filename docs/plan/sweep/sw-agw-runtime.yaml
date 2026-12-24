@@ -16,14 +16,15 @@ paths:
   - packages/opencode-host/src/host.ts
   - packages/opencode-host/test/host.test.ts
   - docs/concept.md
+  - packages/testing/src/agent-host.ts
 facts:
   why: |-
     A run that ends because its workflow was removed never gets its closing hooks: its tokens and cost are never written. Two sweep rows remove workflows, so this comes up. Beside it the runtime asks Postgres every 500 ms for steering messages that nothing in production can send.
   what: |-
     packages/runtime/src (runtime.ts, journal.ts, scope.ts, types.ts, one migration), packages/limits/src/runaway.ts, the steer hooks in packages/host/src/boot.ts and packages/opencode-host/src/host.ts, docs/concept.md.
   change: |-
-    1. runtime.ts:595 and journal.ts:321-441: redelivery also takes the runs the sweep itself ended. A single call from the sweep is not enough: a kill would lose it.
-    2. Delete Runtime.steer with its queue, journal calls, agent map, host method and tests. Give docs/concept.md a version note and a retro entry: it names steer as a control.
+    1. runtime.ts:595 and journal.ts:321-441: redelivery also takes every ended run with post_hooks_at null whose root workflow no process registers, however it ended (the sweep's own predicate). A single call from the sweep is not enough: a kill would lose it.
+    2. Delete Runtime.steer with its queue, journal calls, agent map, host method (opencode-host and testing/src/agent-host.ts) and the tests of steering only. The inbox test at opencode-host/test/host.test.ts:1105 uses steer just to start a run: it stays, without it. Give docs/concept.md a version note and a retro entry: it names steer as a control.
     3. runaway.ts:171-182: the latest runs of a workflow are found by scanning them all. Try a partial index (workflow, finished_at) where status = 'done' and id = root_id on a scratch cluster, and keep it only if EXPLAIN uses it.
   acceptance: |-
     A test: a run of an unregistered workflow gets its hooks after the sweep, also when the first delivery fails. `rg pendingSteers packages` finds nothing. The ship gives the EXPLAIN before and after for 3. make check-fast passes.

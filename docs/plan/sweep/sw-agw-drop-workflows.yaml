@@ -23,13 +23,16 @@ paths:
   - packages/host/test/factory-plan.test.ts
   - packages/host/test/digest.test.ts
   - packages/host/test/registry.test.ts
+  - packages/opencode-host/test/sandbox.test.ts
+  - packages/host/test/factory-eval-suites.test.ts
+  - packages/host/src/workflows/telemetry-review/README.md
 facts:
   why: |-
     Software-factory removed the plan steward on 2026-12-06 and the endeavour words on 2026-12-11. They were the only callers of `agw factory-plan` and `agw digest`. About 2,250 lines, two routes and an agent are kept for nobody.
   what: |-
-    The two workflow directories with their capability, route, agent, eval cases and tests, and every list that names them (packages/routes, cache-shape, structured-output and registry tests, the READMEs of host, routes and opencode-host, docs/factory-input.md, the comment in .env.tpl).
+    The two workflow directories with their capability, route, agent, eval cases and tests, and every list that names them (packages/routes, the cache-shape, structured-output, registry, sandbox (packages/opencode-host/test/sandbox.test.ts:50) and factory-eval-suites tests, the READMEs of host, routes, opencode-host and telemetry-review, docs/factory-input.md, the comment in .env.tpl).
   change: |-
-    1. Move what factory-throughput uses first: quoteKey, PathLook, PathLooks and lookPaths (workflows/factory-plan/paths.ts).
+    1. Move what factory-throughput uses first: lookPaths from workflows/factory-plan/paths.ts into workflows/factory-throughput; quoteKey, PathLook and PathLooks from capabilities/factory-plan.ts:200-207 into a capabilities file that stays, exported from the barrel.
     2. Delete both workflows and what only they use.
     3. Take them out of the lists above.
   acceptance: |-

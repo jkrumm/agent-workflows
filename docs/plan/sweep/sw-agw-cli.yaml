@@ -1,6 +1,7 @@
 title: "The agw CLI keeps every value of a repeated list flag"
 kind: bug
 prio: 10
+after: [sw-agw-cli-wait]
 paths:
   - packages/cli/src
   - packages/cli/test

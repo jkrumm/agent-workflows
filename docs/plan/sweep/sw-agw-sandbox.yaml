@@ -1,7 +1,7 @@
 title: "The agent shell cannot read the remaining credential files"
 kind: bug
 prio: 20
-after: [sw-agw-plugin-numbers]
+after: [sw-agw-plugin-numbers, sw-agw-drop-workflows]
 paths:
   - packages/opencode-host/src/sandbox.ts
   - packages/opencode-host/test/sandbox.test.ts

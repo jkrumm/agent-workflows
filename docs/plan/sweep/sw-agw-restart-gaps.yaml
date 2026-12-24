@@ -1,0 +1,27 @@
+title: "A research run keeps its tools and its costs through a deploy"
+kind: bug
+prio: 10
+after: [sw-agw-runtime, sw-agw-sandbox]
+paths:
+  - agents/research/plugins/agw-tools.ts
+  - agents/brain/plugins/agw-tools.ts
+  - agents/otel/plugins/agw-tools.ts
+  - packages/runtime/src/scope.ts
+  - packages/runtime/src/journal.ts
+  - packages/runtime/test/recovery.test.ts
+  - packages/host/test/research.test.ts
+facts:
+  why: |-
+    The OpenCode server and the agent's session live on through a deploy of the host, but the tool grant is closed. Until the new host has taken the run, every search and fetch of the agent is refused, and it can write its report without the pages it wanted. What the step had spent before the deploy is kept in memory only, so the run's cost is too low and nothing says so.
+  what: |-
+    The agw-tools.ts plugins of research, brain and otel; packages/runtime/src/scope.ts:215-249 and journal.ts.
+  change: |-
+    1. The plugin asks again, with growing pauses for up to 90 s, when the tool gate cannot be reached or answers no_grant. Any other refusal goes to the model at once.
+    2. A step that a shutdown ends writes the usage it has so far, and the resumed step starts from it.
+  acceptance: |-
+    Tests: a gate that is away for some seconds costs the agent no error; a step stopped by a shutdown and resumed books the sum of both parts, once. make check-fast passes.
+  decided: |-
+    The sweep's: how much a report loses in the gap was not measured. If the pinned OpenCode ends a tool call before 90 s, take what it allows and say so.
+    Read at 1ac92baf; re-check each line before acting. Detail: ~/.local/state/plan/sweep/out/agent-workflows/depth.json.
+  not: |-
+    A cancel still ends the grant at once. No tool call is made twice when the first one was answered.

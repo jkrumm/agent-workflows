@@ -18,12 +18,12 @@ facts:
     packages/opencode-host/src (server.ts, client.ts, host.ts, locations.ts, index.ts), its tests and README, the live-opencode target of the Makefile.
   change: |-
     1. server.ts:441 adopt(): when the recorded server is ours and does not answer, ask info() as often as the liveness loop does, spaced, before it is ended.
-    2. client.ts:125: a body that breaks off or times out is OpenCodeUnreachable, with the route and the error's name only.
-    3. host.ts:632-720, 1493-1520: one wait loop for first and follow-up turns; delete waitTurn, turnState, turnTools and TURN_ANCHOR.
-    4. Delete loadedLocations, the unused signal field and requestTimeoutMs option, and the barrel names nobody imports.
+    2. client.ts:125: a body that breaks off or times out is OpenCodeUnreachable, with the route and the error's name only. The last read of a finished answer (host.ts:1273) is asked again on such an error, a bounded number of times.
+    3. host.ts:632-720, 1493-1520: one wait loop for first and follow-up turns. First promptIndex (session.ts:46) learns to anchor on the turn's own input (turnInputId or metadata.agw.turn) and isInput learns followup: today it finds the first prompt of the step. State, tools, usage, nudge and answer all start at that anchor. Then delete waitTurn, turnState, turnTools and TURN_ANCHOR.
+    4. Delete loadedLocations, the unused signal field and OpenCodeHostOptions.requestTimeoutMs (host.ts:84; the client's own stays), and the barrel names nobody imports.
     5. Makefile:199: live-opencode runs the live files only. host.test.ts:1876-1921 waits for the usage instead of 100 ms.
   acceptance: |-
-    Tests: a server that answers on the third probe is kept; a body cut in the middle is asked again; a follow-up turn gets the repeat-tool nudge. make check-fast passes; `make live-opencode` runs once and passes.
+    Tests: a server that answers on the third probe is kept; a body cut in the middle is asked again; a follow-up turn gets the repeat-tool nudge, and its output, usage and tools hold nothing of the turn before; a follow-up that submits no result fails instead of returning the earlier one. make check-fast passes; `make live-opencode` runs once and passes.
   decided: |-
     The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
     Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s051,read-s052,read-s053}.json.

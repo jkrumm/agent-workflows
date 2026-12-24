@@ -1,7 +1,7 @@
 title: "Repeated tests, unused exports and hand-made test helpers go"
 kind: chore
 prio: 0
-after: [sw-agw-routes, sw-agw-fleet, sw-agw-image-tests, sw-agw-web-legs, sw-agw-audio-surface, sw-agw-deploy-script, sw-agw-seen-failures, sw-agw-cli, sw-agw-gateway-health, sw-agw-shop-watch]
+after: [sw-agw-routes, sw-agw-fleet, sw-agw-image-tests, sw-agw-web-legs, sw-agw-audio-surface, sw-agw-deploy-script, sw-agw-seen-failures, sw-agw-cli, sw-agw-gateway-health, sw-agw-shop-watch, sw-agw-restart-gaps]
 seat:
   tier: opus
   effort: medium

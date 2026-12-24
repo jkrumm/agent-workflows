@@ -17,13 +17,13 @@ facts:
   what: |-
     packages/audio/src/workflows/podcast, podcast-produce/synth.ts and speech/core.ts, with their tests.
   change: |-
-    1. Delete workflows/podcast/vocab.ts: agent, lint, script and index use speech/core.ts. unitsForMultiSpeaker and SynthUnit move there, not into synth.ts.
-    2. iu.ts:645-734: delete parseAnthropicStream. anthropicChat uses parseAnthropicMessage; move the cases only its tests cover.
+    1. Delete workflows/podcast/vocab.ts: agent, lint, script and index use speech/core.ts. unitsForMultiSpeaker and SynthUnit move there, and the copy at podcast-produce/synth.ts:216-263 is deleted. index.ts uses synthConcurrent for mapConcurrent.
+    2. iu.ts:645-734: delete parseAnthropicStream. anthropicChat uses parseAnthropicMessage and still books the usage of an answer cut before its stop reason: today the parser fails there without it (:804). Move the cases only its tests cover.
     3. script.ts:194-244: delete loadShowBible and loadVoiceGuide, which only tests call.
     4. config.ts:65: delete PODCAST_AGENTIC_WRITER and PODCAST_RESEARCH_MAX_CALLS with the call cap and its tests. config.agentic and the single-shot writer stay.
     5. types.ts:80,131: EpisodeProfile comes from the zod schema; EpisodeHistory goes.
   acceptance: |-
-    vocab.ts is gone and `rg SPEECH_TAGS packages/audio/src` shows one definition. The unit packing and research key tests pass unchanged. The ship gives the net lines removed (about 400 expected).
+    vocab.ts is gone and `rg SPEECH_TAGS packages/audio/src` shows one definition. `rg "function unitsForMultiSpeaker" packages/audio/src` shows one. The unit packing tests pass unchanged. Every key assertion of research.test.ts:366-495 stays (same key on a repeat, the :2 key, runs from the journal); only the maxCalls arguments and the budget assertions go. A test pins the booked usage of a cut attempt. The ship gives the net lines removed (about 400 expected).
   decided: |-
     The sweep's: a chat stream that is always cut becomes a ModelError after three tries, instead of an empty text the caller asks for again.
     Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s009,read-s011,read-s012,hunt-l-structure}.json.
