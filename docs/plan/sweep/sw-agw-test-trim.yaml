@@ -17,6 +17,9 @@ paths:
   - packages/capabilities/src/registry.test.ts
   - packages/capabilities/src/capabilities/shop-direct.test.ts
   - packages/capabilities/src/capabilities/shop.test.ts
+  - packages/capabilities/src/capabilities/shop-watch.test.ts
+  - packages/opencode-host/test
+  - packages/audio/src/live/live.test.ts
   - packages/middleware/test
 facts:
   why: |-
@@ -25,14 +28,14 @@ facts:
     The barrels of capabilities, eval and host; packages/testing; tests in host, runtime, middleware and capabilities.
   change: |-
     1. Delete the export lines nobody imports; bun check proves it.
-    2. registry.test.ts:269-384: check a rule over all capabilities instead of two lists of 38.
-    3. Delete: research.test.ts:1127-1155 and the ledger-hook copy in brain.test.ts; score.test.ts:735-768 (learnings.test.ts:52 keeps it); four of five tests in usage-caller.test.ts, whose callerOf table moves to usage-rows.test.ts; the network and defaults tests in shop.test.ts.
-    4. packages/testing: one fixed 30 s test timeout instead of load-timeout.ts; until() in a file that needs no Postgres, for its four copies.
+    2. registry.test.ts:269-384: keep the literal list of HTTP paths and the byId assertions (they pin the served paths). Replace only the literal operationId list with a comparison against operationIdOf over registry.served, and keep the error-code assertions.
+    3. Delete: the two gate.json close tests at research.test.ts:1127-1155 (tool-gate.test.ts covers them; find them by name) and the ledger-hook describe in brain.test.ts, keeping one assertion there that a failed brain ledger write logs "brain tool gate: ..."; score.test.ts:735-768 (learnings.test.ts:52 keeps it); four of five tests in usage-caller.test.ts, whose callerOf table moves to usage-rows.test.ts; the test "parsers never touch the network" in shop.test.ts and "the entry defaults" in shop-watch.test.ts. The vision.describe route test in shop.test.ts stays.
+    4. packages/testing: one fixed 30 s test timeout instead of load-timeout.ts (this reverses the line in 59f80263 that load scaling stays); until() in a file that needs no Postgres, for its four copies (opencode-host/test host, friction and server; audio/src/live/live.test.ts). Each call keeps its copy's wait of 10, 10, 10 and 2 s: the shared default is 5 s.
     5. Make three tests able to fail: kill.test.ts checks what a resumed run returns, infra.test.ts:45 pins the lock key, arm.test.ts:239 uses the real Ctx.
   acceptance: |-
     Each test in 5 is shown red once. The ship gives the net lines removed, and the seconds of make test before and after from its own runs. make check passes.
   decided: |-
     The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
-    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s020,read-s026,read-s032,read-s038,read-s044,read-s050,read-s057,read-s058,read-s059}.json.
+    Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s017,read-s020,read-s026,read-s032,read-s038,read-s044,read-s050,read-s057,read-s058,read-s059}.json.
   not: |-
     No explicit test timeout is tightened. A test named in ~/.local/state/plan/sweep/out/good-tests/agent-workflows.json stays: it has caught a real fault.

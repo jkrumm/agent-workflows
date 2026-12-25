@@ -18,18 +18,23 @@ paths:
   - packages/host/src/workflows/otel/index.ts
   - packages/host/src/workflows/research
   - packages/host/src/artifacts.ts
+  - packages/host/src/workflows/image/index.ts
+  - packages/host/src/workflows/image-sheet/index.ts
+  - packages/host/src/workflows/image-icon/index.ts
+  - packages/host/test
 facts:
   why: |-
     Eight workflows hold the same retry of an invalid answer, and three the same 60 lines that open, bind and close a tool grant. One of them already differs: a fix has to be found eight times.
   what: |-
     packages/host/src/workflows: errand, hygiene, steward, throughput, telemetry-review, retrospective, check, brain, otel, research.
   change: |-
-    1. One helper with step id, spec, prompt, directive and an optional grant for the step. The directive goes into tail, as retrospective does.
+    1. One helper for try, invalid_output, try again, with an optional grant per step. It takes the two attempts as closures: every call site keeps its own ctx.agent('<literal id>', ...), because runtime/test/step-id-literal.test.ts fails a variable id. The directive goes into tail, as retrospective does.
     2. One helper for the grant's lifecycle in brain, otel and research. ctx.step, ctx.agent and ctx.continue stay at the call site: step ids are literals.
     3. telemetry-review/gather.ts:92,1170: match commits by committer date, as the git log filter does.
-    4. One atomic write for the image, image-sheet and image-icon artifacts, in artifacts.ts.
+    4. One atomic write for the image, image-sheet and image-icon artifacts, in artifacts.ts. It keeps the temp name <path>.tmp, which the image workflow's failure cleanup removes.
   acceptance: |-
     Every workflow test passes with unchanged step ids and journaled shapes, and `rg "isInvalidOutput =" packages/host/src` finds one. The ship gives the net lines removed (about 120 expected).
+    New tests: before the refactor, a cancel during the agent step closes the grant at once in brain and in otel (today only research.test.ts has such a test); for point 3, gitLog over a temp repo reports the committer date of a commit whose two dates differ (red today).
   decided: |-
     The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
     Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s035,read-s036,read-s037}.json.
