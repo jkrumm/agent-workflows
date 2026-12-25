@@ -810,8 +810,8 @@ describe('parseDossier', () => {
   })
 
   test('a code fence inside a string does not break the object', () => {
-    const summary = 'Run ```bun test``` first'
-    expect(parseDossier(JSON.stringify({ summary })).summary).toContain('bun test')
+    const summary = 'Run ```bun test``` in a ```json block'
+    expect(parseDossier(`\`\`\`json\n${JSON.stringify({ summary })}\n\`\`\``).summary).toBe(summary)
   })
 
   test('a German quote closed with an ASCII quote still parses', () => {
