@@ -1,22 +1,21 @@
-title: "A location OpenCode will not let go is named once with its reason, not tried again every tick"
+title: "The OpenCode host's own warnings reach ClickStack with a time"
 kind: bug
 prio: 10
 paths:
-  - "packages/opencode-host/src/locations.ts"
-  - "packages/opencode-host/src/client.ts"
   - "packages/host/src/boot.ts"
-after: [sw-err-agw-web-warnings]
+  - "packages/opencode-host/src/host.ts"
+  - "packages/host/test/main.test.ts"
+after: [sw-err-agw-web-warnings, sw-agw-opencode-host]
 facts:
   why: |-
-    The host's local log holds 1,646 "opencode location eviction failed; retried next tick" for 140 directories, one of them 564 times. Nothing of it is in ClickStack, the line has no time, and the reason is dropped. While it lasts, the limit of warm locations does not hold for those directories; what that costs in memory is not measured.
+    The OpenCode host and server warn through console.warn: 292 "opencode turn failed on provider balance; falling back" stand only in the local log, without a time, and ClickStack holds none. (The 1,646 "location eviction failed" in the same log are over: each was an HTTP 500 of OpenCode 2.0.32 on DELETE /api/debug/location, the last on 2026-12-18T02:55Z, none since the pin moved to 2.6.3.)
   what: |-
-    Found by the depth pass on 25 December: ~/.local/state/plan/sweep/out/errors/attack/out/missed.md, items 2 and 3 (local to the mini). Re-check each line before acting.
-    packages/opencode-host/src/locations.ts:418-440 (evict logs err.name only and puts the entry back to warm), packages/opencode-host/src/client.ts:65-72 (OpenCodeHttpError holds status and route), their tests; where the OpenCode host gets its logger in packages/host/src/boot.ts.
+    packages/host/src/boot.ts:225-246 (lazyOpenCodeHost builds OpenCodeServer and OpenCodeHost without a logger) and :472 (the call; the shipped logger is made at :376). Both classes already take options.logger. packages/opencode-host/src/host.ts:851 logs 500 characters of a session's error as field `text`. packages/host/test/main.test.ts:65 tests lazyOpenCodeHost.
   change: |-
-    Log status and route. After a failure wait longer before the next try of that directory (double, up to an hour), and warn at the first failure and then once an hour with the count. A 404 means OpenCode no longer has the location: drop the entry. Hand the host's shipped logger to the OpenCode host, so these lines and "opencode turn failed on provider balance; falling back" (292 local lines) reach ClickStack with a time.
+    lazyOpenCodeHost takes a logger and hands it to the server and the host; boot passes its shipped one. Drop the `text` field of 'unrecognised compaction failure' and log its length, since it would now leave the machine. No change to eviction or its retry.
   acceptance: |-
-    Tests with a fake port: a DELETE that always fails is tried a few times an hour and warned once; a 404 drops the entry; a use() during the wait keeps it warm. The ship names the status the first live failure shows, or that none came. make check-fast passes.
+    A test: a warning of a host or server built by lazyOpenCodeHost reaches the passed logger (red today). make check-fast passes.
   decided: |-
     The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
   not: |-
-    The number of warm locations. No whole path of a private repo in a record: the directory's last part is enough.
+    Backoff or other changes to location eviction. No session text in a shipped record.
