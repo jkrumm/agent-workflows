@@ -13,7 +13,7 @@ facts:
   why: |-
     Both launchers export the whole template once only to count the lines, then resolve it again for the hand-over. secrets-run itself already refuses to start a command when a reference is missing, and names every missing one, so the first pass proves nothing.
   what: |-
-    scripts/launch.sh:27-37 (timeout lookup) and :45-57 (count check), scripts/launch-gateway.sh:19-29 and :37-49; packages/host/test/launch-gateway.test.ts:24-40 (the fake drops unresolved references in silence) and :145-155; the sentences in packages/host/README.md:30, 33, 268, 278, docs/gotchas.md:6 and packages/middleware/src/usage.ts:344.
+    scripts/launch.sh:27-37 (timeout lookup) and :45-57 (count check), scripts/launch-gateway.sh:19-29 and :37-49; packages/host/test/launch-gateway.test.ts:24-40 (the fake drops unresolved references in silence) and :145-155; the sentences in packages/host/README.md:30, 33, 268, 278, docs/gotchas.md:6 and packages/middleware/src/usage.ts:344 and packages/middleware/README.md:254-255 (both middleware files are part of this row).
   change: |-
     Delete the count check and the timeout lookup it needed. Keep the check for an empty value and its KEYS line, and the door-token block. The fake of the test fails on an unresolved reference as the real command does, and the test asserts that the process does not start. Correct the sentences that promise exit 78 for a missing reference.
   acceptance: |-
