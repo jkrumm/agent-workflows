@@ -1,7 +1,7 @@
 title: "One helper retries an agent step whose answer was invalid"
 kind: chore
 prio: 0
-after: [sw-agw-drop-workflows, sw-agw-media-wires, sw-agw-check-slot]
+after: [ sw-agw-drop-workflows, sw-agw-media-wires, sw-agw-check-slot ]
 seat:
   tier: opus
   effort: medium
@@ -22,6 +22,8 @@ paths:
   - packages/host/src/workflows/image-sheet/index.ts
   - packages/host/src/workflows/image-icon/index.ts
   - packages/host/test
+issue: 11471
+outcome: done
 facts:
   why: |-
     Eight workflows hold the same retry of an invalid answer, and three the same 60 lines that open, bind and close a tool grant. One of them already differs: a fix has to be found eight times.
