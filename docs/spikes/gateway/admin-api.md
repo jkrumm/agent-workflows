@@ -2,7 +2,7 @@
 
 Wave 1 of `docs/waves/PLAN.md`, step "Admin API probe". Feeds `usage.platform_cost` and the meter reconcile in
 `docs/gateway.md` §Usage and telemetry. Run 2026-11-01, read-only: `GET /v1/organizations/*` only, no Messages API call.
-Probe: `docs/spikes/gateway/admin-api/probe.ts` (`bun run probe.ts`, `bun run probe.ts --watch <minutes>`). Output is
+Probe: `00f6779a:./admin-api/probe.ts` (run after `git checkout 00f6779a -- docs/spikes/gateway/admin-api`: `bun run probe.ts`, `bun run probe.ts --watch <minutes>`). Output is
 redacted: no ids, no keys, dollar amounts as bands. `me2` is a placeholder and was not touched.
 
 ## Verdict
@@ -42,7 +42,7 @@ Both families: `x-api-key: <admin key>`, `anthropic-version: 2023-06-01`, pagina
 
 The sibling passthrough spike's Haiku calls **never showed up**: the `iu` org has no usage on 2026-11-01 at all (1m
 buckets of the last 6 h, 1h buckets for the month, `analytics/usage` and legacy `usage_report`, last checked 17:46 UTC),
-and a 15-minute watch (`probe.ts --watch 15`, one poll a minute per endpoint, 17:31–17:46 UTC) saw no new bucket on
+and a 15-minute watch (`00f6779a:./admin-api/probe.ts --watch 15`, one poll a minute per endpoint, 17:31–17:46 UTC) saw no new bucket on
 either org. Either the spike had not called yet or its usage is later than the ~75 minutes covered, so **the lag of a
 fresh request is not measured**. What was measured:
 
@@ -101,7 +101,7 @@ anthropic-beta: analytics-usage-cost-2026-08-24      user-agent: agent-workflows
 |-|-|
 | "`analytics/cost` and `cost_report` return spend **before credits**, 5 min to 24 h late" (§What the credit is) | Before credits: confirmed. Lag differs by endpoint: `analytics/*` carries a `data_refreshed_at` that was 6–50 min behind now over the session (docs: typically 4 h, up to 24 h; a 30-day 1d query showed ~16 h), and fresh-request lag could not be timed. Legacy `cost_report` also has **no row for the current UTC day**: `starting_at` inside today returns 400 "Invalid date range: ending date must be after starting date" for any `ending_at`, so it lags a full day. |
 | "`GET /v1/organizations/analytics/cost` (or `cost_report`) … `usage.platform_cost` (account, day, model, api_key_id, cost_usd)" (§Usage and telemetry) | Not interchangeable. `cost_report` cannot group by `api_key_id` (400). Use `analytics/cost`, a beta endpoint that needs the `anthropic-beta: analytics-usage-cost-2026-08-24` header. `cost_usd` is `amount / 100` (cents). |
-| "Admin API on a one-person org is undocumented; the reconciler is optional per org until it is proven." (§Open) | Proven for both orgs: every Admin endpoint answers 200 with an admin key. Grouping, units and credit basis are proven on `iu` only; `me` has no spend yet, so rerun `probe.ts` once `me` has traffic. The docs line "Admin API is unavailable for individual accounts" does not apply to a one-person Console org. |
+| "Admin API on a one-person org is undocumented; the reconciler is optional per org until it is proven." (§Open) | Proven for both orgs: every Admin endpoint answers 200 with an admin key. Grouping, units and credit basis are proven on `iu` only; `me` has no spend yet, so rerun `00f6779a:./admin-api/probe.ts` once `me` has traffic. The docs line "Admin API is unavailable for individual accounts" does not apply to a one-person Console org. |
 | "No API returns the remaining balance" | Confirmed, no counter-evidence. |
 
 ## Not covered

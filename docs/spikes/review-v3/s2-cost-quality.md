@@ -8,7 +8,7 @@ severity-gating verify vote. `xhigh` costs 2.5x `high`; `max` is unusable (S4).
 ## Runs (Claude Code 2.1.316, Sonnet 5.5 effort high sessions, factory role `worker`)
 
 API-equivalent from the session transcripts (main thread + every subagent, deduplicated per message id), priced at the
-usage-tracker snapshot's Sonnet 5.5 rates ($2 / $10 per MTok, cache write $2.5, read $0.10): `data/usage.py`.
+usage-tracker snapshot's Sonnet 5.5 rates ($2 / $10 per MTok, cache write $2.5, read $0.10): `00f6779a:./data/usage.py`.
 
 | Job | PR (size) | Level | Transport | Account | Wall | Calls | API-eq | Findings (important / nit) |
 |-|-|-|-|-|-|-|-|-|

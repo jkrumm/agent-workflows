@@ -13,7 +13,7 @@ Which runtime carries `defineWorkflow` (concept §3, §4)?
 
 | Candidate | Version | Licence |
 |-|-|-|
-| (a) own journal | 163 lines in `candidates/own/runtime.ts`, `pg` 8.23.1 | ours |
+| (a) own journal | 163 lines in `00f6779a:./candidates/own/runtime.ts`, `pg` 8.23.1 | ours |
 | (b) Vercel Workflow | `workflow` 5.2.3, `@workflow/world-postgres` 5.0.5 (graphile-worker 0.16.6) | Apache-2.0 |
 | (c) DBOS TypeScript | `@dbos-inc/dbos-sdk` 5.3.0 | MIT |
 
@@ -21,7 +21,7 @@ All three run on Bun 1.4.3 against the mini's Postgres 18, each in its own schem
 
 Library facts come from research-gateway job `b57e893a-e0dd-4faa-b609-2b8ae4169451` (deep, status ok, 210 citations), checked against the installed packages. Where the research and the installed code disagreed, the measurement decided (see DBOS versioning below).
 
-**One fake workflow, the same step bodies for every candidate** (`common/world.ts`):
+**One fake workflow, the same step bodies for every candidate** (`00f6779a:./common/world.ts`):
 
 1. `prepare`: a code step.
 2. `agent.open`: creates a fake OpenCode session and journals its id.
@@ -32,7 +32,7 @@ Library facts come from research-gateway job `b57e893a-e0dd-4faa-b609-2b8ae41694
 
 Each candidate uses its own idiom: `ctx.step`/`ctx.agent`/`ctx.effect`/`ctx.children`, `DBOS.runStep` plus `DBOS.startWorkflow`, and `"use step"` functions plus `start()` with the documented hook-based `startAndWait` for children.
 
-**Kill harness** (`harness/measure.ts`). The worker kills itself at an exact probe (`KILL_AT`); the harness waits 2 s and starts a fresh process.
+**Kill harness** (`00f6779a:./harness/measure.ts`). The worker kills itself at an exact probe (`KILL_AT`); the harness waits 2 s and starts a fresh process.
 
 - **Boundary kills** (`b-*`): SIGKILL at the start of `agent.open`, `effect`, the first child and `finish`.
 - **Mid-step kills** (`m-*`):
@@ -115,7 +115,7 @@ All 13 scenarios passed on the first run, so no rerun was needed. No completed s
 
 - **Bun works with integration work.**
   - There is no Bun guide beyond the framework-author page, which uses Bun as its example.
-  - We wrote a 22-line `Bun.plugin` that runs `@swc/core` with `@workflow/swc-plugin` (preloaded via `bunfig.toml`), ran `workflow build` (6 s, a 9.4 MB `flow.mjs`), and served the flow route from `Bun.serve`.
+  - We wrote a 22-line `Bun.plugin` that runs `@swc/core` with `@workflow/swc-plugin` (preloaded via `00f6779a:./candidates/vercel/bunfig.toml`), ran `workflow build` (6 s, a 9.4 MB `flow.mjs`), and served the flow route from `Bun.serve`.
   - The happy path passed the first time. We saw no Bun-specific failure; the one recorded Bun bug (#4555) is fixed.
 - **A SIGKILL mid-step stuck the run** in `m-agent`, `b-finish` and `m-child`, on both the first run and the isolated rerun. The restarted process ran for 120 s without finishing it.
   - **Source-confirmed:** graphile-worker hard-codes a 4 h job expiry (`graphile-worker/sql/000004.sql`, `interval '4 hours'`). The world's start hook `reenqueueActiveRuns` re-enqueues every pending or running run.
@@ -249,6 +249,7 @@ The prompt send must be idempotent: check the session's messages before sending.
 ## Reproduce
 
 ```sh
+git checkout 00f6779a -- docs/spikes/s1-runtime   # restores the spike code
 cd docs/spikes/s1-runtime && bun install && bun run measure     # ~35 min, prints the tables
 bun run measure --agent-ms 6000 --only own --scenario happy,m-agent   # quick subset
 ```
@@ -261,9 +262,9 @@ Layout:
 
 | Path | Contents |
 |-|-|
-| `common/` | the fake world: probes, agent server, effects |
-| `candidates/{own,dbos,vercel}/` | the three implementations |
-| `harness/` | measure, footprint, reset, the lock back-dating helper |
+| `00f6779a:./common/` | the fake world: probes, agent server, effects |
+| `00f6779a:./candidates/{own,dbos,vercel}/` | the three implementations |
+| `00f6779a:./harness/` | measure, footprint, reset, the lock back-dating helper |
 | `results/` | the last full run |
 
 Spike code is thrown away, not promoted (PLAN.md).

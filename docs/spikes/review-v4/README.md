@@ -33,10 +33,10 @@ the mini in the lead's own Claude Code session (account `me2`, Max 5x) as Sonnet
 | (`reviewer.md`) | Moved: the live agent is the dotfiles `agents/reviewer.md`; `data/reviewer-v1.md` is the first version |
 | `review-verifier.md` | The vote agent (deep only) |
 | `REVIEW.agent-workflows.md`, `REVIEW.dotfiles.md` | Per-repo REVIEW.md drafts: what failure looks like, `none` and `sensitive` globs |
-| `route.py` | The deterministic router; `distribution.sh` routes the last N merged PRs (`data/route-*.txt`) |
-| `prepare.sh`, `prior.py` | The PoC job: a detached worktree at the head under `/tmp/rv4`, a job dir of pointers, prior v1 findings on the touched paths |
+| `00f6779a:./route.py` | The deterministic router; `00f6779a:./distribution.sh` routes the last N merged PRs (`data/route-*.txt`) |
+| `00f6779a:./prepare.sh`, `00f6779a:./prior.py` | The PoC job: a detached worktree at the head under `/tmp/rv4`, a job dir of pointers, prior v1 findings on the touched paths |
 | `poc-prompt.md` | PoC deviations: the agent writes its JSON to the job dir; no Grep/Glob tools in this install, so read-only Bash search |
-| `cost.py`, `show.py` | API-equivalent cost per reviewer (nested verifiers included); findings at a glance |
+| `00f6779a:./cost.py`, `00f6779a:./show.py` | API-equivalent cost per reviewer (nested verifiers included); findings at a glance |
 | `wiring.md` | In-session and hidden transports, the ceiling, convergence, the factory side, cross-repo asks |
 | `data/results.md` | Per PR, per arm: findings, the labelled defect, v1's output |
 | `data/costs.jsonl`, `data/meter.jsonl` | Per-run cost and wall; account meter readings |
