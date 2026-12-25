@@ -1,4 +1,4 @@
-import { raceAbort } from '@agent-workflows/runtime'
+import { Cancelled, raceAbort } from '@agent-workflows/runtime'
 import { fileSafePartLabel } from '../podcast/series.ts'
 import { log } from './log.ts'
 
@@ -15,6 +15,20 @@ const FETCH_TIMEOUT_MS = 30_000
 /** Any non-2xx response, timeout, or missing-library/item condition. */
 export class AbsError extends Error {}
 
+/**
+ * The step's signal narrowed to a cancel of the run. A shutdown or a lease loss lets the publish go on: cut between the
+ * upload and ABS's scan, the resume would not find the file yet and would upload it again.
+ */
+export function cancelOnly(signal: AbortSignal): AbortSignal {
+  const cancelled = new AbortController()
+  const pass = () => {
+    if (signal.reason instanceof Cancelled) cancelled.abort(signal.reason)
+  }
+  if (signal.aborted) pass()
+  else signal.addEventListener('abort', pass, { once: true })
+  return cancelled.signal
+}
+
 /** Connection to one ABS server; `url` has no trailing slash, `library` is a library name or id. */
 export interface AbsConfig {
   url: string
@@ -24,7 +38,7 @@ export interface AbsConfig {
 
 export interface AbsDeps {
   config: AbsConfig
-  /** The run's cancellation: it ends a request in flight and the scan poll, and nothing is sent after it. */
+  /** A cancel of the run (`cancelOnly`): it ends a request in flight and the scan poll, and nothing is sent after it. */
   signal?: AbortSignal
   fetch?: typeof fetch
   sleep?: (ms: number) => Promise<void>
