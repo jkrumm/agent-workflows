@@ -6,9 +6,6 @@
   "bin": {
     "agw": "./bin/agw.ts"
   },
-  "exports": {
-    ".": "./src/index.ts"
-  },
   "scripts": {
     "test": "bun test --isolate"
   },

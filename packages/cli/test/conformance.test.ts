@@ -8,8 +8,7 @@ import { chmodSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } fro
 import { join } from 'node:path'
 import type { Socket } from 'bun'
 import { EXIT } from '../src/exit.ts'
-import { contractSha, servedSha } from '../src/spec.ts'
-import { FIXTURE_WORKFLOWS, type FakeHost, hostSha, type RunStore, startFakeHost, type Workflow } from './fake-host.ts'
+import { FIXTURE_WORKFLOWS, type FakeHost, type RunStore, startFakeHost, type Workflow } from './fake-host.ts'
 
 const BIN = join(import.meta.dir, '..', 'bin', 'agw.ts')
 
@@ -881,34 +880,6 @@ describe('agw against the fake host', () => {
       input: { properties: Record<string, unknown> }
     }
     expect(Object.keys(deploy.input.properties)).toEqual(['target'])
-  })
-
-  test('contract sha: the CLI and the host agree on a known-answer vector', () => {
-    const doc = {
-      openapi: '3.1.1',
-      info: { title: 'agw vector', version: '1.0.0' },
-      paths: {
-        '/runs/{runId}': {
-          get: {
-            operationId: 'runStatus',
-            'x-cli': {
-              command: ['run', 'status'],
-              positional: ['runId'],
-              mutating: false,
-              defaultFormat: 'json' as const,
-              kind: 'run' as const,
-            },
-          },
-        },
-      },
-      components: { schemas: { Z: { type: 'string' }, A: { enum: [3, 1, 2] } } },
-    }
-    // Computed independently: python3 json.dumps(doc, sort_keys=True, separators=(',', ':')) | sha256.
-    const expected = '52f36fc70a59fc53c8c217785f3fc197143482d84b6b7a87f0cde81bce62d190'
-    expect(contractSha(doc)).toBe(expected)
-    expect(servedSha(doc)).toBe(expected)
-    expect(hostSha(doc)).toBe(expected)
-    expect(contractSha({ ...doc, info: { ...doc.info, 'x-contract-sha': 'ignored' } })).toBe(expected)
   })
 
   test('schema --help prints usage and exits 0', async () => {

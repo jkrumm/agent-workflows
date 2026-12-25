@@ -1,5 +1,4 @@
 // The OpenAPI document is external JSON: every shape below is read defensively, never trusted.
-import { createHash } from 'node:crypto'
 
 export interface Schema {
   type?: string | string[]
@@ -114,15 +113,6 @@ export function canonical(value: unknown): unknown {
   for (const key of Object.keys(value).sort()) sorted[key] = canonical((value as Record<string, unknown>)[key])
   return sorted
 }
-
-/** sha256 hex of the canonical JSON (keys sorted recursively, no whitespace) without `info['x-contract-sha']`. */
-export function contractSha(doc: Document): string {
-  const { 'x-contract-sha': _, ...info } = doc.info ?? {}
-  const body = JSON.stringify(canonical({ ...doc, ...(doc.info ? { info } : {}) }))
-  return createHash('sha256').update(body).digest('hex')
-}
-
-export const servedSha = (doc: Document) => doc.info?.['x-contract-sha'] ?? contractSha(doc)
 
 function pointer(doc: Document, ref: string): unknown {
   if (!ref.startsWith('#/')) return undefined

@@ -13,7 +13,7 @@ import {
 } from './args.ts'
 import { type Env, waitBudgetS } from './config.ts'
 import { AgwError, EXIT, EXIT_MEANING, type ExitKind, usage } from './exit.ts'
-import { type Host, MAX_WAIT_S, type Reply, Unreachable } from './host.ts'
+import { type Host, MAX_WAIT_S, pause, type Reply, Unreachable } from './host.ts'
 import { Platform } from './platform.ts'
 import { adviceFor } from './pending.ts'
 import { type Command, nextWords, resolveCommand, type Schema, waitPlan } from './spec.ts'
@@ -83,19 +83,6 @@ const wantsHelp = (argv: string[]) => {
 
 /** A 5xx answer (the boot-time 503 "runtime not open" included): the host failed, not the request. */
 const serverFailure = (error: AgwError) => typeof error.details.status === 'number' && error.details.status >= 500
-
-/** Waits `ms`, or until `signal` aborts. */
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    if (signal.aborted) return resolve()
-    const done = () => {
-      clearTimeout(timer)
-      signal.removeEventListener('abort', done)
-      resolve()
-    }
-    const timer = setTimeout(done, ms)
-    signal.addEventListener('abort', done, { once: true })
-  })
 
 /** First wait after a failed poll; it doubles per consecutive failure up to {@link MAX_BACKOFF_MS}. */
 const BACKOFF_MS = 1000
@@ -511,14 +498,14 @@ class Runner {
           loop.owner.commands.find((c) => c.words.join(' ') === resumeCommand.words.join(' ')) ?? resumeCommand
         const backoff = Math.min(BACKOFF_MS * 2 ** failures++, MAX_BACKOFF_MS)
         const retryAfter = typeof error.details.retryAfterS === 'number' ? error.details.retryAfterS * 1000 : 0
-        await sleep(Math.min(Math.max(backoff, retryAfter), Math.max(0, loop.deadline - Date.now())), loop.stop)
+        await pause(Math.min(Math.max(backoff, retryAfter), Math.max(0, loop.deadline - Date.now())), loop.stop)
         continue
       }
       failures = 0
       lastError = undefined
       state = (reply.body ?? {}) as RunState
       // A host that answers 202 at once must not be hammered.
-      if (reply.status === 202) await sleep(Math.max(0, 1000 - (Date.now() - started)), loop.stop)
+      if (reply.status === 202) await pause(Math.max(0, 1000 - (Date.now() - started)), loop.stop)
     }
     return { reply, state, lastError }
   }

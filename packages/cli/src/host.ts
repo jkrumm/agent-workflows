@@ -16,7 +16,7 @@ import {
   timeoutS,
 } from './config.ts'
 import { AgwError, kindForStatus } from './exit.ts'
-import { buildCommands, type Command, type Document, type Hidden, type Skipped, servedSha } from './spec.ts'
+import { buildCommands, type Command, type Document, type Hidden, type Skipped } from './spec.ts'
 
 /** The host waits at most this long per request (Bun's `idleTimeout` ceiling is 255 s). */
 export const MAX_WAIT_S = 240
@@ -225,7 +225,7 @@ const RESTART_STATUS = new Set([502, 503, 504])
 /** `NOT_RUN_HEADER` of the host (`packages/host/src/app.ts`). */
 const NOT_RUN_HEADER = 'agw-not-run'
 
-const pause = (ms: number, signal?: AbortSignal) =>
+export const pause = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve) => {
     if (signal?.aborted) return resolve()
     const done = () => {
@@ -322,7 +322,8 @@ export class Host {
     this.#skipped = skipped
     this.#hidden = hidden
     this.#doc = doc
-    this.#sha = servedSha(doc)
+    // Empty when the document declares none: no contract header is sent then.
+    this.#sha = doc.info?.['x-contract-sha'] ?? ''
   }
 
   /** The cached document only; never touches the network. */
@@ -357,12 +358,22 @@ export class Host {
         `${this.target ? `${this.label}: ` : ''}${this.url}/openapi.json has no usable x-cli operations; the cached contract is kept`,
       )
     }
-    const path = cachePath(this.env, this.url)
-    mkdirSync(dirname(path), { recursive: true })
-    const tmp = `${path}.${process.pid}.tmp`
-    writeFileSync(tmp, JSON.stringify(doc))
-    renameSync(tmp, path)
+    this.writeCache(doc)
     this.use(doc, built)
+  }
+
+  /** A full disk or a read-only cache must not fail a command whose contract was fetched: it says so and goes on. */
+  private writeCache(doc: Document): void {
+    const path = cachePath(this.env, this.url)
+    const tmp = `${path}.${process.pid}.tmp`
+    try {
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(tmp, JSON.stringify(doc))
+      renameSync(tmp, path)
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      this.notice?.(`${BIN}: the contract cache was not written: ${reason}\n`)
+    }
   }
 
   call(command: Command, values: Record<string, unknown>, options: CallOptions = {}): Promise<Reply> {

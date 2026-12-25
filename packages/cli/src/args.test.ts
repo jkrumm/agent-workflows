@@ -162,6 +162,16 @@ describe('a positional that is a list of strings', () => {
     expect(helpText(sheet)).toMatch(/<files>\.\.\.\s+string list, required/)
   })
 
+  test('a repeated list flag adds to the earlier values, in every form; a scalar flag keeps the last', () => {
+    const images = {
+      ...sheet,
+      fields: [{ ...sheet.fields[0], name: 'images', flag: 'images' }, sheet.fields[1]],
+      x: { ...sheet.x, positional: [] },
+    } as unknown as Command
+    const argv = ['--images', 'a', '--images=b,c', '--images', '["d,e"]', '--cols', '1', '--cols', '2']
+    expect(parseArgs(images, argv).values).toEqual({ images: ['a', 'b', 'c', 'd,e'], cols: 2 })
+  })
+
   test('a single-valued positional still refuses a second argument', () => {
     const one = { ...sheet, fields: [{ ...sheet.fields[0], schema: { type: 'string' } }] } as unknown as Command
     expect(() => parseArgs(one, ['/a.png', '/b.png'])).toThrow("unexpected argument '/b.png'")
