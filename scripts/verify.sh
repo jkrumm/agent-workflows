@@ -25,6 +25,7 @@ set -u
 
 ROOT="${AGW_ROOT:-$HOME/.agent-workflows}"
 REPO_DIR="$ROOT/repo"
+SCRIPTS_DIR="${0:A:h}"
 SHA_FILE="$ROOT/data/deployed-sha"
 # The sha the processes were started for: a deploy whose diff cannot change a process (scripts/deploy.sh) advances
 # deployed-sha and leaves them running; no file means every deploy so far restarted them.
@@ -274,9 +275,7 @@ ok "gateway /health $gw_state (build $gw_build)"
 gw_secret=$(sed -n 's/^AGW_API_SECRET=//p' "$AGW_ENV_FILE" 2>/dev/null | head -n 1)
 [[ -n "$gw_secret" ]] || fail "AGW_API_SECRET not found in $AGW_ENV_FILE (make deploy writes it)"
 # The OpenCode caller's door token (the line launch.sh hands the host as AGW_GATEWAY_TOOL_TOKEN), never printed.
-oc_token=$(awk '{ sub(/\r$/, ""); eq = index($0, "="); if (eq == 0) next
-  name = substr($0, 1, eq - 1); gsub(/^[ \t]+|[ \t]+$/, "", name); if (name != "agw-opencode") next
-  token = substr($0, eq + 1); gsub(/^[ \t]+|[ \t]+$/, "", token); print token; exit }' "$DOOR_TOKENS_FILE" 2>/dev/null)
+oc_token=$(sh "$SCRIPTS_DIR/door-token.sh" "$DOOR_TOKENS_FILE" agw-opencode 2>/dev/null)
 [[ -n "$oc_token" ]] || fail "no agw-opencode token in $DOOR_TOKENS_FILE (make deploy adds it)"
 gw_key=$gw_secret
 

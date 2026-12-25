@@ -9,7 +9,11 @@ import { join } from 'node:path'
 const ROOT = join(import.meta.dir, '../../..')
 import { describeZsh, ZSH } from '@agent-workflows/testing/zsh'
 const VERIFY = readFileSync(join(ROOT, 'scripts', 'verify.sh'), 'utf8')
-const HEADER = VERIFY.slice(0, VERIFY.indexOf('for tool in'))
+// The snippet below is not at verify.sh's path, so its sibling scripts are named from here.
+const HEADER = VERIFY.slice(0, VERIFY.indexOf('for tool in')).replace(
+  'SCRIPTS_DIR="${0:A:h}"',
+  `SCRIPTS_DIR='${join(ROOT, 'scripts')}'`,
+)
 const SECTION = VERIFY.slice(VERIFY.indexOf('# 8. the gateway'), VERIFY.indexOf('# 9. the runs'))
 const RUNS = VERIFY.slice(VERIFY.indexOf('# 9. the runs'), VERIFY.indexOf('\nprint "verify: PASS'))
 const THROUGH_PASS = VERIFY.slice(VERIFY.indexOf('# 8. the gateway'))
