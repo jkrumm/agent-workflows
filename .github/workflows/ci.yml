@@ -8,12 +8,47 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels its older run; master runs are grouped by commit, so none cancels another.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# A push to master may stand on the merged pull request's run: `proven` (basalt-server's action) names that run when the
+# pushed commit has the tree of the pull request's green head, the head contains the master tip the push moved from and
+# master's last judged run is green. `check` is then skipped, the run is still a `success` of this workflow and the job
+# summary names the run it stands on. Any doubt (a direct push, a red master, a failed lookup) leaves the output empty
+# and the gate runs. The action reads the runs of the workflow file `ci.yml`: keep that name.
 jobs:
+  proven:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    # An optimisation, never a verdict: whatever goes wrong here leaves the output empty and the gate runs.
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.judge.outputs.run }}
+    steps:
+      # package.json alone (setup-bun reads the Bun version from it): no install, no history.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: package.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - id: judge
+        continue-on-error: true
+        uses: jkrumm/basalt-server/.github/actions/proven@9c5594e9e7ba6cbf327da12d75fb0ba27a74b703
+
   check:
+    needs: proven
+    # `!cancelled()`: `proven` is skipped on a pull request, and without a status function that skips this job too.
+    if: ${{ !cancelled() && needs.proven.outputs.run == '' }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -55,7 +90,7 @@ jobs:
       # On a miss: a stuck or trickling mirror held this step once for over an hour, once for the full 10 minutes (Acquire
       # timeouts only catch a stalled connection, not a slow one). Bound each network phase and retry it; -q (not -qq)
       # names the source that stalls. The install runs from local files, unbounded, so a timeout never kills dpkg mid-unpack.
-      - run: |
+      - run: &apt |
           fetch() {
             apt_opts="-o Acquire::Retries=3 -o Acquire::http::Timeout=30"
             sudo apt-get clean
@@ -81,3 +116,31 @@ jobs:
         env:
           TEST_WORKERS: 4
           HEAVY_WORKERS: 2
+
+  # A skipped `check` saves no apt cache, and a pull request restores only what master saved: a changed key (this file,
+  # or a new runner image) is filled here. Its image, key and path are `check`'s: change them together.
+  apt-cache:
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.run != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    # A cache is no verdict: a stalled package mirror must not redden a master whose gate was skipped.
+    continue-on-error: true
+    steps:
+      # The key hashes this file; hashFiles of a file that is not checked out is empty.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/workflows/ci.yml
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - id: image
+        run: echo "id=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - id: debs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-debs
+          key: apt-${{ steps.image.outputs.id }}-${{ hashFiles('.github/workflows/ci.yml') }}
+          lookup-only: true
+      - if: steps.debs.outputs.cache-hit != 'true'
+        run: *apt
+        timeout-minutes: 12
