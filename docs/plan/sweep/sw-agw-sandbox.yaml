@@ -7,6 +7,7 @@ paths:
   - packages/opencode-host/test/sandbox.test.ts
   - packages/opencode-host/README.md
   - packages/host/src/tool-gate/index.ts
+  - packages/host/README.md
   - packages/host/test/tool-gate.test.ts
 facts:
   why: |-
@@ -14,7 +15,7 @@ facts:
   what: |-
     packages/opencode-host/src/sandbox.ts:29-56 and its test and README; packages/host/src/tool-gate/index.ts:186.
   change: |-
-    1. Extend UNREADABLE with the homes listed in the finding file below.
+    1. Extend UNREADABLE with the homes listed in the finding file below, and with every directory `ls -d ~/.local/state/*/m365 ~/.local/state/*/auth` shows on the mini (token files the finding file misses); one test case each.
     2. The tool gate still writes its key to a second path for a cutover of 2026-10-29 that nothing reads: write gate.json only, and delete the old path's test and README paragraph.
   acceptance: |-
     sandbox.test.ts has a case per new entry and shows that the server's own state stays readable. After a start only one gate file exists. make check-fast passes.
