@@ -10,6 +10,8 @@ paths:
   - packages/host/src/workflows/image/index.ts
   - packages/host/src/workflows/image-icon/pipeline.ts
   - packages/capabilities/src/fallback.test.ts
+issue: 10633
+outcome: done
 facts:
   why: |-
     A deploy closes the gateway for 2 to 8 s. Text calls wait up to 60 s for it; image, cutout, upscale and vectorize calls give up after 2 s. A picture Replicate has billed is lost when its one download fails.
