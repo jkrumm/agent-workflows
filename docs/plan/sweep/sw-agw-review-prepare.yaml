@@ -1,6 +1,6 @@
 title: "review prepare sweeps old jobs once an hour and says when REVIEW.md is broken"
 kind: bug
-prio: 20
+prio: 30
 after: [sw-agw-covered]
 paths:
   - packages/host/src/review/prepare.ts
@@ -8,14 +8,14 @@ paths:
   - packages/host/test/review-v4.test.ts
 facts:
   why: |-
-    Each of 4,869 prepares in 7 days walks all job directories (7,172 when read) with synchronous calls on the host's event loop. And a REVIEW.md with a frontmatter error turns its sensitive globs off without a word: a security path can get a cheaper review.
+    Each of 4,869 prepares in 7 days walks all job directories (7,172 when read) with synchronous calls on the host's event loop, about 0.7 s each time: 500 to 570 s a day in which the host answers nobody (spans of 18 to 24 December against the birth times of the job directories; inferred, the walk has no span of its own). And a REVIEW.md with a frontmatter error turns its sensitive globs off without a word: a security path can get a cheaper review.
   what: |-
     packages/host/src/review/prepare.ts and schema.ts; tests in packages/host/test/review-v4.test.ts.
   change: |-
-    1. Run sweepJobs (prepare.ts:86, called at :132) at most once an hour per process, as artifacts.ts:36-48 does. Keep 24 h for trees and 14 days for jobs, and keep sweepStaleClones in it.
+    1. Run sweepJobs (prepare.ts:86, called at :132) at most once an hour per process, as artifacts.ts:36-48 does. Keep 24 h for trees and 14 days for jobs, and keep sweepStaleClones in it. Prepare does not wait for it: the sweep runs with fs.promises, one directory at a time and one sweep at a time, and an error in it never fails a prepare. The disk stays the source of what to remove, not the ledger: a crash can leave a tree without a row.
     2. prepare.ts:360 drops decision.warning. Join it into note on ready, reused, skipped and held, and correct the description at schema.ts:199.
   acceptance: |-
-    Two tests: a second prepare inside the hour reads no job directory; a REVIEW.md with broken YAML gives a prepare answer whose note names it. make check-fast passes.
+    Three tests, red today: a second prepare inside the hour reads no job directory; prepare answers while a sweep still hangs; a REVIEW.md with broken YAML gives a prepare answer whose note names it. make check-fast passes. The ship names the query for the day after the deploy: the time from span start of POST /review/prepare to the birth of the job directory, p50 0.95 s before, about 0.2 s expected.
   decided: |-
     The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
     Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{hunt-o-restart,read-s033}.json.
