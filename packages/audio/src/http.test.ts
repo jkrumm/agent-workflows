@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { rawFetch, readBodyHint, retryHintFromBody, retryHintMs } from './http.ts'
 import { createAudioScope } from './scope.ts'
+import { halfBody } from '../test/half-body.ts'
 import { recordingUsage, silentLog, testConfig } from '../test/support.ts'
 
 /** A scope whose fetch answers from `replies` in order and whose clock records each sleep instead of waiting. */
-function scopeWith(replies: Array<() => Response>) {
+function scopeWith(replies: Array<() => Response | Promise<Response>>) {
   const sleeps: number[] = []
   let calls = 0
   const scope = createAudioScope(
@@ -95,6 +96,17 @@ describe('rawFetch', () => {
     expect(res).toEqual({ status: 200, body: 'ok' })
     expect(sleeps).toEqual([1000])
     expect(scope.meta.retries).toBe(1)
+  })
+
+  test('an abandoned 2xx whose body broke counts as unpriced, except a GET poll, which bills nothing', async () => {
+    for (const [method, unpriced] of [
+      ['POST', 1],
+      ['GET', 0],
+    ] as const) {
+      const { scope } = scopeWith([halfBody, () => new Response('ok')])
+      expect((await rawFetch(scope, 'http://x', { method })).body).toBe('ok')
+      expect(scope.meta.unpricedCalls).toBe(unpriced)
+    }
   })
 
   test('an abort from a signal the fetch port merged in is final: no retry, no sleep, no retries counted', async () => {
