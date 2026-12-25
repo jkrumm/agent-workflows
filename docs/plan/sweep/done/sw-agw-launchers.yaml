@@ -10,6 +10,8 @@ paths:
 after:
   - sw-ship-agw-audio-records
   - "sw-agw-deploy-script"
+issue: 11530
+outcome: done
 facts:
   why: |-
     Both launchers export the whole template once only to count the lines, then resolve it again for the hand-over. secrets-run itself already refuses to start a command when a reference is missing, and names every missing one, so the first pass proves nothing.
