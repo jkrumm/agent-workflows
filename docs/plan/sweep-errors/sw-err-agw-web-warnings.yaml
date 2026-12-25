@@ -5,6 +5,7 @@ after: [sw-agw-runtime, sw-agw-agent-steps]
 paths:
   - "packages/host/src/boot.ts"
   - "packages/capabilities/src/web/deps.ts"
+  - "packages/capabilities/src/llm/model-call.ts"
   - "packages/capabilities/src/capabilities/index.ts"
   - "packages/capabilities/src/hdx/index.ts"
   - "packages/host/src/workflows/retrospective/schema.ts"
@@ -15,9 +16,9 @@ facts:
     Record, second reader's verdict and what must be respected: ~/.local/state/plan/sweep/out/errors/groups/agw-web.json (local to the mini). Re-check every line before acting and leave out what no longer holds. Entries 4 and 2, and agw-jobs.json entry 6.
     packages/host/src/boot.ts:396 builds the capabilities without deps, so web/deps.ts:61 and model-call.ts:150 warn through console.warn, not through the logger that boot.ts:376 ships. packages/capabilities/src/hdx/index.ts:43-47; packages/host/src/workflows/retrospective/schema.ts:53.
   change: |-
-    Build the capabilities after the logger exists and pass its warn into the web and model deps. A balance fallback warns once per route and hour with a count, not once per call. hdx rest refuses a path that starts with /api/ (400, naming the short form): today it is doubled and comes back as an upstream 502 (3 times). The example in the retrospective help names research: "review" is always refused.
+    Build the capabilities after the logger exists and pass its warn into the web and model deps. A balance fallback (llm/model-call.ts:150) warns at once on a route's first one, then at most once per route and hour; that next warning carries how many were swallowed. No timer (a restart would lose it), same message text, state per deps object of one createCapabilities call (not module state: fallback.test.ts would see it), and 'fallback failed' and 'provider unavailable' are never held back. hdx rest refuses a path that starts with /api/ (400, naming the short form): today it is doubled and comes back as an upstream 502 (3 times). The example in the retrospective help names research: "review" is always refused.
   acceptance: |-
-    Tests: a failed browser fallback and a balance fallback reach the shipped logger; 100 balance fallbacks give one warning with the count; /api/v2/alerts is refused before anything is sent. A day after the deploy ClickStack holds service agw with "browser fallback failed" (0 today against 136 local lines). make check-fast passes.
+    Tests: a failed browser fallback and a balance fallback reach the shipped logger; 100 balance fallbacks of one route within an hour give one warning, and the first one after the hour (faked time) warns with 99 swallowed; /api/v2/alerts is refused before anything is sent. A day after the deploy ClickStack holds service agw with "browser fallback failed" (0 today against 136 local lines). make check-fast passes.
   decided: |-
     The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
   not: |-

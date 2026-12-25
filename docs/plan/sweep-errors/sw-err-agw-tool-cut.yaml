@@ -1,0 +1,21 @@
+title: "A research agent can read the rest of a large page it asked for"
+kind: bug
+prio: 10
+after: [sw-agw-plugin-numbers, sw-agw-sandbox]
+paths:
+  - "packages/host/src/tool-gate/index.ts"
+  - "agents/research/plugins/agw-tools.ts"
+  - "packages/host/test/tool-gate.test.ts"
+facts:
+  why: |-
+    OpenCode cuts a large tool result, saves the whole text to a file and points the agent to it, but the agent may not read that folder: 14 of 1,068 page reads of research ended so and 72 tries to read or search the file were refused (13 to 18 December). It will come more often once a raised maxChars works (sw-agw-plugin-numbers).
+  what: |-
+    Record, second reader's verdict and what must be respected: ~/.local/state/plan/sweep/out/errors/groups/agw-web.json (local to the mini). Re-check every line before acting and leave out what no longer holds. Entry 8. packages/host/src/tool-gate/index.ts, agents/research/plugins/agw-tools.ts:25-40 (the result goes out as one string), packages/opencode-host/src/config.ts:309 (external_directory denied). OpenCode's own cut size was not read: find it on the pinned version first.
+  change: |-
+    The gate keeps a result under that size: text beyond it is left out at a line end, the answer says truncated, how much is left, and which argument reads on (an offset for web_fetch if none exists).
+  acceptance: |-
+    A gate test: a page of 200,000 characters gives a first part under the limit and a second call the next part, without a gap. In research sessions after the deploy no tool result points to a tool-output file. make check-fast passes.
+  decided: |-
+    The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
+  not: |-
+    Opening the tool-output folder to agents: it holds other sessions' text.

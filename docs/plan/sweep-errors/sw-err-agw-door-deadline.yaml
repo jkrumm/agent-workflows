@@ -4,6 +4,7 @@ prio: 20
 after: [sw-agw-audio-cancel, sw-agw-audio-billing, sw-agw-runtime]
 paths:
   - "packages/audio/src/meeting/transcribe.ts"
+  - "packages/audio/src/meeting/turns.ts"
   - "packages/audio/src/transcriptions/dispatch.ts"
   - "packages/audio/src/door/transcriptions.ts"
   - "packages/host/src/boot.ts"
@@ -14,9 +15,9 @@ facts:
   what: |-
     Record, second reader's verdict and what must be respected: ~/.local/state/plan/sweep/out/errors/groups/agw-gateway.json (local to the mini). Re-check every line before acting and leave out what no longer holds. Entries 0 and 1. packages/audio/src/meeting/transcribe.ts (attempt, fallbackText), transcriptions/dispatch.ts (postTranscription), door/transcriptions.ts; packages/host/src/boot.ts:103-112 (RUNAWAY_FLOORS), packages/limits/README.md.
   change: |-
-    Give each request to the speech provider a deadline of 120 s or a tenth of the audio's length, whichever is more. In a meeting it counts as a failure to try again; at the door it becomes a made-up 504, so the fallback per part still runs. The fallback returns one segment per 240 s part, with its offset. Add door.transcriptions and door.speech to the floors of the run cap, a little above the longest recording (65 minutes).
+    Give each request to the speech provider a deadline of 120 s or a tenth of the audio's length, whichever is more. In a meeting it counts as a failure to try again; at the door it becomes a made-up 504, so the fallback per part still runs. The fallback returns one segment per 240 s part, with its offset. joinWithinTracks (meeting/turns.ts) would join them again (same speaker, gap under 1 s): mark these segments (optional field on TrackSegment and MeetingSegment) and never join a marked one there; the rule of mergeTurns itself stays. Add door.transcriptions and door.speech to the floors of the run cap, a little above the longest recording (65 minutes).
   acceptance: |-
-    Tests: a request that never answers ends at its deadline in both paths and the fallback text has one segment per part; a door run of 10 minutes is not refused by a learned cap of 477 s. Query: agw-gateway spans POST /openai/v1/audio/transcriptions over 200 s, 8 in 14 days today (the longest good call took 94 s). make check-fast passes.
+    Tests: a request that never answers ends at its deadline in both paths and the fallback text has one segment per part, and mergeTurns with another speaker talking inside part one gives separate turns for parts one and two (red today); a door run of 10 minutes is not refused by a learned cap of 477 s. Query: agw-gateway spans POST /openai/v1/audio/transcriptions over 200 s, 8 in 14 days today (the longest good call took 94 s). make check-fast passes.
   decided: |-
     The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
   not: |-

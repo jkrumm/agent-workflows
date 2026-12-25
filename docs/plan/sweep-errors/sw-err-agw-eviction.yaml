@@ -1,0 +1,22 @@
+title: "A location OpenCode will not let go is named once with its reason, not tried again every tick"
+kind: bug
+prio: 10
+paths:
+  - "packages/opencode-host/src/locations.ts"
+  - "packages/opencode-host/src/client.ts"
+  - "packages/host/src/boot.ts"
+after: [sw-err-agw-web-warnings]
+facts:
+  why: |-
+    The host's local log holds 1,646 "opencode location eviction failed; retried next tick" for 140 directories, one of them 564 times. Nothing of it is in ClickStack, the line has no time, and the reason is dropped. While it lasts, the limit of warm locations does not hold for those directories; what that costs in memory is not measured.
+  what: |-
+    Found by the depth pass on 25 December: ~/.local/state/plan/sweep/out/errors/attack/out/missed.md, items 2 and 3 (local to the mini). Re-check each line before acting.
+    packages/opencode-host/src/locations.ts:418-440 (evict logs err.name only and puts the entry back to warm), packages/opencode-host/src/client.ts:65-72 (OpenCodeHttpError holds status and route), their tests; where the OpenCode host gets its logger in packages/host/src/boot.ts.
+  change: |-
+    Log status and route. After a failure wait longer before the next try of that directory (double, up to an hour), and warn at the first failure and then once an hour with the count. A 404 means OpenCode no longer has the location: drop the entry. Hand the host's shipped logger to the OpenCode host, so these lines and "opencode turn failed on provider balance; falling back" (292 local lines) reach ClickStack with a time.
+  acceptance: |-
+    Tests with a fake port: a DELETE that always fails is tried a few times an hour and warned once; a 404 drops the entry; a use() during the wait keeps it warm. The ship names the status the first live failure shows, or that none came. make check-fast passes.
+  decided: |-
+    The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
+  not: |-
+    The number of warm locations. No whole path of a private repo in a record: the directory's last part is enough.
