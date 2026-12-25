@@ -111,7 +111,8 @@ export const createSearch = (deps: ResolvedWebDeps) =>
           // A cancelled call is not a provider failure: no fallback, no second bill.
           if (ctx.signal.aborted || (error as { code?: string }).code === 'CANCELLED') throw error
           first ??= error
-          if (provider === 'sonar') deps.warn(`web.search: sonar failed, falling back to tavily: ${describe(error)}`)
+          const fallback = provider === 'sonar' ? ', falling back to tavily' : ''
+          deps.warn(`web.search: ${provider} failed${fallback}: ${describe(error)}`)
         }
       }
       // Both failed (or the only one did): the primary's error is the one that says what happened first.

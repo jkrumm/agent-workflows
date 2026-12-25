@@ -694,7 +694,11 @@ export const createFetch = (deps: ResolvedWebDeps) => {
     const now = Date.now()
     const known = asked.get(host)
     const lapsed = known?.result?.approved === true && now - known.at >= deps.humanAssist.solveMs
-    if (known && !lapsed && now - known.at < WALL_INTERVAL_MS) return known.answer
+    if (known && !lapsed && now - known.at < WALL_INTERVAL_MS)
+      // The shared request ends with the first caller's cancel; a caller still waiting asks for itself.
+      return known.answer.then((result) =>
+        !result.approved && result.why === 'cancelled' && !signal.aborted ? askOwner(host, url, signal) : result,
+      )
     const entry: { at: number; answer: Promise<HumanAnswer>; result?: HumanAnswer } = {
       at: now,
       answer: deps.humanAssist.ask({ host, url }, signal).then((result) => {

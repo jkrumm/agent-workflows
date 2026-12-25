@@ -165,7 +165,9 @@ export async function readStackExchange(
   let body: unknown
   try {
     body = await res.json()
-  } catch {
+  } catch (error) {
+    if (signal.aborted) throw error
+    if (isAbort(error)) return miss('timeout', 'timed out')
     return miss('failed', `HTTP ${res.status}, unreadable answer`)
   }
   const now = Date.now()

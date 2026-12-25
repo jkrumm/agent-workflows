@@ -4,7 +4,6 @@ import type { Usage } from '../context.ts'
 import { CapabilityCallError } from '../errors.ts'
 import { createRegistry } from '../registry.ts'
 import { fakeTransports } from '@agent-workflows/testing/transports'
-import { fakeWeb } from './fake.ts'
 import { resolveWebDeps, type WebDeps } from './deps.ts'
 import { BLOCK_REASONS, blockedReason, createWebCapabilities, fetchFacts, sourceRefused } from './index.ts'
 import { ReadCache } from './fetch.ts'
@@ -241,6 +240,20 @@ describe('web.search', () => {
 
     const bare = run({ ...net({}).deps, env: {} })
     expect((await failure(bare.call('web.search', { query: 'q' }))).code).toBe('NOT_CONFIGURED')
+  })
+
+  test('both backends failing warns about each of them', async () => {
+    const n = net({
+      [SONAR_URL]: status(500, 'sonar broke'),
+      'https://api.tavily.com/search': status(500, 'tavily broke'),
+    })
+    const warnings: string[] = []
+    const { call } = run({ ...n.deps, warn: (m) => warnings.push(m), env: { ...GATEWAY, TAVILY_API_KEY: 't' } })
+    await failure(call('web.search', { query: 'q' }))
+    expect(warnings).toEqual([
+      expect.stringContaining('sonar failed, falling back to tavily'),
+      expect.stringContaining('tavily failed'),
+    ])
   })
 
   test('a cancelled call is not retried on the other backend', async () => {
@@ -1285,6 +1298,28 @@ describe('web.fetch read cap, streamed', () => {
 })
 
 describe('parseHtml: entities and separators', () => {
+  test('code in <pre> keeps its indentation, blank lines and entities, in text and in linked', async () => {
+    const code = 'def f(x):\n    if x:\n\n\n        return &quot;a&nbsp;&nbsp;b&quot;\n\tpass\n <tag>'
+    const expected = 'def f(x):\n    if x:\n\n\n        return "a  b"\n\tpass\n<a  b>'
+    const body = `<p>Run   <a href="/doc">this</a>:</p>\n<pre><code>\n${code.replace('<tag>', '&lt;a  b&gt;')}\n</code></pre>\n<p>then   done</p>`
+    const page = await parseHtml(body, 'https://example.com/')
+    const kept = expected.replace('\n<a', '\n <a')
+    expect(page.text).toBe(`Run this:\n\n${kept}\n\nthen done`)
+    expect(page.linked).toBe(`Run this <https://example.com/doc>:\n\n${kept}\n\nthen done`)
+  })
+
+  test('<pre> lines from <div> and <br> are not doubled; a page cannot forge the placeholder', async () => {
+    const lines = '<pre><div>  a<br></div><div>  b</div><div>c<br>d</div></pre>'
+    expect((await parseHtml(lines)).text).toBe('  a\n  b\nc\nd')
+    const forged = await parseHtml('<p>x\uE004\uE004y &#xE002;  z &#xE004;</p>')
+    expect(forged.text).toBe('xy \ufffd z \ufffd')
+  })
+
+  test('common named entities decode, the upper-case umlauts as themselves', async () => {
+    const { text } = await parseHtml('<p>&rsquo;&ldquo;&times;&euro; &Auml;&auml;&szlig; &AMP; &toString; &bogus;</p>')
+    expect(text).toBe('’“×€ Ääß & &toString; &bogus;')
+  })
+
   test('numeric entities in the surrogate range are U+FFFD; valid ones decode', async () => {
     const { text } = await parseHtml('<p>a&#xD800;b&#55357;c&#xDFFF;d &#x1F600; &#65; &#0; &#x110000;</p>')
     expect(text).toBe('a\ufffdb\ufffdc\ufffdd 😀 A &#0; &#x110000;')
@@ -1635,39 +1670,6 @@ describe('web.ask', () => {
       expect(error.code).toBe('UPSTREAM_ERROR')
       expect(n.to('https://api.tavily.com')).toHaveLength(0)
     }
-  })
-})
-
-describe('fakeWeb', () => {
-  test('canned results, recorded calls, usage; the schemas are the real ones', async () => {
-    const fake = fakeWeb()
-    const r = createRegistry(fake.capabilities)
-    expect(await r.call('web.search', { query: 'q' })).toMatchObject({ provider: 'sonar' })
-    expect(await r.call('web.fetch', { url: 'https://example.com' })).toMatchObject({ via: 'direct', truncated: false })
-    expect(await r.call('web.docs', { library: 'x' })).toHaveProperty('source')
-    expect(await r.call('web.package', { registry: 'npm', name: 'x' })).toHaveProperty('latest')
-    expect(await r.call('web.ask', { query: 'q' })).toMatchObject({ provider: 'sonar' })
-    expect(fake.calls.map((c) => c.id)).toEqual(['web.search', 'web.fetch', 'web.docs', 'web.package', 'web.ask'])
-    expect(fake.calls[0]!.input).toEqual({ query: 'q', maxResults: 8, depth: 'basic' })
-  })
-
-  test('scripted replies and errors; usage can be switched off', async () => {
-    const seen: Usage[] = []
-    const fake = fakeWeb({
-      search: (i) => ({ provider: 'tavily', results: [{ url: 'https://x', title: i.query, snippet: '' }] }),
-      docs: new Error('boom'),
-    })
-    const r = createRegistry(fake.capabilities, { onUsage: (_, u) => seen.push(u) })
-    expect(await r.call('web.search', { query: 'hi' })).toEqual({
-      provider: 'tavily',
-      results: [{ url: 'https://x', title: 'hi', snippet: '' }],
-    })
-    expect(seen).toHaveLength(1)
-    expect((await failure(r.call('web.docs', { library: 'x' }))).code).toBe('INTERNAL_SERVER_ERROR')
-    const quiet = fakeWeb({ usage: null })
-    const q: Usage[] = []
-    await createRegistry(quiet.capabilities, { onUsage: (_, u) => q.push(u) }).call('web.search', { query: 'q' })
-    expect(q).toEqual([])
   })
 })
 
@@ -2766,6 +2768,16 @@ describe('web.youtube', () => {
     )
   })
 
+  test('a client refused with LOGIN_REQUIRED beside one without captions is a failure, not an empty transcript', async () => {
+    const n = net({
+      [PLAYER]: [json({ playabilityStatus: { status: 'LOGIN_REQUIRED' } }), player(undefined)],
+      'https://www.youtube.com/watch': status(404),
+    })
+    const error = await failure(run(n.deps).call('web.youtube', { url: ID }))
+    expect(error.message).toContain('LOGIN_REQUIRED')
+    expect(error.message).toContain('no caption tracks')
+  })
+
   test('videoGone: a private or removed video, never a bot wall or a mix', () => {
     const both = (reason: string) => `web.youtube: ANDROID: LOGIN_REQUIRED: ${reason} · IOS: ERROR: ${reason}`
     expect(videoGone(both('Dieses Video ist privat'))).toBe(true)
@@ -3594,6 +3606,22 @@ describe('web.fetch: the Stack Exchange API and archive legs', () => {
       expect(usage.every((u) => u.cost === 0)).toBe(true)
     })
 
+    test('a timeout while the body arrives is a timeout, not an unreadable answer', async () => {
+      const stalled = () =>
+        new Response(
+          new ReadableStream({
+            start: (controller) => controller.error(new DOMException('The operation timed out.', 'TimeoutError')),
+          }),
+        )
+      const n = net({
+        'https://superuser.com/': status(403, WALL),
+        'https://api.stackexchange.com/2.3/questions/272265': stalled,
+        ...NO_SNAPSHOT,
+      })
+      const error = await failure(run({ ...n.deps, browser: challenged }).call('web.fetch', { url: QUESTION }))
+      expect(legsOf(error.data)).toContainEqual(['stackexchange-api', 'timeout'])
+    })
+
     test('a question whose browser read lands on a sign-in page is still read through the API', async () => {
       const n = net({
         'https://superuser.com/': status(403, WALL),
@@ -4150,6 +4178,34 @@ describe('web.fetch: humanAssist (the owner passes a check on the mini)', () => 
     )
     for (const out of outs) expect(out).toMatchObject({ via: 'browser' })
     expect(asks).toHaveLength(1)
+  })
+
+  test('a caller sharing the request asks for itself when only the first caller cancelled', async () => {
+    const browser = gatedBrowser(true)
+    const signals: AbortSignal[] = []
+    const assist: HumanAssist = {
+      solveMs: 7_000,
+      ask: (_request, signal) => {
+        signals.push(signal)
+        if (signals.length > 1) return Promise.resolve({ approved: true })
+        return new Promise((resolve) =>
+          signal.addEventListener('abort', () => resolve({ approved: false, why: 'cancelled' })),
+        )
+      },
+    }
+    const { call } = setup(browser, assist)
+    const leader = new AbortController()
+    const first = failure(
+      call('web.fetch', { url: 'https://shop.example.com/a', humanAssist: true }, leader.signal),
+    )
+    await Bun.sleep(50) // the first read is waiting on the owner
+    const second = call('web.fetch', { url: 'https://shop.example.com/b', humanAssist: true })
+    await Bun.sleep(50) // the second shares its request
+    expect(signals).toHaveLength(1)
+    leader.abort()
+    expect((await first).code).toBe('CANCELLED')
+    expect(await second).toMatchObject({ via: 'browser' })
+    expect(signals).toHaveLength(2)
   })
 
   describe('the browser reader', () => {

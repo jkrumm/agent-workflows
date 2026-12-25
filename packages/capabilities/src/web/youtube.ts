@@ -288,6 +288,8 @@ export const createYoutube = (deps: ResolvedWebDeps) =>
           if (answer.playabilityStatus && answer.playabilityStatus.status !== 'OK') {
             const why = answer.playabilityStatus.reason ? `: ${answer.playabilityStatus.reason}` : ''
             failures.push(`${client.name}: ${answer.playabilityStatus.status}${why}`)
+            // A sign-in demand is a refusal like an HTTP error, not a video without captions.
+            walled ||= answer.playabilityStatus.status === 'LOGIN_REQUIRED'
             continue
           }
           data ??= answer
