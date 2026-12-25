@@ -11,6 +11,8 @@ paths:
   - packages/audio/src/workflows/podcast/room.ts
   - packages/audio/src/workflows/podcast/research.ts
   - packages/audio/src/workflows/podcast/research.test.ts
+issue: 10612
+outcome: done
 facts:
   why: |-
     Spoken text is wrong in plain cases: 2026-12-24 is read as "2026 bis 12 bis 24", "so, 5 Minuten" as "Sonntag, 5 Minuten", and "I am done." counts as German.
