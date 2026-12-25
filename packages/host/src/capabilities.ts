@@ -1,4 +1,9 @@
-import { createCapabilities, gatewayTransports, type GatewayTransports, type WebDeps } from '@agent-workflows/capabilities'
+import {
+  createCapabilities,
+  gatewayTransports,
+  type GatewayTransports,
+  type WebDeps,
+} from '@agent-workflows/capabilities'
 import type { Logger } from '@agent-workflows/runtime'
 
 /** A URL's origin, and whatever follows it (userinfo apart). */
