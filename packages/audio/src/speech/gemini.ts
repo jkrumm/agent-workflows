@@ -1,4 +1,4 @@
-import { errorMessage, gatewayMediaHeaders, rawFetch, throttleDelay } from '../http.ts'
+import { errorMessage, gatewayMediaHeaders, isAbort, rawFetch, throttleDelay } from '../http.ts'
 import { type AudioOutputFormat, type ChunkAudio, concatPcm, SAMPLE_RATE_DEFAULT, silencePcm } from '../media/audio.ts'
 import type { AudioScope } from '../scope.ts'
 import {
@@ -362,7 +362,10 @@ async function openStream(
         signal,
       })
     } catch (error) {
-      if (attempt >= attempts || signal.aborted || scope.signal?.aborted) throw error
+      // Cut off before the answer: the provider may bill it, so the request reads unknown.
+      const cut = signal.aborted || isAbort(error)
+      if (cut) scope.cutOff()
+      if (cut || attempt >= attempts || scope.signal?.aborted) throw error
       scope.retried()
       await scope.deps.clock.sleep(1000 * attempt)
       continue

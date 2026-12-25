@@ -542,6 +542,68 @@ describe('the audio process', () => {
     }
   }, 30_000)
 
+  test('a client that leaves before the upstream answers: the cost is unknown, also beside a priced call', async () => {
+    const never = () => new Promise<Response>(() => {})
+    const iu = startFakeGateway({
+      gemini: never,
+      geminiStream: never,
+      replicateCreate: never,
+      messages: () => prepMessage({ lang: 'de', chunks: [{ text: 'Hallo Welt.' }] }),
+    })
+    let hangUp = () => {}
+    const handlers = stubHandlers()
+    handlers.speech = (door) =>
+      createSpeechHandler({
+        config: testConfig(iu.url),
+        media: fakeMedia,
+        clock: instantClock,
+        log: silentLog,
+        ...door,
+      })
+    const audio = await start(handlers, async (url, init) => {
+      // Once the synth call is on its way and unanswered.
+      if (url.includes('enerateContent') || url.includes('/predictions')) setTimeout(() => hangUp(), 20)
+      return iu.fetch(url, init)
+    })
+    const flash = audioRoutes()['audio.tts.elevenlabs-flash'].model
+    try {
+      // With summarize a preparing call is recorded before the one cut off.
+      for (const [name, body, priced] of [
+        ['pcm', { response_format: 'pcm', summarize: true }, true],
+        ['mp3', { response_format: 'mp3', summarize: true }, true],
+        ['replicate', { model: flash }, false],
+      ] as const) {
+        const source = `unanswered-${name}`
+        const abort = new AbortController()
+        hangUp = () => abort.abort()
+        await fetch(`${audio.url}/v1/audio/speech`, {
+          method: 'POST',
+          body: JSON.stringify({ input: 'Hallo Welt.', ...body }),
+          headers: { ...bearer(HERMES), 'x-audio-source': source },
+          signal: abort.signal,
+        }).catch(() => undefined)
+        const done = await until(
+          async () => {
+            const {
+              rows: [row],
+            } = await sql.pool.query<{ id: string }>(
+              `SELECT id FROM "${db.schema}".runs WHERE input->>'source' = '${source}' AND status = 'done' AND post_hooks_at IS NOT NULL`,
+            )
+            return row ? await sql.run(row.id) : undefined
+          },
+          `the cut run ${source}`,
+          15_000,
+        )
+        expect(done.output).toMatchObject({ costUsd: null, ended: 'client-gone' })
+        expect(Number(done.unpriced_calls)).toBe(1)
+        if (priced) expect(Number(done.cost)).toBeGreaterThan(0)
+      }
+    } finally {
+      await audio.shutdown()
+      iu.stop()
+    }
+  }, 30_000)
+
   test('a client gone before the answer aborts the upstream call; the call billed after that is still recorded', async () => {
     let reached = () => {}
     const upstreamReached = new Promise<void>((resolve) => {

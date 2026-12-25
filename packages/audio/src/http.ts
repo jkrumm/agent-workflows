@@ -129,7 +129,7 @@ export async function throttleDelay(res: Response, attempt: number): Promise<num
  * An abort is final, whoever's signal it was: the caller's `init.signal`, or one the fetch port merged in (the door
  * binds every upstream call to its client's connection). Retrying it would bill calls nobody waits for.
  */
-const isAbort = (error: unknown): boolean => error instanceof Error && error.name === 'AbortError'
+export const isAbort = (error: unknown): boolean => error instanceof Error && error.name === 'AbortError'
 
 /** A refused connection is the one transport failure that proves the request never left. */
 export const isRefused = (error: unknown): boolean => {
@@ -177,9 +177,9 @@ export async function rawFetch(
       return { status: res.status, body: await res.text(), ...requestIdOf(res) }
     } catch (error) {
       if (attempt >= attempts || init.signal?.aborted || isAbort(error) || !repeatable(error)) {
-        // A 2xx whose body never arrived may be billed, so the request reads unknown. A cut or a repeatable failure
-        // only: a create that must not be sent again is recorded without a cost by its caller.
-        if (answered && (init.signal?.aborted || isAbort(error) || repeatable(error))) scope.cutOff()
+        // A call cut off, or a 2xx whose body never arrived, may be billed, so the request reads unknown. An answered
+        // failure counts only when repeatable: a create that must not be sent again is recorded by its caller.
+        if (init.signal?.aborted || isAbort(error) || (answered && repeatable(error))) scope.cutOff()
         throw error
       }
       scope.retried()
