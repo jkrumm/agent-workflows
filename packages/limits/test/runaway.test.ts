@@ -284,7 +284,9 @@ describe('runaway cap', () => {
           return 1
         })
         await ctx.step('b', async (s) => {
-          if (block) await new Promise((resolve) => s.signal.addEventListener('abort', resolve))
+          // Cut off by the shutdown before it spent anything.
+          if (block)
+            await new Promise((_, reject) => s.signal.addEventListener('abort', () => reject(s.signal.reason)))
           s.addUsage(costUsage(0.6))
           return 2
         })
@@ -317,6 +319,40 @@ describe('runaway cap', () => {
     expect(second.thrown[0]).toMatchObject({ metric: 'cost', cap: 1 })
     expect((second.thrown[0] as RunawayCapExceeded).observed).toBeCloseTo(1.2, 6)
     expect((await sql.step(runId, 'c'))?.error).toContain('runaway cap: cost')
+  })
+
+  test('a resumed step counts what a shutdown booked once', async () => {
+    let entered = 0
+    let resumed = false
+    const wf = defineWorkflow({
+      id: 'cap.booked',
+      version: 'v1',
+      input: empty,
+      output: empty,
+      async run(ctx) {
+        await ctx.step('a', async (s) => {
+          entered++
+          if (resumed) return 1
+          s.addUsage(costUsage(0.6))
+          await new Promise((_, reject) => s.signal.addEventListener('abort', () => reject(s.signal.reason)))
+          return 1
+        })
+        return {}
+      },
+    })
+    const options = { ceilings: { 'cap.booked': { cost: 1 } } }
+    const rt1 = testRuntime({ schema: db.schema, workflows: [wf], middleware: [capWithSpy(options).spied] })
+    await rt1.open()
+    const { runId } = await rt1.start(wf, {}, { purpose: 'test' })
+    await until(() => entered === 1, 'in the step')
+    await rt1.close()
+    resumed = true
+    const rt2 = await started(
+      testRuntime({ schema: db.schema, workflows: [wf], middleware: [capWithSpy(options).spied] }),
+    )
+    // 0.6 booked, under a cap of 1: counted twice it would be 1.2 and refused.
+    expect((await rt2.wait(runId, { pollMs: 20 })).status).toBe('done')
+    expect(Number((await sql.step(runId, 'a'))?.cost)).toBeCloseTo(0.6, 9)
   })
 
   test('wall time is watched in toolPre: RunawayCapExceeded fails the agent step and aborts its session', async () => {

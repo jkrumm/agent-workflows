@@ -337,9 +337,10 @@ export function runawayCap(options: RunawayCapOptions): RunawayCap {
        from "${schema}".runs r
        join "${schema}".runs root on root.id = r.root_id
        cross join lateral (
-         select coalesce(sum(s.cost), 0)::float8 as cost,
-           coalesce(sum(${TOKENS_SQL}), 0)::float8 as tokens,
-           coalesce(sum(s.unpriced_calls), 0)::int as unpriced_calls,
+         -- A running step's usage is what a shutdown booked: its resumed execution reports it to the hooks again.
+         select coalesce(sum(s.cost) filter (where s.status <> 'running'), 0)::float8 as cost,
+           coalesce(sum(${TOKENS_SQL}) filter (where s.status <> 'running'), 0)::float8 as tokens,
+           coalesce(sum(s.unpriced_calls) filter (where s.status <> 'running'), 0)::int as unpriced_calls,
            greatest(max(s.attempt_started_at), max(s.finished_at)) as last_activity
          from "${schema}".runs c
          join "${schema}".steps s on s.run_id = c.id

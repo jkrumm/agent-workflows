@@ -20,6 +20,7 @@ function addInto(target: ModelUsage, usage: Usage) {
 
 /** Whether any report stands behind these totals. */
 export const hasReports = (usage: StepUsage) =>
+  (usage.cost ?? 0) > 0 ||
   usage.unpricedCalls > 0 ||
   usage.toolCalls > 0 ||
   Object.keys(usage.byModel).length > 0 ||

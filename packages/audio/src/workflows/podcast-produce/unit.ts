@@ -92,8 +92,9 @@ export function createUnitWorkflow(deps: {
             unit: input.index,
             key: scope.key,
           })
-          // An earlier attempt of this step stored it and died before recording the usage: recorded here.
-          for (const usage of usageToRecord(found.billed, scope.key)) scope.addUsage(usage)
+          // An earlier attempt of this step stored it and died before recording the usage: recorded here, unless a
+          // shutdown had booked it.
+          if (!scope.booked) for (const usage of usageToRecord(found.billed, scope.key)) scope.addUsage(usage)
           return found.unit as unknown as Json
         }
         const reported: Usage[] = []

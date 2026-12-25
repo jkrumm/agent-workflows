@@ -44,7 +44,7 @@ had them (`abs.libraryItemId`, `publish.ok/error`, `brainNote.committed/pushed`,
   turns), it is reused, not synthesized again, and the step records `reused: true`.
 - **A reused file keeps its cost.** The sidecar records what the call reported (`usage`) and which step was billed for
   it (`producedBy`, the step key). A reuse by a later attempt of that same step records that usage (the dead attempt
-  never did); a reuse by another run (a second production of the episode) records none, since that run paid nothing.
+  never did), unless a shutdown had already booked it; a reuse by another run (a second production of the episode) records none, since that run paid nothing.
 - **The cover is persisted the same way** (`cover.png` + `cover.json`, the prompt's request hash): a resumed cover step
   reuses it and never calls `image.generate` twice.
 - **`master` reads every unit back against its journaled sha256**; a changed or missing file fails the step by name
