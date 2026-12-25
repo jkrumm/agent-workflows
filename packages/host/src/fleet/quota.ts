@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { type AccountQuota, FRESHNESS, LANE_PICKS, type LanePick, type LanePicks } from './schema.ts'
+import { type AccountQuota, FRESHNESS } from './schema.ts'
 
 // Multi-account Claude Max quota. The cache is owned by the dotfiles CLI `claude-account`; `claude-account usage --json`
 // reads only its local cache files (no network, ~100 ms). This module runs it, merges in the numbers a statusline
@@ -65,24 +65,8 @@ export function parseClaudeUsage(stdout: string, fetchedAt: number): CliUsage | 
   return { fetchedAt, accounts }
 }
 
-const PICK_WHY_LINE_RE = /^#\s*picked=(\S+)\s+reason=(\S+)\s+stale=(true|false)\s*$/
-
-/**
- * `claude-account pick --lane <lane> --dry --why`: the trailing `# picked=<id> reason=<reason> stale=<bool>` comment, on
- * exit 0 (an account or the default) or 3 (the spill signal, `picked` is `spill`). Any other exit is unavailable.
- */
-export function parseAccountPickWhy(stdout: string, exitCode: number): LanePick | null {
-  if (exitCode !== 0 && exitCode !== 3) return null
-  const lines = stdout.split('\n')
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const m = PICK_WHY_LINE_RE.exec(lines[i]?.trim() ?? '')
-    if (m?.[1] && m[2]) return { picked: m[1], reason: m[2], stale: m[3] === 'true' }
-  }
-  return null
-}
-
-/** The picker CLI, as a port: `null` on any failure (spawn error, timeout, an exit other than 0, or 3 for `pick`). */
-export type AccountCli = (args: string[]) => Promise<{ stdout: string; exitCode: number } | null>
+/** The quota CLI, as a port: `null` on any failure (spawn error, timeout, a non-zero exit). */
+export type AccountCli = (args: string[]) => Promise<{ stdout: string } | null>
 
 /** The real CLI with the four variables it needs to find bun, the keychain and a temp dir, never the parent's credentials. */
 export function claudeAccountCli(options: { bin?: string; env?: Record<string, string | undefined> } = {}): AccountCli {
@@ -96,10 +80,7 @@ export function claudeAccountCli(options: { bin?: string; env?: Record<string, s
   return (args) =>
     new Promise((resolve) => {
       execFile(bin, args, { timeout: CLI_TIMEOUT_MS, env: childEnv, maxBuffer: 1024 * 1024 }, (error, stdout) => {
-        const code = (error as { code?: unknown } | null)?.code
-        if (!error) return resolve({ stdout, exitCode: 0 })
-        // Exit 3 is the picker's spill signal; for any other subcommand it is just a failure.
-        resolve(code === 3 && args[0] === 'pick' ? { stdout, exitCode: 3 } : null)
+        resolve(error ? null : { stdout })
       })
     })
 }
@@ -227,8 +208,6 @@ export interface Quota {
   posted(account: string): PostedUsage | null
   /** Every known account (the CLI registry and the reported ids), keyed by id. Disabled ones included. */
   accounts(): Promise<Record<string, AccountQuota>>
-  /** Every lane's picked account, display only. A lane that fails keeps its last pick. */
-  picks(): Promise<LanePicks>
   /** Resolves when no background refresh is in flight (tests). */
   settled(): Promise<void>
 }
@@ -248,29 +227,6 @@ export function createQuota(options: QuotaOptions): Quota {
       options.warn?.(
         'claude-account usage --json failed or returned garbage; serving the last good or reported values',
       ),
-  })
-
-  let lastPicks: LanePicks | null = null
-  const lanes = swr<LanePicks>({
-    now,
-    empty: {},
-    load: async () => {
-      const results = await Promise.all(
-        LANE_PICKS.map(async (lane) => {
-          const out = await options.cli(['pick', '--lane', lane, '--dry', '--why'])
-          return out ? parseAccountPickWhy(out.stdout, out.exitCode) : null
-        }),
-      )
-      // A lane whose fresh pick failed keeps its previous entry; a total failure never overwrites the last batch with {}.
-      const picks: LanePicks = Object.fromEntries(
-        LANE_PICKS.flatMap((lane, i) => {
-          const pick = results[i] ?? lastPicks?.[lane]
-          return pick ? [[lane, pick] as const] : []
-        }),
-      )
-      lastPicks = picks
-      return picks
-    },
   })
 
   return {
@@ -304,12 +260,7 @@ export function createQuota(options: QuotaOptions): Quota {
       }
       return out
     },
-    async picks() {
-      return (await lanes.read()) ?? {}
-    },
-    async settled() {
-      await Promise.all([usage.settled(), lanes.settled()])
-    },
+    settled: () => usage.settled(),
   }
 }
 

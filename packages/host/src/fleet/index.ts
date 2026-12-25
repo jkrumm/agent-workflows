@@ -91,10 +91,9 @@ export function createFleet(deps: FleetDeps): Fleet {
     read,
     quota: deps.quota,
     async view(options = {}) {
-      const [{ snapshot: snap, unreadable }, accounts, picks, stored] = await Promise.all([
+      const [{ snapshot: snap, unreadable }, accounts, stored] = await Promise.all([
         read(),
         deps.quota.accounts(),
-        deps.quota.picks(),
         options.overview ? null : deps.latestOverview(),
       ])
       const merged = mergeOverviewIntoSnapshot(snap, options.overview ?? parseStoredOverview(stored))
@@ -103,7 +102,7 @@ export function createFleet(deps: FleetDeps): Fleet {
         unreadable,
         accounts,
         enrichment: enrichmentOf(merged),
-        payload: { ...snap, projects: merged.projects, overview: merged.overview, quota: { accounts, picks } },
+        payload: { ...snap, projects: merged.projects, overview: merged.overview, quota: { accounts } },
       }
     },
   }

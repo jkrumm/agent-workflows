@@ -37,21 +37,20 @@ not Requesty.
 - **No agent, no call.** An empty fleet is a run with an empty `agents` list and no model call.
 - **The factory is the source.** `fleet/factory.ts` runs `factory read overview` and `factory read sessions --live` in parallel (10 s cap each, `FACTORY_TOKEN` and
   `FACTORY_URL` passed to the child, nothing else of the host's environment) and parses them with local, non-strict zod
-  schemas of the fields agw reads (/v1 only ever adds fields). Sessions are grouped by their herdr space, else their
-  repo path; the read API has no git facts (`git` is null) and no hc word. `fleet/derive.ts` maps it onto the overview's shapes, the shapes `agw agents` answers:
-  - `repos[]` with at least one session become `projects[]` (name, `cwd` = `space`, git null); a repo with none is not listed
-    (an overview is of agents). `unplaced[]` become one `unplaced` project with no directory (the view gives them none).
+  schemas of the fields agw reads (/v1 only ever adds fields). Sessions are grouped by their repo, else their
+  herdr space; the read API has no git facts (`git` is null) and no hc word. `fleet/derive.ts` maps it onto the overview's shapes, the shapes `agw agents` answers:
+  - `repos[]` with at least one session become `projects[]` (name and `cwd` = the repo, or the space id without one; git null); a repo with none is
+    not listed (an overview is of agents). `unplaced[]` become one `unplaced` project with no directory (the view gives them none).
   - A session is an `AGENT` (`source: factory`, `id` = session id, `paneId` = terminal, `title` without its leading
     symbols, `account`, `lastReply` = the digest's headline, `lastPrompt` null, `startedAt` = `since`, `waitingFor` =
-    `wait`, `herdrStatus`, `plan` and `wave` null: the read API carries none of them).
+    `wait`, `workspaceId` = the herdr space id, `herdrStatus`, `plan` and `wave` null: the read API carries none of them).
   - State: the factory states `waiting`, `blocked`, `walled` and `stuck`, except a `waiting` on `workers` or a `deploy`, which waits on machines
-    and reads as idle, done or stale. `working`, `starting` is `working`; the rest of the idle family is `idle`, `done`
-    (unreachable without hc's word), or `stale` when the last activity is older than the threshold (`AGW_AGENT_STALE_HOURS`). A state the
+    and reads as idle or stale. `working`, `starting` is `working`; the rest of the idle family is `idle`, or `stale` when the
+    last activity is older than the threshold (`AGW_AGENT_STALE_HOURS`); `done` never occurs without hc's word. A state the
     factory adds that agw does not know is `unknown` for that one session (the parse takes `state` as a string), never a
     failure of the fleet.
   - `humanQueue` is the asks of kind `human` (`id`, `at` as `askedAt`, `text` as `question`, `cmd` null), newest first.
     `warnings` are a failed read (the read API has no `errors`).
-  - The read API has no git facts, so every project's `git` is null.
 - **A factory that is down is a warning, never a 500.** A non-zero exit, a timeout, a missing binary, output that is not
   JSON or the wrong shape (`sessions` is required: `{}` is not an empty session list; one of the two reads failing fails the whole read): `agw agents` answers no projects, one
   warning naming the cause (the exit code and stderr's first line; exit 3 is a missing `FACTORY_TOKEN`) and the quota.
@@ -60,9 +59,7 @@ not Requesty.
   `classify` step with the cause, so no verdict is reconciled against nothing.
 - **Dropped sessions are counted.** A session whose id cleaning would change, and one whose id was already seen, are
   skipped; each kind is one warning with its count.
-- **No dispatch lane.** Dispatch retired with agent-gateway (owner, 2026-10-29). `summary.dispatch` is gone from the wire too (it is gone). The `agent-gateway:review` and `agent-gateway:dispatch`
-  quota lanes left the pick list for the same reason (only gateway workers used them).
-
+- **No dispatch lane.** Dispatch retired with agent-gateway (owner, 2026-10-29). `summary.dispatch` is gone from the wire too (it is gone).
 ## Hardening
 
 - **The child gets the review helpers' allowlist.** `factory` runs on `helperEnv` (`PATH`, `HOME`, `TMPDIR`, `LANG`,

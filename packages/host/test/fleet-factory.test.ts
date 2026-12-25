@@ -28,12 +28,10 @@ function session(overrides: Partial<FactorySession> = {}): FactorySession {
   return {
     id: 'sess-1',
     state: 'working',
-    hc: 'working',
     wait: null,
     account: 'iu',
     terminal: 't7',
-    plan: null,
-    wave: null,
+    space: null,
     title: 'some task',
     headline: null,
     since: iso(2 * HOUR_MS),
@@ -43,15 +41,10 @@ function session(overrides: Partial<FactorySession> = {}): FactorySession {
 }
 
 function fleet(overrides: Partial<FactoryFleet> = {}): FactoryFleet {
-  return { asks: [], repos: [], unplaced: [], errors: [], ...overrides }
+  return { asks: [], repos: [], unplaced: [], ...overrides }
 }
 
-const repo = (name: string, sessions: FactorySession[], git: FactoryFleet['repos'][number]['git'] = null) => ({
-  name,
-  space: `/work/${name}`,
-  git,
-  sessions,
-})
+const repo = (name: string, sessions: FactorySession[]) => ({ name, sessions })
 
 const map = (f: FactoryFleet, staleAfterHours = 24) => mapFleet(f, { now: NOW, staleAfterHours })
 
@@ -68,36 +61,24 @@ describe('agent state from the factory session', () => {
     ['starting', 'working'],
     ['idle', 'idle'],
   ] as const)('state %s is %s', (state, expected) => {
-    expect(derive({ state, hc: null })).toBe(expected)
+    expect(derive({ state })).toBe(expected)
   })
 
   test('a state the factory adds is unknown: that one row degrades, never the fleet', () => {
-    expect(derive({ state: 'hibernating', hc: null })).toBe('unknown')
-    expect(derive({ state: 'hibernating', hc: 'blocked' })).toBe('needs_you') // hc's own word still counts
-  })
-
-  test('hc done is done; hc blocked needs the owner even when the factory says idle', () => {
-    expect(derive({ state: 'idle', hc: 'done' })).toBe('done')
-    expect(derive({ state: 'idle', hc: 'blocked' })).toBe('needs_you')
+    expect(derive({ state: 'hibernating' })).toBe('unknown')
   })
 
   test('a wait on workers or a deploy is the machines, not the owner', () => {
-    expect(derive({ state: 'waiting', hc: 'done', wait: 'workers' })).toBe('done')
-    expect(derive({ state: 'waiting', hc: 'idle', wait: 'deploy' })).toBe('idle')
-    expect(derive({ state: 'waiting', hc: 'idle', wait: 'owner' })).toBe('needs_you')
+    expect(derive({ state: 'waiting', wait: 'workers' })).toBe('idle')
+    expect(derive({ state: 'waiting', wait: 'deploy' })).toBe('idle')
+    expect(derive({ state: 'waiting', wait: 'owner' })).toBe('needs_you')
   })
 
-  test('hc blocked wins over a managed wait: a terminal stuck on a permission prompt needs the owner', () => {
-    expect(derive({ state: 'waiting', hc: 'blocked', wait: 'workers' })).toBe('needs_you')
-    expect(derive({ state: 'waiting', hc: 'blocked', wait: 'deploy' })).toBe('needs_you')
-  })
-
-  test('idle and done go stale past the threshold; working never does', () => {
-    expect(derive({ state: 'idle', hc: 'idle' }, 25 * HOUR_MS)).toBe('stale')
-    expect(derive({ state: 'idle', hc: 'done' }, 25 * HOUR_MS)).toBe('stale')
-    expect(derive({ state: 'idle', hc: 'idle' }, 24 * HOUR_MS)).toBe('idle') // the boundary is exclusive
-    expect(derive({ state: 'working', hc: 'working' }, 48 * HOUR_MS)).toBe('working')
-    expect(derive({ state: 'blocked', hc: 'blocked' }, 48 * HOUR_MS)).toBe('needs_you')
+  test('idle goes stale past the threshold; working never does', () => {
+    expect(derive({ state: 'idle' }, 25 * HOUR_MS)).toBe('stale')
+    expect(derive({ state: 'idle' }, 24 * HOUR_MS)).toBe('idle') // the boundary is exclusive
+    expect(derive({ state: 'working' }, 48 * HOUR_MS)).toBe('working')
+    expect(derive({ state: 'blocked' }, 48 * HOUR_MS)).toBe('needs_you')
   })
 
   test('no activity time is never stale', () => {
@@ -107,27 +88,25 @@ describe('agent state from the factory session', () => {
   })
 
   test('the threshold is the caller’s: 48 h keeps a day-old idle session idle', () => {
-    const f = fleet({ repos: [repo('p', [session({ state: 'idle', hc: 'idle', lastActivityAt: iso(30 * HOUR_MS) })])] })
+    const f = fleet({ repos: [repo('p', [session({ state: 'idle', lastActivityAt: iso(30 * HOUR_MS) })])] })
     expect(map(f, 24).projects[0]?.agents[0]?.state).toBe('stale')
     expect(map(f, 48).projects[0]?.agents[0]?.state).toBe('idle')
   })
 })
 
 describe('mapFleet', () => {
-  test('a session becomes an agent: id, terminal, title, account, headline, times, plan', () => {
+  test('a session becomes an agent: id, terminal, space, title, account, headline, times', () => {
     const f = fleet({
       repos: [
         repo('alpha', [
           session({
             id: 'abc',
             terminal: 'mini/t3',
+            space: 'sp7df4d6ba',
             title: '✳ Fix the thing',
             headline: 'Tests pass, waiting for review',
-            plan: '/work/alpha/docs/waves/PLAN.md',
-            wave: 2,
             wait: 'owner',
             state: 'waiting',
-            hc: 'blocked',
           }),
         ]),
       ],
@@ -137,10 +116,10 @@ describe('mapFleet', () => {
       source: 'factory',
       sessionId: 'abc',
       paneId: 'mini/t3',
-      workspaceId: null,
+      workspaceId: 'sp7df4d6ba',
       title: 'Fix the thing',
       state: 'needs_you',
-      herdrStatus: 'blocked',
+      herdrStatus: null,
       claudeStatus: null,
       waitingFor: 'owner',
       lastPrompt: null,
@@ -148,37 +127,19 @@ describe('mapFleet', () => {
       lastActivityAt: NOW - 60_000,
       account: 'iu',
       startedAt: NOW - 2 * HOUR_MS,
-      plan: '/work/alpha/docs/waves/PLAN.md',
-      wave: 2,
+      plan: null,
+      wave: null,
     })
   })
 
-  test('the generic banner title and an unknown hc word are nulled', () => {
-    const a = map(fleet({ repos: [repo('p', [session({ title: '✳ Claude Code', hc: 'weird' })])] })).projects[0]
-      ?.agents[0]
+  test('the generic banner title is nulled', () => {
+    const a = map(fleet({ repos: [repo('p', [session({ title: '✳ Claude Code' })])] })).projects[0]?.agents[0]
     expect(a?.title).toBeNull()
-    expect(a?.herdrStatus).toBe('unknown')
-    const b = map(fleet({ repos: [repo('p', [session({ hc: null })])] })).projects[0]?.agents[0]
-    expect(b?.herdrStatus).toBeNull()
   })
 
-  test('a repo is a project with its git; ahead and behind are 0; a repo with no session is not listed', () => {
-    const commit = { sha: 'a1b2c3d', subject: 'feat: x', at: '2026-11-02T10:00:00.000Z' }
-    const snap = map(
-      fleet({
-        repos: [
-          repo('alpha', [session()], { branch: 'master', dirty: true, lastCommit: commit }),
-          repo('quiet', []),
-          repo('detached', [session({ id: 'd1' })], { branch: null, dirty: true, lastCommit: commit }),
-        ],
-      }),
-    )
-    expect(snap.projects.map((p) => p.name).toSorted()).toEqual(['alpha', 'detached'])
-    expect(snap.projects.find((p) => p.name === 'alpha')).toMatchObject({
-      cwd: '/work/alpha',
-      git: { branch: 'master', dirty: true, ahead: 0, behind: 0, lastCommit: commit },
-    })
-    expect(snap.projects.find((p) => p.name === 'detached')?.git).toBeNull() // no branch, no git status to report
+  test('a repo is a project named after it; a repo with no session is not listed', () => {
+    const snap = map(fleet({ repos: [repo('alpha', [session()]), repo('quiet', [])] }))
+    expect(snap.projects).toEqual([expect.objectContaining({ name: 'alpha', cwd: 'alpha', git: null })])
   })
 
   test('unplaced sessions form an "unplaced" project with no directory', () => {
@@ -198,13 +159,10 @@ describe('mapFleet', () => {
     const snap = map(
       fleet({
         repos: [
-          repo('b-idle', [session({ id: 'i', state: 'idle', hc: 'idle' })]),
+          repo('b-idle', [session({ id: 'i', state: 'idle' })]),
           repo('a-work', [session({ id: 'w' })]),
-          repo('c-mixed', [
-            session({ id: 'm-idle', state: 'idle', hc: 'idle' }),
-            session({ id: 'm-block', state: 'blocked', hc: 'blocked' }),
-          ]),
-          repo('d-old', [session({ id: 'o', state: 'idle', hc: 'done', lastActivityAt: iso(40 * HOUR_MS) })]),
+          repo('c-mixed', [session({ id: 'm-idle', state: 'idle' }), session({ id: 'm-block', state: 'blocked' })]),
+          repo('d-old', [session({ id: 'o', state: 'idle', lastActivityAt: iso(40 * HOUR_MS) })]),
         ],
       }),
     )
@@ -265,14 +223,8 @@ describe('mapFleet', () => {
     ])
   })
 
-  test('the factory’s errors are warnings; text from outside loses its control bytes', () => {
-    const snap = map(
-      fleet({
-        errors: ['git: repo x did not answer'],
-        repos: [repo('p', [session({ headline: 'line\x1b[2Jone', title: 'ti\ntle' })])],
-      }),
-    )
-    expect(snap.warnings).toEqual(['git: repo x did not answer'])
+  test('text from outside loses its control bytes', () => {
+    const snap = map(fleet({ repos: [repo('p', [session({ headline: 'line\x1b[2Jone', title: 'ti\ntle' })])] }))
     expect(snap.projects[0]?.agents[0]).toMatchObject({ lastReply: 'line[2Jone', title: 'ti tle' })
   })
 })
@@ -310,8 +262,8 @@ const card = (over: Record<string, unknown> = {}) => ({
   state: 'working',
   wait: null,
   account: 'iu',
-  terminal: { id: 't7', name: 'w', space: '/work/alpha', tab: null, workspace: null },
-  repo: '/work/alpha',
+  terminal: { id: 't7', name: 'w', space: 'sp7df4d6ba', tab: null, workspace: null },
+  repo: 'alpha',
   since: '2026-11-03T10:00:00.000Z',
   lastActivityAt: '2026-11-03T11:59:00.000Z',
   futureField: 1,
@@ -360,18 +312,14 @@ describe('readFactoryFleet', () => {
         repos: [
           {
             name: 'alpha',
-            space: '/work/alpha',
-            git: null,
             sessions: [
               {
                 id: 'sess-1',
                 state: 'working',
-                hc: null,
                 wait: null,
                 account: 'iu',
                 terminal: 't7',
-                plan: null,
-                wave: null,
+                space: 'sp7df4d6ba',
                 title: 'some task',
                 headline: 'doing it',
                 since: '2026-11-03T10:00:00.000Z',
@@ -381,35 +329,29 @@ describe('readFactoryFleet', () => {
           },
         ],
         unplaced: [],
-        errors: [],
       },
     })
   })
 
-  test('a worktree session falls under its repo’s space; sessions of one space share a project', async () => {
+  test('a card with a real space id is named after its repo; sessions of one repo share a project', async () => {
+    const terminal = (id: string, space: string) => ({ id, name: null, space, tab: null, workspace: null })
     const read = await readWith(
       answers([
         card({ id: 'a' }),
-        card({
-          id: 'b',
-          repo: '/work/alpha/.claude/worktrees/x-1',
-          terminal: { id: 't8', name: null, space: '/work/alpha', tab: null, workspace: null },
-        }),
-        card({ id: 'c', repo: '/work/beta', terminal: null }),
+        card({ id: 'b', terminal: terminal('t8', 'sp-alpha-lab-e36f1a2b') }),
+        card({ id: 'c', repo: 'beta', terminal: null }),
+        card({ id: 'd', repo: null, terminal: terminal('t9', 'sp9c01aa42') }),
       ]),
     )
-    expect(read.ok).toBe(true)
-    const repos = read.ok ? read.fleet.repos : []
-    expect(repos.map((r) => [r.name, r.space, r.sessions.map((s) => s.id)])).toEqual([
-      ['alpha', '/work/alpha', ['a', 'b']],
-      ['beta', '/work/beta', ['c']],
+    if (!read.ok) throw new Error(read.warning)
+    expect(read.fleet.repos.map((r) => [r.name, r.sessions.map((s) => s.id)])).toEqual([
+      ['alpha', ['a', 'b']],
+      ['beta', ['c']],
+      ['sp9c01aa42', ['d']],
     ])
-  })
-
-  test('a session with neither repo nor space is unplaced', async () => {
-    const read = await readWith(answers([card({ id: 'u', repo: null, terminal: null })]))
-    expect(read.ok && read.fleet.repos).toEqual([])
-    expect(read.ok && read.fleet.unplaced.map((s) => s.id)).toEqual(['u'])
+    expect(map(read.fleet).projects.flatMap((p) => p.agents.map((a) => a.workspaceId))).toContain(
+      'sp-alpha-lab-e36f1a2b',
+    )
   })
 
   test('the asks and the human queue become asks; nothing else of them is kept', async () => {
@@ -571,10 +513,7 @@ describe('fleetConfig', () => {
 
 const quota = () =>
   createQuota({
-    cli: async (args) =>
-      args[0] === 'usage'
-        ? { stdout: JSON.stringify({ accounts: [{ id: 'iu', five_hour: 5, seven_day: 6, age_s: 1 }] }), exitCode: 0 }
-        : { stdout: '# picked=iu reason=home stale=false\n', exitCode: 0 },
+    cli: async () => ({ stdout: JSON.stringify({ accounts: [{ id: 'iu', five_hour: 5, seven_day: 6, age_s: 1 }] }) }),
   })
 
 function setupFleet(reads: FactoryRead[]) {
@@ -646,20 +585,12 @@ describe('createFleet over the factory', () => {
 
 describe('the payload', () => {
   test('a mapped fleet parses as OVERVIEW_PAYLOAD', async () => {
-    const commit = { sha: 'a1b2c3d', subject: 'feat: x', at: '2026-11-02T10:00:00.000Z' }
     const s = setupFleet([
       ok(
         fleet({
           asks: [{ id: 'hc:1', kind: 'human', text: 'sign it', at: '2026-11-03T00:00:00.000Z' }],
-          repos: [
-            repo('alpha', [session({ headline: 'on it' }), session({ id: 's2', state: 'blocked', hc: 'blocked' })], {
-              branch: 'master',
-              dirty: false,
-              lastCommit: commit,
-            }),
-          ],
+          repos: [repo('alpha', [session({ headline: 'on it' }), session({ id: 's2', state: 'blocked' })])],
           unplaced: [session({ id: 'u1' })],
-          errors: ['one source failed'],
         }),
       ),
     ])
@@ -667,6 +598,5 @@ describe('the payload', () => {
     expect(OVERVIEW_PAYLOAD.safeParse(payload).success).toBe(true)
     expect(payload.projects.map((p) => p.name)).toEqual(['alpha', 'unplaced'])
     expect(payload.humanQueue).toHaveLength(1)
-    expect(payload.warnings).toEqual(['one source failed'])
   })
 })
