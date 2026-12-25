@@ -1,0 +1,26 @@
+title: "German text with a clock time stays German, and a Sunday line says Sonntag"
+kind: bug
+prio: 35
+paths:
+  - packages/audio/src/speech/core.ts
+  - packages/capabilities/src/capabilities/web-read.ts
+  - packages/capabilities/README.md
+facts:
+  why: |-
+    Regressions of 00b899e47 and 34b95f2c2 (row sw-agw-podcast-text) on the lane without a preparing model; a second reader ran the old and the new code. 3 is from 3376b486b (row sw-agw-web-read).
+    1. "Treffen um 14:00 am Bahnhof." and "Meeting um 14:00 am Mo, 28.12." are read as English since "am" after a digit counts as English unless a full weekday name or a digit follows. The text is then spoken in English and its units and months are rewritten in English.
+    2. "So, 14.30 Uhr" and "So, 16–30 °C" keep "So" while the other six weekdays are written out.
+    3. The help and the README say a page of 80,000 characters or more is returned as read. The size is taken after the cut to --max-chars, 60,000 by default, so at the defaults such a page is still condensed. Re-check each line before acting.
+  what: |-
+    packages/audio/src/speech/core.ts:29-44 (EN_AM), 340 and 390 (SUNDAY_CUE); packages/capabilities/src/capabilities/web-read.ts:17, 58 and 119-126, packages/capabilities/README.md:198.
+  change: |-
+    1. After a digit "am" counts as English only when no capitalised word and no digit follows; that replaces the list of weekdays. The pattern then needs the flags gu, not gi.
+    2. SUNDAY_CUE also takes a dotted time with "Uhr", alone or as a range, and a number or a range followed by "Grad". At that point ranges and °C are already rewritten.
+    3. Text only: the sizes count the text after the --max-chars cut, and --max-chars 80000 or more returns a longer page as read.
+  acceptance: |-
+    - New tests, red before: the two sentences of point 1 and "Meeting um 14:00 am Montagabend." are German; "See me at 3 am." and "I am done." stay English; the two lines of point 2 say Sonntag; "So, 5 Minuten" and "So 5.9 Liter" do not.
+    - make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. The branch of point 3 stays: it was a recorded decision.
+  not: |-
+    The lane with a preparing model.
