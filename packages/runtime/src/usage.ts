@@ -18,7 +18,8 @@ function addInto(target: ModelUsage, usage: Usage) {
   if (usage.failed) (target.failed ??= []).push(usage.failed)
 }
 
-const hasReports = (usage: StepUsage) =>
+/** Whether any report stands behind these totals. */
+export const hasReports = (usage: StepUsage) =>
   usage.unpricedCalls > 0 ||
   usage.toolCalls > 0 ||
   Object.keys(usage.byModel).length > 0 ||
@@ -41,6 +42,16 @@ export class UsageTotals {
   private reports = 0
   private byModel: Record<string, ModelUsage> = {}
   private routes = new Set<string>()
+
+  /** `booked` is what a step stopped by a shutdown had written: its resumed execution starts from it. */
+  constructor(booked?: StepUsage | null) {
+    if (!booked) return
+    const { byModel, route, ...total } = structuredClone(booked)
+    this.total = total
+    this.byModel = byModel
+    if (route) this.routes.add(route)
+    this.reports = 1
+  }
 
   add(usage: Usage) {
     this.reports++

@@ -508,6 +508,26 @@ describe('settle and close', () => {
   })
 })
 
+describe('a grant that ends under a call', () => {
+  test('the cut-off call answers no_grant; a call that failed on its own carries no code', async () => {
+    let started = () => {}
+    const running = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    capability = async (id, _input, { signal }) => {
+      if (id === 'cap.broken') throw new Error('broken')
+      started()
+      return new Promise<Json>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+    }
+    const close = gate.open({ runId: 'a', stepId: 's', tools: { slow: 'cap.slow', broken: 'cap.broken' } })
+    expect((await post('broken', 'a:s')).body).toEqual({ ok: false, error: 'broken' })
+    const call = post('slow', 'a:s')
+    await running
+    await close()
+    expect((await call).body).toEqual({ ok: false, error: 'the tool grant ended', code: 'no_grant' })
+  })
+})
+
 describe('agent safety is structural', () => {
   const specs: Record<string, { mutating: boolean }> = {
     'cap.read': { mutating: false },

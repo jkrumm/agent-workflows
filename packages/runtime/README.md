@@ -192,6 +192,9 @@ defineWorkflow({ id: 'research.report', scorer: draftScorer, async run(ctx, inpu
   cancel request, which any process may make.
 - **Infra vs workflow errors:** a journal or lease failure leaves the run `running` and retries it with backoff;
   only step-body errors mark `failed`.
+- **Spend across a shutdown:** a step a shutdown ends writes what it had booked (`addUsage`) on its row, still
+  `running`, and the resumed execution starts from it. An open agent session's spend is not in it: the re-attach
+  reports the whole session. A crash or kill loses what the step had booked in memory.
 - **Poison runs:** `runs.drives` counts a start and every takeover of a run whose holder died without releasing its
   lease (a crash or a kill), in the claim statement itself, so the cap survives restarts: past `maxDrives` the run
   fails as `crash_loop` instead of taking every new process down with it. `runs.lease_held` is set when a process takes

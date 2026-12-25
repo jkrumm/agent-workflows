@@ -7,6 +7,7 @@
 // Copied from agents/research/plugins/agw-tools.ts: only `id` and `TOOLS` differ (packages/host/README.md §Tool gate).
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { Schema, SchemaTransformation } from 'effect'
 
@@ -15,18 +16,54 @@ const GATE_FILE = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..',
 
 type Ctx = { sessionID: string; signal?: AbortSignal }
 
+type Answer = {
+  status: number
+  body: { ok: boolean; result?: unknown; error?: string; code?: string }
+}
+
+// A deploy of the host takes the gate and its grants away under a running agent: the call is asked again, with growing
+// pauses, until the next host has taken the run. Any other refusal goes to the model at once.
+const AWAY_MS = 90_000
+const FIRST_PAUSE_MS = 500
+const MAX_PAUSE_MS = 10_000
+
+async function ask(tool: string, args: Record<string, unknown>, ctx: Ctx): Promise<Answer> {
+  const gate = JSON.parse(readFileSync(GATE_FILE, 'utf8')) as { url: string; key: string }
+  const response = await fetch(`${gate.url}/tool/${tool}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${gate.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionID: ctx.sessionID, args }),
+    ...(ctx.signal ? { signal: ctx.signal } : {}),
+  })
+  return { status: response.status, body: (await response.json()) as Answer['body'] }
+}
+
+async function askUntilBack(tool: string, args: Record<string, unknown>, ctx: Ctx): Promise<Answer> {
+  let until: number | undefined
+  for (let pause = FIRST_PAUSE_MS; ; pause = Math.min(pause * 2, MAX_PAUSE_MS)) {
+    let answer: Answer | undefined
+    let unreachable: unknown
+    try {
+      answer = await ask(tool, args, ctx)
+      if (answer.body.code !== 'no_grant') return answer
+    } catch (error) {
+      unreachable = error
+    }
+    until ??= Date.now() + AWAY_MS
+    if (ctx.signal?.aborted || Date.now() + pause > until) {
+      if (answer) return answer
+      throw unreachable
+    }
+    // Rejects only when the signal ends the pause; the next try then fails on the same signal and returns.
+    await sleep(pause, undefined, ctx.signal ? { signal: ctx.signal } : {}).catch(() => {})
+  }
+}
+
 async function forward(tool: string, args: Record<string, unknown>, ctx: Ctx) {
   let content: string
   try {
-    const gate = JSON.parse(readFileSync(GATE_FILE, 'utf8')) as { url: string; key: string }
-    const response = await fetch(`${gate.url}/tool/${tool}`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${gate.key}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ sessionID: ctx.sessionID, args }),
-      ...(ctx.signal ? { signal: ctx.signal } : {}),
-    })
-    const body = (await response.json()) as { ok: boolean; result?: unknown; error?: string }
-    content = body.ok ? JSON.stringify(body.result) : `ERROR: ${body.error ?? `HTTP ${response.status}`}`
+    const { status, body } = await askUntilBack(tool, args, ctx)
+    content = body.ok ? JSON.stringify(body.result) : `ERROR: ${body.error ?? `HTTP ${status}`}`
   } catch (error) {
     content = `ERROR: the tool gate is unreachable (${error instanceof Error ? error.message : String(error)})`
   }
