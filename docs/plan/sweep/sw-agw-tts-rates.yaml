@@ -6,15 +6,16 @@ gates:
 paths:
   - packages/routes/src/table/audio.ts
   - packages/audio/src/usage.test.ts
+  - packages/audio/src/speech/gemini.test.ts
 facts:
   why: |-
     The two Gemini speech routes carry introductory rates that end on 2026-12-31. From then on every usage row of a podcast or a spoken reply is booked at half its price.
   what: |-
-    packages/routes/src/table/audio.ts:14-35 and packages/audio/src/usage.test.ts:14-19.
+    packages/routes/src/table/audio.ts:14-35, packages/audio/src/usage.test.ts:14-19 and packages/audio/src/speech/gemini.test.ts:161,407.
   change: |-
     Read the current list price of gemini-3.8-flash-lite-tts and gemini-3.8-flash-tts on the vendor's page first. The code's own note and a reader expect, per million tokens, input 1 and output 12 for flash-lite, input 1 and output 18 for flash. Set what the page says, with the date it was read.
   acceptance: |-
-    The pinned sum in usage.test.ts follows the new rates. The ship names the page and the date read. make check-fast passes.
+    The pinned sums in usage.test.ts:16 and gemini.test.ts:161 (flash) and :407 (flash-lite input), and any other expected Gemini cost, follow the new rates. The ship names the page and the date read. make check-fast passes.
   decided: |-
     The sweep's: old rows are not priced again.
     Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s055}.json.

@@ -8,19 +8,20 @@ paths:
   - packages/audio/src/workflows/podcast/lint.test.ts
   - packages/audio/src/workflows/podcast/script.ts
   - packages/audio/src/workflows/podcast/script.test.ts
+  - packages/audio/src/workflows/podcast/room.ts
   - packages/audio/src/workflows/podcast/research.ts
   - packages/audio/src/workflows/podcast/research.test.ts
 facts:
   why: |-
     Spoken text is wrong in plain cases: 2026-12-24 is read as "2026 bis 12 bis 24", "so, 5 Minuten" as "Sonntag, 5 Minuten", and "I am done." counts as German.
   what: |-
-    packages/audio/src/speech/core.ts; workflows/podcast/lint.ts, script.ts and research.ts; their tests.
+    packages/audio/src/speech/core.ts; workflows/podcast/lint.ts, room.ts and research.ts; their tests (writeSegment's are in script.test.ts).
   change: |-
-    1. core.ts:352-364: a chain of digits with a second hyphen is no range; the weekday and month rules need a real date beside them, and "im Aug.", "Aug. 2026" and "Mo, 14 Uhr" still expand.
+    1. core.ts:352-364: a chain of digits with a second hyphen is no range; "Abbr." is a month only with a number beside it or after im, seit, ab, bis, Anfang, Mitte, Ende (English: in, since, until, early, mid, late): "im Aug.", "Aug. 2026" and "27. Aug." expand, "Frag Jan." stays. A weekday needs a capital and after the comma a date ("27.", "28 Aug") or a time ("14 Uhr", "14:00"): "Mo, 14 Uhr" expands, "so, 5 Minuten" and "So, 5 Minuten" stay.
     2. core.ts:24,36: "I am" and a number before am no longer count as German. Do not delete the marker: "Meeting am Montag." must stay German.
     3. lint.ts:167: the acronym pattern knows letters, not ASCII: ÖPNV is not cut to PNV.
-    4. script.ts:443: a single-shot segment with no valid turn is an error in writeSegment's parser, which asks once more. The revise path keeps null.
-    5. research.ts:273,288: use script.ts's extractJsonObject instead of the own copy, which breaks on a code fence inside a string.
+    4. room.ts:189, the single-shot parse callback of writeSegment: throw when sanitizeTurns(parseSegmentTurns(raw)) is empty, so callAndParse asks once more. parseSegmentTurns (script.ts) and the revise callback at room.ts:299 stay as they are: the revise path keeps null.
+    5. research.ts:273,288: use script.ts's extractJsonObject instead of the own copy, which breaks on a code fence inside a string. Its error reads "expected a JSON object": update the two /no JSON object/ assertions in research.test.ts.
   acceptance: |-
     One test per example above; the existing weekday, month, range and German look-alike tests pass unchanged. make check-fast passes.
   decided: |-
