@@ -1,5 +1,9 @@
 import { z } from 'zod'
 
+import { decodeEntities as decode } from '../web/text.ts'
+
+export { decode }
+
 // The amazon.de parsers: pure functions from the HTML string of a page to typed data. No network, no model, no clock.
 // Every selector was read off a real page (`fixtures/shop/`, provenance in `docs/shop.md`); a field the page does not
 // carry is `null`, never a guess. The page is untrusted text: nothing here executes or follows what it says.
@@ -58,32 +62,6 @@ export type Item = z.infer<typeof itemSchema>
 export type BlockKind = 'rate-limited' | 'bot-protection' | 'login-required' | 'forbidden'
 
 // ---- text helpers ---------------------------------------------------------------------------------------------
-
-const ENTITIES: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  nbsp: ' ',
-  euro: '€',
-  shy: '',
-  ndash: '–',
-  mdash: '—',
-  hellip: '…',
-}
-
-export function decode(text: string): string {
-  return text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,8});/gi, (whole, body: string) => {
-    if (body[0] === '#') {
-      const code =
-        body[1]?.toLowerCase() === 'x' ? Number.parseInt(body.slice(2), 16) : Number.parseInt(body.slice(1), 10)
-      if (!Number.isInteger(code) || code <= 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return whole
-      return String.fromCodePoint(code)
-    }
-    return ENTITIES[body.toLowerCase()] ?? whole
-  })
-}
 
 /** The readable text of an HTML fragment: scripts and styles dropped, tags removed, entities decoded, whitespace collapsed. */
 export function textOf(fragment: string): string {

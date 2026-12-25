@@ -9,6 +9,7 @@ const ENTITIES = new Map(
     quot: '"',
     apos: "'",
     nbsp: ' ',
+    shy: '',
     ndash: '–',
     mdash: '—',
     hellip: '…',
@@ -78,7 +79,7 @@ const KEPT = [' ', '\t', '\n']
 const HELD = ['\uE004', '\uE005', '\uE006']
 const RESERVED = /[\uE002-\uE006]/g
 
-function decodeEntities(text: string): string {
+export function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,8});/gi, (whole, body: string) => {
     if (body[0] === '#') {
       const code =
