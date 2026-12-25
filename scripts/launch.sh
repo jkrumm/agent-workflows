@@ -2,9 +2,9 @@
 # agent-workflows process launcher: the ProgramArguments of every platform process's LaunchAgent,
 # `launch.sh [host|audio]` (default host: com.jkrumm.agent-workflows-host; audio: com.jkrumm.agent-workflows-audio).
 # Never point launchd at a Homebrew binary directly (macOS BTM silently disallows it); this wrapper is the indirection,
-# and it fails closed (exit 78) per process unless every ref in .env.tpl resolves. Runs from a release
-# (~/.agent-workflows/releases/<sha>, the one the plist names), never the dev checkout. No secret is ever printed: the
-# export is only counted, refs are named, values never.
+# and it fails closed per process: secrets-run starts nothing unless every ref in .env.tpl resolves. Runs from a release
+# (~/.agent-workflows/releases/<sha>, the one the plist names), never the dev checkout. No secret is ever printed: refs
+# are named, values never.
 
 set -u
 
@@ -24,17 +24,6 @@ export AGW_LAUNCH_ENTRY AGW_LAUNCH_PROCESS
 
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
-# `timeout` is a Homebrew coreutils binary (macOS ships none); a missing one must not read as an unrelated error.
-TIMEOUT_BIN=""
-if command -v timeout >/dev/null 2>&1; then
-  TIMEOUT_BIN="timeout"
-elif command -v gtimeout >/dev/null 2>&1; then
-  TIMEOUT_BIN="gtimeout"
-else
-  print -u2 "agent-workflows-host: neither 'timeout' nor 'gtimeout' on PATH (brew install coreutils)"
-  exit 78
-fi
-
 SECRETS_RUN="$HOME/.local/bin/secrets-run"
 TPL="$DIR/.env.tpl"
 
@@ -42,27 +31,15 @@ TPL="$DIR/.env.tpl"
 [[ -f "$TPL" ]]         || { print -u2 "agent-workflows-host: $TPL missing"; exit 78; }
 command -v bun >/dev/null 2>&1 || { print -u2 "agent-workflows-host: bun not on PATH"; exit 78; }
 
-# Every ref must resolve BEFORE the hand-off: an unresolved ref would otherwise reach the process as nothing at all.
-RENDERED=$("$TIMEOUT_BIN" 20 "$SECRETS_RUN" export --env-file="$TPL" 2>/dev/null | /usr/bin/grep -c '^export ')
-WANT=$(/usr/bin/grep -hoE '^[A-Za-z_][A-Za-z0-9_]*=' "$TPL" | /usr/bin/sort -u | /usr/bin/wc -l | /usr/bin/tr -d ' ')
-if [[ -z "$RENDERED" || "$RENDERED" -lt "$WANT" ]]; then
-  print -u2 "agent-workflows-host: only ${RENDERED:-0}/$WANT refs of .env.tpl resolved; refusing to start."
-  # Name the refs that do not resolve (the ref, never a value). Failure path only: one read per ref.
-  /usr/bin/grep -hoE '^[A-Za-z_][A-Za-z0-9_]*=op://[^[:space:]]+' "$TPL" | while IFS='=' read -r key ref; do
-    "$TIMEOUT_BIN" 20 "$SECRETS_RUN" read "$ref" >/dev/null 2>&1 || print -u2 "  unresolved: $key ($ref)"
-  done
-  print -u2 "  Seed the missing refs (add to dotfiles-private/headless.refs, then \`make secrets-seed\` on the MacBook) and retry."
-  exit 78
-fi
-
-# A ref can resolve to an empty value; that is as unusable as a missing one. Checked inside the child, where the
-# values exist: the key is named, the value never printed. Keys come from the template, so `eval` sees only names.
+# secrets-run starts nothing and names the refs when one is missing (exit 1). A ref can still resolve to an empty value,
+# which is as unusable as a missing one. Checked inside the child, where the values exist: the key is named, the value
+# never printed. Keys come from the template, so `eval` sees only names.
 KEYS=( ${(f)"$(/usr/bin/grep -hoE '^[A-Za-z_][A-Za-z0-9_]*=' "$TPL" | /usr/bin/tr -d =)"} )
 
 # secrets-run resolves whole-value refs only, so the composite values are built after it, inside its child. The
 # password is percent-encoded (the usage database URL the same way: role usage, database
-# shared). USAGE_PG_PASSWORD is a required deploy secret like every other ref in .env.tpl: unresolved or empty, this script
-# exits 78 and the process never starts, so the usage outbox is never "off" on a deployed host (seed the ref before the
+# shared). USAGE_PG_PASSWORD is a required deploy secret like every other ref in .env.tpl: unresolved (exit 1, from
+# secrets-run) or empty (exit 78), the process never starts, so the usage outbox is never "off" on a deployed host (seed the ref before the
 # deploy that needs it). The raw AGW_PG_PASSWORD and USAGE_PG_PASSWORD are dropped before the host starts. The span and log
 # exporter's endpoint is the host agent's loopback receiver, which takes no key (dotfiles docs/host-agent.md): no ClickStack
 # ingest key reaches this process. The OpenCode server's env allow-list forwards no OTEL_EXPORTER_OTLP_* variable

@@ -252,7 +252,7 @@ call; only the `usage.records` projection is filtered.
   column stays, unwritten and unread (no migration), so a rollback to a release that stamps it still works. It is never
   in `raw`.
 - **A required deploy secret.** `scripts/launch.sh` builds `USAGE_PG_URL` from the `USAGE_PG_PASSWORD` ref in `.env.tpl`
-  and exits 78 when it does not resolve, like every other ref there: a deployed host never runs without the outbox. Seed
+  and does not start when it does not resolve (exit 1, from `secrets-run`) or is empty (exit 78), like every other ref there: a deployed host never runs without the outbox. Seed
   the ref (`dotfiles-private/headless.refs`, `make secrets-seed`) before the deploy that needs it; it is seeded on the
   mini. Only an embedder that builds the platform itself with no `USAGE_PG_URL` and no transport runs with the outbox off
   (one warning at start; the steps wait in the journal).

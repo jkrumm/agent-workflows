@@ -341,7 +341,7 @@ export function pgUsageTransport(options: {
 
 /**
  * `USAGE_PG_URL`; null when unset (an embedder without a usage database: the outbox is then off and steps wait in the
- * journal). A deployed host never reaches that: `scripts/launch.sh` exits 78 without the `USAGE_PG_PASSWORD` ref.
+ * journal). A deployed host never reaches that: `scripts/launch.sh` does not start without the `USAGE_PG_PASSWORD` ref.
  */
 export function usageTransportFromEnv(
   logger: Logger,
