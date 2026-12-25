@@ -45,7 +45,7 @@ share it. Thread: `sha256(repo \0 key)[:12]`, key `--thread` (or the 12-hex id o
 
 ## The job dir
 
-`<stateDir>/review-jobs/<jobId>/`: `prompt.txt` (the prompt line prepare prints as `prompt`; `promptFile` is its path), `job.json` (pointers; `files.agentsMd` is in the worktree), `diff.patch`
+`<stateDir>/review-jobs/<jobId>/`: `prompt.txt` (the prompt line prepare prints as `prompt`; `promptFile` is its path), `job.json` (pointers; `files.agentsMd` is in the worktree, and `files.nestedAgentsMd` lists there the `AGENTS.md` of every directory above a changed path, the root one excluded; `packages` lists at most 20 `{name, version, dir}` for the packages the changed source files import or a changed `package.json` adds: the version is what `bun.lock` at the head names, and `dir` comes from the Bun store (`node_modules/.bun`) of the caller's checkout or the main one, never from the checkout's `node_modules` links, whose workspace entries point at live code, the future of the change; a name locked in several versions stands there once for each, and no lock or no store gives an empty list; `deps.ts`), `diff.patch`
 (`diff -M diffBase..head`), `stat.txt` (`--numstat --no-renames`, without the files the range deletes whole: those are in `deleted.txt`, same format, so a diff that mostly deletes leaves `stat.txt` small enough to read in one piece), `intent.md` (`--context`, the scope line, the commits
 of base..head unless a snapshot), `history.txt` (15 commits on the touched paths before base), `prior.json` (≤ 20 ledger
 findings of this thread on the touched paths, newest first, with the disposition as `state`; another thread's findings are never in it), `REVIEW.md`
