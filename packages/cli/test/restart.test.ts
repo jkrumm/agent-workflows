@@ -58,7 +58,13 @@ async function freePort(): Promise<number> {
   }
 }
 
-function agw(home: string, url: string, args: string[], env: Record<string, string> = {}) {
+function agw(
+  home: string,
+  url: string,
+  args: string[],
+  env: Record<string, string> = {},
+  onStderr?: (soFar: string) => void,
+) {
   const proc = Bun.spawn(['bun', BIN, ...args], {
     env: {
       PATH: process.env.PATH ?? '',
@@ -73,12 +79,17 @@ function agw(home: string, url: string, args: string[], env: Record<string, stri
     stdout: 'pipe',
     stderr: 'pipe',
   })
+  const readStderr = async () => {
+    const decoder = new TextDecoder()
+    let text = ''
+    for await (const chunk of proc.stderr) {
+      text += decoder.decode(chunk, { stream: true })
+      onStderr?.(text)
+    }
+    return text
+  }
   return (async () => {
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ])
+    const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), readStderr(), proc.exited])
     return { stdout, stderr, code }
   })()
 }
@@ -107,14 +118,20 @@ describe('the restart bound', () => {
   })
 })
 
-describe('a host that is down for 20 s', () => {
+describe('a host that is down when a call starts', () => {
   test('a ping and a workflow start started while it is down both finish with exit 0 and a clean stdout', async () => {
     const home = sandbox({ deploying: true })
     const port = await freePort()
     const url = `http://127.0.0.1:${port}`
-    const ping = agw(home, url, ['smoke', 'ping'])
-    const echo = agw(home, url, ['fixture', 'echo', 'hello'])
-    await Bun.sleep(20_000)
+    const pingWaits = Promise.withResolvers<void>()
+    const echoWaits = Promise.withResolvers<void>()
+    const onNotice = (resolve: () => void) => (stderr: string) => {
+      if (stderr.includes('waiting\n')) resolve()
+    }
+    const ping = agw(home, url, ['smoke', 'ping'], {}, onNotice(pingWaits.resolve))
+    const echo = agw(home, url, ['fixture', 'echo', 'hello'], {}, onNotice(echoWaits.resolve))
+    // The host comes up once both calls say they wait; a call that ends without saying so fails the asserts below.
+    await Promise.race([Promise.all([pingWaits.promise, echoWaits.promise]), ping, echo])
     const host = await startFakeHost({ port, workflows: [SMOKE_PING, ...FIXTURE_WORKFLOWS] })
     try {
       const [pinged, echoed] = await Promise.all([ping, echo])

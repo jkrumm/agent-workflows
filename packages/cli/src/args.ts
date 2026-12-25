@@ -76,7 +76,10 @@ function parseBoolean(label: string, raw: string): boolean {
 /** The host is another process: a `cwd` it receives must not depend on the caller's working directory. */
 const pathAware = (field: Field, raw: string) => (field.name === 'cwd' && raw !== '' ? resolve(raw) : raw)
 
-/** A string list takes a JSON array, `@file` (its JSON), or a plain value split on commas: `--context-runs a,b`. */
+/**
+ * A string list takes a JSON array, `@file` (its JSON), or a plain value split on commas: `--context-runs a,b`. The flag
+ * may be repeated (`--images a --images b`).
+ */
 function stringList(raw: string, label: string): unknown {
   try {
     const parsed: unknown = JSON.parse(raw)
@@ -348,7 +351,11 @@ export function parseArgs(command: Command, tokens: string[]): Parsed {
       continue
     }
     if (!field) throw unknown(token)
-    parsed.values[field.name] = coerce(field, isBoolean(field) && inline === undefined ? 'true' : value())
+    const coerced = coerce(field, isBoolean(field) && inline === undefined ? 'true' : value())
+    const earlier = parsed.values[field.name]
+    // A repeated list flag adds to the earlier values; every other flag keeps the last one.
+    parsed.values[field.name] =
+      isStringList(field.schema) && earlier !== undefined ? [earlier, coerced].flat() : coerced
   }
   if (parsed.globals.help) return parsed
 
