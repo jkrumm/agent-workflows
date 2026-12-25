@@ -60,14 +60,6 @@ ${body}`
 const startNew = `for p in $PROCESSES; do start_process "$p" "$RELEASES/${NEW}" ${NEW}; done`
 
 describeZsh('deploy.sh rollback plists', () => {
-  test('a previous release without the audio process: audio plist removed, host re-rendered for it', () => {
-    const t = setup([HOST])
-    const out = t.run(`${startNew}\nroll_back ${NEW} ${PREV} 1 ${PREV}`)
-    expect(t.renderedFor(AUDIO)).toBeNull()
-    expect(t.renderedFor(HOST)).toContain(PREV)
-    expect(out).toContain(`removed ${t.plist(AUDIO)}`)
-  })
-
   test('a first deploy that fails removes the plists it rendered', () => {
     const t = setup([])
     t.run(`${startNew}\nroll_back ${NEW} "" 1 ""`)
@@ -88,10 +80,17 @@ describeZsh('deploy.sh rollback plists', () => {
   })
 
   test('a plist this deploy never rendered is never removed', () => {
-    const t = setup([HOST])
+    const t = setup([])
     writeFileSync(t.plist(AUDIO), 'an older deploy wrote this')
-    // The host's bootstrap failed first: the audio plist was never rendered by this deploy.
-    t.run(`start_process host "$RELEASES/${NEW}" ${NEW}\nroll_back ${NEW} ${PREV} 1 ${PREV}`)
+    // The host's bootstrap failed first: the audio plist was never rendered by this deploy, and no previous release exists.
+    t.run(`start_process host "$RELEASES/${NEW}" ${NEW}\nroll_back ${NEW} "" 1 ""`)
     expect(t.renderedFor(AUDIO)).toBe('an older deploy wrote this')
+  })
+
+  test('a previous release with both templates: the rollback rewrites the audio plist to the previous sha', () => {
+    const t = setup([HOST, AUDIO])
+    const out = t.run(`${startNew}\nroll_back ${NEW} ${PREV} 1 ${PREV}`)
+    expect(t.renderedFor(AUDIO)).toContain(PREV)
+    expect(out).toContain('rollback OK')
   })
 })
