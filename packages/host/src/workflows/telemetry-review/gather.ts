@@ -89,7 +89,7 @@ export type GitPort = (request: {
   since: string
   until: string
 }) => Promise<{ ok: true; output: string } | { ok: false; error: string }>
-export const GIT_LOG_FORMAT = '%x1e%h%x1f%aI%x1f%s'
+export const GIT_LOG_FORMAT = '%x1e%h%x1f%cI%x1f%s'
 
 // ---- the bundle --------------------------------------------------------------------------------------------------------
 

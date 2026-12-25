@@ -89,9 +89,16 @@ async function run(options: {
   host?: FakeAgentHost
   input: Record<string, unknown>
   logger?: { warn: (message: string, meta?: Record<string, unknown>) => void }
+  /** What the host appends to the task message (the learned facts). */
+  facts?: string
 }) {
   const workflow = checkWorkflow(options.exec, options.logger)
-  const rt = testRuntime({ schema: db.schema, workflows: [workflow], host: options.host })
+  const rt = testRuntime({
+    schema: db.schema,
+    workflows: [workflow],
+    host: options.host,
+    agentPrompt: async ({ prompt }) => prompt + (options.facts ?? ''),
+  })
   await rt.open()
   try {
     const { runId } = await rt.start(workflow, options.input, { purpose: 'build' })
@@ -548,10 +555,12 @@ describe('agent path', () => {
     const cwd = repo(false)
     let n = 0
     const host = new FakeAgentHost(async () => ({ output: ++n === 1 ? 'Looks fine to me' : GREEN }))
-    const { runId, result } = await run({ exec: fakeExec(() => undefined).exec, host, input: { cwd } })
+    const facts = '\n\n<learned_facts/>'
+    const { runId, result } = await run({ exec: fakeExec(() => undefined).exec, host, input: { cwd }, facts })
     expect(result.output).toEqual(GREEN)
     const [first, second] = [host.sessions.get('ses_1'), host.sessions.get('ses_2')]
-    expect(second?.spec.prompt).toBe(first?.spec.prompt + SUBMIT_RESULT_RETRY)
+    expect(first?.spec.prompt).toEndWith(facts)
+    expect(second?.spec.prompt).toBe(first?.spec.prompt + SUBMIT_RESULT_RETRY) // behind the learned facts
     expect(SUBMIT_RESULT_RETRY).not.toContain('again') // the retry is a new session: running the steps again is expected
     expect((await sql.steps(runId)).map((s) => [s.step_id, s.status])).toEqual([
       ['plan', 'done'],

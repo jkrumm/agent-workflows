@@ -1,5 +1,5 @@
 import { tempDir } from '@agent-workflows/testing/tmp'
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createCapabilities, createRegistry } from '@agent-workflows/capabilities'
@@ -269,6 +269,31 @@ describe('brain workflow on a fake host', () => {
     // Both attempts fail: the run fails with the second attempt's error, after exactly two sessions.
     expect(result.status).toBe('failed')
     expect(host.sessions.size).toBe(2)
+  })
+
+  test('a cancel during the agent step closes the grant at once, without waiting for calls in flight', async () => {
+    const settle = spyOn(gate, 'settle')
+    const working = Promise.withResolvers<FakeSession>()
+    const host = new FakeAgentHost(async (s) => {
+      expect((await callTool(s, 'brain_read', { note: ROUTING })).ok).toBe(true)
+      working.resolve(s)
+      await s.sleep(60_000)
+      return { output: answer([]) }
+    })
+    const rt = testRuntime({ schema: db.schema, workflows: [brain], host })
+    await rt.open()
+    try {
+      const { runId } = await rt.start(brain, { question: 'Cancelled midway?' }, { purpose: 'build' })
+      const session = await working.promise
+      await rt.cancel(runId)
+      expect((await rt.wait(runId)).status).toBe('cancelled')
+      expect((await sql.step(runId, 'tools'))?.status).toBe('cancelled')
+      expect(await callTool(session, 'brain_read', { note: ROUTING })).toMatchObject({ ok: false, code: 'no_grant' })
+      expect(settle).not.toHaveBeenCalled()
+    } finally {
+      settle.mockRestore()
+      await rt.close()
+    }
   })
 
   test('the input is strict', () => {

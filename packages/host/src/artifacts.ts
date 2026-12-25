@@ -1,4 +1,5 @@
 import { mkdirSync, readdirSync, rmdirSync, rmSync, statSync } from 'node:fs'
+import { rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DEFAULT_STATE_DIR } from '@agent-workflows/opencode-host'
 
@@ -48,6 +49,13 @@ export function artifactDir(workflow: string, runId: string, options: ArtifactOp
     sweep(RETENTION_MS, { root, now })
   }
   return dir
+}
+
+/** Writes one artifact through `<path>.tmp` and a rename, so it is whole or absent; a failed write can leave the temp file. */
+export async function writeArtifact(path: string, bytes: Uint8Array | string): Promise<void> {
+  const temp = `${path}.tmp`
+  await Bun.write(temp, bytes)
+  await rename(temp, path)
 }
 
 export interface SweepResult {

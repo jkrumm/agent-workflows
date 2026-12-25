@@ -2,6 +2,7 @@ import { cleanUrl, parseJsonLoose } from '@agent-workflows/capabilities'
 import { type Ctx, defineWorkflow, type Json, type Logger, WorkflowError } from '@agent-workflows/runtime'
 import { z } from 'zod'
 import type { HostWorkflow } from '../../operations.ts'
+import { runGrantedAgent } from '../agent-steps.ts'
 import type { HostDeps } from '../index.ts'
 import { memoryToolLedger, type ToolLedger } from './ledger.ts'
 import { type EarlierResearch, JSON_ONLY_REASK, researchTask, TOOL_BUDGET } from './prompts.ts'
@@ -203,21 +204,6 @@ function parseDraft(text: string): Draft | null {
   return parsed.success && !isPlaceholderReport(parsed.data.report) ? parsed.data : null
 }
 
-/** `done`, or the signal's reason once it aborts; the listener goes with it, and none is added when already aborted. */
-async function untilAborted(done: Promise<void>, signal: AbortSignal): Promise<void> {
-  signal.throwIfAborted()
-  let onAbort!: () => void
-  const aborted = new Promise<never>((_resolve, reject) => {
-    onAbort = () => reject(signal.reason)
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
-  try {
-    await Promise.race([done, aborted])
-  } finally {
-    signal.removeEventListener('abort', onAbort)
-  }
-}
-
 export function createResearchWorkflows(deps: HostDeps, options: ResearchOptions = {}): HostWorkflow[] {
   const ledger = options.ledger ?? deps.research?.ledger ?? memoryToolLedger()
   const grant = researchGrant(ledger, options.logger ?? deps.logger)
@@ -265,7 +251,6 @@ export function createResearchWorkflows(deps: HostDeps, options: ResearchOptions
   }
 
   async function runAgent(ctx: Ctx, input: z.output<typeof ResearchInput>): Promise<ResearchResult> {
-    const runId = ctx.runId
     const followed = input.followUp
       ? await loadEarlier((body) => ctx.step('followup', body), input.followUp)
       : undefined
@@ -273,39 +258,19 @@ export function createResearchWorkflows(deps: HostDeps, options: ResearchOptions
     const siblings: EarlierResearch[] = []
     for (const [i, id] of [...new Set(input.contextRuns ?? [])].entries())
       siblings.push(await loadEarlier((body) => (CONTEXT_STEP[i] as ContextStep)(ctx, body), id, 'use as context'))
-    const close = toolGate.open({ runId, stepId: 'research', ...grant, budget: TOOL_BUDGET[input.depth] })
-    let agentEnded!: () => void
-    const ended = new Promise<void>((resolve) => {
-      agentEnded = resolve
+    const prompt = researchTask({
+      query: input.query,
+      depth: input.depth,
+      ...(input.context ? { context: input.context } : {}),
+      ...(followed ? { earlier: followed } : {}),
+      ...(siblings.length ? { siblings } : {}),
     })
-    // The one teardown, from wherever the run leaves first: the agent has ended, so its calls in flight are served
-    // (bounded; not on a cancel) and the grant closes, a late call refused. Idempotent: later callers await the same.
-    let teardown: Promise<void> | undefined
-    const endAgent = (drain = !ctx.signal.aborted) => {
-      agentEnded()
-      teardown ??= (drain ? toolGate.settle(runId, 'research') : Promise.resolve()).then(close)
-      return teardown
-    }
-    let toolsBound!: () => void
-    const bound = new Promise<void>((resolve) => {
-      toolsBound = resolve
-    })
-    // The grant is closed on every path out, the early ones included (the tools step failing before it binds).
-    try {
-      // The tools step lives as long as the agent's turns: every gate call books its usage here as it is reported, so
-      // a cancelled or failed run keeps its spend (the step records its usage whatever its end). Its output is the
-      // evidence from the ledger, read once the agent has ended and every call in flight is served.
-      const tools = ctx.step('tools', async ({ addUsage, signal, attribution, arm }) => {
-        const unbind = toolGate.bindUsage(runId, 'research', addUsage, attribution, arm)
-        toolsBound()
-        try {
-          await untilAborted(ended, signal)
-        } finally {
-          // The grant ends before the step does: a late call is refused, and every booked usage is on this step.
-          await endAgent(!signal.aborted)
-          unbind()
-        }
-        const entries = await ledger.read(runId, 'research')
+    const { draft, failure, recorded } = await runGrantedAgent(ctx, {
+      toolGate,
+      grant: { stepId: 'research', ...grant, budget: TOOL_BUDGET[input.depth] },
+      tools: (body) => ctx.step('tools', body),
+      evidence: async () => {
+        const entries = await ledger.read(ctx.runId, 'research')
         const ev = evidence(entries)
         return {
           retrieved: [...ev.retrieved],
@@ -315,54 +280,31 @@ export function createResearchWorkflows(deps: HostDeps, options: ResearchOptions
           calls: entries.length,
           blocked: ev.blocked,
         } satisfies Evidence
-      })
-      tools.catch(() => {}) // awaited below; a rejection before that is not unhandled
-      // A replayed tools step never runs its body: the step itself resolves.
-      await Promise.race([bound, tools.then(() => {})])
-
-      let draft: Draft | null = null
-      let failure: unknown = null
-      try {
-        const prompt = researchTask({
-          query: input.query,
-          depth: input.depth,
-          ...(input.context ? { context: input.context } : {}),
-          ...(followed ? { earlier: followed } : {}),
-          ...(siblings.length ? { siblings } : {}),
-        })
-        const text = await ctx.agent('research', {
+      },
+      agent: () =>
+        ctx.agent('research', {
           agent: AGENT,
           prompt,
           output: z.string(),
           options: { output: 'text' },
           retry: { attempts: AGENT_ATTEMPTS, backoffMs: options.agentBackoffMs ?? 1_000 },
-        })
-        draft = parseDraft(text)
-        // One re-ask in the same session (concept §4: one re-ask, then invalid_output).
-        if (!draft)
-          draft = parseDraft(await ctx.continue('research:reask', 'research', JSON_ONLY_REASK, { output: z.string() }))
-      } catch (error) {
-        failure = error
-      } finally {
-        await endAgent()
-      }
-      const recorded = await tools
-      const ev = Evidence.parse(recorded)
-      // A failed agent that had already read pages hands those over (the spend is on the run either way); a cancel,
-      // or a failure with nothing collected, is still the run's failure.
-      if (failure && (ctx.signal.aborted || ev.calls === 0)) throw failure
-      if (failure) return degrade(ev, failure, input.query)
-      if (!draft) throw new WorkflowError('invalid_output', 'the research agent did not answer with the report JSON')
-      return assemble(
-        draft,
-        ev,
-        followed || siblings.length
-          ? [...(followed?.retrieved ?? []), ...siblings.flatMap((s) => s.retrieved)]
-          : undefined,
-      )
-    } finally {
-      await endAgent()
-    }
+        }),
+      reask: () => ctx.continue('research:reask', 'research', JSON_ONLY_REASK, { output: z.string() }),
+      parse: parseDraft,
+    })
+    const ev = Evidence.parse(recorded)
+    // A failed agent that had already read pages hands those over (the spend is on the run either way); a cancel,
+    // or a failure with nothing collected, is still the run's failure.
+    if (failure && (ctx.signal.aborted || ev.calls === 0)) throw failure
+    if (failure) return degrade(ev, failure, input.query)
+    if (!draft) throw new WorkflowError('invalid_output', 'the research agent did not answer with the report JSON')
+    return assemble(
+      draft,
+      ev,
+      followed || siblings.length
+        ? [...(followed?.retrieved ?? []), ...siblings.flatMap((s) => s.retrieved)]
+        : undefined,
+    )
   }
 
   const research = defineWorkflow({

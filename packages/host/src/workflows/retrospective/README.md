@@ -76,8 +76,8 @@ runs it after storing its own facts (`tidy-learnings`), so the rule needs no oth
 before the session is opened or prompted (not on a re-attach to a prompted session). The host appends the agent's active facts
 (the 25 most recently *activated*, in activation order, so a late activation of an old fact is not lost) as a fenced
 `<learned_facts>` block after the task and before the step's `tail` (a retry directive such as "answer with JSON only",
-which `AgentSpec.tail` keeps last; the retrospective uses it, `check` and `review` still append theirs to the prompt and could
-adopt it); with no active facts the message is unchanged. A
+which `AgentSpec.tail` keeps last; every caller of `retryInvalid`, the one retry of an invalid answer in
+`workflows/agent-steps.ts`, sends it that way); with no active facts the message is unchanged. A
 lookup failure is logged and the plain task is sent. `withLearningsFingerprint` wraps the fingerprint source: an agent with
 active facts gets a `learnings/active` pseudo-file holding the digest of its set, so activate and retire change the fingerprint
 of every workflow that runs the agent, and an agent without facts keeps the fingerprint it has today. The fingerprint is read at

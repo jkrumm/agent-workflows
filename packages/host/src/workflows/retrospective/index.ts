@@ -1,6 +1,7 @@
-import { type Ctx, defineWorkflow, type Json, StepFailed, WorkflowError } from '@agent-workflows/runtime'
+import { type Ctx, defineWorkflow, type Json, WorkflowError } from '@agent-workflows/runtime'
 import type { LearningsStore } from '../../learnings/index.ts'
 import type { HostWorkflow } from '../../operations.ts'
+import { retryInvalid } from '../agent-steps.ts'
 import { requireEvalPurpose } from '../eval-fixture.ts'
 import type { TrackedPaths } from './tracked.ts'
 import { checkAnalysis } from './normalize.ts'
@@ -33,18 +34,13 @@ export interface RetrospectiveDeps {
   now?: () => Date
 }
 
-const isInvalidOutput = (error: unknown) => error instanceof StepFailed && error.stepKind === 'invalid_output'
-
 /** One agent step and one retry with a JSON-only directive, like `check`; two invalid answers fail the run. */
 async function analyze(ctx: Ctx, prompt: string): Promise<RetroAnalysis> {
   const spec = { agent: RETRO_AGENT, output: RETRO_ANALYSIS, options: { output: 'json' } }
-  try {
-    return await ctx.agent('analyze', { ...spec, prompt })
-  } catch (error) {
-    if (!isInvalidOutput(error)) throw error
-  }
-  // `tail`: learned facts are inserted before the directive, which stays the last thing the agent reads.
-  return ctx.agent('analyze-retry', { ...spec, prompt, tail: SUBMIT_RESULT_RETRY })
+  return retryInvalid(
+    () => ctx.agent('analyze', { ...spec, prompt }),
+    () => ctx.agent('analyze-retry', { ...spec, prompt, tail: SUBMIT_RESULT_RETRY }),
+  )
 }
 
 /**

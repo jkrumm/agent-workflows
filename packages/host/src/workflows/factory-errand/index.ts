@@ -10,15 +10,16 @@ import {
   factoryErrandWordsAnswer,
   guardErrand,
 } from '@agent-workflows/capabilities'
-import { type Ctx, defineWorkflow, StepFailed } from '@agent-workflows/runtime'
+import { type Ctx, defineWorkflow } from '@agent-workflows/runtime'
 import type { HostWorkflow } from '../../operations.ts'
 import { type ToolGate, underFreeGrant } from '../../tool-gate/index.ts'
+import { retryInvalid } from '../agent-steps.ts'
 import { factoryErrandScorer } from './scorer.ts'
 import { FactoryErrandInput, FactoryErrandOutput } from './schema.ts'
 import { type ErrandReadPorts, errandReads } from './tools.ts'
 
 const FACTORY_ERRAND_WORKFLOW_ID = 'factory-errand'
-const FACTORY_ERRAND_VERSION = '2026-12-25.1'
+const FACTORY_ERRAND_VERSION = '2026-12-25.2'
 const ERRAND_AGENT = 'factory-errand'
 
 export type ErrandDeps = {
@@ -34,8 +35,6 @@ function answerOf({ want }: Request) {
   if (want === 'words') return factoryErrandWordsAnswer
   return want === 'verdict' ? factoryErrandCardedAnswer : factoryErrandAnswer
 }
-
-const isInvalidOutput = (error: unknown) => error instanceof StepFailed && error.stepKind === 'invalid_output'
 
 /** The agent's answer, with one retry in a new session on an answer of the wrong shape; two invalid ones fail the run. */
 async function screen(
@@ -57,12 +56,10 @@ async function screen(
     const local = errandReads(request.errand, ownerHome, deps.reads)
     return underFreeGrant(deps.toolGate, { runId: ctx.runId, stepId, tools: {}, local }, agent)
   }
-  try {
-    return await granted('look', () => ctx.agent('look', { ...spec, prompt }))
-  } catch (error) {
-    if (!isInvalidOutput(error)) throw error
-  }
-  return granted('look-retry', () => ctx.agent('look-retry', { ...spec, prompt: prompt + ERRAND_SUBMIT_RETRY }))
+  return retryInvalid(
+    () => granted('look', () => ctx.agent('look', { ...spec, prompt })),
+    () => granted('look-retry', () => ctx.agent('look-retry', { ...spec, prompt, tail: ERRAND_SUBMIT_RETRY })),
+  )
 }
 
 /**

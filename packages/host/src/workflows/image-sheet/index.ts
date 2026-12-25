@@ -1,8 +1,7 @@
 import { mkdirSync } from 'node:fs'
-import { rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { defineWorkflow, WorkflowError } from '@agent-workflows/runtime'
-import { type ArtifactOptions, artifactDir } from '../../artifacts.ts'
+import { type ArtifactOptions, artifactDir, writeArtifact } from '../../artifacts.ts'
 import type { HostWorkflow } from '../../operations.ts'
 import { readImageSource } from '../image-source.ts'
 import { decodeForSheet, type Ground, renderCell, renderSheet } from './render.ts'
@@ -11,13 +10,6 @@ import { ImageSheetInput, type ImageSheetInputValue, ImageSheetOutput, type Imag
 const IMAGE_SHEET_VERSION = '2026-11-20.1'
 
 type Listed = ImageSheetOutputValue['sheets'][number]
-
-/** One file through a temp file and a rename, so it is whole or absent. */
-async function writeFile(path: string, bytes: Uint8Array): Promise<void> {
-  const temp = `${path}.tmp`
-  await Bun.write(temp, bytes)
-  await rename(temp, path)
-}
 
 const grounds = (ground: ImageSheetInputValue['ground']): Ground[] => (ground === 'both' ? ['dark', 'light'] : [ground])
 
@@ -54,7 +46,7 @@ async function renderAll(input: ImageSheetInputValue, dir: string): Promise<Rend
     )
     const sheet = await renderSheet({ cells: tiles, cols: input.cols, ground })
     const name = `sheet-${ground}.png`
-    await writeFile(join(dir, name), sheet.bytes)
+    await writeArtifact(join(dir, name), sheet.bytes)
     sheets.push({
       name,
       path: join(dir, name),
@@ -67,7 +59,7 @@ async function renderAll(input: ImageSheetInputValue, dir: string): Promise<Rend
     if (!input.cells) continue
     for (const [i, tile] of tiles.entries()) {
       const cellName = `cell-${padded(i + 1)}-${ground}.png`
-      await writeFile(join(dir, cellName), tile)
+      await writeArtifact(join(dir, cellName), tile)
       cells.push({
         name: cellName,
         path: join(dir, cellName),
