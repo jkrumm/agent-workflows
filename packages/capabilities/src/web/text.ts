@@ -1,21 +1,82 @@
 import { linkMarker, MAX_HREF_CHARS, renderLinks, stripMarkers, unmarked } from './links.ts'
 
-const ENTITIES: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  nbsp: ' ',
-  ndash: '–',
-  mdash: '—',
-  hellip: '…',
-  lrm: '\u200e',
-  rlm: '\u200f',
-  copy: '©',
-  laquo: '«',
-  raquo: '»',
-}
+/** Looked up as written first (`&Auml;` is not `&auml;`), then in lower case. */
+const ENTITIES = new Map(
+  Object.entries({
+    amp: '&',
+    lt: '<',
+    gt: '>',
+    quot: '"',
+    apos: "'",
+    nbsp: ' ',
+    ndash: '–',
+    mdash: '—',
+    hellip: '…',
+    lrm: '\u200e',
+    rlm: '\u200f',
+    copy: '©',
+    reg: '®',
+    trade: '™',
+    laquo: '«',
+    raquo: '»',
+    lsaquo: '‹',
+    rsaquo: '›',
+    lsquo: '‘',
+    rsquo: '’',
+    sbquo: '‚',
+    ldquo: '“',
+    rdquo: '”',
+    bdquo: '„',
+    bull: '•',
+    middot: '·',
+    times: '×',
+    divide: '÷',
+    minus: '−',
+    plusmn: '±',
+    deg: '°',
+    micro: 'µ',
+    sect: '§',
+    para: '¶',
+    le: '≤',
+    ge: '≥',
+    ne: '≠',
+    larr: '←',
+    rarr: '→',
+    harr: '↔',
+    euro: '€',
+    pound: '£',
+    yen: '¥',
+    cent: '¢',
+    auml: 'ä',
+    ouml: 'ö',
+    uuml: 'ü',
+    Auml: 'Ä',
+    Ouml: 'Ö',
+    Uuml: 'Ü',
+    szlig: 'ß',
+    agrave: 'à',
+    aacute: 'á',
+    acirc: 'â',
+    ccedil: 'ç',
+    egrave: 'è',
+    eacute: 'é',
+    Eacute: 'É',
+    ecirc: 'ê',
+    iacute: 'í',
+    ntilde: 'ñ',
+    oacute: 'ó',
+    ocirc: 'ô',
+    uacute: 'ú',
+  }),
+)
+
+/** Around the text of a `<pre>`: `tidy` keeps its whitespace. Private-use characters no page can write (`decodeEntities`, `RESERVED`). */
+const PRE_OPEN = '\uE002'
+const PRE_CLOSE = '\uE003'
+/** A space, tab and newline of `<pre>` text while the text around it is collapsed. */
+const KEPT = [' ', '\t', '\n']
+const HELD = ['\uE004', '\uE005', '\uE006']
+const RESERVED = /[\uE002-\uE006]/g
 
 function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,8});/gi, (whole, body: string) => {
@@ -24,12 +85,12 @@ function decodeEntities(text: string): string {
         body[1]?.toLowerCase() === 'x' ? Number.parseInt(body.slice(2), 16) : Number.parseInt(body.slice(1), 10)
       if (!Number.isInteger(code) || code <= 0 || code > 0x10ffff) return whole
       // A lone surrogate is not a character: a browser shows U+FFFD, and the text must stay valid UTF-16 for what reads it.
-      // Nor may a page write a link marker's own characters (`links.ts`) as an entity.
-      return (code >= 0xd800 && code <= 0xdfff) || code === 0xe000 || code === 0xe001
+      // Nor may a page write a link marker's own characters (`links.ts`) or a `<pre>` placeholder as an entity.
+      return (code >= 0xd800 && code <= 0xdfff) || (code >= 0xe000 && code <= 0xe006)
         ? '\ufffd'
         : String.fromCodePoint(code)
     }
-    return ENTITIES[body.toLowerCase()] ?? whole
+    return ENTITIES.get(body) ?? ENTITIES.get(body.toLowerCase()) ?? whole
   })
 }
 
@@ -47,13 +108,25 @@ const BLOCKS = new Set(
 const SCOPE_SHARE = 0.5
 const TITLE_CHARS = 300
 
+/** A `<pre>`'s text with its whitespace out of reach of the collapsing, without the blank lines around it. */
+function hold(code: string): string {
+  let held = code.replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd().replaceAll('\u00a0', ' ')
+  for (const [n, char] of KEPT.entries()) held = held.replaceAll(char, HELD[n]!)
+  return held
+}
+
+/** Entities decoded, runs of whitespace and blank lines collapsed, except inside a `<pre>`: that stays held until `release`. */
 const tidy = (text: string) =>
   decodeEntities(text)
+    .replace(/\uE002([^\uE002\uE003]*)\uE003?/g, (_whole, code: string) => hold(code))
+    .replaceAll(PRE_CLOSE, '')
     .split('\n')
     .map((line) => line.replace(/[ \t\u00a0]+/g, ' ').trim())
     .filter((line, n, lines) => line !== '' || (n > 0 && lines[n - 1] !== ''))
     .join('\n')
     .trim()
+
+const release = (text: string) => text.replace(/[\uE004-\uE006]/g, (held) => KEPT[HELD.indexOf(held)]!)
 
 /**
  * The page's title and readable text. The body is hostile input of up to a couple of megabytes, so it is tokenized by
@@ -62,7 +135,8 @@ const tidy = (text: string) =>
  *
  * `script`, `style`, `noscript`, `template`, `iframe`, `svg` and `title` are skipped with their content (one that never
  * closes swallows the rest, as in a browser). Block tags break a line; every other tag is ignored and its content kept,
- * `form`, `nav` and `button` included (ASP.NET wraps a whole page in one `<form>`). The `<main>` text stands for the
+ * `form`, `nav` and `button` included (ASP.NET wraps a whole page in one `<form>`). Inside `<pre>` the whitespace stays
+ * as written (code is broken without it). The `<main>` text stands for the
  * page when it is at least half of it, else `<article>`'s, else the whole page: a teaser `<article>` must not hide a
  * page. Text is untrusted page content and stays data. Rejects if the rewriter does; the caller treats that as a page
  * it cannot read.
@@ -83,11 +157,14 @@ export async function parseHtml(
   let inMain = 0
   let inArticle = 0
   let inTitle = 0
+  let inPre = 0
+  let atLineStart = false // of the text emitted last
   const hrefs: string[] = []
   const anchors: { wrote: boolean }[] = [] // the open links, innermost last
   let baseHref: string | undefined
 
   const emit = (text: string) => {
+    if (text !== '' && text !== PRE_OPEN && text !== PRE_CLOSE) atLineStart = text.endsWith('\n')
     all += text
     if (inMain > 0) main += text
     if (inArticle > 0) article += text
@@ -107,7 +184,15 @@ export async function parseHtml(
         if (raw) skip++
         if (name === 'main') inMain++
         if (name === 'article') inArticle++
-        if (block && skip === 0) emit('\n')
+        // Inside `<pre>` a block tag only ends the line it is on (a highlighter's one `<div>` per line), and `<br>` is one newline.
+        const breakLine = () => {
+          if (block && skip === 0 && (inPre === 0 || !atLineStart)) emit('\n')
+        }
+        const isBr = name === 'br'
+        if (isBr && inPre > 0 && skip === 0) emit('\n')
+        else breakLine()
+        const pre = name === 'pre' && skip === 0 && el.canHaveContent
+        if (pre && inPre++ === 0) emit(PRE_OPEN)
         if (name === 'base') baseHref ??= el.getAttribute('href') ?? undefined
         const href = pageUrl !== undefined && name === 'a' && skip === 0 ? el.getAttribute('href') : null
         const anchor = href !== null && el.canHaveContent ? { wrote: false } : undefined
@@ -121,7 +206,8 @@ export async function parseHtml(
           if (raw) skip--
           if (name === 'main') inMain--
           if (name === 'article') inArticle--
-          if (block && skip === 0) emit('\n')
+          if (pre && --inPre === 0) emit(PRE_CLOSE)
+          if (!(isBr && inPre > 0)) breakLine()
         }
         // `canHaveContent` is the parse (`<script/>` still opens a script; lol-html's `selfClosing` is only the spelling).
         if (el.canHaveContent) el.onEndTag(leave)
@@ -136,13 +222,14 @@ export async function parseHtml(
           // Innermost first, stopping at one already marked: those under it were marked with it, so unclosed links cost nothing.
           for (let n = anchors.length - 1; n >= 0 && !anchors[n]!.wrote; n--) anchors[n]!.wrote = true
         }
-        emit(unmarked(chunk.text))
+        const clean = unmarked(chunk.text).replace(RESERVED, '')
+        emit(clean)
       },
     })
 
   await rewriter.transform(new Response(html)).text()
 
-  const plain = (buffer: string) => tidy(stripMarkers(buffer))
+  const plain = (buffer: string) => release(tidy(stripMarkers(buffer)))
   const whole = plain(all)
   const scoped = [main, article]
     .map((buffer) => ({ buffer, text: plain(buffer) }))
@@ -159,7 +246,7 @@ export async function parseHtml(
   } catch {
     // An unreadable `<base>` leaves the page's own address.
   }
-  return { ...page, linked: renderLinks(tidy(scoped?.buffer ?? all), hrefs, base, pageUrl) }
+  return { ...page, linked: release(renderLinks(tidy(scoped?.buffer ?? all), hrefs, base, pageUrl)) }
 }
 
 /** `text` cut to at most `max` UTF-16 units without splitting a surrogate pair. */
