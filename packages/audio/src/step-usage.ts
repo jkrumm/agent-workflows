@@ -1,6 +1,13 @@
 import type { Usage } from '@agent-workflows/runtime'
 import type { CallEvent, Measure, UsagePort } from './usage.ts'
 
+/** A call that may be billed and left nothing to measure: unpriced, never free. */
+export const unmeasuredUsage = (): Usage => ({
+  tokens: { input: 0, output: 0, cacheRead: 0, reasoning: 0 },
+  cost: null,
+  costSource: 'unknown',
+})
+
 /** What of a call event becomes usage; the door's slice of the event satisfies it. */
 export type CallUsage = Pick<CallEvent, 'routeId' | 'model' | 'status' | 'costUsd' | 'costSource' | 'latencyMs'> &
   Pick<Measure, 'inputTokens' | 'outputTokens' | 'cachedTokens' | 'audioSeconds'> & { errorText?: string | null }
@@ -34,13 +41,16 @@ export function callUsage(event: CallUsage, { markFailed = true }: { markFailed?
 }
 
 /**
- * The audio scope's call events as a run step's usage: the journal records the cost (and projects it to Argo). Shared by
+ * The audio scope's call events, and each cut-off call as one unpriced report, as a run step's usage: the journal records the cost (and projects it to Argo). Shared by
  * every workflow that calls the lanes in-process (`podcast.produce`, `speech-roundtrip`, `audio.meeting`).
  */
 export function stepUsage(addUsage: (usage: Usage) => void): UsagePort {
   return {
     record(event) {
       if (event.kind === 'call') addUsage(callUsage(event))
+    },
+    cutOff() {
+      addUsage(unmeasuredUsage())
     },
   }
 }

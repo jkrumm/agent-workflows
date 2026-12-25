@@ -4,6 +4,7 @@ import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { audioRoutes } from '../src/routes.ts'
 import { type FakeGateway, geminiAudio, startFakeGateway } from '@agent-workflows/testing/gateway'
+import { halfBody } from './half-body.ts'
 import { fakeMedia, silentLog, testDeps } from './support.ts'
 import { createSpeechRoundtrip } from '../src/workflows/speech-roundtrip/index.ts'
 import speechRoundtripModule, { CASES_PATH } from '../src/workflows/speech-roundtrip/module.ts'
@@ -301,6 +302,41 @@ describe('speech-roundtrip workflow', () => {
       expect((await sql.step(runId, 'tts'))?.status).toBe('done')
       expect((await sql.step(runId, 'duration'))?.status).toBe('failed')
       expect(iu.requests.filter((r) => r.route === 'gemini')).toHaveLength(1)
+    } finally {
+      await runtime.close()
+      await sql.close()
+    }
+  })
+
+  test('a synth reply that broke off and was retried: the step records one unpriced call, never the retry alone', async () => {
+    const sql = inspector(db.schema)
+    const gateway = startFakeGateway({
+      gemini: () => geminiAudio(new Uint8Array(48_000)),
+      transcriptions: () => Response.json({ text: SENTENCE, usage: { prompt_audio_seconds: 2 } }),
+    })
+    iu = gateway
+    let synths = 0
+    const deps = testDeps(gateway, {
+      log: silentLog,
+      media: { ...fakeMedia, duration: async () => 4.5, compressForStt: async (bytes) => bytes.slice().buffer },
+      // The first synth reply is a 2xx whose body breaks off: injected at the port, a real server cannot send one.
+      fetch: async (url, init) =>
+        url.includes(':generateContent') && synths++ === 0 ? halfBody() : gateway.fetch(url, init),
+    })
+    const entry = createSpeechRoundtrip({ audio: deps, artifactRoot: root })
+    const runtime = testRuntime({ schema: db.schema, workflows: [entry.workflow] })
+    await runtime.open()
+    try {
+      const { runId } = await runtime.start(entry.workflow, { text: SENTENCE, language: 'en' }, { purpose: 'test' })
+      const end = await runtime.wait(runId, { pollMs: 20 })
+      expect(end.status).toBe('done')
+      expect(synths).toBe(2)
+      expect((await sql.step(runId, 'tts'))?.unpriced_calls).toBe(1)
+      expect((end.output as SpeechRoundtripOutputValue).tts).toMatchObject({
+        calls: 2,
+        unpricedCalls: 1,
+        costUsd: null,
+      })
     } finally {
       await runtime.close()
       await sql.close()

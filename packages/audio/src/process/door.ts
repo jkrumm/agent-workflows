@@ -25,7 +25,7 @@ import type { LiveUpstream } from '../live/upstream.ts'
 import type { LiveLimits } from '../live/wire.ts'
 import type { AudioRoute } from '../routes.ts'
 import { inStep } from '../run/index.ts'
-import { callUsage } from '../step-usage.ts'
+import { callUsage, unmeasuredUsage } from '../step-usage.ts'
 import type { CallerAuth } from './callers.ts'
 import { raceAbort } from './race-abort.ts'
 
@@ -308,12 +308,7 @@ export function createDoor(options: DoorOptions): Door {
               : null
           // Unknown with every recorded cost known (a call cut off or lost unrecorded): the record reports it once, so
           // the run reads unpriced and never known free.
-          if (costUsd === null && costs.every((c) => c !== null))
-            addUsage({
-              tokens: { input: 0, output: 0, cacheRead: 0, reasoning: 0 },
-              cost: null,
-              costSource: 'unknown',
-            })
+          if (costUsd === null && costs.every((c) => c !== null)) addUsage(unmeasuredUsage())
           // The status the caller got, else the summary's (a stream that failed after its 200 records a 500 there).
           const answered = sink.answered?.status ?? null
           const status = answered !== null && answered >= 400 ? answered : (summary?.status ?? answered)

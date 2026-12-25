@@ -57,6 +57,11 @@ export function tally(addUsage: (usage: Usage) => void) {
       }
       return port.record(event)
     },
+    cutOff() {
+      totals.calls++
+      totals.unpricedCalls++
+      return port.cutOff?.()
+    },
   }
   return { usage, totals }
 }

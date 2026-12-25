@@ -82,6 +82,11 @@ export type UsageEvent = CallEvent | RequestEvent
  */
 export interface UsagePort {
   record(event: UsageEvent): void | Promise<void>
+  /**
+   * A call that may be billed was cut off with nothing measured, so there is no event for it. A port whose totals come
+   * from the call events implements it; the door's does not: its run reads the request summary and adds its own report.
+   */
+  cutOff?(): void | Promise<void>
 }
 
 export interface Priced {

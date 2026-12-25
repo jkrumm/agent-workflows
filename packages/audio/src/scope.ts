@@ -217,11 +217,13 @@ export class AudioScope {
 
   /**
    * A call cut off before anything could be measured, answered or not: no event, but the summary counts it as
-   * unpriced, so the request's cost reads unknown, never free.
+   * unpriced, so the request's cost reads unknown, never free. A port without the summary in its totals hears it
+   * through `cutOff`.
    */
   cutOff(): void {
     this.meta.calls++
     this.meta.unpricedCalls++
+    this.report('cutoff', () => this.deps.usage.cutOff?.())
   }
 
   /** The request's one summary event: totals over its calls, quantity of the serving route. */
@@ -246,14 +248,19 @@ export class AudioScope {
   }
 
   private emit(event: UsageEvent): void {
+    this.report(event.kind, () => this.deps.usage.record(event))
+  }
+
+  /** One call into the usage port: its failure, thrown or rejected, is logged and never the request's. */
+  private report(kind: string, send: () => void | Promise<void>): void {
     const warn = (error: unknown) =>
       this.deps.log.warn('usage port failed', {
         requestId: this.requestId,
-        kind: event.kind,
+        kind,
         error: error instanceof Error ? error.message : String(error),
       })
     try {
-      const pending = this.deps.usage.record(event)
+      const pending = send()
       if (pending) pending.catch(warn)
     } catch (error) {
       warn(error)
