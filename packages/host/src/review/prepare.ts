@@ -7,6 +7,7 @@ import { homedir } from 'node:os'
 import { join, sep } from 'node:path'
 import { tail } from '../process.ts'
 import { removeClone, removeEscapingSymlinks, sweepStaleClones } from './clone.ts'
+import { cloneGroups } from './clones.ts'
 import { jobsRoot, type QuotaReading, type ReviewContext, type SweepFiles } from './context.ts'
 import { type Job, UNCOUNTED_REVIEWERS } from './ledger.ts'
 import { isAncestor, repoIdentity, type ResolvedScope, resolveRoot, resolveScope, threadId, tryGit } from './repo.ts'
@@ -285,7 +286,11 @@ async function writeJobDir(
     reviewMd: join(jobDir, 'REVIEW.md'),
     agentsMd: join(worktree, 'AGENTS.md'),
   }
-  writeFileSync(paths.diff, await git(gitDir, ['-c', 'core.quotePath=false', 'diff', '-M', range]))
+  const diff = await git(gitDir, ['-c', 'core.quotePath=false', 'diff', '-M', range])
+  writeFileSync(paths.diff, diff)
+  const clones = await cloneGroups(ctx, worktree, diff)
+  const clonesPath = join(jobDir, 'clones.txt')
+  if (clones !== null) writeFileSync(clonesPath, clones)
   // stat.txt is what the reviewer reads whole and echoes: whole-file deletions go to deleted.txt so a mostly-deleting diff fits.
   const skip = new Set(deleted)
   const numstat = await git(gitDir, ['diff', '--numstat', '--no-renames', range])
@@ -340,7 +345,7 @@ async function writeJobDir(
   const { tier, seat } = job.route
   writeFileSync(
     join(jobDir, 'job.json'),
-    `${JSON.stringify({ jobId, repo, thread, round: job.round, tier, seat, base, diffBase, head, worktree, files: paths }, null, 1)}\n`,
+    `${JSON.stringify({ jobId, repo, thread, round: job.round, tier, seat, base, diffBase, head, worktree, files: { ...paths, ...(clones === null ? {} : { clones: clonesPath }) } }, null, 1)}\n`,
   )
 }
 

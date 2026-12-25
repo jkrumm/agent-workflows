@@ -3,6 +3,7 @@
 import type { Annotate } from '../operations.ts'
 import { createExec } from '../process.ts'
 import { parseSince, SINCE_HINT } from '../since.ts'
+import { DUPES_DEFAULTS } from './clones.ts'
 import type { ReviewContext, QuotaReading, SweepFiles } from './context.ts'
 import { covered } from './covered.ts'
 import { findingRecord, type ReviewPool, reviewLedger } from './ledger.ts'
@@ -48,6 +49,8 @@ export interface ReviewServicePorts {
   /** The account's Max quota in percent; absent or null: the ceiling is `unknown`. Recorded on the job, never a hold. */
   quota?: (account: string) => Promise<QuotaReading | null>
   now?: () => Date
+  /** Replaces the pinned fallow or its time limit (tests). */
+  dupes?: ReviewContext['dupes']
   /** The process environment: helper allowlist, network vars for pr/branch fetches, `AGW_REVIEW_DEEP_CAP`. */
   env?: Record<string, string | undefined>
 }
@@ -84,6 +87,7 @@ export function createReviewService(ports: ReviewServicePorts): ReviewService {
     stateDir: ports.stateDir,
     sweepFiles: ports.sweepFiles,
     quota: ports.quota,
+    dupes: ports.dupes ?? DUPES_DEFAULTS,
     now,
     env,
   }

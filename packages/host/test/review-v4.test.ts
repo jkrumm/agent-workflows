@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { Pool } from 'pg'
 import { freshSchema, PG_URL, testRuntime } from '@agent-workflows/testing/pg'
 import { createHash } from 'node:crypto'
+import { DUPES_DEFAULTS } from '../src/review/clones.ts'
 import { createReviewService, type QuotaReading, ReviewError, type SweepFiles } from '../src/review/index.ts'
 import { reviewLedger } from '../src/review/ledger.ts'
 import { normalizeOrigin, patchId } from '../src/review/repo.ts'
@@ -99,6 +100,64 @@ describe('repo identity', () => {
     expect(normalizeOrigin('git@github.com:o/n.git')).toBe('github.com/o/n')
     expect(normalizeOrigin('ssh://git@example.com:22/o/n/')).toBe('example.com/o/n')
     expect(normalizeOrigin('/some/local/path')).toBeNull()
+  })
+})
+
+describe('clones.txt', () => {
+  const at = (file: string) => ({ file, start_line: 1, end_line: 9 })
+  const report = (...groups: string[][]) => JSON.stringify({ clone_groups: groups.map((g) => ({ instances: g.map(at) })) })
+
+  /** A stand-in for fallow: `body` is its script, run as the real bin is, with this Bun. */
+  const prepared = async (body: string, options: { config?: boolean; timeoutMs?: number } = {}) => {
+    const dir = realpathSync(tempDir('agw-rv4-dupes-'))
+    repos.push(dir)
+    const bin = join(dir, 'stub.js')
+    writeFileSync(bin, body)
+    const root = repo({ 'src/a.ts': lines(2), ...(options.config === false ? {} : { '.fallowrc.json': '{}\n' }) })
+    write(root, 'src/a.ts', lines(4))
+    const s = createReviewService({
+      pool,
+      schema: db.schema,
+      stateDir,
+      git: gitRunner,
+      dupes: { bin, timeoutMs: options.timeoutMs ?? 60_000 },
+    })
+    const out = await ready(s.prepare({ cwd: root }))
+    const file = join(out.jobDir, 'clones.txt')
+    const job = JSON.parse(readFileSync(join(out.jobDir, 'job.json'), 'utf8'))
+    expect(job.files.clones).toBe(existsSync(file) ? file : undefined)
+    return existsSync(file) ? readFileSync(file, 'utf8') : null
+  }
+
+  test('lists a group, at most ten, and drops the places that repeat by design', async () => {
+    const real = Array.from({ length: 11 }, (_, i) => [`src/a${i}.ts`, `src/b${i}.ts`])
+    const noise = [
+      ['src/one.ts', 'test/one.ts'],
+      ['src/two.ts', 'src/fixtures/two.ts', 'src/generated/two.ts', 'web/tokens.tokens.css'],
+    ]
+    const text = await prepared(`
+      const diff = await Bun.stdin.text()
+      if (diff.includes('+++ b/src/a.ts')) process.stdout.write(${JSON.stringify(report(...noise, ...real))})
+    `)
+    expect(text).toContain('src/a0.ts:1-9\nsrc/b0.ts:1-9')
+    expect(text).toContain('src/a9.ts')
+    expect(text).not.toContain('src/a10.ts')
+    expect(text).not.toContain('src/one.ts')
+    expect(text).not.toContain('src/two.ts')
+  })
+
+  test('no file without a group, a config, or a fallow that answers in time; prepare is ready all the same', async () => {
+    const listed = `process.stdout.write(${JSON.stringify(report(['src/a.ts', 'src/b.ts']))})`
+    expect(await prepared(listed)).toContain('src/b.ts:1-9')
+    expect(await prepared(listed, { config: false })).toBeNull()
+    expect(await prepared(`process.stdout.write(${JSON.stringify(report(['src/a.ts', 'test/a.ts']))})`)).toBeNull()
+    expect(await prepared(`${listed}; process.exit(2)`)).toBeNull()
+    expect(await prepared('process.stdout.write("not json")')).toBeNull()
+    expect(await prepared('setInterval(() => {}, 1000)', { timeoutMs: 200 })).toBeNull()
+  })
+
+  test('the default bin is the pinned dependency', () => {
+    expect(existsSync(DUPES_DEFAULTS.bin)).toBe(true)
   })
 })
 
