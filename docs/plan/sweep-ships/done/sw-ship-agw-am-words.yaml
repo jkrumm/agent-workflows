@@ -4,6 +4,8 @@ prio: 35
 paths:
   - packages/audio/src/speech/core.ts
   - packages/audio/src/speech/core.test.ts
+issue: 11138
+outcome: done
 facts:
   why: |-
     03c699ce1 (row sw-ship-agw-german-time) reads "am" after a digit as German when a capitalised word follows, in any letter case. So "Your next meeting is at 10:30 AM Monday.", "The backup ran at 3 AM UTC." and "The call is at 9 am CET" come out German, and before a lower-case adjective ("Treffen um 14:00 am alten Bahnhof.") the German sentence still comes out English.
