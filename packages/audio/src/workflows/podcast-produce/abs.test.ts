@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
+import { Cancelled, InfraError, Shutdown } from '@agent-workflows/runtime'
 import {
+  cancelOnly,
   AbsError,
   type AbsDeps,
   type AbsPublishInput,
@@ -396,6 +398,19 @@ describe('publishToAudiobookshelf: failures', () => {
 })
 
 describe('publishToAudiobookshelf: cancel', () => {
+  test('only a cancel of the run stops the publish, before or after it was listened to', () => {
+    for (const [reason, stops] of [
+      [new Cancelled('podcast-run'), true],
+      [new Shutdown('runtime closing'), false],
+      [new InfraError('lease lost'), false],
+    ] as const) {
+      const step = new AbortController()
+      const live = cancelOnly(step.signal)
+      step.abort(reason)
+      expect([live.aborted, cancelOnly(step.signal).aborted]).toEqual([stops, stops])
+    }
+  })
+
   test('an abort during a request ends as the abort reason, and no further request is made', async () => {
     const fake = fakeAbs()
     const abort = new AbortController()

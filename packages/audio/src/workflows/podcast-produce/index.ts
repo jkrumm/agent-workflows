@@ -12,7 +12,7 @@ import { stepUsage } from '../../step-usage.ts'
 import { renderTranscriptMarkdown } from '../podcast/history.ts'
 import { lintSegmentation, type SegmentationReport } from '../podcast/lint.ts'
 import { ProduceInput, type ProduceInputValue } from '../podcast/produce-input.ts'
-import { type AbsDeps, episodeFilename, publishToAudiobookshelf } from './abs.ts'
+import { type AbsDeps, cancelOnly, episodeFilename, publishToAudiobookshelf } from './abs.ts'
 import { writeEpisodeBrainNote } from './brain-note.ts'
 import { type ProduceConfig, produceConfigFromEnv, ttsRouteFor } from './config.ts'
 import {
@@ -224,7 +224,7 @@ export async function publishEpisode(
   }
   try {
     const published = await publishToAudiobookshelf(
-      { ...deps.abs, config: config.abs, signal },
+      { ...deps.abs, config: config.abs, signal: cancelOnly(signal) },
       {
         series: input.request.series,
         author: config.author,
