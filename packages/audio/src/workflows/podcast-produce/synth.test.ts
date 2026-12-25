@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createAudioScope } from '../../scope.ts'
-import { DELIVERY_STYLES } from '../../speech/core.ts'
+import { DELIVERY_STYLES, unitsForMultiSpeaker } from '../../speech/core.ts'
 import { ReplicateSynthError } from '../../speech/replicate.ts'
 import { type FakeGateway, geminiAudio, startFakeGateway } from '@agent-workflows/testing/gateway'
 import { caught, testDeps } from '../../../test/support.ts'
@@ -15,7 +15,6 @@ import {
   type TtsLane,
   synthesizeUnit,
   turnsForSynthesis,
-  unitsForMultiSpeaker,
   unitsPerTurn,
 } from './synth.ts'
 

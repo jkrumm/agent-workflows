@@ -1,15 +1,15 @@
 import { SAMPLE_RATE_DEFAULT } from '../../media/audio.ts'
 import type { AudioScope } from '../../scope.ts'
-import { DELIVERY_STYLES, endsOnQuestion, isDeliveryKey } from '../../speech/core.ts'
+import { DELIVERY_STYLES, isDeliveryKey, type SynthUnit } from '../../speech/core.ts'
 import { type MultiSpeakerPart, type MultiSpeakerVoices, synthMultiSpeaker } from '../../speech/gemini.ts'
 import { ReplicateSynthError, synthReplicateChunk } from '../../speech/replicate.ts'
 import type { HostValue } from '../podcast/schema.ts'
 import { log, messageOf } from './log.ts'
 
 // Turn preparation and per-unit synthesis for the production stage. Ports audio-gateway's `podcast-synth.ts`: the pure
-// parts (turn flattening, number-density pacing, multi-speaker run packing) are unchanged; the network part is now one
-// function per unit (`synthesizeUnit`), because the caller persists each unit and fans out itself. The lane (Gemini
-// multi-speaker or Replicate/ElevenLabs per turn) comes from the route table, not from a model-name prefix.
+// parts (turn flattening, number-density pacing; the run packing is in `speech/core.ts`) are unchanged; the network
+// part is now one function per unit (`synthesizeUnit`), because the caller persists each unit and fans out itself. The
+// lane (Gemini multi-speaker or Replicate/ElevenLabs per turn) comes from the route table, not from a model-name prefix.
 // Pacing: a turn thick with numbers is unlistenable at the host's normal rate, so it is synthesized a notch slower
 // (numberDensity + TurnPacingOptions). ElevenLabs v3 has no SSML breaks; `speed` (0.7-1.2, per request) and the writer's
 // own "..." are the only pacing controls there; the Gemini lane paces through its style string.
@@ -212,55 +212,12 @@ export function turnsForSynthesis(
 // host gets a constant short style string, a turn the writer gave a `delivery` its mapped style (DELIVERY_STYLES),
 // number-dense turns a slower one. The ElevenLabs lane ignores delivery.
 
-/** A run of consecutive turns synthesized in one request (an ElevenLabs "unit" is always one turn). */
-export interface SynthUnit {
-  turnIndexes: number[]
-}
-
 /** Style for a dense turn: figures need room, and 3.8 paces through `style`, not a rate field. */
 export const DENSE_TURN_STYLE = 'speaking slowly and clearly'
 
 /** One unit per turn: the per-turn ElevenLabs lane. */
 export const unitsPerTurn = (turnCount: number): SynthUnit[] =>
   Array.from({ length: turnCount }, (_, i) => ({ turnIndexes: [i] }))
-
-/**
- * Pack consecutive turns into runs of at most `maxChars` characters, never across a segment
- * boundary (`segmentLengths` = turns per segment). A single over-long turn is its own run.
- * A cut never lands between a question and its answer: when a run would end on a question,
- * the question moves to the next run (the cut goes after the previous answer), unless that
- * leaves the run empty.
- */
-export function unitsForMultiSpeaker(turns: SynthTurnInput[], segmentLengths: number[], maxChars: number): SynthUnit[] {
-  const units: SynthUnit[] = []
-  let start = 0
-  for (const length of segmentLengths) {
-    let current: number[] = []
-    let chars = 0
-    for (let i = start; i < start + length; i++) {
-      const size = turns[i]?.text.length ?? 0
-      if (current.length > 0 && chars + size > maxChars) {
-        const last = current[current.length - 1]
-        const lastSize = last === undefined ? 0 : (turns[last]?.text.length ?? 0)
-        // The question moves to the next run only when it still fits there together with the turn that triggered the cut.
-        const carry =
-          current.length > 1 &&
-          last !== undefined &&
-          endsOnQuestion(turns[last]?.text ?? '') &&
-          lastSize + size <= maxChars
-        if (carry) current.pop()
-        units.push({ turnIndexes: current })
-        current = carry && last !== undefined ? [last] : []
-        chars = carry ? lastSize : 0
-      }
-      current.push(i)
-      chars += size
-    }
-    if (current.length > 0) units.push({ turnIndexes: current })
-    start += length
-  }
-  return units
-}
 
 // ---------------------------------------------------------------------------
 // One unit on the wire

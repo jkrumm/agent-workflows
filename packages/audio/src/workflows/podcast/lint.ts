@@ -1,5 +1,5 @@
 import { ASK_COVERAGE_MIN, askCoverage } from './asks.ts'
-import { DELIVERY_STYLES, endsOnQuestion, isDeliveryKey, SPEECH_TAGS, TAG_PATTERN } from './vocab.ts'
+import { DELIVERY_STYLES, endsOnQuestion, isDeliveryKey, SPEECH_TAGS, TAG_PATTERN } from '../../speech/core.ts'
 import type { ReviewNote, ScriptSegment } from './script.ts'
 
 /**

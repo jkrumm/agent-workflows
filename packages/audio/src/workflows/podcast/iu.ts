@@ -280,41 +280,57 @@ export function iuModelPort(options: IuOptions = {}): ModelPort {
     })
   }
 
+  /**
+   * One Messages request, streamed under the idle watchdog, as its content blocks and stop reason. Every attempt that
+   * reported usage is booked, an unreadable one (cut before its stop reason) included: it billed.
+   */
+  async function messagesAttempt(
+    call: ChatCall | RoundCall,
+    body: unknown,
+    signal: AbortSignal,
+    onUsage: OnWireUsage,
+    onSent: () => void,
+  ): Promise<Pick<AnthropicBlocksResult, 'blocks' | 'stopReason'>> {
+    const { token, anthropicBase } = gateway(options.env ?? process.env)
+    const events: string[] = []
+    await stream(
+      'anthropic',
+      `${anthropicBase}/v1/messages`,
+      anthropicHeaders(token, call),
+      body,
+      signal,
+      // The whole body: SSE events, or a plain JSON message or error envelope from a proxy that ignores `stream`.
+      (raw) => events.push(raw),
+      onSent,
+    )
+    const parsed = parseAnthropicMessage(events.join('\n'))
+    const usage = parsed.ok ? parsed.value.usage : (parsed.usage ?? {})
+    if (Object.keys(usage).length > 0) onUsage(anthropicUsage(usage, call.model))
+    if (!parsed.ok) throw new Retryable(`unreadable response: ${parsed.reason}`)
+    const { blocks, stopReason, streamError } = parsed.value
+    if (streamError) {
+      const message = `anthropic ${streamError.type}: ${streamError.message}`.slice(0, 500)
+      throw RETRYABLE_STREAM_ERRORS.has(streamError.type) ? new Retryable(message) : new ModelError(message)
+    }
+    return { blocks, stopReason }
+  }
+
   async function anthropicChat(
     call: ChatCall,
     signal: AbortSignal,
     onUsage: OnWireUsage,
     onSent: () => void,
   ): Promise<ChatReply> {
-    const { token, anthropicBase } = gateway(options.env ?? process.env)
     const body = anthropicBody(call)
     return withRetries('anthropic', signal, async () => {
-      const events: string[] = []
-      await stream(
-        'anthropic',
-        `${anthropicBase}/v1/messages`,
-        anthropicHeaders(token, call),
-        body,
-        signal,
-        // The whole body: SSE events, or a plain JSON message or error envelope from a proxy that ignores `stream`.
-        (raw) => events.push(raw),
-        onSent,
-      )
-      const parsed = parseAnthropicStream(events.join('\n'))
-      if (!parsed.ok) throw new Retryable(`unreadable response: ${parsed.reason}`)
-      const { text, stopReason, usage, streamError } = parsed.value
-      if (Object.keys(usage).length > 0) onUsage(anthropicUsage(usage, call.model))
-      if (streamError) {
-        const message = `anthropic ${streamError.type}: ${streamError.message}`.slice(0, 500)
-        throw RETRYABLE_STREAM_ERRORS.has(streamError.type) ? new Retryable(message) : new ModelError(message)
-      }
+      const { blocks, stopReason } = await messagesAttempt(call, body, signal, onUsage, onSent)
       const stop =
         stopReason === 'end_turn' || stopReason === 'stop_sequence'
           ? 'complete'
           : stopReason === 'max_tokens'
             ? 'length'
             : 'other'
-      return { text, stop, ...(stop === 'other' ? { stopDetail: stopReason ?? 'none' } : {}) }
+      return { text: blocksText(blocks), stop, ...(stop === 'other' ? { stopDetail: stopReason ?? 'none' } : {}) }
     })
   }
 
@@ -325,27 +341,9 @@ export function iuModelPort(options: IuOptions = {}): ModelPort {
     onUsage: OnWireUsage,
     onSent: () => void,
   ): Promise<RoundReply> {
-    const { token, anthropicBase } = gateway(options.env ?? process.env)
     const body = anthropicRoundBody(call)
     return withRetries('anthropic', signal, async () => {
-      const events: string[] = []
-      await stream(
-        'anthropic',
-        `${anthropicBase}/v1/messages`,
-        anthropicHeaders(token, call),
-        body,
-        signal,
-        (raw) => events.push(raw),
-        onSent,
-      )
-      const parsed = parseAnthropicMessage(events.join('\n'))
-      if (!parsed.ok) throw new Retryable(`unreadable response: ${parsed.reason}`)
-      const { blocks, stopReason, usage, streamError } = parsed.value
-      if (Object.keys(usage).length > 0) onUsage(anthropicUsage(usage, call.model))
-      if (streamError) {
-        const message = `anthropic ${streamError.type}: ${streamError.message}`.slice(0, 500)
-        throw RETRYABLE_STREAM_ERRORS.has(streamError.type) ? new Retryable(message) : new ModelError(message)
-      }
+      const { blocks, stopReason } = await messagesAttempt(call, body, signal, onUsage, onSent)
       return anthropicReply(blocks, stopReason)
     })
   }
@@ -562,16 +560,19 @@ const FINISH_REASONS: Record<string, string> = {
   max_tokens: 'length',
 }
 
+/** The `text` blocks joined; thinking is skipped. */
+const blocksText = (blocks: Array<Record<string, unknown>>): string =>
+  blocks
+    .filter((b) => b.type === 'text')
+    .map((b) => (typeof b.text === 'string' ? b.text : ''))
+    .join('')
+
 /**
  * A Messages reply as a round: the text blocks joined, `tool_use` blocks as chat-style tool calls (the `input` object
  * re-serialised), the finish reason in chat vocabulary, the content blocks kept verbatim as `native` for the next request.
  * A `max_tokens` stop carries NO tool calls: a cut `tool_use` is never run.
  */
 export function anthropicReply(blocks: Array<Record<string, unknown>>, stopReason: string | null): RoundReply {
-  const text = blocks
-    .filter((b) => b.type === 'text')
-    .map((b) => (typeof b.text === 'string' ? b.text : ''))
-    .join('')
   const toolCalls: ToolCallRequest[] =
     stopReason === 'max_tokens'
       ? []
@@ -586,7 +587,7 @@ export function anthropicReply(blocks: Array<Record<string, unknown>>, stopReaso
   return {
     message: {
       role: 'assistant',
-      content: text,
+      content: blocksText(blocks),
       ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
       native: { api: 'anthropic', items: blocks },
     },
@@ -600,14 +601,6 @@ export interface AnthropicUsage {
   cache_read_input_tokens?: number
   cache_creation_input_tokens?: number
   cost?: number
-}
-
-export interface AnthropicMessageResult {
-  /** Concatenated `text` blocks only; thinking blocks are skipped. */
-  text: string
-  stopReason: string | null
-  usage: AnthropicUsage
-  streamError?: { type: string; message: string }
 }
 
 const USAGE_KEYS = [
@@ -642,81 +635,6 @@ function tryParse(raw: string): unknown {
   }
 }
 
-/**
- * A Messages response as an SSE stream (or a plain JSON body from a proxy that ignores `stream`, including an
- * `{"type":"error"}` envelope) into its text blocks, stop reason and usage. Never throws; an unreadable body is
- * `{ ok: false }`.
- */
-export function parseAnthropicStream(
-  body: string,
-): { ok: true; value: AnthropicMessageResult } | { ok: false; reason: string } {
-  const trimmed = body.trimStart()
-  if (!trimmed.startsWith('data:') && !trimmed.startsWith('event:') && !trimmed.startsWith(':')) {
-    const json = tryParse(body)
-    if (!json || typeof json !== 'object' || Array.isArray(json)) {
-      return { ok: false, reason: body.trim() === '' ? 'empty body' : 'body is not a JSON object' }
-    }
-    const message = rec(json)
-    if (message.type === 'error') {
-      return { ok: true, value: { text: '', stopReason: null, usage: {}, streamError: toStreamError(message.error) } }
-    }
-    if (!Array.isArray(message.content)) return { ok: false, reason: 'JSON body has no content array' }
-    const text = (message.content as unknown[])
-      .map(rec)
-      .filter((b) => b.type === 'text')
-      .map((b) => (typeof b.text === 'string' ? b.text : ''))
-      .join('')
-    const usage: AnthropicUsage = {}
-    mergeUsage(usage, message.usage)
-    const stopReason = typeof message.stop_reason === 'string' ? message.stop_reason : null
-    return { ok: true, value: { text, stopReason, usage } }
-  }
-  const textBlocks = new Set<number>()
-  let text = ''
-  let stopReason: string | null = null
-  const usage: AnthropicUsage = {}
-  let streamError: AnthropicMessageResult['streamError']
-  let sawEvent = false
-  for (const line of body.split('\n')) {
-    if (!line.startsWith('data:')) continue
-    const payload = line.slice('data:'.length).trim()
-    if (!payload || payload === '[DONE]') continue
-    const event = tryParse(payload)
-    if (!event || typeof event !== 'object') continue
-    sawEvent = true
-    const e = rec(event)
-    const index = typeof e.index === 'number' ? e.index : undefined
-    const delta = rec(e.delta)
-    switch (e.type) {
-      case 'message_start':
-        mergeUsage(usage, rec(e.message).usage)
-        break
-      case 'content_block_start': {
-        const block = rec(e.content_block)
-        if (block.type === 'text' && index !== undefined) {
-          textBlocks.add(index)
-          text += typeof block.text === 'string' ? block.text : ''
-        }
-        break
-      }
-      case 'content_block_delta':
-        if (delta.type === 'text_delta' && index !== undefined && textBlocks.has(index)) {
-          text += typeof delta.text === 'string' ? delta.text : ''
-        }
-        break
-      case 'message_delta':
-        if (typeof delta.stop_reason === 'string') stopReason = delta.stop_reason
-        mergeUsage(usage, e.usage)
-        break
-      case 'error':
-        streamError = toStreamError(e.error)
-        break
-    }
-  }
-  if (!sawEvent) return { ok: false, reason: 'SSE body carried no valid events' }
-  return { ok: true, value: { text, stopReason, usage, ...(streamError ? { streamError } : {}) } }
-}
-
 export interface AnthropicBlocksResult {
   /** The content blocks as the provider sent them: thinking (signature included), redacted thinking, text, tool use. */
   blocks: Array<Record<string, unknown>>
@@ -729,11 +647,12 @@ export interface AnthropicBlocksResult {
  * A Messages response (SSE stream, or a plain JSON message or `{"type":"error"}` envelope from a proxy that ignores
  * `stream`) into its content blocks, rebuilt from the deltas, with the stop reason and usage. Never throws; `{ ok: false }`
  * (retryable) for an unreadable body, a stream cut before its stop reason, or a `tool_use` whose input JSON is garbled
- * on a stop that was not `max_tokens` (a cut one is dropped by `anthropicReply`).
+ * on a stop that was not `max_tokens` (a cut one is dropped by `anthropicReply`). The last two carry the usage reported
+ * so far.
  */
 export function parseAnthropicMessage(
   body: string,
-): { ok: true; value: AnthropicBlocksResult } | { ok: false; reason: string } {
+): { ok: true; value: AnthropicBlocksResult } | { ok: false; reason: string; usage?: AnthropicUsage } {
   const trimmed = body.trimStart()
   if (!trimmed.startsWith('data:') && !trimmed.startsWith('event:') && !trimmed.startsWith(':')) {
     const json = tryParse(body)
@@ -801,7 +720,7 @@ export function parseAnthropicMessage(
   }
   if (!sawEvent) return { ok: false, reason: 'SSE body carried no valid events' }
   if (streamError) return { ok: true, value: { blocks: [], stopReason, usage, streamError } }
-  if (stopReason === null) return { ok: false, reason: 'stream ended without a stop reason' }
+  if (stopReason === null) return { ok: false, reason: 'stream ended without a stop reason', usage }
   const ordered = [...blocks.entries()].sort(([a], [b]) => a - b)
   for (const [index, block] of ordered) {
     if (block.type !== 'tool_use') continue
@@ -812,7 +731,7 @@ export function parseAnthropicMessage(
     }
     const parsed = tryParse(raw)
     if (parsed === undefined && stopReason !== 'max_tokens') {
-      return { ok: false, reason: `tool_use input is not valid JSON (${raw.length} chars)` }
+      return { ok: false, reason: `tool_use input is not valid JSON (${raw.length} chars)`, usage }
     }
     block.input = rec(parsed)
   }

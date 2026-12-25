@@ -1,6 +1,9 @@
+import type { z } from 'zod'
+import type { Profile } from './schema.ts'
+
 // Shared shapes of the v2 podcast pipeline (docs/podcast-editorial-room.md):
 // what the researcher hands the editor, what the editor hands the writers'
-// room, and what the ledger remembers per episode. Pure types — no imports —
+// room, and what the ledger remembers per episode. Types only, no runtime import,
 // so research, editorial, script and ledger modules depend on this file, not
 // on each other.
 
@@ -77,45 +80,7 @@ export interface EpisodeBrief {
 }
 
 /** What the ledger remembers about a finished episode — the editor's history and the `past_episodes` tool read this. */
-export interface EpisodeProfile {
-  format: string
-  /** Computed from word share, not asked: within 10 points → "balanced". */
-  lead: 'A' | 'B' | 'balanced'
-  humor: HumorLevel
-  /** The brief's opening, one line. */
-  opening: string
-  /** Planned minutes. */
-  minutes: number
-  /** Measured, filled after mastering. */
-  durationSeconds: number | null
-  topics: string[]
-  segmentCount: number
-  toolCalls: number
-  researchCalls: number
-  /**
-   * Research spend, USD, from the journal (absent before 2026-10-26). Null when a research run had not ended when the
-   * script was locked (the spend was not all recorded yet).
-   */
-  researchUsd?: number | null
-  /** Research calls recorded without a price; above 0, `researchUsd` is a lower bound. */
-  researchUnpriced?: number
-  /** Deterministic expression lint of the final script (podcast-lint.ts): allowed tags, writer-set deliveries, findings per rule. Absent on episodes before 2026-10-26. */
-  expression?: { tags: number; deliveries: number; findings: Record<string, number> }
-  /** The agentic writer's loops (podcast-agent.ts): runs, model rounds, rejected submits, loops that ended without an accepted submit. Absent when the single-shot writer ran. */
-  agent?: { runs: number; rounds: number; rejections: number; fellBack: number }
-  /** The length the caller asked for; `minutes` is what the editor planned (it may shorten by at most 20%). */
-  requestedMinutes?: number
-  /** Final spoken words, and their ratio to the requested length at 145 words/minute; `lengthShort` when under 80%. */
-  words?: number
-  lengthVsRequested?: number
-  lengthShort?: boolean
-  /** Only on a pinned length missed by more than 10%: how far, and why. */
-  lengthReason?: string
-  /** Listener asks (editor-extracted): how many, how many have no verdict turn in their segment, and whether the opening frames the question. */
-  asks?: { total: number; uncovered: number | null; openingFramed: boolean | null }
-  /** Multi-speaker request segmentation of the synth stage (lintSegmentation); absent on the ElevenLabs lane and older episodes. */
-  segmentation?: { units: number; minChars: number; meanChars: number; maxChars: number; findings: string[] }
-}
+export type EpisodeProfile = z.output<typeof Profile>
 
 /** A past episode as the editor and the researcher see it. */
 export interface EpisodeSummary {
@@ -125,11 +90,4 @@ export interface EpisodeSummary {
   title: string
   description: string
   profile: EpisodeProfile | null
-}
-
-/** The ledger side of the research tools — a port, so the research module never touches SQLite. */
-export interface EpisodeHistory {
-  recent(limit: number): EpisodeSummary[]
-  /** Markdown transcript of a finished episode, or null when unknown / not finished. */
-  transcript(id: string): string | null
 }

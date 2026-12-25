@@ -33,13 +33,12 @@ export interface ResearchOrigin {
 export interface ResearchDeps {
   /** Absent: no brain tools. */
   brain?: BrainPort
-  /** Absent: no `research` tool. `maxCalls`: an optional emergency valve on runs per episode (absent: unlimited). */
+  /** Absent: no `research` tool. */
   research?: {
     port: ResearchPort
     origin: ResearchOrigin
     /** The runs this step already started, by key and status (`startedByKey` over the journal). */
     started: ReadonlyMap<string, string>
-    maxCalls?: number
   }
   history: HistoryPort
   series: string
@@ -147,13 +146,6 @@ function renderAnswer(report: string, sources: string[]): string {
 /** A query as it is keyed and sent: trimmed, whitespace collapsed. The host keys the input too, so both must agree. */
 const asAsked = (query: string): string => query.replace(/\s+/g, ' ').trim()
 
-/** How many distinct questions already have a finished answer among a step's started runs. */
-function answeredCount(started: ReadonlyMap<string, string>): number {
-  const bases = new Set<string>()
-  for (const [key, status] of started) if (status === 'done') bases.add(key.replace(/:2$/, ''))
-  return bases.size
-}
-
 function researchTool(
   research: NonNullable<ResearchDeps['research']>,
   signal: AbortSignal,
@@ -161,9 +153,8 @@ function researchTool(
   token: string,
 ): ToolDef {
   // The step's own record, not this attempt's: runs an earlier attempt or a resumed run of this step started are in
-  // `started` (from the journal), so the valve bounds the step and a repeated question re-attaches to its run.
+  // `started` (from the journal), so a repeated question re-attaches to its run.
   const started = new Map(research.started)
-  let used = answeredCount(started)
   return {
     name: 'research',
     description:
@@ -178,15 +169,10 @@ function researchTool(
       const base = researchKey(research.origin.runId, research.origin.stepId, depth, query)
       // An identical query gets its finished run's answer back from the host: no second run, no second charge.
       const repeat = researchAnswered(base, started)
-      if (!repeat && research.maxCalls !== undefined && research.maxCalls > 0 && used >= research.maxCalls) {
-        return `research budget exhausted (${research.maxCalls} calls)`
-      }
       const key = researchRunKey(base, started)
       const result = await research.port.run(query, depth, { key, signal, progress })
       started.set(key, result.ok ? 'done' : 'failed')
       if (!result.ok) return fenced(result.error, token)
-      // Debited only once a run ended done: a refused or failed run does not consume a slot.
-      if (!repeat) used++
       const answer = fenced(renderAnswer(result.report, result.sources), token)
       return repeat ? `(this exact query was already run — same result)\n${answer}` : answer
     },

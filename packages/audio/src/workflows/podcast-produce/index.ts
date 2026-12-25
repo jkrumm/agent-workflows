@@ -6,6 +6,7 @@ import { defineWorkflow, WorkflowError } from '@agent-workflows/runtime'
 import type { PatchInput } from '@agent-workflows/routes'
 import type { CallOf } from '../../capability-call.ts'
 import { audioRoutes } from '../../routes.ts'
+import { type SynthUnit, unitsForMultiSpeaker } from '../../speech/core.ts'
 import { stepsTraced } from '../../run/index.ts'
 import type { AudioDeps } from '../../scope.ts'
 import { stepUsage } from '../../step-usage.ts'
@@ -38,14 +39,7 @@ import {
 } from './mux.ts'
 import { notifyPodcastResult, podcastDoneNotice } from './notify.ts'
 import { createUnitWorkflow, speakersOf, type UnitInputValue } from './unit.ts'
-import {
-  type SynthTurnInput,
-  type SynthUnit,
-  type TtsLane,
-  turnsForSynthesis,
-  unitsForMultiSpeaker,
-  unitsPerTurn,
-} from './synth.ts'
+import { type SynthTurnInput, type TtsLane, turnsForSynthesis, unitsPerTurn } from './synth.ts'
 
 // `podcast.produce`: the writers' room's locked script to a published episode (audio-gateway `runPodcastPipeline` from
 // step 4 on, `publishEpisode`, the ntfy notice, `writeEpisodeBrainNote`). Internal: only the room's `ctx.workflow`

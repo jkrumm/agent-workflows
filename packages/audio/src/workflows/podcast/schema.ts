@@ -86,29 +86,45 @@ export type HostValue = z.output<typeof Host>
 /** What the show remembers per episode (legacy `EpisodeProfile`); `durationSeconds` is filled by the produce stage. */
 export const Profile = z.object({
   format: z.string(),
+  /** Computed from word share, not asked: within 10 points → "balanced". */
   lead: z.enum(['A', 'B', 'balanced']),
   humor: z.enum(['none', 'sparse', 'natural']),
+  /** The brief's opening, one line. */
   opening: z.string(),
+  /** Planned minutes. */
   minutes: z.number(),
+  /** Measured, filled after mastering. */
   durationSeconds: z.number().nullable(),
   topics: z.array(z.string()),
   segmentCount: z.number(),
   toolCalls: z.number(),
   researchCalls: z.number(),
+  /**
+   * Research spend, USD, from the journal (absent before 2026-10-26). Null when a research run had not ended when the
+   * script was locked (the spend was not all recorded yet).
+   */
   researchUsd: z.number().nullable().optional(),
+  /** Research calls recorded without a price; above 0, `researchUsd` is a lower bound. */
   researchUnpriced: z.number().optional(),
+  /** Expression lint of the final script (`lint.ts`): allowed tags, writer-set deliveries, findings per rule. Absent before 2026-10-26. */
   expression: z
     .object({ tags: z.number(), deliveries: z.number(), findings: z.record(z.string(), z.number()) })
     .optional(),
+  /** The agentic writer's loops: runs, model rounds, rejected submits, loops without an accepted submit. Absent when the single-shot writer ran. */
   agent: z.object({ runs: z.number(), rounds: z.number(), rejections: z.number(), fellBack: z.number() }).optional(),
+  /** The length the caller asked for; `minutes` is what the editor planned (it may shorten by at most 20%). */
   requestedMinutes: z.number().optional(),
+  /** Final spoken words, and their ratio to the requested length at 145 words/minute; `lengthShort` when under 80%. */
   words: z.number().optional(),
   lengthVsRequested: z.number().optional(),
   lengthShort: z.boolean().optional(),
+  /** Only on a pinned length missed by more than 10%: how far, and why. */
   lengthReason: z.string().optional(),
+  /** Listener asks: how many, how many have no verdict turn in their segment, and whether the opening frames the question. */
   asks: z
     .object({ total: z.number(), uncovered: z.number().nullable(), openingFramed: z.boolean().nullable() })
     .optional(),
+  /** Request segmentation of the synth stage (`lintSegmentation`); absent on the ElevenLabs lane and older episodes. */
   segmentation: z
     .object({
       units: z.number(),
