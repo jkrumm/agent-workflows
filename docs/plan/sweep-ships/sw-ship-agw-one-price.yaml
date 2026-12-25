@@ -1,0 +1,22 @@
+title: "A failed read of the cheapest shop never repeats a price message"
+kind: bug
+prio: 35
+seat:
+  role: light
+paths:
+  - packages/capabilities/src/capabilities/shop-watch-rules.ts
+  - docs/shop.md
+facts:
+  why: |-
+    After d74e8b3ab (row sw-agw-shop-watch) the last price told is kept only when no other shop answers under the ceiling. Ceiling 850: 700 is told, the next run that shop fails and another gives 800, then 700 comes back and is told again as a drop. The row set that limit itself; its title says each price is sent once. A second reader ran it. Re-check each line before acting.
+  what: |-
+    packages/capabilities/src/capabilities/shop-watch-rules.ts:157-169 (stateAfter), docs/shop.md section Watch, shop-watch.test.ts.
+  change: |-
+    Widen the last condition: also keep the price when the lowest one now is above the last one told. Say so in docs/shop.md.
+  acceptance: |-
+    - New tests, red before, ceiling 850: 700, then 800 with the first shop failed, then 700; and the same with two failed runs at 740: one message each.
+    - A real drop below the price told is still sent. make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault.
+  not: |-
+    The size of a drop.
