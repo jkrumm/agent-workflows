@@ -10,6 +10,8 @@ paths:
   - agents/telemetry-review/plugins/agw-tools.ts
   - packages/host/src/tool-gate/index.ts
   - packages/host/test/tool-gate.test.ts
+issue: 10634
+outcome: done
 facts:
   why: |-
     The small model sends maxResults as "8". OpenCode refuses the call before it runs and the model sends it again: about 10 percent of research's spend on Haiku goes into such turns. The tool gate also hands on humanAssist, so a page could make a research agent open the owner's dialog.
