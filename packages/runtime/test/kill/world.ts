@@ -167,7 +167,6 @@ export class World {
           await Bun.sleep(50)
         }
       },
-      steer: async () => {},
       abort: async (handle) => {
         await this.pool.query(`update ${sessions} set aborted_at = clock_timestamp() where id = $1`, [
           sessionOf(handle),

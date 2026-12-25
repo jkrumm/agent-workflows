@@ -216,6 +216,17 @@ function editForm(fields: Record<string, string>, images: File[], mask?: File, f
 const edit = (form: FormData | BodyInit, token = STUDIO) =>
   fetch(`${base}/door/image/edit`, { method: 'POST', headers: bearer(token), body: form })
 
+test('the host delivers the closing hooks of an ended run whose workflow no process serves', async () => {
+  const runId = crypto.randomUUID()
+  await sql.pool.query(
+    `insert into "${db.schema}".runs (id, workflow, root_id, status, purpose, input, input_hash, lock_key, version_started, finished_at, updated_at)
+         values ($1, 'gone.workflow', $1, 'failed', 'test', '{}', 'h', 1, 'v1', now() - interval '1 hour', now() - interval '1 hour')`,
+    [runId],
+  )
+  await until(async () => (await sql.run(runId))?.post_hooks_at, 'the redelivered hooks')
+  expect(await sql.run(runId)).toMatchObject({ post_hooks_failed_at: null, trace_id: expect.any(String) })
+})
+
 describe('auth', () => {
   test('no credential, a wrong one and a malformed header are 401 with the challenge and the studio envelope', async () => {
     for (const headers of [

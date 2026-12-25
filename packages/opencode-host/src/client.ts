@@ -58,7 +58,6 @@ export type InputBody = {
   id: string
   text: string
   metadata?: Record<string, unknown>
-  delivery?: 'steer' | 'queue'
 }
 
 /** The server answered with a non-2xx status. Carries the status and route, never the body. */

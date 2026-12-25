@@ -1,8 +1,11 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import type { Json } from '@agent-workflows/runtime'
 import type { ContentPart, Message } from './client.ts'
 
-/** What the host writes into a session; every input carries `metadata.agw.kind`, so the checks are exact. */
+/**
+ * What the host writes into a session; every input carries `metadata.agw.kind`, so the checks are exact. `steer` is only
+ * read: sessions of earlier releases hold such inputs.
+ */
 export type InputKind = 'prompt' | 'steer' | 'resume' | 'nudge'
 
 const digest = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 24)
@@ -13,11 +16,6 @@ const digest = (text: string) => createHash('sha256').update(text).digest('hex')
  */
 export function inputId(sessionId: string, kind: InputKind, salt = ''): string {
   return `msg_agw${kind[0]}_${digest(`${sessionId}\0${kind}\0${salt}`)}`
-}
-
-/** A steer's id: keyed by the runtime's signal row, else unique per call. Never by the text alone. */
-export function steerId(sessionId: string, signalId?: string): string {
-  return inputId(sessionId, 'steer', signalId === undefined ? `nonce:${randomUUID()}` : `signal:${signalId}`)
 }
 
 /**

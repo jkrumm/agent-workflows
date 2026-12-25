@@ -11,7 +11,7 @@ proven live, what the factory gets for free, and what is still open.
 
 | Piece | State | Where |
 |-|-|-|
-| **Runtime** | own journal on Postgres (`agent_workflows`): four step kinds (`code`, `effect`, `agent`, `workflow`), replay by step id, effect keys, leases with fencing, cancel/steer, recovery tick, bounded runs; survives a redeploy mid-run | `packages/runtime`, concept §3 |
+| **Runtime** | own journal on Postgres (`agent_workflows`): four step kinds (`code`, `effect`, `agent`, `workflow`), replay by step id, effect keys, leases with fencing, cancel, recovery tick, bounded runs; survives a redeploy mid-run | `packages/runtime`, concept §3 |
 | **Middleware** | `run/pre … run/post` on every workflow and step: run record and fingerprint, `purpose` tag, spans to ClickStack, usage outbox to Postgres (`usage.records`, `usage.sessions`), runaway caps, wallet gate | `packages/middleware`, `packages/limits`, §4–§5 |
 | **Routes** | the only home of model ids; per-route effort, fallback on provider balance (402, 503 "Insufficient Balance", Anthropic's 400 "credit balance is too low") | `packages/routes`, `agw routes` |
 | **Capabilities** | one zod definition = import, HTTP and CLI; `internal` for in-process only | `packages/capabilities`, v3.10 |

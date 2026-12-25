@@ -252,7 +252,6 @@ export function lazyOpenCodeHost(
     open: async (spec) => (await get()).host.open(spec),
     prompt: async (handle: Json, prompt) => (await get()).host.prompt(handle, prompt),
     wait: async (handle: Json, options) => (await get()).host.wait(handle, options),
-    steer: async (handle: Json, text, options) => (await get()).host.steer(handle, text, options),
     abort: async (handle: Json) => (await get()).host.abort(handle),
     followUp: async (handle: Json, spec) => (await get()).host.followUp(handle, spec),
     // Builds on demand: a run resumed after a restart has finished agent steps whose sessions this process never touched.
@@ -344,6 +343,11 @@ export interface ProcessDefinition {
    * command two processes declare. The others still call every capability in-process.
    */
   serveCapabilities: boolean
+  /**
+   * Deliver the closing hooks of ended runs no process serves (`RuntimeOptions.redeliverUnserved`). Only the host does:
+   * the friction hook would start a second OpenCode server elsewhere and look for the sessions in the wrong state dir.
+   */
+  redeliverUnserved?: boolean
   /** The daily friction job: `/health` reports its state, `settings` (absent: off) start it. Only the host runs one. */
   friction?: { settings: FrictionSettings | undefined }
   workflows(base: ProcessBase): Promise<HostWorkflow[]>
@@ -484,13 +488,15 @@ export async function bootProcess(
     // (`Journal.claimable`, `postHooksPending`, `driftCandidates` filter by them): processes on one journal never take
     // over each other's runs, and a run whose process is down waits for it. The unknown-workflow sweep ends a run only
     // when no process serves its workflow: each named process records what it serves (`processName`), so a down
-    // process keeps its runs and a deploy that drops a workflow releases them after the grace period.
+    // process keeps its runs and a deploy that drops a workflow releases them after the grace period; the host then
+    // delivers their hooks (`redeliverUnserved`).
     const runtime = new Runtime({
       connectionString: config.pgUrl,
       schema: config.schema,
       workflows: [...workflows.map((entry) => entry.workflow), ...capabilityWorkflows.values()],
       processName: name,
       foreign: [...(definition.foreign?.() ?? [])],
+      redeliverUnserved: definition.redeliverUnserved ?? false,
       host: agentHost,
       stepTraceparent,
       // Active learned facts follow the task message, never AGENTS.md, whose prefix stays cacheable.
@@ -655,6 +661,7 @@ export function hostProcess(config: HostConfig, door?: ImageDoorOptions): Proces
     name: 'host',
     serviceName: 'agw',
     serveCapabilities: true,
+    redeliverUnserved: true,
     friction: { settings: config.friction },
     async workflows({ config: base, env, registry, toolGate, stateDir, logger, readPool, learnings, onClose }) {
       journal = pgJournalReader(readPool, base.schema)

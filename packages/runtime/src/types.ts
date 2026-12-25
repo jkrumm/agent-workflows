@@ -212,15 +212,10 @@ export type AgentHost = {
   /** Must be idempotent: check the session's messages and send only when the prompt is not there yet. */
   prompt(handle: Json, prompt: string): Promise<void>
   wait(handle: Json, options: AgentWaitOptions): Promise<AgentResult>
-  /**
-   * `options.signalId` is the journaled signal row of the steer. Delivery is at least once (a crash between the send
-   * and the delivery mark sends it again), so a host that can dedupe does it on this id.
-   */
-  steer(handle: Json, text: string, options?: { signalId?: string }): Promise<void>
   abort(handle: Json): Promise<void>
   /**
    * A follow-up turn in the session of `handle` (a done agent step, or an earlier follow-up): returns the handle of
-   * the new turn, which `prompt`, `wait`, `steer` and `abort` take like any other. Opens nothing that costs tokens;
+   * the new turn, which `prompt`, `wait` and `abort` take like any other. Opens nothing that costs tokens;
    * `prompt` sends the turn's text and must dedupe it like a first prompt. Optional: `ctx.continue` fails without it.
    */
   followUp?(handle: Json, spec: AgentFollowUpSpec): Promise<Json>

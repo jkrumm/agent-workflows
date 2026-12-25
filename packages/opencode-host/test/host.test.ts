@@ -1113,7 +1113,7 @@ describe('wait reads', () => {
     })
     const waiting = t.host.wait(handle, waitOptions())
     await Bun.sleep(400) // longer than the grace: still pending, never "unprompted"
-    await t.host.steer(handle, 'go') // schedules the run
+    await t.client.prompt(sid(handle), { id: 'msg_go', text: 'go', metadata: { agw: { kind: 'steer' } } }) // schedules the run
     expect((await waiting).output).toBe('echo: go')
   })
 
@@ -1198,24 +1198,7 @@ describe('re-attach across a server restart', () => {
   })
 })
 
-describe('steer and abort', () => {
-  test('steer appends; the same signal twice is one message, two identical signals are two', async () => {
-    const t = setup({ turnMs: 300 })
-    const handle = await t.host.open(spec('s'))
-    await t.host.prompt(handle, 'first')
-    const reads = messageReads(t, handle)
-    const waiting = t.host.wait(handle, waitOptions())
-    await waitPolling(t, handle, reads)
-    await t.host.steer(handle, 'use plan B', { signalId: '7' })
-    await t.host.steer(handle, 'use plan B', { signalId: '7' }) // a re-delivery of row 7
-    await t.host.steer(handle, 'use plan B', { signalId: '8' })
-    await t.host.steer(handle, 'no id') // a nonce each: never deduped by text
-    await t.host.steer(handle, 'no id')
-    await waiting
-    const users = await userMessages(t, handle)
-    expect(users.map((m) => m.text)).toEqual(['first', 'use plan B', 'use plan B', 'no id', 'no id'])
-  })
-
+describe('abort', () => {
   test('abort interrupts once and is idempotent; the wait ends with its signal', async () => {
     const t = setup({ turnMs: 5_000 })
     const handle = await t.host.open(spec('a'))

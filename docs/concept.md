@@ -4,6 +4,7 @@
 
 **Where to look:** workflow shape §3, middleware §4, porting a skill or a Hermes path §10, phase order §11.
 
+> **v3.23, 2026-12-25:** §4 Control: `steer` is removed; `cancel` and the concurrency limit stay (§Retro log). No decision reversed: nothing in production ever sent a steer.
 > **v3.22, 2026-12-25:** docs brought to the code: the review v2 and v3 designs and three factory-judge eval write-ups are deleted (§Retro log). No decision reversed.
 > **v3.21, 2026-12-20:** §10 prose: `prose-gate` judges a new text with no original, `prose-polish` is a sheet, a fresh writer and the gate, `prose.write` has no fallback, and `agw prose`, `prose-critique`, the `prose.review` route and the writer brief are deleted (§Retro log). No decision reversed: the owner chose the fresh writer subagent on 20 December, and the rewrite never ran on the platform for a Claude Code session.
 > **v3.20, 2026-12-19:** §8 Stack: Bun 1.5.0 formats, lints and typechecks (`bun fmt`, `bun lint`, `bun check`); `oxfmt` leaves the install, `oxlint` stays for the Effect lint only (§Retro log). Owner decision; v3.12's choice of linter and formatter carries over, the runner changes.
@@ -130,7 +131,7 @@ The workflow author writes `run`. Everything below belongs to the platform and i
 | Record | run record with fingerprint (§5) | step timing, tokens, cost, tool calls |
 | Telemetry | one OTel span per run, `traceparent` accepted | child span per step |
 | Money | budget report; **runaway cap** (far above the workflow's normal, e.g. 10× its p95); **wallet gate** for optional expensive work at admission, never mid-run | cost from `usage.cost` |
-| Control | cancel, steer, concurrency limit per workflow | step timeout, retry policy |
+| Control | cancel, concurrency limit per workflow | step timeout, retry policy |
 | Quality | scorer sampling on production runs | friction counters (§7) |
 
 Interception points follow DeepSeek Harness's taxonomy, before and after each run, step and tool call: `run/pre`, `step/pre`, `tool/pre`, `tool/post`, `step/post`, `run/post`. The spend gate that review once hand-built is one middleware rule that protects every workflow.
@@ -746,3 +747,8 @@ One entry per phase: what we learned, what changed on this page, and why.
 
 - **Changed.** v3.22: wrong or repeated passages in the pages agents read corrected against the code; dead pages deleted (the review v2 and v3 designs, the factory-ask and steward-wording eval reports). The one reason of review v3 still in force, R6's, is kept in §Gateway Wave 17.
 - **Why.** Agents take these pages for the truth: one named a verb deleted with review v1, another sent usage to Argo, which now writes to Postgres.
+
+### Steer removed, runs of a removed workflow booked, 2026-12-25
+
+- **Changed.** v3.23: `Runtime.steer`, its delivery tick and `AgentHost.steer` are deleted. No CLI verb, host operation or workflow ever called them, yet every live run asked Postgres for pending steers twice a second. The `signals` table stays, and so does the reading of steer inputs in stored sessions.
+- **Fixed.** A run whose workflow a deploy removed was ended by the sweep, but its closing hooks went only to processes that serve the workflow: its tokens and cost were never written. The host now delivers them after the sweep's grace period, with the usual retries. Only the host does: the friction hook reads OpenCode sessions, and those live in the host's state directory.
