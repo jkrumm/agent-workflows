@@ -207,6 +207,8 @@ async function readStream(
     // Every complete stream ends with a finish chunk; without one the connection was cut mid-answer.
     if (!finish) throw new Attempt('iu-openai stream ended without a finish reason', true)
   } finally {
+    // A bad chunk leaves the body unread: drop it before the retry opens another stream. A no-op once it is read.
+    await reader.cancel().catch(() => undefined)
     // Billed whether the stream finished or not.
     if (usage) onUsage?.({ model, ...usage } satisfies AttemptUsage)
   }

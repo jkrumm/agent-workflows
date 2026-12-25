@@ -228,10 +228,15 @@ describe('provider-balance fallback', () => {
   })
 
   test('a hang guard is spent wait: no retry and no fallback', async () => {
-    const hung = () => Promise.reject(new DOMException('timed out', 'TimeoutError'))
+    let calls = 0
+    const hung = () => {
+      calls++
+      return Promise.reject(new DOMException('timed out', 'TimeoutError'))
+    }
     const error = await caught(call('llm.title', titled, undefined, undefined, hung))
     expect(isOutageError(error)).toBe(false)
-    expect(iu.requests).toEqual([])
+    expect(calls).toBe(1)
+    expect(warnings).toEqual([])
   })
 
   test('a 500 is retried on the primary; no fallback', async () => {
