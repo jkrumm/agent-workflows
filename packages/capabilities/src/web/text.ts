@@ -110,7 +110,11 @@ const TITLE_CHARS = 300
 
 /** A `<pre>`'s text with its whitespace out of reach of the collapsing, without the blank lines around it. */
 function hold(code: string): string {
-  let held = code.replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd().replaceAll('\u00a0', ' ')
+  let held = code
+    .replace(/\r\n?/g, '\n')
+    .replace(/^(?:[ \t]*\n)+/, '')
+    .trimEnd()
+    .replaceAll('\u00a0', ' ')
   for (const [n, char] of KEPT.entries()) held = held.replaceAll(char, HELD[n]!)
   return held
 }
