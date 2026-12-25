@@ -22,12 +22,12 @@ facts:
     2. Delete the DRY_RUN branch (about 100 lines that restate the deploy, with no test). For one release DRY_RUN=1 is refused with a message: it must not become a real deploy.
     3. deploy.sh:301-314,624: delete the rollback branch for releases without the audio process, with its test.
     4. verify.sh:241: a failed query ends the verify. :95: cleanup removes the three probe files too.
-    5. The step image installs PostgreSQL 18; PG_BIN_DIR and PATH follow.
+    5. The step image installs PostgreSQL 18 from the PGDG apt repository (Ubuntu 24.04 ships only 16; pin the signing key by checksum); PG_BIN_DIR, PATH and the header comment follow.
     6. deploy.sh:797-803: a second deploy that looks between the mkdir of the lock and the write of its pid reads an empty holder, removes the lock and takes it, so two deploys run at once. Treat a lock without a pid as held until it is a minute old. Read from the code, never seen.
   acceptance: |-
-    A test sends TERM after the bootout and sees the processes started. A failed journal query makes verify exit non-zero. The step host reports server_version 18. make check-fast passes, and the ship's own deploy and verify are green.
+    A test sends TERM after the bootout and sees the processes started. A failed journal query makes verify exit non-zero. `FACTORY_SLOT_HOST=vps make test-fast` passes on the step host itself (PG_BIN_DIR points at 18): read the output, an image that does not build falls back to the mini with a placement line and passes green, and CI never builds it. make check-fast passes, and the ship's own deploy and verify are green.
   decided: |-
     The sweep's: the token parser in launch.sh stays, it is tested and fails closed.
     Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s060,read-s061}.json.
   not: |-
-    The healthy path and the rollback path do not change. The test "the gap probe never outlives its deploy" stays.
+    The healthy path and the rollback path do not change. The test "the gap probe never outlives its deploy" stays; with the signals ignored its deploy runs on into the rollback, so its HEALTH_WAIT_SECS has to fit the test timeout.

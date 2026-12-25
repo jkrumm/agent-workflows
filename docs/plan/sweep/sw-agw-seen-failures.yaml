@@ -8,6 +8,7 @@ paths:
   - packages/middleware/README.md
   - packages/host/src/app.ts
   - packages/host/src/capability-runs.ts
+  - packages/host/test/http.test.ts
   - packages/hyperdx/src/sync.ts
   - packages/hyperdx/test/sync.test.ts
 facts:
@@ -21,9 +22,9 @@ facts:
     3. sync.ts:250-272: the export reads the alerts and builds every file before it removes one, and an unknown tile or webhook is an error with the alert's name.
     4. isAnswer() (capability-runs.ts:125) also counts web.youtube on a private or removed video (2 in 9 days); an hdx NOT_RUNNING is counted already. Of 152 web 502s in those days 123 were runs already marked as answers, which point 1 covers.
   acceptance: |-
-    Tests: a gone page leaves the span without error, a thrown handler does not; a failed alert read leaves the old files. The ship names the query for errors by route a day after the deploy.
+    Tests: through the test host (packages/host/test), a read of a gone page answers 502 and its SERVER span has no error status and no error.type, while a run that fails with any other error keeps both (a test of serverSpan alone leaves the wiring unproven); a failed alert read leaves the old files, dashboard.json included. The ship names the query for errors by route a day after the deploy.
   decided: |-
     The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
     Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{hunt-p-telemetry,read-s048}.json.
   not: |-
-    Status and body for the caller stay. No trace id is derived from a run id: it would be wrong for child runs.
+    Status and body for the caller stay. No trace id is derived from a run id: it would be wrong for child runs. NOT_RUNNING is already an answer (capability-runs.ts:126): point 1 is all it needs. A YouTube LOGIN_REQUIRED with the reason "Sign in to confirm you are not a bot" (web.test.ts:2754) is a bot wall and stays a failure: count a video only on a reason that says it is private or removed, never on the status LOGIN_REQUIRED alone; the player is asked with hl de (youtube.ts:123), so that reason is German.
