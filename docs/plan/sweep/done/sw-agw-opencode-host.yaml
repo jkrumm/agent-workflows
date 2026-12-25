@@ -1,7 +1,7 @@
 title: "The OpenCode host survives a slow answer and has one wait loop"
 kind: bug
 prio: 10
-after: [sw-agw-runtime, sw-agw-sandbox]
+after: [ sw-agw-runtime, sw-agw-sandbox ]
 seat:
   tier: opus
   effort: medium
@@ -11,6 +11,8 @@ paths:
   - packages/opencode-host/test
   - packages/opencode-host/README.md
   - Makefile
+issue: 11479
+outcome: done
 facts:
   why: |-
     A host that restarts kills a busy OpenCode server after one unanswered probe of 2 s, while the running host allows three. Every turn under way is then cut and resumed. A connection lost inside an answer fails the attempt instead of being asked again.
