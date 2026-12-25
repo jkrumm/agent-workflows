@@ -127,6 +127,20 @@ function holdLock(lockDir: string, pid: number, expiresInS: number) {
 
 describe('brain.write gates', () => {
   test(
+    'a page named with * beside another changed page commits itself alone',
+    async () => {
+      const { vault, write } = makeVault()
+      writeFileSync(join(vault, 'wiki', 'pa*.md'), '# Star\n')
+      writeFileSync(join(vault, 'wiki', 'page.md'), '# Page changed\n')
+      const out = await write.call(fromDisk('wiki/pa*.md'))
+      expect(out.committed).toBe(true)
+      expect(git(vault, 'show', '--name-only', '--format=', 'HEAD')).toBe('wiki/pa*.md')
+      expect(git(vault, 'status', '--porcelain')).toBe('M wiki/page.md')
+    },
+    SLOW,
+  )
+
+  test(
     'a path in no class is refused',
     async () => {
       const { vault, write } = makeVault()

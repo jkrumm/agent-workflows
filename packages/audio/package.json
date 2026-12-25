@@ -11,6 +11,7 @@
     "start": "bun src/main.ts"
   },
   "dependencies": {
+    "@agent-workflows/capabilities": "workspace:*",
     "@agent-workflows/eval": "workspace:*",
     "@agent-workflows/host": "workspace:*",
     "@agent-workflows/routes": "workspace:*",

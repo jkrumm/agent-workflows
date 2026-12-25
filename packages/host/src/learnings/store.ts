@@ -308,7 +308,7 @@ export function pgLearningsStore(pool: Pick<Pool, 'query'>, schema: string): Lea
       const cutoff = new Date(now.getTime() - RETIRE_AFTER_WEEKS * WEEK_MS)
       const stale = await pool.query<Row>(
         `update ${table} set status = 'retired', retired_at = now()
-          where status = 'proposed' and cardinality(sources) > 0 and last_seen_at < $1
+          where status = 'proposed' and cardinality(sources) > 0 and source <> 'manual' and last_seen_at < $1
             and ($2::text is null or agent = $2) returning ${COLUMNS}`,
         [cutoff, agent],
       )
