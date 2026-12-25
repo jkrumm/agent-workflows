@@ -1,7 +1,7 @@
 title: "Cancelling a meeting or a podcast stops its ffmpeg, upload and research"
 kind: bug
 prio: 10
-after: [sw-agw-audio-billing]
+after: [ sw-agw-audio-billing ]
 paths:
   - packages/audio/src/transcriptions/input.ts
   - packages/audio/src/meeting/transcribe.ts
@@ -10,6 +10,8 @@ paths:
   - packages/audio/src/workflows/podcast/research-client.ts
   - packages/audio/src/workflows/podcast/research-client.test.ts
   - packages/audio/src/workflows/podcast-produce/abs.test.ts
+issue: 10981
+outcome: done
 facts:
   why: |-
     A cancelled run keeps working and paying: ffmpeg goes on over the whole track, the Audiobookshelf upload and its 90 s poll go on, and a research run started by the podcast is not cancelled, because its id is only known after up to 240 s (p95 of a research run is 187 s).
