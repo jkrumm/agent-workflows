@@ -1,0 +1,28 @@
+title: "The launchers read their secrets once at a start, not twice"
+kind: chore
+prio: 5
+paths:
+  - "scripts/launch.sh"
+  - "scripts/launch-gateway.sh"
+  - "packages/host/test/launch-gateway.test.ts"
+  - "packages/host/README.md"
+  - "docs/gotchas.md"
+after:
+  - "sw-agw-deploy-script"
+facts:
+  why: |-
+    Both launchers export the whole template once only to count the lines, then resolve it again for the hand-over. secrets-run itself already refuses to start a command when a reference is missing, and names every missing one, so the first pass proves nothing.
+  what: |-
+    scripts/launch.sh:27-37 (timeout lookup) and :45-57 (count check), scripts/launch-gateway.sh:19-29 and :37-49; packages/host/test/launch-gateway.test.ts:24-40 (the fake drops unresolved references in silence) and :145-155; the sentences in packages/host/README.md:30, 33, 268, 278, docs/gotchas.md:6 and packages/middleware/src/usage.ts:344.
+  change: |-
+    Delete the count check and the timeout lookup it needed. Keep the check for an empty value and its KEYS line, and the door-token block. The fake of the test fails on an unresolved reference as the real command does, and the test asserts that the process does not start. Correct the sentences that promise exit 78 for a missing reference.
+  acceptance: |-
+    - A template with one unknown reference: the launcher ends non-zero and names it (test).
+    - An empty value still ends with 78 and names the key.
+    - make check-fast passes; about 45 lines fewer. Seconds from launchctl start to the first log line, before and after, in the ship.
+  evidence: |-
+    Every copy was read by a hunter and a second reader on 2026-12-25; nothing was run. Re-check each line before acting and leave out what no longer holds.
+  decided: |-
+    No new flag in secrets-run: the sweep's.
+  not: |-
+    The launchers of other repos. launch-gateway.sh is part of the gateway's build id, so the ship restarts the gateway once.
