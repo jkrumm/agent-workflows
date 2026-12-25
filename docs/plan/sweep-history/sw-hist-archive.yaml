@@ -11,21 +11,23 @@ paths:
   - docs/storage.yaml
   - docs/storage.md
   - docs/disk.md
+  - docs/architecture.md
+  - Makefile
 facts:
   why: |-
     Claude Code deletes its transcripts after 7 days, and the factory's archive ends at 5 GiB: 25 days of leads on 24 December, fewer now that it holds subagents too (about 385 MB a day). So a change to a rule, brief or skill cannot be compared with last month.
   what: |-
-    A nightly job on the mini that packs settled transcripts to the HomeLab disk. New: scripts/agent-history.ts with its test and plist template; its lines in services.yaml, docs/storage.yaml, storage.md and disk.md.
+    A nightly job on the mini that packs settled transcripts to the HomeLab disk. New: scripts/agent-history.ts with its test and plist template; its lines in services.yaml, docs/storage.yaml, storage.md, disk.md and the mini's LaunchAgents table in docs/architecture.md; an agent-history-setup target in the Makefile, run by make setup on the mini.
   change: |-
-    1. Input: ~/.claude/projects/**/*.jsonl and ~/.local/share/factory/archive/**/*.jsonl.zst, untouched for 24 h. Projects under IuRoot are left out, and factory attempts whose cwd lies there. A ledger by path and size packs each file once, a grown one again.
+    1. Input: ~/.claude/projects/**/*.jsonl and ~/.local/share/factory/archive/**/*.jsonl.zst, untouched for 24 h. Projects under IuRoot are left out, and factory attempts whose cwd lies there. An archived file with no readable cwd (an OpenCode export) is left out and counted. A ledger by path and size packs each file once, a grown one again.
     2. Slim, streamed line by line: drop api-request*, data-flow*, file-history* lines, the `rendered` copy of an attachment and the file bodies in toolUseResult.
     3. Redact: key prefixes, private keys, URL passwords, bearer and basic values, and the value after a key named password, secret or token. A hit writes [SECRET].
-    4. One tar per source and day, `zstd -10 --long=27`, to homelab:hdd/agent-history/<yyyy>/<mm>/ with hl copy; compare the size there, then delete the local pack.
+    4. Tars per source and day, `zstd -10 --long=27`, to homelab:hdd/inbox/agent-history/<yyyy>/<mm>/ with hl copy --immutable. The name also holds the run's time stamp, so no run overwrites an earlier pack. Compare the size there; only then enter the files in the ledger and delete the local pack.
     5. jobrun, daily, niced, after the EXT mirror; mode 700 for its work folder.
   acceptance: |-
     The test packs a fixture that holds one of each secret form and finds none in the unpacked result. A first run packs the days that still exist; the ship gives raw and packed bytes per source, CPU seconds, and reads one packed session back with `zstd -d --long=27 | tar -x`. Measured on a sample of 2026-12-24: interactive 6.1 % of raw, leads 58 % of today's archive, so about 48 GB in 26 weeks. `make mini-ps` shows the job as declared. make check passes.
   decided: |-
-    The sweep's: home HDD/agent-history, outside HDD/backups, so nothing goes to B2; one copy, because it can be missed. No pruning: the mini's key cannot delete there, and a year is under 1 % of the disk.
+    The sweep's: home HDD/inbox/agent-history (docs/storage.md keeps the top level fixed), outside HDD/backups, so nothing goes to B2; one copy, because it can be missed. No pruning: the mini's key cannot delete there, and a year is under 1 % of the disk.
     Work repos stay out: whether their transcripts may be kept is the owner's.
   not: |-
-    cleanupPeriodDays and the factory's 5 GiB cap stay. The one-off copy in ~/.local/state/transcript-archive goes once the first packs are read back.
+    cleanupPeriodDays and the factory's 5 GiB cap stay. The one-off copy in ~/.local/state/transcript-archive holds sessions Claude Code has deleted since: the first run unpacks it as a further input (same exclusion, slim and redaction), and it goes only once those packs are read back.

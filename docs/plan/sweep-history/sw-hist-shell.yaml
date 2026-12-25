@@ -16,7 +16,7 @@ facts:
     2. gh(): when the arguments hold --json or --jq, or the command is `gh api`, run it without AI_AGENT, CLAUDECODE and OPENCODE.
     3. gh(): for an agent only, `gh api` on */actions/jobs/*/logs gets --allow-escape-sequences.
   acceptance: |-
-    In a new agent session `ls /x/no*such` says "No such file", and in the owner's own shell it still says "no matches found". `gh pr view <open pr> --json number | jq .number` prints a number, a failed job's log prints. The IU account branch still picks its own login. make check passes.
+    In a new agent session `ls /x/no*such` says "No such file", and in the owner's own shell it still says "no matches found". `gh pr view <open pr> --json number 2>&1 | jq .number` prints a number (the hint is on stderr, so without 2>&1 this passes today), a failed job's log prints. The IU account branch still picks its own login. make check passes.
   decided: |-
     The sweep's, each point confirmed by a second reader on 2026-12-24; re-check each line before acting. A point whose line no longer reads as described is dropped and named in the ship.
   not: |-
