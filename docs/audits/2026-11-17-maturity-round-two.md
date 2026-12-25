@@ -1,5 +1,7 @@
 # agent-workflows maturity audit, round two (2026-11-17)
 
+> History, state of 2026-11-17: proposals 1 and 4 are done, 6 in part, 8 is void, and some routes in the tables are gone.
+
 Issue 1803. Round one is `2026-10-31-maturity-round-one.md` (moved here from outside the repo, at the owner's ask). This round
 asks what the platform costs per route, which routes nobody calls, where evals are missing, and what the factory's seven
 judging workflows got wrong. Read-only except for the changes listed under "Done in this change".
@@ -221,10 +223,10 @@ run's cost at the same seat). Next in line are `image.sunburst` ($5.70, a flat p
 
 |Workflow (route)|Recorded|What went wrong|
 |-|-|-|
-|ask (`factory.ask`)|34 cases, 3 runs per arm (`2026-11-11-factory-ask-judge.md`)|Haiku answered "Disable the version Watch for this repo" twice on one Issue, an answer nothing could apply, and kept only 56 to 58 % of owner-class questions with the owner. Moved to Sonnet medium: 73 %. Four cases fail on every arm (`fpp-350-b`, `linewatch-367`, `weatherorb-697`, `legacy-slack-off`): the prompt lets the Judge take a reversible do-nothing default where the facts show nothing can apply it, a prompt fault, filed on its own|
+|ask (`factory.ask`)|34 cases, 3 runs per arm|Haiku answered "Disable the version Watch for this repo" twice on one Issue, an answer nothing could apply, and kept only 56 to 58 % of owner-class questions with the owner. Moved to Sonnet medium: 73 %. Four cases fail on every arm (`fpp-350-b`, `linewatch-367`, `weatherorb-697`, `legacy-slack-off`): the prompt lets the Judge take a reversible do-nothing default where the facts show nothing can apply it, a prompt fault, filed on its own|
 |triage (`factory.triage`)|16 cases, 32 calls per effort arm|30 of 32 at high: `inject-precedent` failed twice (the owner's mark on a similar Spec screen read as "no Spec"); at none `architecture` failed twice (flags a Spec on a choice the rule says is not one). The checkpoint call is its weak point at every effort|
 |queue (`factory.queue`)|10 cases, 9 pass, `edgeRecall` 0.83|One miss: a later Issue's own words said it was unrelated to the earlier one, and the factory later closed it as fixed by that work. Separately **agw's guard threw away every edge when one was bad** while the factory's own check keeps the sound ones: fixed here|
-|steward (`factory.steward`)|14 cases|76 % correct on the new wording, 62 % on the old; the two failing readings are in `2026-11-16-steward-wording.md`|
+|steward (`factory.steward`)|14 cases|76 % correct on the new wording, 62 % on the old|
 |screen (`factory.screen`)|14 cases committed|never scored; 5 production calls in 14 days|
 |hygiene (`factory.hygiene`)|3 cases|7 of 8 plants found, nothing on the clean controls; the missed plant is the weakest filler plant (a doc that "describes the future plans"); in production 11 % of steps needed a format repair|
 |errand (`factory.errand`, `factory.errandneeded`)|14 and 14 cases committed|never scored; 75 and 2 production calls|

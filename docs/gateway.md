@@ -85,7 +85,7 @@ Per request, in order:
    no body edit; an `eval` request is refused instead, §Credit pacing), reason `forced` in `gateway_picks` and `lane_detail.fallback` null, since it is a choice and not a fallback: modelpick's probes measure IU itself, so a probe must not land on a credit org. It
    beats a bound session, leaves the binding as it found it, and `x-agw-fallback: none` does not refuse it, since the
    caller asked for IU.
-   **Claude-Code-shaped requests go to IU.** A request carrying any of the signals above (read-only check, no body edit)
+   **Claude-Code-shaped requests go to IU.** A request carrying any of the signals above or the header `x-app: cli` (read-only check, no body edit)
    skips the credit pools.
 1. **Session binding.** The key is `(caller, session)`, the caller from the door token. The session id is the first of
    `x-agw-session` (agw sends its root run's id; OpenCode steps too, through the host's plugin; Hermes through
@@ -126,16 +126,7 @@ Per request, in order:
    registry `monthlySpendLimitUsd` would be a second number to keep in step with the Console; the refusal is the signal,
    and one refused request a month per pool is cheaper than that.
 
-**The fallback order, in one place.** The first line that applies wins:
-
-1. **An `eval` request that is forced or Claude-Code-shaped:** the 403 refusal, reason `eval-forced` / `eval-claude-code`. An eval request never reaches IU, so this comes first.
-2. **Forced** (`x-agw-upstream: iu`): IU, whatever the other purposes; modelpick's probes only.
-3. **Claude-Code-shaped:** IU, or the 402 with `x-agw-fallback: none`.
-4. **A bound pool**, while it is eligible (for `eval`: and above its reserve).
-5. **The soonest-expiry pool** (for `eval`: among the eval-eligible ones); on a tie of expiry, the one with more credit left.
-6. **No pool, production** (`prod`, `verify`, `drift`, no purpose): IU, or the 402 with `x-agw-fallback: none`, after which the agw route falls
-   back onto GPT on IU.
-7. **No pool, `eval`:** the 403 refusal, reason `eval-reserve`. Never IU, never GPT.
+**The fallback order** as one list: `packages/gateway/README.md` §Pick flow.
 
 **Meter.** Per pool and cycle: at boot the ledger's charges since the cycle start, then each response priced with the
 route rates. A row's `cost_reported_usd` carries only a figure priced from a complete reported usage block. Anything less
@@ -349,8 +340,8 @@ Schema changes in usage-tracker (`migrations/pg`, it owns the `usage` schema):
 These are agw's media calls, priced per minute, per character, per image or per second of a live session: only agw can
 price them, so agw writes their row itself (a live session is the audio door's `door.live` run, `docs/audio-door.md`). From any
 other caller or on any other path the header is ignored and the row is written, so a Claude call always hits the meter
-and no other token can opt out. The other requests without a row are a `count_tokens`, a model catalog read and a 402.
-Every one of them but the 402 still sets the span's response model and usage attributes; `agw.cost.usd` comes only with a
+and no other token can opt out. The other requests without a row are a `count_tokens`, a model catalog read, a 402 and the 403 of a refused `eval` request.
+Every one of them but the two refusals still sets the span's response model and usage attributes; `agw.cost.usd` comes only with a
 row.
 
 **Which key pays media calls.** The gateway's one IU key (`IU_API_KEY`, the personal key), for every image, speech and
@@ -372,7 +363,7 @@ with `api_key` NULL and count against no IU key.
 
 One span per request, service `agw-gateway` (`gen_ai.*` attributes, pool, cache read/write tokens, time to the first
 body byte, `agw.gateway.route` and `agw.gateway.effort` when the caller sent them), parented by `traceparent`. Every
-response carries `x-agw-request-id`, the row's `source_id`, and `x-agw-pool`. The resource carries `service.name` and
+response of the proxy (a 402 or 403 refusal too, not a 401, 404, 405 or the shutdown 503) carries `x-agw-request-id`, the row's `source_id`, and `x-agw-pool`. The resource carries `service.name` and
 `service.version` (the deployed sha, `AGW_VERSION`), `service.namespace=agw`, `deployment.environment.name` (`prod` when a deploy started it, `dev` otherwise) and `host.name` (`AGW_MACHINE`), and warn and error log lines go to the same collector as OTLP logs
 (service `agw-gateway`; the stderr file stays).
 
@@ -409,8 +400,8 @@ cycle, projected unspent credit, picks and fallbacks, and cache-hit rate per cal
 |-|-|-|
 | agw transports (`iu-*`, the direct `anthropic` wire) | **done:** the gateway (`AGW_GATEWAY_URL`, the API secret as caller `agw`); `.env.tpl` holds no provider key, `iu.env` and `IU_KEY_ID` are gone | — |
 | agw OpenCode providers | **done:** the gateway with the `agw-opencode` door token (`AGW_GATEWAY_TOOL_TOKEN`, read by `scripts/launch.sh`) | — |
-| Hermes | IU via `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` | the gateway; vision moves to `anthropic_messages`, approvals off `-eu` |
-| dotfiles `oc`, modelpick | IU | the gateway; their door tokens (`oc`, `modelpick`) are in `data/door-tokens` since the deploy that made agw keyless |
+| Hermes | **done:** the gateway, with the `hermes` door token | — |
+| dotfiles `oc`, modelpick | **done** on the mini: the gateway, with their door tokens (`oc`, `modelpick`) in `data/door-tokens`; without that file (the MacBook) IU directly | — |
 | `ntfy-mac` (the NtfyMac app on the MacBook) | **done:** production; Haiku summaries of missed notifications, over the tailnet door with the `ntfy-mac` door token in `x-api-key` (model alias `haiku`); the token is `op://mini/agent-workflows/ntfy-mac-door-token` | — |
 | email-gateway (VPS), Karakeep (homelab) | IU | later, over Tailscale, once the gateway has run clean for two weeks |
 | Claude Code, Athena Teamchat | subscription, Athena relay | never |
@@ -418,16 +409,16 @@ cycle, projected unspent credit, picks and fallbacks, and cache-hit rate per cal
 ## Seats
 
 Owner, 2026-11-02 (Wave 6): agw runs on Claude with a deliberate model and effort per seat, measured where an eval
-suite exists. The table and its tiers are `packages/routes` (README §Seats); the picks and their evidence are
+suite exists. The table and its tiers are `packages/routes` (README §Tiers); the picks and their evidence are
 `modelpick/docs/decisions/agw-text-seats.md`.
 
 - **Claude is primary for every text and agent seat**, on the credit while a pool has it. Each Claude route falls back
-  onto GPT on IU, never onto IU's Claude (`x-agw-fallback: none`); `prose.write` alone has no fallback.
+  onto GPT on IU, never onto IU's Claude (`x-agw-fallback: none`); only `prose.write` and the pinned eval seats have no fallback.
 - **A reviewer of Claude-written output stays on another lab:** `podcast.review` judges what a Claude writer (a Claude
   seat) produced, and a critic of the same lab shares its blind spots. The route guard test refuses a Claude model.
 - **Speech, transcription, image and `decide` stay on IU.** The credit pays only for Anthropic's Messages API; those
-  models are not Claude's. `decide` is also the eval judge, on its own pinned route.
-- **Opus only where an arm shows it beats Sonnet beyond the CI** on the seat's own suite. Without that evidence the
+  models are not Claude's. `decide` also judges the scorers' sub-scores; the review eval's judges are pinned seats of their own (`eval.judge` on Claude, `eval.judge.b` on GPT).
+- **Opus only in the `EXPERT` tier** (the factory's plan, telemetry and throughput judges; reasons in `packages/routes/README.md` §Tiers) or where an arm shows it beats Sonnet beyond the CI on the seat's own suite. Otherwise the
   seat stays on Sonnet or Haiku.
 - **Pick order per seat:** score first, then wall time. Cost counts only past the credit pacing line (§Credit pacing):
   below it the credit is spent anyway.

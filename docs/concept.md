@@ -4,6 +4,7 @@
 
 **Where to look:** workflow shape §3, middleware §4, porting a skill or a Hermes path §10, phase order §11.
 
+> **v3.22, 2026-12-25:** docs brought to the code: the review v2 and v3 designs and three factory-judge eval write-ups are deleted (§Retro log). No decision reversed.
 > **v3.21, 2026-12-20:** §10 prose: `prose-gate` judges a new text with no original, `prose-polish` is a sheet, a fresh writer and the gate, `prose.write` has no fallback, and `agw prose`, `prose-critique`, the `prose.review` route and the writer brief are deleted (§Retro log). No decision reversed: the owner chose the fresh writer subagent on 20 December, and the rewrite never ran on the platform for a Claude Code session.
 > **v3.20, 2026-12-19:** §8 Stack: Bun 1.5.0 formats, lints and typechecks (`bun fmt`, `bun lint`, `bun check`); `oxfmt` leaves the install, `oxlint` stays for the Effect lint only (§Retro log). Owner decision; v3.12's choice of linter and formatter carries over, the runner changes.
 > **v3.19, 2026-12-16:** §3 a deploy drains synchronous door requests (§Retro log). Runs still need no drain.
@@ -618,8 +619,8 @@ One entry per phase: what we learned, what changed on this page, and why.
 
 - **Learned.** The native `/code-review high` found a real bug that v1 had passed, and severity is its weak spot (2 real
   of 20 `important`), which a verify vote corrects. A standard review costs ~0.3–0.5 % of a Max 5x five-hour window.
-  Interactive sessions are the only sound subscription path; entrypoint relabels and `claude -p` are out.
-- **Changed.** `docs/review-v3.md` and six spikes; nothing live changed. The owner signs before Waves 9–11 are rewritten.
+  Interactive sessions are the only sound subscription path. `claude -p` and entrypoint relabels are out: a relabel reports a client that is not the one running, which the 2026-11-12 clause on misrepresenting the client rules out.
+- **Changed.** a review v3 design and six spikes (git history: `docs/review-v3.md`); nothing live changed. The owner signs before Waves 9–11 are rewritten.
 - **Process.** A design wave with spikes on the real host answers in hours what a desk design guesses; cap a spike's
   extra sessions (two) on a shared mini.
 - **Does the page hold?** Pending the owner: review v3 would be a concept version note when signed.
@@ -740,3 +741,8 @@ One entry per phase: what we learned, what changed on this page, and why.
 
 - **Changed.** v3.21: `agw prose`, `prose-critique`, the `prose.critique` capability, the `prose.review` route, the rubric and the writer brief are deleted. `prose-gate` stays and judges a new text with no original; `prose-polish` is a sheet, a fresh writer and the gate; `prose.write` has no fallback. No decision reversed.
 - **Why.** The owner chose a fresh writer subagent over a rewrite by the session that built the thing, so no writer read the reviewer's notes or the brief any more. The rewrite never ran on the platform for a Claude Code session.
+
+### Docs brought to the code, 2026-12-25
+
+- **Changed.** v3.22: wrong or repeated passages in the pages agents read corrected against the code; dead pages deleted (the review v2 and v3 designs, the factory-ask and steward-wording eval reports). The one reason of review v3 still in force, R6's, is kept in §Gateway Wave 17.
+- **Why.** Agents take these pages for the truth: one named a verb deleted with review v1, another sent usage to Argo, which now writes to Postgres.

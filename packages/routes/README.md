@@ -64,7 +64,7 @@ provenance (which legacy seat it copies, and why) is its file's comments and its
 
 ## Tiers
 
-A text model is chosen once, in `src/table/_shared.ts`, as one of five **tiers** (owner, 2026-10-31; `QUICK` below is EASY's call at effort low, added 2026-11-20; `EXPERT` added 2026-12-22) or a named cross-lab constant. A route spreads it and nothing else names a model. **The tiers are Claude** (owner decision 2026-11-01, measured per route since: `docs/evals/`; what is still open is in `docs/audits/2026-11-17-maturity-round-two.md` §Proposals) so the monthly credit is spent, except `DECIDE`; the rate of each Claude tier is `CLAUDE_RATES` (`claude.ts`, the one source):
+A text model is chosen once, in `src/table/_shared.ts`, as one of five **tiers** (owner, 2026-10-31; `QUICK` below is EASY's call at effort low, added 2026-11-20; `EXPERT` added 2026-12-22) or a named cross-lab constant. A route spreads it and nothing else names a model. **The tiers are Claude** (owner decision 2026-11-01, measured per route since: `docs/evals/`) so the monthly credit is spent, except `DECIDE`; the rate of each Claude tier is `CLAUDE_RATES` (`claude.ts`, the one source):
 
 | Tier | Primary today | Routes |
 |-|-|-|
@@ -119,7 +119,7 @@ Constants in `_shared.ts`, spread like a tier (`{ wire: 'iu-openai', ...CRITIC.c
 
 ### Eval seats
 
-The review eval's ground truth (`docs/review-v2.md` §The eval) runs on four pinned seats in `src/table/eval.ts`, built from `LABELER_CLAUDE`, `LABELER_GPT`, `JUDGE` and `JUDGE_GPT` in `_shared.ts`. They are not tiers and have **no fallback**: a fallback would silently change a labeller or the grader, so a drained credit fails the call and never moves it. A change to a seat or to its capability's prompt bumps its version: `LABELER_VERSION` (seats `a` and `b`), `JUDGE_VERSION` (judge `a`) and `JUDGE_B_VERSION` (judge `b`) in `packages/capabilities`, each pinned by a test that recomputes it. Each second seat has its own version so adding it never invalidates the records and calls of the first.
+The review eval's ground truth (`packages/eval/README.md` §Ground truth miner) runs on four pinned seats in `src/table/eval.ts`, built from `LABELER_CLAUDE`, `LABELER_GPT`, `JUDGE` and `JUDGE_GPT` in `_shared.ts`. They are not tiers and have **no fallback**: a fallback would silently change a labeller or the grader, so a drained credit fails the call and never moves it. A change to a seat or to its capability's prompt bumps its version: `LABELER_VERSION` (seats `a` and `b`), `JUDGE_VERSION` (judge `a`) and `JUDGE_B_VERSION` (judge `b`) in `packages/capabilities`, each pinned by a test that recomputes it. Each second seat has its own version so adding it never invalidates the records and calls of the first.
 
 | Route | Wire | Model | Effort | Output ceiling |
 |-|-|-|-|-|
