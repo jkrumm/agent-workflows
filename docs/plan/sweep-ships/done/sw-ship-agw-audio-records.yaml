@@ -7,6 +7,8 @@ paths:
   - packages/middleware/README.md
   - packages/audio/src/speech/gemini.ts
   - packages/host/test/learnings.test.ts
+issue: 11055
+outcome: done
 facts:
   why: |-
     Both follow 7eaa11aab and 00fd0e823 (row sw-agw-audio-billing); a second reader confirmed them and ran the first.
