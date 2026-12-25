@@ -1,13 +1,15 @@
 title: "A submitted review no longer stops the host while its checkout is deleted"
 kind: bug
 prio: 20
-after: [sw-agw-review-prepare, sw-agw-review-leftovers]
+after: [ sw-agw-review-prepare, sw-agw-review-leftovers ]
 paths:
   - packages/host/src/review/prepare.ts
   - packages/host/src/review/clone.ts
   - packages/host/src/review/README.md
   - packages/host/test/review-v4.test.ts
   - packages/host/test/review-clone.test.ts
+issue: 11514
+outcome: done
 facts:
   why: |-
     submit deletes the whole checkout of the review with rmSync on the one event loop, before it answers. In the 7 days to 25 December 4,433 submits took 1,876 s, 1,750 s of them after the ledger was written: 351 over 1 s, 42 over 3 s, the longest 27.1 s. In 312 stalls over 1 s no other request of the host started, and about 120 started right after them.
