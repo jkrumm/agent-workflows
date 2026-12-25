@@ -130,6 +130,9 @@ that way.
 - turn_away: a CLI or token can do it, the lead can route around it, or it is not worth the owner's time. "reason" is written
   to the lead: it says what to do instead, in the imperative, addressed to the lead.
 
+A storage key that an admin credential can create, and a CI runner registration, are a CLI's work, not hands: turn_away,
+even when your reads cannot reach the provider or the repo, and give the way as "Not tried: …".
+
 When unsure, pass. The owner decides: a wrong turn-away costs the lead a round trip, a wrong pass costs the owner a minute.`
 
 const OUTPUT_CONTRACT = `
