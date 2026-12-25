@@ -6,6 +6,8 @@ paths:
   - "packages/host/src/tool-gate/index.ts"
   - "agents/research/plugins/agw-tools.ts"
   - "packages/host/test/tool-gate.test.ts"
+issue: 11517
+outcome: done
 facts:
   why: |-
     OpenCode cuts a large tool result, saves the whole text to a file and points the agent to it, but the agent may not read that folder: 14 of 1,068 page reads of research ended so and 72 tries to read or search the file were refused (13 to 18 December). It will come more often once a raised maxChars works (sw-agw-plugin-numbers).
