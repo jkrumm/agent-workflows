@@ -10,7 +10,8 @@ import { defineWorkflow } from '@agent-workflows/runtime'
 import { z } from 'zod'
 import { freshSchema, inspector, PG_URL, until } from '@agent-workflows/testing/pg'
 import { audioRoutes, createSpeechHandler, createTranscriptionsHandler, loopbackUpstream } from '../src/index.ts'
-import { audioEvent, prepMessage, startFakeGateway, streamBody } from '@agent-workflows/testing/gateway'
+import { audioEvent, geminiAudio, prepMessage, startFakeGateway, streamBody } from '@agent-workflows/testing/gateway'
+import { halfBody } from './half-body.ts'
 import { fakeMedia, instantClock, silentLog, testConfig } from './support.ts'
 import {
   type AudioWorkflowDeps,
@@ -614,6 +615,49 @@ describe('the audio process', () => {
         expect(Number(done.unpriced_calls)).toBe(1)
         if (priced) expect(Number(done.cost)).toBeGreaterThan(0)
       }
+    } finally {
+      await audio.shutdown()
+      iu.stop()
+    }
+  }, 30_000)
+
+  test('a 2xx whose body broke and was retried: the request is unpriced, never the retry alone', async () => {
+    const iu = startFakeGateway({
+      gemini: () => geminiAudio(new Uint8Array([1, 0, 2, 0])),
+    })
+    let synths = 0
+    const handlers = stubHandlers()
+    handlers.speech = (door) =>
+      createSpeechHandler({
+        config: testConfig(iu.url),
+        media: fakeMedia,
+        clock: instantClock,
+        log: silentLog,
+        ...door,
+      })
+    // The first synth reply is a 2xx whose body breaks off: injected at the port, a real server cannot send one.
+    const audio = await start(handlers, async (url, init) =>
+      url.includes(':generateContent') && synths++ === 0 ? halfBody() : iu.fetch(url, init),
+    )
+    try {
+      const res = await fetch(`${audio.url}/v1/audio/speech`, {
+        method: 'POST',
+        body: JSON.stringify({ input: 'Hallo Welt.', response_format: 'mp3' }),
+        headers: { ...bearer(HERMES), 'x-audio-source': 'half-body' },
+      })
+      expect(res.status).toBe(200)
+      await res.arrayBuffer()
+      expect(synths).toBe(2)
+      const done = await until(async () => {
+        const {
+          rows: [row],
+        } = await sql.pool.query<{ id: string }>(
+          `SELECT id FROM "${db.schema}".runs WHERE input->>'source' = 'half-body' AND status = 'done' AND post_hooks_at IS NOT NULL`,
+        )
+        return row ? await sql.run(row.id) : undefined
+      }, 'the retried run')
+      expect(done.output).toMatchObject({ costUsd: null })
+      expect(Number(done.unpriced_calls)).toBe(1)
     } finally {
       await audio.shutdown()
       iu.stop()

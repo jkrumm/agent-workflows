@@ -182,6 +182,8 @@ export async function rawFetch(
         if (init.signal?.aborted || isAbort(error) || (answered && repeatable(error))) scope.cutOff()
         throw error
       }
+      // The abandoned 2xx may be billed; a GET is a poll of a prediction its create already accounts for.
+      if (answered && init.method !== 'GET') scope.cutOff()
       scope.retried()
       await clock.sleep(1000 * attempt)
     }
