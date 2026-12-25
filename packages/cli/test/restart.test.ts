@@ -302,6 +302,28 @@ describe('a wait whose answer is lost', () => {
     })
   }
 
+  test('a run wait cut by a deploy that changed both contracts refreshes each process once and prints the result', async () => {
+    const runs = journal()
+    const host = await startFakeHost({ runs, lostWaits: 1 })
+    const audio = await startFakeHost({ runs, capabilities: false, workflows: [] })
+    try {
+      const home = sandbox({ deploying: true })
+      const env = { AGW_API_SECRET: host.secret, AGW_PROCESSES: `audio=${audio.url}` }
+      await agw(home, host.url, ['--help'], env)
+      const pending = agw(home, host.url, ['run', 'wait', runId], env)
+      // The new release serves both contracts while the host still holds the wait it is about to cut.
+      while (!waits(host).length) await Bun.sleep(10)
+      host.bumpVersion()
+      audio.bumpVersion()
+      const result = await pending
+      expect(result.code).toBe(0)
+      expect(JSON.parse(result.stdout)).toMatchObject({ runId, status: 'done', output: { echo: 'late' } })
+    } finally {
+      await host.stop()
+      await audio.stop()
+    }
+  })
+
   test('review covered is asked again, an llm title is sent once: the host would run and bill it twice', async () => {
     const covered: Workflow = {
       id: 'review.covered',
