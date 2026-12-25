@@ -20,11 +20,12 @@ facts:
     3. agents/general-purpose.md: `disallowedTools: Skill`. Agent stays.
     4. rules/browser.md:21: delete ", `WebFetch`".
     5. rules/clis.md: "web" in the agw line becomes "the web (`agw web search`, `agw web read`; WebSearch and WebFetch are refused)". In replays the first call then used agw in 8 of 8, before in 9 of 12.
+       The file is an always-on rule with a budget of 2,000 bytes (scripts/context-load.ts, in make check): it holds 1,959 and this adds 75. Make room in the same file: the skill cells of `rollhook` and `home` become the plain names, as in every other row (minus 58, 1,976 in all). Leave the budget as it is.
     6. Correct the _NOTE sentences on skillOverrides and deny.
   acceptance: |-
     After make setup one new main session and one spawned general-purpose agent are read from their transcripts: characters of the skill_listing and agent_listing_delta attachments before and after, for both. The general-purpose thread has no skill_listing. make check passes.
   decided: |-
     The sweep's, each point confirmed by a second reader on 2026-12-24; re-check each line before acting. A point whose line no longer reads as described is dropped and named in the ship.
-    If the listing keeps a denied agent type, the deny entry stays (its spawns fail anyway) and the ship says that no text was saved.
+    If the listing keeps a denied agent type, the deny entry stays (its spawns fail anyway) and the ship says that no text was saved. If the general-purpose thread still has a skill_listing after step 3, take that line out again and say so.
   not: |-
     The skills of a lead (sw-hist-lead-skills). statusline-setup, claude and Plan stay allowed: together 600 characters, and Plan was used once.

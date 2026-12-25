@@ -10,6 +10,8 @@ paths:
   - packages/runtime/src
   - packages/runtime/test/robustness.test.ts
   - packages/runtime/test/recovery.test.ts
+  - packages/runtime/test/control.test.ts
+  - packages/runtime/test/kill/world.ts
   - packages/runtime/README.md
   - packages/limits/src/runaway.ts
   - packages/host/src/boot.ts
@@ -23,13 +25,13 @@ facts:
   what: |-
     packages/runtime/src (runtime.ts, journal.ts, scope.ts, types.ts, one migration), packages/limits/src/runaway.ts, the steer hooks in packages/host/src/boot.ts and packages/opencode-host/src/host.ts, docs/concept.md.
   change: |-
-    1. runtime.ts:595 and journal.ts:321-441: redelivery also takes every ended run with post_hooks_at null whose root workflow no process registers, however it ended (the sweep's own predicate). A single call from the sweep is not enough: a kill would lose it.
+    1. runtime.ts:595 and journal.ts:321-441: redelivery also takes every ended run with post_hooks_at null whose root workflow no process registers, however it ended (the sweep's own predicate, its grace period included). Only the host process does so: a Runtime option, off by default, that hostProcess sets through its definition in boot.ts. boot.ts is shared: in the audio process the friction hook would start a second OpenCode server, look for the sessions in audio's own state directory and book zero counters. A single call from the sweep is not enough: a kill would lose it.
     2. Delete Runtime.steer with its queue, journal calls, agent map, host method (opencode-host and testing/src/agent-host.ts) and the tests of steering only. The inbox test at opencode-host/test/host.test.ts:1105 uses steer just to start a run: it stays, without it. Give docs/concept.md a version note and a retro entry: it names steer as a control.
     3. runaway.ts:171-182: the latest runs of a workflow are found by scanning them all. Try a partial index (workflow, finished_at) where status = 'done' and id = root_id on a scratch cluster, and keep it only if EXPLAIN uses it.
   acceptance: |-
-    A test: a run of an unregistered workflow gets its hooks after the sweep, also when the first delivery fails. `rg pendingSteers packages` finds nothing. The ship gives the EXPLAIN before and after for 3. make check-fast passes.
+    A test: a run of an unregistered workflow gets its hooks after the sweep, also when the first delivery fails; a runtime without the option leaves it undelivered, and processes.test.ts passes unchanged. `rg pendingSteers packages` finds nothing. The ship gives the EXPLAIN before and after for 3. make check-fast passes.
   decided: |-
     The sweep's: take the smallest change named here; a point whose line no longer reads as described is dropped and said so in the ship.
     Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{read-s056,hunt-h-postgres}.json.
   not: |-
-    Never take runs of a workflow another process serves. The signals table stays, and so does the reading of stored steer inputs in opencode-host. id = root_id stays the definition of a drivable run.
+    Never take runs of a workflow another process serves. The audio process still never starts OpenCode (packages/audio/README.md). The signals table stays, and so does the reading of stored steer inputs in opencode-host. id = root_id stays the definition of a drivable run.
