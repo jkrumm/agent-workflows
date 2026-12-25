@@ -257,15 +257,15 @@ function showBibleSection(showBible: string): string {
   return `\n\nSHOW BIBLE (house style — binding):\n${showBible.trim()}`
 }
 
-/** Strip ```json fences and leading/trailing prose, returning the first balanced-looking `{...}` slice. Shared with `podcast-editorial.ts`. */
+/** Drop code fences and prose around the reply, returning the first balanced-looking `{...}` slice. Shared with `podcast-editorial.ts`. */
 export function extractJsonObject(raw: string): string {
-  const fenced = raw.replace(/```(?:json)?/gi, '').trim()
-  const start = fenced.indexOf('{')
-  const end = fenced.lastIndexOf('}')
+  // The slice alone drops a surrounding code fence; a fence inside a string is content and stays.
+  const start = raw.indexOf('{')
+  const end = raw.lastIndexOf('}')
   if (start === -1 || end === -1 || end < start) {
     throw new Error(`expected a JSON object, got: ${raw.slice(0, 200)}`)
   }
-  return repairGermanQuotes(fenced.slice(start, end + 1))
+  return repairGermanQuotes(raw.slice(start, end + 1))
 }
 
 /** A German „…" quote closed with an unescaped ASCII `"` instead of `“` — Opus did this twice in a row
