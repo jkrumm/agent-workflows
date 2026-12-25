@@ -1,7 +1,7 @@
 title: "The docs agents act on match the code (pages other rows change first)"
 kind: docs
 prio: 0
-after: ["sw-agw-docs-true", "sw-hist-review-submit", "sw-agw-runtime", "sw-agw-shop-watch", "sw-agw-deploy-script", "sw-agw-spikes"]
+after: [ "sw-agw-docs-true", "sw-hist-review-submit", "sw-agw-runtime", "sw-agw-shop-watch", "sw-agw-deploy-script", "sw-agw-spikes" ]
 paths:
   - "AGENTS.md"
   - "docs/concept.md"
@@ -12,6 +12,8 @@ paths:
   - "docs/spikes/review-v4/wiring.md"
   - "docs/spikes/review-v4"
   - "docs/spikes/gateway/REPORT.md"
+issue: 11531
+outcome: done
 facts:
   why: |-
     Agents take these pages for the truth. 40 passages are wrong, repeated or needless; 3 of them make an agent act wrongly. docs/concept.md:92-109 presents the workflow API as "not built yet" with an example that throws; docs/shop.md:14 leaves out that agw shop watch needs --commit; AGENTS.md:51 holds a repo back for a wave that closed on 30 October.
