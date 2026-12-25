@@ -218,10 +218,10 @@ and so do the shell agents whose reads cost nothing (their usage is bound to not
   so a last call books its cost and writes its row before the step reads them. The close of a grant aborts what is
   still in flight, awaits it (bounded) and revokes: a later call is `no_grant`. Call it in a `finally`. A second grant
   for the same step (a resumed run) replaces the first.
-- **A deploy under a running agent.** The OpenCode server and the session live on while the gate and its grants go. The
-  plugins of research, `brain` and `otel` ask again, with growing pauses for up to 90 s, on `no_grant` or when the gate
-  cannot be reached (`ctx.signal` ends the pause); every other answer goes to the model at once
-  (`test/agent-plugin-gate.test.ts`). The other agents' plugins do not ask again.
+- **A deploy under a running agent.** The OpenCode server and the session live on while the gate and its grants go. Every
+  agent's plugin asks again, with growing pauses for up to 90 s, on `no_grant` or when the gate cannot be reached
+  (`ctx.signal` ends the pause); every other answer goes to the model at once
+  (`test/agent-plugin-gate.test.ts`).
 - **The plugin.** An agent's tools are an OpenCode plugin in its location (`agents/<name>/plugins/agw-tools.ts`)
   that forwards each call to the gate. `agents/research/plugins/agw-tools.ts` is the template: copy it, change `id`
   and the `TOOLS` table (name, description, input schema), nothing else; the gate's address and key are found at

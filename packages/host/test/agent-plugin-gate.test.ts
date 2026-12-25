@@ -33,7 +33,7 @@ async function install(agent: string) {
   return { stateDir, tool: tools[0] as Tool }
 }
 
-test.each(['research', 'brain', 'otel'])(
+test.each(['research', 'brain', 'otel', 'factory-errand', 'factory-steward', 'factory-throughput', 'telemetry-review'])(
   '%s: a gate that is away and a grant that closes under a call cost the agent no error',
   async (agent) => {
     const { stateDir, tool } = await install(agent)
