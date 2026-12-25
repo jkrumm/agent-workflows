@@ -336,6 +336,26 @@ describe('detectLanguage — "am" after a time', () => {
       expect(detectLanguage(s)).toBe('en')
     }
   })
+  test('upper-case AM, a time zone or a new line keep it English', () => {
+    for (const s of [
+      'Your next meeting is at 10:30 AM Monday.',
+      'The backup ran at 3 AM UTC.',
+      'The call is at 9 am CET',
+      '10:30 AM Standup with Bob',
+      'See you at 3 am\nTomorrow we ship.',
+    ]) {
+      expect(detectLanguage(s)).toBe('en')
+    }
+  })
+  test('a 24-hour time or "um" keeps it German before a lower-case word', () => {
+    for (const s of [
+      'Treffen um 14:00 am alten Bahnhof.',
+      'Abfahrt 14:00 am neuen Hafen',
+      'Treffen um 14:00 am kommenden Montag',
+    ]) {
+      expect(detectLanguage(s)).toBe('de')
+    }
+  })
 })
 
 describe('normalizeForSpeech — a Sunday line', () => {
