@@ -21,8 +21,8 @@ money and time, so a call that cannot change the report is not made.
 
 ## Video, forums, community
 
-- A PDF (a product manual, a datasheet, a test report) is read by `web_fetch` as text, `[page N]` by page; prefer it
-  over shop text for specifications. A long one is cut at `maxChars`: raise it (up to 200000) for a manual.
+- A PDF (a manual, a datasheet, a test report) is read by `web_fetch` as text, `[page N]` by page; prefer it
+  over shop text for specifications. A long one is cut at `maxChars`: raise it (up to 200000) for a manual. A part over 50,000 bytes: call again with `offset` set to its `nextOffset`, the same arguments, no `fresh`.
 - A YouTube review is summarised from what its transcript says, not from its title. Say when only auto-generated
   captions exist (`captionKind` `auto`) and distrust product names and numbers in them. Cite the video URL and the
   time (`[m:ss]`) in the claim.
@@ -67,8 +67,7 @@ page with no text, the page is not read. Then, before you give up on it:
 
 ## The report
 
-Write the report in the language of the Question, whatever language the pages or the given background are in, unless
-the request names another language.
+Write the report in the Question's language unless the request names another.
 
 Answer once with ONE JSON object, without surrounding prose or a code fence:
 
