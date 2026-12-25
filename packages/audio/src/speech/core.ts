@@ -182,6 +182,52 @@ export function stripDisallowedTags(text: string, allowed: readonly string[] = S
   return text.replace(TAG_PATTERN, (m) => (set.has(m.toLowerCase()) ? m : ''))
 }
 
+/** A run of consecutive turns synthesized in one request (an ElevenLabs "unit" is always one turn). */
+export interface SynthUnit {
+  turnIndexes: number[]
+}
+
+/**
+ * Pack consecutive turns into runs of at most `maxChars` characters, never across a segment boundary
+ * (`segmentLengths` = turns per segment). A single over-long turn is its own run. A cut never lands between a
+ * question and its answer: when a run would end on a question, the question moves to the next run, unless that
+ * leaves the run empty. Only the turn texts matter, so it takes `{ text }`.
+ */
+export function unitsForMultiSpeaker(
+  turns: readonly { text: string }[],
+  segmentLengths: number[],
+  maxChars: number,
+): SynthUnit[] {
+  const units: SynthUnit[] = []
+  let start = 0
+  for (const length of segmentLengths) {
+    let current: number[] = []
+    let chars = 0
+    for (let i = start; i < start + length; i++) {
+      const size = turns[i]?.text.length ?? 0
+      if (current.length > 0 && chars + size > maxChars) {
+        const last = current[current.length - 1]
+        const lastSize = last === undefined ? 0 : (turns[last]?.text.length ?? 0)
+        // The question moves to the next run only when it still fits there together with the turn that triggered the cut.
+        const carry =
+          current.length > 1 &&
+          last !== undefined &&
+          endsOnQuestion(turns[last]?.text ?? '') &&
+          lastSize + size <= maxChars
+        if (carry) current.pop()
+        units.push({ turnIndexes: current })
+        current = carry && last !== undefined ? [last] : []
+        chars = carry ? lastSize : 0
+      }
+      current.push(i)
+      chars += size
+    }
+    if (current.length > 0) units.push({ turnIndexes: current })
+    start += length
+  }
+  return units
+}
+
 /** Per-chunk size ceilings for {@link enforceChunkLimits}. */
 export interface ChunkLimits {
   /** Preferred words per chunk when regrouping smaller pieces. */

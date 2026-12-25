@@ -3,7 +3,7 @@ import {
   anthropicBody,
   buildSystem,
   iuModelPort,
-  parseAnthropicStream,
+  parseAnthropicMessage,
   parseChatReply,
   parseResponsesReply,
   roundBody,
@@ -40,74 +40,31 @@ const OK_STREAM = [
   '',
 ].join('\n')
 
-describe('parseAnthropicStream', () => {
+describe('parseAnthropicMessage: what is and is not a readable body', () => {
   test('skips [DONE] and non-JSON data payloads instead of throwing', () => {
     const body = `${OK_STREAM}\ndata: [DONE]\ndata: {not json\ndata: 42\n`
-    expect(parseAnthropicStream(body)).toEqual({
+    expect(parseAnthropicMessage(body)).toEqual({
       ok: true,
-      value: { text: 'Hallo', stopReason: 'end_turn', usage: { input_tokens: 3, output_tokens: 2 } },
+      value: {
+        blocks: [{ type: 'text', text: 'Hallo' }],
+        stopReason: 'end_turn',
+        usage: { input_tokens: 3, output_tokens: 2 },
+      },
     })
   })
 
   test('an SSE-shaped body with no valid event is unreadable, not an empty success', () => {
-    expect(parseAnthropicStream('data: [DONE]\n')).toEqual({ ok: false, reason: 'SSE body carried no valid events' })
-    expect(parseAnthropicStream('data: {not json\ndata: 42\n: keepalive\n')).toEqual({
+    expect(parseAnthropicMessage('data: [DONE]\n')).toEqual({ ok: false, reason: 'SSE body carried no valid events' })
+    expect(parseAnthropicMessage('data: {not json\ndata: 42\n: keepalive\n')).toEqual({
       ok: false,
       reason: 'SSE body carried no valid events',
     })
   })
 
-  test('thinking blocks are skipped, text blocks concatenated', () => {
-    const body = [
-      'data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}',
-      'data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"hmm"}}',
-      'data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":"A"}}',
-      'data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"B"}}',
-      'data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}',
-    ].join('\n')
-    expect(parseAnthropicStream(body)).toMatchObject({ ok: true, value: { text: 'AB', stopReason: 'max_tokens' } })
-  })
-
-  test('an in-stream error event is carried as a streamError', () => {
-    const body = 'data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n'
-    expect(parseAnthropicStream(body)).toMatchObject({
-      ok: true,
-      value: { text: '', streamError: { type: 'overloaded_error', message: 'Overloaded' } },
-    })
-  })
-
-  test('a plain JSON message body yields its text blocks, stop reason and usage', () => {
-    const body = JSON.stringify({
-      content: [
-        { type: 'thinking', thinking: 'x' },
-        { type: 'text', text: 'Hi' },
-      ],
-      stop_reason: 'end_turn',
-      usage: { input_tokens: 4, output_tokens: 1 },
-    })
-    expect(parseAnthropicStream(body)).toEqual({
-      ok: true,
-      value: { text: 'Hi', stopReason: 'end_turn', usage: { input_tokens: 4, output_tokens: 1 } },
-    })
-  })
-
-  test('a 200 JSON error envelope surfaces as a streamError, not empty text', () => {
-    const body = '{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}'
-    expect(parseAnthropicStream(body)).toEqual({
-      ok: true,
-      value: {
-        text: '',
-        stopReason: null,
-        usage: {},
-        streamError: { type: 'overloaded_error', message: 'Overloaded' },
-      },
-    })
-  })
-
   test('empty, non-JSON and wrong-shape bodies are explicit failures', () => {
-    expect(parseAnthropicStream('')).toEqual({ ok: false, reason: 'empty body' })
-    expect(parseAnthropicStream('<html>500</html>')).toEqual({ ok: false, reason: 'body is not a JSON object' })
-    expect(parseAnthropicStream('{}')).toEqual({ ok: false, reason: 'JSON body has no content array' })
+    expect(parseAnthropicMessage('')).toEqual({ ok: false, reason: 'empty body' })
+    expect(parseAnthropicMessage('<html>500</html>')).toEqual({ ok: false, reason: 'body is not a JSON object' })
+    expect(parseAnthropicMessage('{}')).toEqual({ ok: false, reason: 'JSON body has no content array' })
   })
 })
 
@@ -478,6 +435,54 @@ describe('iuModelPort', () => {
       text: 'x',
       stop: 'other',
       stopDetail: 'refusal',
+    })
+  })
+
+  test('chat text on the Anthropic wire skips thinking and joins the text blocks, a block that opens with text included', async () => {
+    const stream = [
+      'data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}',
+      'data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"hmm"}}',
+      'data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":"A"}}',
+      'data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"B"}}',
+      'data: {"type":"content_block_start","index":2,"content_block":{"type":"text","text":"C"}}',
+      'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}',
+    ].join('\n')
+    const { fetch } = scripted([() => new Response(stream)])
+    expect((await port(fetch).chat(anthropicCall, SIGNAL, () => {}, NOT_SENT)).text).toBe('ABC')
+  })
+
+  describe('an Anthropic stream cut before its stop reason', () => {
+    const cut = () =>
+      new Response(
+        [
+          'data: {"type":"message_start","message":{"usage":{"input_tokens":7,"output_tokens":1}}}',
+          'data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":"Ha"}}',
+          '',
+        ].join('\n'),
+      )
+    const booked = (input: number, output: number) => ({
+      model: 'fake-model',
+      tokens: { input, output, cacheRead: 0, cacheWrite: 0, reasoning: 0 },
+      cost: null,
+    })
+
+    test('is retried, and the usage of the cut attempt is booked beside the answer', async () => {
+      const { seen, fetch } = scripted([cut, () => new Response(OK_STREAM)])
+      const { usages, onUsage } = usageSink()
+      const reply = await port(fetch).chat(anthropicCall, SIGNAL, onUsage, NOT_SENT)
+      expect(reply).toEqual({ text: 'Hallo', stop: 'complete' })
+      expect(seen).toHaveLength(2)
+      expect(usages).toEqual([booked(7, 1), booked(3, 2)])
+    })
+
+    test('always cut is a ModelError after three tries, each one booked', async () => {
+      const { seen, fetch } = scripted([cut, cut, cut])
+      const { usages, onUsage } = usageSink()
+      const error = await rejected(port(fetch).chat(anthropicCall, SIGNAL, onUsage, NOT_SENT))
+      expect(error).toBeInstanceOf(ModelError)
+      expect(error.message).toContain('stream ended without a stop reason')
+      expect(seen).toHaveLength(3)
+      expect(usages).toEqual([booked(7, 1), booked(7, 1), booked(7, 1)])
     })
   })
 

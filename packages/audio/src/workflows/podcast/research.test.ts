@@ -300,14 +300,9 @@ describe('past_episodes / past_transcript', () => {
 // ---------------------------------------------------------------------------
 
 describe('research tool', () => {
-  const build = (
-    research: ResearchPort,
-    extra: { maxCalls?: number; origin?: typeof ORIGIN; started?: Map<string, string> } = {},
-  ) => {
-    const { maxCalls, origin = ORIGIN, started = new Map<string, string>() } = extra
-    const tools = buildResearchTools(
-      baseDeps({ research: { port: research, origin, started, ...(maxCalls !== undefined ? { maxCalls } : {}) } }),
-    )
+  const build = (research: ResearchPort, extra: { origin?: typeof ORIGIN; started?: Map<string, string> } = {}) => {
+    const { origin = ORIGIN, started = new Map<string, string>() } = extra
+    const tools = buildResearchTools(baseDeps({ research: { port: research, origin, started } }))
     return findTool(tools, 'research')
   }
   const baseKey = (query: string, origin = ORIGIN) => researchKey(origin.runId, origin.stepId, 'quick', query)
@@ -363,43 +358,23 @@ describe('research tool', () => {
     expect(second.startsWith(REPEAT)).toBe(false)
   })
 
-  test('enforces the per-episode budget without running again once exhausted; the refusal is not fenced', async () => {
-    const { port, runs } = fakeResearch([ok('the report', { sources: ['src-a'] })])
-    const tool = build(port, { maxCalls: 1 })
-    expect(unfence(await tool.execute({ query: 'q1' }))).toContain('Sources:\n- src-a')
-    expect(await tool.execute({ query: 'q2' })).toBe('research budget exhausted (1 calls)')
-    expect(runs).toHaveLength(1)
-  })
-
-  test('maxCalls 0 or absent means unlimited, not exhausted', async () => {
-    const zero = fakeResearch([ok('one'), ok('two')])
-    const toolZero = build(zero.port, { maxCalls: 0 })
-    expect(unfence(await toolZero.execute({ query: 'a' }))).toContain('one')
-    expect(unfence(await toolZero.execute({ query: 'b' }))).toContain('two')
-    const none = fakeResearch([ok('one'), ok('two'), ok('three')])
-    const toolNone = build(none.port)
-    for (const q of ['a', 'b', 'c']) await toolNone.execute({ query: q })
-    expect(none.runs).toHaveLength(3)
-  })
-
-  test('a repeat of a finished query is sent again under the same key, flagged, and costs no budget slot', async () => {
-    const { port, runs } = fakeResearch([ok('the report'), ok('the report'), ok('other')])
-    const tool = build(port, { maxCalls: 1 })
+  test('a repeat of a finished query is sent again under the same key, and flagged', async () => {
+    const { port, runs } = fakeResearch([ok('the report'), ok('the report')])
+    const tool = build(port)
     const first = await tool.execute({ query: 'Was ist  DBOS?' })
-    // Even with the budget used up, the repeat is free (the host answers a finished key from its record).
+    // The host answers a finished key from its record.
     const again = await tool.execute({ query: ' Was ist DBOS? ', depth: 'standard' })
     expect(again).toBe(`${REPEAT}${first}`)
     expect(runs).toHaveLength(2)
     expect(runs[1]?.key).toBe(runs[0]?.key)
-    expect(await tool.execute({ query: 'something new' })).toBe('research budget exhausted (1 calls)')
   })
 
-  test('a failed run returns its error fenced and does not consume a budget slot', async () => {
+  test('a failed run returns its error fenced and the next query still runs', async () => {
     const { port, runs } = fakeResearch([
       { ok: false, error: 'research failed: no sources found' },
       ok('recovered report'),
     ])
-    const tool = build(port, { maxCalls: 1 })
+    const tool = build(port)
     expect(unfence(await tool.execute({ query: 'q1' }))).toBe('research failed: no sources found')
     expect(unfence(await tool.execute({ query: 'q2' }))).toContain('recovered report')
     expect(runs).toHaveLength(2)
@@ -435,37 +410,18 @@ describe('research tool', () => {
     expect(runs.map((r) => r.key)).toEqual([baseKey('q'), `${baseKey('q')}:2`, `${baseKey('q')}:2`])
   })
 
-  test('a thrown port error propagates fenced and does not consume a budget slot', async () => {
+  test('a thrown port error propagates fenced and the next query still runs', async () => {
     const { port } = fakeResearch([new Error('network down'), ok('recovered after transport error')])
-    const tool = build(port, { maxCalls: 1 })
+    const tool = build(port)
     expect(unfence((await rejected(tool.execute({ query: 'q1' }))).message)).toContain('network down')
     expect(unfence(await tool.execute({ query: 'q2' }))).toContain('recovered after transport error')
   })
 
   describe('with runs this step already started (the journal)', () => {
-    test('the budget counts distinct finished questions from earlier attempts, a base and its :2 once', async () => {
-      const started = new Map([
-        [baseKey('a'), 'done'],
-        [baseKey('b'), 'failed'],
-        [`${baseKey('b')}:2`, 'done'],
-        [baseKey('c'), 'failed'],
-      ])
-      const { port, runs } = fakeResearch([ok('new')])
-      // Two distinct questions are done (a, b): the valve at 2 is already reached.
-      expect(await build(port, { maxCalls: 2, started }).execute({ query: 'fresh' })).toBe(
-        'research budget exhausted (2 calls)',
-      )
-      expect(runs).toHaveLength(0)
-      // At 3 there is exactly one slot left.
-      const tool = build(port, { maxCalls: 3, started })
-      expect(unfence(await tool.execute({ query: 'fresh' }))).toBe('new')
-      expect(await tool.execute({ query: 'fresh two' })).toBe('research budget exhausted (3 calls)')
-    })
-
-    test('a query already done in started is a free repeat, sent under its key, past the valve', async () => {
+    test('a query already done in started is a free repeat, sent under its key', async () => {
       const started = new Map([[baseKey('a'), 'done']])
       const { port, runs } = fakeResearch([ok('cached answer')])
-      const out = await build(port, { maxCalls: 1, started }).execute({ query: 'a' })
+      const out = await build(port, { started }).execute({ query: 'a' })
       expect(out.startsWith(REPEAT)).toBe(true)
       expect(unfence(out.slice(REPEAT.length))).toBe('cached answer')
       expect(runs.map((r) => r.key)).toEqual([baseKey('a')])
@@ -477,21 +433,19 @@ describe('research tool', () => {
         [`${baseKey('a')}:2`, 'done'],
       ])
       const { port, runs } = fakeResearch([ok('cached answer')])
-      const out = await build(port, { maxCalls: 1, started }).execute({ query: 'a' })
+      const out = await build(port, { started }).execute({ query: 'a' })
       expect(out.startsWith(REPEAT)).toBe(true)
       expect(runs[0]?.key).toBe(`${baseKey('a')}:2`)
     })
 
-    test('a query whose base run failed or was cancelled runs once more under base:2, counted when it succeeds', async () => {
+    test('a query whose base run failed or was cancelled runs once more under base:2', async () => {
       for (const status of ['failed', 'cancelled']) {
         const started = new Map([[baseKey('a'), status]])
         const { port, runs } = fakeResearch([ok('second try')])
-        const tool = build(port, { maxCalls: 1, started })
-        const out = await tool.execute({ query: 'a' })
+        const out = await build(port, { started }).execute({ query: 'a' })
         expect(runs[0]?.key).toBe(`${baseKey('a')}:2`)
         expect(out.startsWith(REPEAT)).toBe(false)
         expect(unfence(out)).toBe('second try')
-        expect(await tool.execute({ query: 'b' })).toBe('research budget exhausted (1 calls)')
       }
     })
 
@@ -542,7 +496,7 @@ describe('research tool', () => {
   })
 
   test('the tool description expects web research for what notes and brain do not explain', () => {
-    const description = build(fakeResearch([]).port, { maxCalls: 12 }).description
+    const description = build(fakeResearch([]).port).description
     expect(description).toContain('EXPECTED')
     expect(description).not.toContain('sparingly')
   })

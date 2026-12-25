@@ -154,17 +154,16 @@ for the fallback's dialect from their chat fields (`tool_use` → `tool_calls` /
   0010), imported once from audio-gateway's job store (done jobs only: 19 of the 20 recorded jobs, one failed before
   mastering). The import script is deleted with the gateway (Wave 11); the rows stay.
 - **Research**: the `research` tool runs the host's `research` workflow over its HTTP API (`research-client.ts`,
-  `AGW_URL` and `AGW_API_SECRET` from the process env), quick depth only, identical queries answered once, the optional
-  `PODCAST_RESEARCH_MAX_CALLS` valve as on legacy. Standard depth runs only for the editor's load-bearing facts, one
-  step each (a fact the quick pass already asked still runs at standard depth, as on legacy: the editor names a fact
+  `AGW_URL` and `AGW_API_SECRET` from the process env), quick depth only, identical queries answered once.
+  Standard depth runs only for the editor's load-bearing facts, one step each (a fact the quick pass already asked still runs at standard depth, as on legacy: the editor names a fact
   because the quick answer was too thin). Every host run starts under an idempotency key
   `podcast:<runId>:<stepId>:<hash of depth and query>`; a transient error while starting or waiting retries the same
   request. The host keeps a key's run for good (a repeat of the key gets that run, ended or going), so: a resumed or
   retried step re-attaches to the run it already paid for; only a cancel of the podcast run cancels the host run (a
   shutdown, a lease loss or a step timeout leaves it going for the resume); a question whose run ended failed or
   cancelled runs once more under `<key>:2` (the host's attempt-key convention) and no more. Which runs a step already
-  started is read from the journal at the step's start, so the `PODCAST_RESEARCH_MAX_CALLS` valve and the repeat rule
-  hold across attempts, not per attempt. An unknown run status fails the call rather than polling on.
+  started is read from the journal at the step's start, so the repeat rule holds across attempts, not per
+  attempt. An unknown run status fails the call rather than polling on.
 
 **Privacy.** As on legacy, the notes the room reads (the source, `sourcePaths`, brain reads) go to the research,
 editorial, writer and reviewer models: they are the episode's source. The voice guide is journaled in the `house` step.
@@ -180,8 +179,6 @@ reads like an instruction cannot steer the agent into reading other notes and se
 |-|-|-|
 | `PODCAST_HOST_NAMES` / `PODCAST_VOICES` / `PODCAST_SPEEDS` | `Jonas,Lena` / `Charon,Erinome` / `0.94,1` | the two hosts in speaker order |
 | `PODCAST_HISTORY_DEPTH` | 8 | episodes shown to the editor |
-| `PODCAST_RESEARCH_MAX_CALLS` | 0 (none) | valve on research runs per episode |
-| `PODCAST_AGENTIC_WRITER` | `on` | `off`: the single-shot writer only |
 | `PODCAST_MULTISPEAKER_MAX_CHARS` | 3000 | synth unit size the writer measures against |
 | `AGW_BRAIN_DIR` | `~/SourceRoot/brain` | the vault (`voice.md` at its root) |
 

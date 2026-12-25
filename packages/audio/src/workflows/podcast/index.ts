@@ -14,6 +14,7 @@ import {
   notifyPodcastResult,
   podcastFailureNotice,
 } from '../podcast-produce/notify.ts'
+import { synthConcurrent } from '../../speech/core.ts'
 import type { AgentRun } from './agent.ts'
 import { type PodcastConfig, podcastConfigFromEnv } from './config.ts'
 import { decideEpisodeBrief } from './editorial.ts'
@@ -77,7 +78,6 @@ import { type PartCtx, partContext, partRequest, partTitle } from './series.ts'
 import { type SourceReader, vaultSourceReader } from './source.ts'
 import type { Dossier, EpisodeBrief, EpisodeProfile, EpisodeSummary } from './types.ts'
 import { EMPTY_DOSSIER } from './types.ts'
-import { mapConcurrent } from './vocab.ts'
 
 const PODCAST_VERSION = '2026-12-21.1'
 
@@ -371,7 +371,6 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
                         port: deps.research,
                         origin: { runId: ctx.runId, stepId: 'research' },
                         started: await startedIn(ctx.runId, 'research'),
-                        ...(config.researchMaxCalls > 0 ? { maxCalls: config.researchMaxCalls } : {}),
                       },
                     }
                   : {}),
@@ -536,7 +535,7 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
     const indexes = outline.segments.map((_, i) => i)
 
     // 5. Segments: required, three at a time; the agentic writer, the single-shot call as its fallback.
-    const drafted = await mapConcurrent(config.concurrency, indexes, (index) =>
+    const drafted = await synthConcurrent(config.concurrency, indexes, (index) =>
       as<WrittenSegment>(
         (SEGMENT_STEPS[index] as StepAt)(
           ctx,
@@ -585,7 +584,7 @@ export function createPodcastWorkflow(deps: PodcastDeps) {
     // 8. Revise every segment with notes, then tighten what is still over length; each best-effort per segment.
     const revisePass = async (steps: StepAt[], current: ScriptSegment[], passNotes: ReviewNote[], extend = false) => {
       const targets = indexes.filter((i) => segmentNotesFor(passNotes, i).length > 0)
-      const done = await mapConcurrent(config.concurrency, targets, (index) =>
+      const done = await synthConcurrent(config.concurrency, targets, (index) =>
         as<WrittenSegment | null>(
           (steps[index] as StepAt)(
             ctx,

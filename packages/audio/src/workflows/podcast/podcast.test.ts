@@ -32,7 +32,6 @@ const config = (overrides: NonNullable<PodcastDeps['config']> = {}): NonNullable
     { id: 'B', name: 'Lena', voice: 'voice-b', speed: 1 },
   ],
   historyDepth: 8,
-  researchMaxCalls: 0,
   agentic: true,
   maxUnitChars: 3000,
   concurrency: 3,

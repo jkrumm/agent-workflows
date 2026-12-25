@@ -19,7 +19,7 @@ import {
   type ScriptTurn,
 } from './script.ts'
 import type { ToolCallRecord } from './types.ts'
-import { DELIVERY_KEYS, unitsForMultiSpeaker } from './vocab.ts'
+import { DELIVERY_KEYS, unitsForMultiSpeaker } from '../../speech/core.ts'
 
 // The agentic segment writer: a draft or a revision as a tool loop on `runToolLoop` (llm.ts), so the writer
 // can MEASURE its own text before it hands it in — words against the target, rhythm, tags and deliveries, names

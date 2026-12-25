@@ -3,7 +3,7 @@ import { expressionSummary, lintSegments, OPENING_FRAME_TURNS } from './lint.ts'
 import { callAndParse, type Llm, writerBudget } from './llm.ts'
 import { log } from './log.ts'
 import type { Dossier, EpisodeBrief, EpisodeProfile } from './types.ts'
-import { DELIVERY_KEYS, SPEECH_TAGS, stripDisallowedTags, TAG_PATTERN } from './vocab.ts'
+import { DELIVERY_KEYS, SPEECH_TAGS, stripDisallowedTags, TAG_PATTERN } from '../../speech/core.ts'
 
 // The writers' room's prompts and pure helpers (audio-gateway `podcast-script.ts`; the orchestration moved to
 // `room.ts` and the workflow's steps). It writes the episode the EDITORIAL BRIEF decided on (`editorial.ts`): format,
@@ -189,55 +189,6 @@ const MERGE_SHORT_TURN_CHARS = 40
  */
 export function planSegmentCount(minutes: number): number {
   return Math.min(MAX_SEGMENTS, Math.max(MIN_SEGMENTS, Math.round(minutes / MINUTES_PER_SEGMENT)))
-}
-
-/** One in-flight/loaded read per path — a missing file logs its warning exactly once, not once per prompt. */
-/**
- * Load the show bible (house style, binding) from disk. Read on every call —
- * it is a few KB, a job builds a dozen prompts, and not caching keeps this
- * module free of process-wide state (a test or a mounted volume can change
- * the file between jobs). A missing file is not fatal — the show bible is
- * polish, not the episode — so it resolves to an empty string with a warning.
- * Exported for tests.
- */
-export async function loadShowBible(path: string): Promise<string> {
-  try {
-    return await Bun.file(path).text()
-  } catch (err) {
-    log.warn('podcast show bible not found, continuing without it', {
-      path,
-      error: err instanceof Error ? err.message : String(err),
-    })
-    return ''
-  }
-}
-
-/** Voice-guide paths already reported (missing or unreadable) — the warning is logged once per path, not once per prompt. */
-const warnedVoicePaths = new Set<string>()
-
-/**
- * Load the owner's general voice guide (brain/voice.md). Optional: a missing
- * file (ENOENT) logs ONE "not found" warning per path; any other read error
- * (permissions, EISDIR, …) is logged once per path as unreadable, with its
- * error code. Either way it resolves to an empty string, so the show bible alone
- * carries the episode — a voice guide must never fail an episode. Read on every
- * call, like `loadShowBible`. Exported for tests.
- */
-export async function loadVoiceGuide(path: string): Promise<string> {
-  try {
-    return await Bun.file(path).text()
-  } catch (err) {
-    if (warnedVoicePaths.has(path)) return ''
-    warnedVoicePaths.add(path)
-    const code = (err as NodeJS.ErrnoException).code
-    const error = err instanceof Error ? err.message : String(err)
-    if (code === 'ENOENT') {
-      log.warn('podcast voice guide not found, continuing without it', { path, error })
-    } else {
-      log.warn('podcast voice guide unreadable, continuing without it', { path, code: code ?? 'unknown', error })
-    }
-    return ''
-  }
 }
 
 /**

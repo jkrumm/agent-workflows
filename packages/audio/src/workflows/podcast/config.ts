@@ -10,9 +10,7 @@ export interface PodcastConfig {
   hosts: [HostValue, HostValue]
   /** Recent episodes shown to the editor (`PODCAST_HISTORY_DEPTH`, default 8). */
   historyDepth: number
-  /** Optional valve on the research stage's `research` runs per episode (`PODCAST_RESEARCH_MAX_CALLS`, 0 = none). */
-  researchMaxCalls: number
-  /** Segment drafts and revisions as a tool loop that lints its own text (`PODCAST_AGENTIC_WRITER`, default on). */
+  /** Segment drafts and revisions as a tool loop that lints its own text; false: the single-shot writer alone. */
   agentic: boolean
   /** Characters per multi-speaker synth request the writer measures against (`PODCAST_MULTISPEAKER_MAX_CHARS`). */
   maxUnitChars: number
@@ -62,8 +60,7 @@ export function podcastConfigFromEnv(env: Env = process.env): PodcastConfig {
       { id: 'B', name: names[1], voice: voices[1], speed: speeds[1] },
     ],
     historyDepth: int(env, 'PODCAST_HISTORY_DEPTH', 8),
-    researchMaxCalls: int(env, 'PODCAST_RESEARCH_MAX_CALLS', 0),
-    agentic: (env.PODCAST_AGENTIC_WRITER ?? 'on').trim().toLowerCase() !== 'off',
+    agentic: true,
     maxUnitChars: int(env, 'PODCAST_MULTISPEAKER_MAX_CHARS', 3000),
     concurrency: 3,
     vaultDir: brainDir,
