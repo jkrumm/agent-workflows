@@ -21,15 +21,17 @@ export interface PrepResult {
 
 /** Crude German detection shared by both TTS lanes (no-LLM default path, and language steering). */
 const DE_MARKERS =
-  /\b(der|die|das|und|nicht|ein|eine|ist|mit|für|auch|werden|heute|ich|du|dir|dich|wir|uns|ihr|sie|sich|mach|mache|gern|gerne|alles|gut|klar|passt|erledigt|bis|später|soll|sollte|noch|schon|jetzt|hier|habe|hast|hat|kann|kannst|wird|wenn|dann|oder|aber|nach|vor|bei|zum|zur|vom|im|am|auf|aus|morgen|guten|termin|rechnung|grad|uhr|nur|sehr|etwa|rund|meist|wieder|kein|keine|mehr|weniger|möglich|über|unter|zwischen|gestern|wetter|regen|wind|tag|tage)\b/i
+  /\b(der|die|das|und|nicht|ein|eine|ist|mit|für|auch|werden|heute|ich|du|dir|dich|wir|uns|ihr|sie|sich|mach|mache|gern|gerne|alles|gut|klar|passt|erledigt|bis|später|soll|sollte|noch|schon|jetzt|hier|habe|hast|hat|kann|kannst|wird|wenn|dann|oder|aber|nach|vor|bei|zum|zur|vom|im|am|auf|aus|morgen|guten|termin|rechnung|grad|uhr|nur|sehr|etwa|rund|meist|wieder|kein|keine|mehr|weniger|möglich|über|unter|zwischen|gestern|wetter|regen|wind|tag|tage)\b|\bum\s+\d/i
 const EN_MARKERS =
   /\b(the|and|or|but|is|are|were|been|of|with|from|this|that|these|those|it|its|you|your|i'm|i'll|we|they|he|she|will|would|can|could|should|does|did|not|yes|done|sure|thing|good|morning|meeting|moved|take|care|turn|down|weather|tomorrow|today)\b/i
 
 /**
- * "am" as English: "I am", "am I", "3 am" — the last one stays German before a number or a capitalised word ("14:00 am
- * Bahnhof"). No `i` flag: it would let \p{Lu} match lower case.
+ * "am" as English: "I am", "am I", and after a digit. Upper-case AM there is always English. Lower case stays German
+ * after a 24-hour time only German writes ("14:00 am alten Bahnhof") or before a number or a capitalised word on the
+ * same line ("9 am Montag"), a time zone being no such word. No `i` flag: it would let \p{Lu} match lower case.
  */
-const EN_AM = /\b[Ii] [Aa][Mm]\b|\b[Aa][Mm] [Ii]\b|(?<=\d)\s*[Aa][Mm]\b(?!\s+(?:\d|\p{Lu}))/gu
+const EN_AM =
+  /\b[Ii] [Aa][Mm]\b|\b[Aa][Mm] [Ii]\b|(?<=\d)\s*AM\b|(?<=\d)(?<!(?<![\d:.])(?:1[3-9]|2[0-3]|00)[:.]\d\d)\s*[Aa]m\b(?![^\S\n]+(?:\d|(?!(?:UTC|GMT|CES?T|[ECMP][SD]?T|AK[SD]T|HST)\b)\p{Lu}))/gu
 
 /**
  * Best-effort DE/EN detection for a single request. Umlauts or German
