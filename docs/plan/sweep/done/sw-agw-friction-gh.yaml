@@ -4,6 +4,8 @@ prio: 20
 paths:
   - packages/host/src/friction/gh.ts
   - packages/host/test/friction.test.ts
+issue: 10610
+outcome: done
 facts:
   why: |-
     Every gh issue create of the friction job fails with "Resource not accessible by personal access token (createIssue)": 6 errors on 2026-12-10, 2 on 12-23, 3 on 12-24. gh inherits the host's public read-only GITHUB_TOKEN, meant for web.package, and prefers it to its stored login.
