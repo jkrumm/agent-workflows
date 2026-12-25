@@ -23,4 +23,4 @@ facts:
   decided: |-
     A hint for the reviewer, never a gate: the sweep's.
   not: |-
-    The reviewer's text: it gets its line for clones.txt in the row sw-dot-review-habits.
+    The reviewer's text: it gets its line for clones.txt in row sw-dot-review-clones of dotfiles, which waits for this one.
