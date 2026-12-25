@@ -49,20 +49,11 @@ import {
   writeEpisodeMetadata,
 } from './script.ts'
 import { type Dossier, EMPTY_DOSSIER, type EpisodeBrief } from './types.ts'
+import { caught } from '../../../test/support.ts'
 
 function must<T>(value: T | undefined): T {
   if (value === undefined) throw new Error('expected a value')
   return value
-}
-
-/** The error a promise rejects with; fails the test when it resolves. */
-async function rejected(promise: Promise<unknown>): Promise<Error> {
-  const error = await promise.then(
-    () => undefined,
-    (e: unknown) => e,
-  )
-  if (!(error instanceof Error)) throw new Error('expected a rejection')
-  return error
 }
 
 // ---------------------------------------------------------------------------
@@ -1137,7 +1128,7 @@ describe('planOutline', () => {
 
   test('an unparseable reply is retried once, then the stage fails', async () => {
     const port = new FakePort(sequence(reply('not json'), reply('still not json')))
-    expect((await rejected(planOutline(llmFor(port), params))).message).toContain('expected a JSON object')
+    expect((await caught(planOutline(llmFor(port), params))).message).toContain('expected a JSON object')
     expect(port.chats).toHaveLength(2)
   })
 })
@@ -1276,7 +1267,7 @@ describe('writeSegment', () => {
     })
     expect(
       (
-        await rejected(
+        await caught(
           writeSegment(llmFor(port, chatRoute(), abort.signal), {
             req: BASE_REQUEST,
             outline: THREE_SEGMENT_OUTLINE,
@@ -1293,7 +1284,7 @@ describe('writeSegment', () => {
   test('an outline index out of range throws', async () => {
     expect(
       (
-        await rejected(
+        await caught(
           writeSegment(llmFor(new FakePort()), {
             req: BASE_REQUEST,
             outline: THREE_SEGMENT_OUTLINE,
@@ -1378,7 +1369,7 @@ describe('reviewDraft', () => {
       abort.abort()
       return new Error('aborted')
     })
-    expect((await rejected(reviewDraft(llmFor(port, chatRoute(), abort.signal), params))).message).toContain('aborted')
+    expect((await caught(reviewDraft(llmFor(port, chatRoute(), abort.signal), params))).message).toContain('aborted')
   })
 })
 
@@ -1440,7 +1431,7 @@ describe('reviseSegment', () => {
       return new Error('aborted')
     })
     expect(
-      (await rejected(reviseSegment(llmFor(port, chatRoute(), abort.signal), { ...params, writer: SINGLE_SHOT })))
+      (await caught(reviseSegment(llmFor(port, chatRoute(), abort.signal), { ...params, writer: SINGLE_SHOT })))
         .message,
     ).toContain('aborted')
   })
@@ -1485,7 +1476,7 @@ describe('writeEpisodeMetadata', () => {
   test('a reply that never parses fails the stage after one retry (the workflow keeps the outline drafts)', async () => {
     const port = new FakePort(sequence(reply('not JSON at all'), reply('still not')))
     expect(
-      (await rejected(writeEpisodeMetadata(llmFor(port), { req: BASE_REQUEST, outline: PLAIN_OUTLINE, segments })))
+      (await caught(writeEpisodeMetadata(llmFor(port), { req: BASE_REQUEST, outline: PLAIN_OUTLINE, segments })))
         .message,
     ).toMatch(/\S/)
     expect(port.chats).toHaveLength(2)

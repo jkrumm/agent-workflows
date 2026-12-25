@@ -13,21 +13,12 @@ import {
   slugifyFilename,
 } from './abs.ts'
 import { setProduceLogger } from './log.ts'
+import { caught } from '../../../test/support.ts'
 
 setProduceLogger({ warn: () => {}, error: () => {} })
 
 // Ports audio-gateway/src/audiobookshelf.test.ts (+ the slugifyFilename / episodeFilename cases of podcasts.test.ts) onto
 // an injected fake ABS server: it records every call and keeps just enough state (uploaded, scanned) for the polling to work.
-
-/** The error a promise rejects with; fails the test when it resolves. */
-async function rejected(promise: Promise<unknown>): Promise<Error> {
-  const error = await promise.then(
-    () => undefined,
-    (e: unknown) => e,
-  )
-  if (!(error instanceof Error)) throw new Error('expected a rejection')
-  return error
-}
 
 const SERIES = 'A Different Show'
 const FILENAME = '2026-09-07 Episode One [c2e279c6].mp3'
@@ -331,7 +322,7 @@ describe('publishToAudiobookshelf: failures', () => {
       ],
     })
     const { deps } = depsFor(fake)
-    const error = await rejected(publishToAudiobookshelf(deps, input()))
+    const error = await caught(publishToAudiobookshelf(deps, input()))
     expect(error).toBeInstanceOf(AbsError)
     expect(error.message).toContain('"Podcasts"')
     expect(error.message).toContain('Other Show')
@@ -341,14 +332,14 @@ describe('publishToAudiobookshelf: failures', () => {
   test('a library without folders throws AbsError before uploading', async () => {
     const fake = fakeAbs({ libraries: [{ ...LIBRARY, folders: [] }] })
     const { deps } = depsFor(fake)
-    expect(await rejected(publishToAudiobookshelf(deps, input()))).toBeInstanceOf(AbsError)
+    expect(await caught(publishToAudiobookshelf(deps, input()))).toBeInstanceOf(AbsError)
     expect(fake.count('POST', '/api/upload')).toBe(0)
   })
 
   test('a non-2xx response throws AbsError carrying status and body', async () => {
     const fake = fakeAbs({ failOn: 'POST /api/upload' })
     const { deps } = depsFor(fake)
-    const error = await rejected(publishToAudiobookshelf(deps, input()))
+    const error = await caught(publishToAudiobookshelf(deps, input()))
     expect(error).toBeInstanceOf(AbsError)
     expect(error.message).toContain('HTTP 500 boom')
     expect(fake.count('POST', '/api/libraries/lib1/scan')).toBe(0)
@@ -360,7 +351,7 @@ describe('publishToAudiobookshelf: failures', () => {
         throw new Error('connection refused')
       }) as unknown as typeof fetch,
     })
-    const error = await rejected(publishToAudiobookshelf(deps, input()))
+    const error = await caught(publishToAudiobookshelf(deps, input()))
     expect(error).toBeInstanceOf(AbsError)
     expect(error.message).toContain('connection refused')
   })
@@ -368,13 +359,13 @@ describe('publishToAudiobookshelf: failures', () => {
   test('a 200 with a non-JSON body throws AbsError', async () => {
     const fake = fakeAbs({ garbageLibraries: true })
     const { deps } = depsFor(fake)
-    expect(await rejected(publishToAudiobookshelf(deps, input()))).toBeInstanceOf(AbsError)
+    expect(await caught(publishToAudiobookshelf(deps, input()))).toBeInstanceOf(AbsError)
   })
 
   test('an episode that never shows up times out with AbsError, polling on the injected clock', async () => {
     const fake = fakeAbs({ neverAppears: true })
     const { deps, sleeps } = depsFor(fake, { pollIntervalMs: 1000, pollDeadlineMs: 5000 })
-    const error = await rejected(publishToAudiobookshelf(deps, input()))
+    const error = await caught(publishToAudiobookshelf(deps, input()))
     expect(error).toBeInstanceOf(AbsError)
     expect(error.message).toContain('Timed out')
     expect(sleeps).toEqual([1000, 1000, 1000, 1000, 1000])
@@ -388,10 +379,8 @@ describe('publishToAudiobookshelf: failures', () => {
       { url: 'https://abs.example.com', apiKey: '', library: 'Podcasts' },
     ]) {
       const { deps } = depsFor(fake, { config })
-      expect(await rejected(publishToAudiobookshelf(deps, input()))).toBeInstanceOf(AbsError)
-      expect(await rejected(findPublishedEpisode(deps, { series: SERIES, filename: FILENAME }))).toBeInstanceOf(
-        AbsError,
-      )
+      expect(await caught(publishToAudiobookshelf(deps, input()))).toBeInstanceOf(AbsError)
+      expect(await caught(findPublishedEpisode(deps, { series: SERIES, filename: FILENAME }))).toBeInstanceOf(AbsError)
     }
     expect(fake.calls).toEqual([])
   })
@@ -425,7 +414,7 @@ describe('publishToAudiobookshelf: cancel', () => {
         throw new Error('socket closed')
       }) as unknown as typeof fetch,
     })
-    expect(await rejected(publishToAudiobookshelf(deps, input()))).toBe(reason)
+    expect(await caught(publishToAudiobookshelf(deps, input()))).toBe(reason)
     expect(sent.map((s) => s.aborted)).toEqual([true])
     expect(fake.count('POST', '/api/libraries/lib1/scan')).toBe(0)
   })
@@ -444,7 +433,7 @@ describe('publishToAudiobookshelf: cancel', () => {
         return new Promise<void>(() => {})
       },
     })
-    expect(await rejected(publishToAudiobookshelf(deps, input()))).toBe(reason)
+    expect(await caught(publishToAudiobookshelf(deps, input()))).toBe(reason)
     expect(fake.calls).toHaveLength(atAbort)
   })
 })

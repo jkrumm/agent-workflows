@@ -14,16 +14,7 @@ import { resolvePodcastRoute, type PodcastRouteId } from './routes.ts'
 import type { Outline, PodcastHost, PodcastScriptRequest, ScriptTurn } from './script.ts'
 import { EMPTY_DOSSIER } from './types.ts'
 import type { ResolvedRoute } from '../../../../routes/src/index.ts'
-
-/** The error a promise rejects with; fails the test when it resolves. */
-async function rejected(promise: Promise<unknown>): Promise<Error> {
-  const error = await promise.then(
-    () => undefined,
-    (e: unknown) => e,
-  )
-  if (!(error instanceof Error)) throw new Error('expected a rejection')
-  return error
-}
+import { caught } from '../../../test/support.ts'
 
 const HOSTS: [PodcastHost, PodcastHost] = [
   { id: 'A', name: 'Jonas', voice: 'voice-a' },
@@ -286,7 +277,7 @@ describe('segment agent', () => {
     const bad = [{ speaker: 'A', text: `Nicht zuletzt zählt der Preis. ${words(10, 'gamma')}` }, ...CLEAN.slice(1)]
     const runs: AgentRun[] = []
     const port = new ScriptedPort([toolCall('lint_segment', { turns: bad }), plainReply('Fertig.')])
-    expect((await rejected(draftWith(port, (r) => runs.push(r)))).message).toMatch(/blocking finding/)
+    expect((await caught(draftWith(port, (r) => runs.push(r)))).message).toMatch(/blocking finding/)
     expect(runs[0]).toMatchObject({ fellBack: true })
   })
 
@@ -308,7 +299,7 @@ describe('segment agent', () => {
 
   test('a model that never measured anything throws, so the caller can fall back to the single-shot writer', async () => {
     const port = new ScriptedPort([plainReply('Hier ist kein Tool-Aufruf.')])
-    expect((await rejected(draftWith(port))).message).toMatch(/without a measured draft/)
+    expect((await caught(draftWith(port))).message).toMatch(/without a measured draft/)
   })
 
   test('a tool call with unusable turns is an error result the model can act on, not a crash', async () => {
@@ -364,7 +355,7 @@ describe('segment agent', () => {
     const port = new ScriptedPort([])
     expect(
       (
-        await rejected(
+        await caught(
           createSegmentAgent(llmFor(port), { maxUnitChars: 3000 }).draft({
             req: REQ,
             outline: OUTLINE,
@@ -380,7 +371,7 @@ describe('segment agent', () => {
 
   test('the write route (Claude, Messages wire) runs the loop on Messages, a GPT route on Responses, another model on chat completions', async () => {
     const messages = new ScriptedPort([plainReply('kein Tool')])
-    expect((await rejected(draftWith(messages, undefined, { resolve: resolvePodcastRoute }))).message).toMatch(
+    expect((await caught(draftWith(messages, undefined, { resolve: resolvePodcastRoute }))).message).toMatch(
       /without a measured draft/,
     )
     expect(messages.rounds[0]?.api).toBe('messages')
@@ -388,14 +379,14 @@ describe('segment agent', () => {
     // podcast.review is a GPT route on the chat wire: the same loop, pinned to it, goes over the Responses API.
     const responses = new ScriptedPort([plainReply('kein Tool')])
     const onGpt = () => resolvePodcastRoute('podcast.review')
-    expect((await rejected(draftWith(responses, undefined, { resolve: onGpt }))).message).toMatch(
+    expect((await caught(draftWith(responses, undefined, { resolve: onGpt }))).message).toMatch(
       /without a measured draft/,
     )
     expect(responses.rounds[0]?.api).toBe('responses')
 
     // A model that is neither Claude nor GPT goes over chat completions.
     const chat = new ScriptedPort([plainReply('kein Tool')])
-    expect((await rejected(draftWith(chat, undefined, { resolve: chatRoute }))).message).toMatch(
+    expect((await caught(draftWith(chat, undefined, { resolve: chatRoute }))).message).toMatch(
       /without a measured draft/,
     )
     expect(chat.rounds[0]?.api).toBe('chat')

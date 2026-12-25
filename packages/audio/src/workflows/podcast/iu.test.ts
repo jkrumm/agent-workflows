@@ -9,16 +9,7 @@ import {
   roundBody,
 } from './iu.ts'
 import { type ChatCall, ModelError, type RoundCall, type WireMessage, type WireUsage } from './llm.ts'
-
-/** The error a promise rejects with; fails the test when it resolves. */
-async function rejected(promise: Promise<unknown>): Promise<Error> {
-  const error = await promise.then(
-    () => undefined,
-    (e: unknown) => e,
-  )
-  if (!(error instanceof Error)) throw new Error('expected a rejection')
-  return error
-}
+import { caught } from '../../../test/support.ts'
 
 const ENV = { AGW_GATEWAY_URL: 'https://gateway.example.com', AGW_API_SECRET: 'k' }
 const ATTRIBUTION = {
@@ -338,7 +329,7 @@ describe('iuModelPort', () => {
       () => new Response('overloaded', { status: 503 }),
       () => new Response('overloaded', { status: 503 }),
     ])
-    expect(await rejected(port(fetch).chat(chatCall, SIGNAL, () => {}, NOT_SENT))).toBeInstanceOf(ModelError)
+    expect(await caught(port(fetch).chat(chatCall, SIGNAL, () => {}, NOT_SENT))).toBeInstanceOf(ModelError)
     expect(seen).toHaveLength(3)
   })
 
@@ -346,7 +337,7 @@ describe('iuModelPort', () => {
     const { seen, fetch } = scripted([
       () => new Response('{"error":{"type":"invalid_request_error"}}', { status: 503 }),
     ])
-    expect((await rejected(port(fetch).chat(chatCall, SIGNAL, () => {}, NOT_SENT))).message).toContain(
+    expect((await caught(port(fetch).chat(chatCall, SIGNAL, () => {}, NOT_SENT))).message).toContain(
       'invalid_request_error',
     )
     expect(seen).toHaveLength(1)
@@ -478,7 +469,7 @@ describe('iuModelPort', () => {
     test('always cut is a ModelError after three tries, each one booked', async () => {
       const { seen, fetch } = scripted([cut, cut, cut])
       const { usages, onUsage } = usageSink()
-      const error = await rejected(port(fetch).chat(anthropicCall, SIGNAL, onUsage, NOT_SENT))
+      const error = await caught(port(fetch).chat(anthropicCall, SIGNAL, onUsage, NOT_SENT))
       expect(error).toBeInstanceOf(ModelError)
       expect(error.message).toContain('stream ended without a stop reason')
       expect(seen).toHaveLength(3)
@@ -512,7 +503,7 @@ describe('iuModelPort', () => {
     expect(retried.seen).toHaveLength(2)
 
     const fatal = scripted([() => new Response(invalid)])
-    expect((await rejected(port(fatal.fetch).chat(anthropicCall, SIGNAL, () => {}, NOT_SENT))).message).toContain(
+    expect((await caught(port(fatal.fetch).chat(anthropicCall, SIGNAL, () => {}, NOT_SENT))).message).toContain(
       'invalid_request_error: bad',
     )
     expect(fatal.seen).toHaveLength(1)
@@ -547,7 +538,7 @@ describe('iuModelPort', () => {
         init.signal?.addEventListener('abort', () => reject(init.signal?.reason))
       })
     const p = iuModelPort({ env: ENV, fetch: stalled, backoffMs: 1, idleTimeoutMs: 20 })
-    expect((await rejected(p.chat(chatCall, SIGNAL, () => {}, NOT_SENT))).message).toContain('stream idle')
+    expect((await caught(p.chat(chatCall, SIGNAL, () => {}, NOT_SENT))).message).toContain('stream idle')
   })
 
   test('a tool round that never answers is cut by the hang guard and fails as a ModelError', async () => {
@@ -559,7 +550,7 @@ describe('iuModelPort', () => {
       })
     }
     const p = iuModelPort({ env: ENV, fetch: stalled, backoffMs: 1, hangGuardMs: 20 })
-    expect(await rejected(p.round(roundCall, SIGNAL, () => {}, NOT_SENT))).toBeInstanceOf(ModelError)
+    expect(await caught(p.round(roundCall, SIGNAL, () => {}, NOT_SENT))).toBeInstanceOf(ModelError)
     // A hang is terminal: the wait is spent and the abandoned request may still bill, so it is not retried.
     expect(calls).toBe(1)
   })
@@ -567,7 +558,7 @@ describe('iuModelPort', () => {
   test('a missing secret, a missing URL or a URL with a path is a ModelError that echoes no value', async () => {
     const { fetch } = scripted([])
     const failure = async (env: Record<string, string>) =>
-      (await rejected(iuModelPort({ env, fetch }).chat(chatCall, SIGNAL, () => {}, NOT_SENT))).message
+      (await caught(iuModelPort({ env, fetch }).chat(chatCall, SIGNAL, () => {}, NOT_SENT))).message
     expect(await failure({ AGW_GATEWAY_URL: ENV.AGW_GATEWAY_URL })).toContain('AGW_API_SECRET')
     expect(await failure({ AGW_API_SECRET: 'k' })).toContain('AGW_GATEWAY_URL')
     const withPath = await failure({ AGW_API_SECRET: 'k', AGW_GATEWAY_URL: 'https://gateway.example.com/anthropic' })
@@ -652,7 +643,7 @@ describe('iuModelPort', () => {
   test('a call without credentials sends nothing', async () => {
     let sent = 0
     const fetch = async () => Response.json({})
-    await rejected(
+    await caught(
       iuModelPort({ env: {}, fetch }).chat(
         chatCall,
         SIGNAL,
@@ -660,7 +651,7 @@ describe('iuModelPort', () => {
         () => sent++,
       ),
     )
-    await rejected(
+    await caught(
       iuModelPort({ env: {}, fetch }).round(
         roundCall,
         SIGNAL,
@@ -677,7 +668,7 @@ describe('iuModelPort', () => {
       abort.abort(new Error('cancelled'))
       throw new Error('socket closed')
     }
-    expect((await rejected(port(fetch).round(roundCall, abort.signal, () => {}, NOT_SENT))).message).toContain(
+    expect((await caught(port(fetch).round(roundCall, abort.signal, () => {}, NOT_SENT))).message).toContain(
       'cancelled',
     )
   })

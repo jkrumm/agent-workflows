@@ -13,7 +13,7 @@ import { type SynthTurnInput, synthesizeUnit, type TtsLane } from './synth.ts'
 // scope and stores the PCM in the artifact store before it ends; a done child replays from the journal on resume, and a
 // child whose audio an interrupted attempt already stored reuses it (`files.ts`).
 
-/** The children run in-process at once; this bounds their TTS requests (legacy: `TTS_CONCURRENCY`). */
+/** The children run in-process at once; this bounds their TTS requests (`ttsConcurrency` of the audio config). */
 function limiter(max: number) {
   let active = 0
   const waiting: (() => void)[] = []

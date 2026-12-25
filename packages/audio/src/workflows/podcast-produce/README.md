@@ -15,7 +15,7 @@ The module (`module.ts`) also registers **`podcast-publish`** (`agw podcast-publ
 Step ids are literals (concept §3; `packages/runtime/test/step-id-literal.test.ts` refuses even an indexed template).
 The synth fan-out is therefore `ctx.workflow('synth', …)`: one internal `podcast.produce.unit` child run per unit
 (`unit.ts`, its one step `synth`), the concept's fan-out. The children run in-process together; a limiter per process
-holds their TTS requests to `TTS_CONCURRENCY`, as legacy's `synthConcurrent` did.
+holds their TTS requests to `ttsConcurrency` (4), as legacy's `synthConcurrent` did.
 
 | Step | Kind | Failure | What |
 |-|-|-|-|
@@ -90,7 +90,7 @@ One module, `config.ts`, legacy's names and defaults:
 | `PODCAST_TTS_MODEL` | `audio.tts.gemini-flash` | a route id, or the model of one, in the audio route table; a Gemini route runs the multi-speaker lane, an ElevenLabs (`owner/name`) route the per-turn lane |
 | `PODCAST_HOST_STYLE_A`, `_B` | `warm, conversational` | multi-speaker lane baseline style |
 | `PODCAST_MULTISPEAKER_MAX_CHARS` | 3000 | |
-| `PODCAST_STABILITY` | 0.5 | ElevenLabs lane; `TTS_ELEVENLABS_STYLE` / `_SIMILARITY` and `TTS_CONCURRENCY` come from the audio config |
+| `PODCAST_STABILITY` | 0.5 | ElevenLabs lane; style, similarity and the synth concurrency are the audio config's defaults |
 | `PODCAST_DENSE_TURN_THRESHOLD`, `_SLOWDOWN` | 0.12, 0.06 | |
 | `PODCAST_MP3_BITRATE`, `PODCAST_GAP_MS`, `PODCAST_SHORT_GAP_MS` | 64, 380, 160 | |
 | `PODCAST_AUTHOR`, `PODCAST_SERIES_DESCRIPTION` | `Hermes`, legacy's text | |

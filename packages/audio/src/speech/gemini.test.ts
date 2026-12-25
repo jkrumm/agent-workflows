@@ -255,7 +255,7 @@ describe('briefing lane (prep)', () => {
     )
   })
 
-  test('TTS_PREP=off skips the LLM even for a prep model', async () => {
+  test('ttsPrep off skips the LLM even for a prep model', async () => {
     const { speak } = setup({ gemini: () => geminiAudio(Uint8Array.from([1, 0])) }, { ttsPrep: 'off' })
     await speak(post({ model: FLASH, input: 'Hallo.' }))
     expect(iu.requests.map((r) => r.route)).toEqual(['gemini'])

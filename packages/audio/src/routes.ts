@@ -18,7 +18,7 @@ export type AudioLane = 'gemini' | 'replicate' | 'stt' | 'llm' | 'live'
 
 interface LaneSpec {
   lane: AudioLane
-  /** TTS: the prep LLM runs for this model by default (legacy `TTS_GEMINI_PREP_MODELS` / `TTS_REPLICATE_PREP_MODELS`). */
+  /** TTS: the prep LLM runs for this model. */
   prep?: boolean
   /** ElevenLabs: the model accepts `previous_text` / `next_text`. */
   continuity?: boolean

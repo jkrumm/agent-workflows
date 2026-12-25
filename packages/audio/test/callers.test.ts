@@ -9,7 +9,7 @@ import {
   PLATFORM_CALLER,
   parseDoorTokens,
   readDoorTokens,
-} from '../src/process/callers.ts'
+} from '@agent-workflows/host/door-tokens'
 
 const TOKEN = 'hermes-token-0123456789abcdef-0123456789'
 const OTHER = 'other-token-0123456789abcdef-01234567890'

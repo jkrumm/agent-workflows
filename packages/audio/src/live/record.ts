@@ -3,9 +3,8 @@
 // run's usage; the provider's own events never reach the journal. The same shape as the door's other records
 // (`process/door.ts`): recording never delays a session and a recording failure never fails one (logged).
 import { type HostWorkflow, startRun } from '@agent-workflows/host'
-import { defineWorkflow, type Logger, type Runtime } from '@agent-workflows/runtime'
+import { defineWorkflow, type Logger, raceAbort, type Runtime } from '@agent-workflows/runtime'
 import { z } from 'zod'
-import { raceAbort } from '../process/race-abort.ts'
 import type { LiveRecorder, LiveResult } from './manager.ts'
 
 export const LIVE_WORKFLOW_ID = 'door.live'
