@@ -2,7 +2,7 @@ title: "A review reuses the last checkout of its repository instead of writing e
 kind: chore
 prio: 5
 seat: { tier: opus, effort: medium, why: "Seat: opus because a wrong tree would let a reviewer judge another change" }
-after: [sw-10x-aw-review-trash, sw-agw-review-clones, sw-hist-review-submit]
+after: [sw-10x-aw-review-trash, sw-agw-review-clones, sw-hist-review-submit, "brain:ecc-rev-job"]
 paths:
   - packages/host/src/review/prepare.ts
   - packages/host/src/review/clone.ts
