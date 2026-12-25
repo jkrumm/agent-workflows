@@ -77,28 +77,42 @@ const named = (paths: string[]): string =>
     ? paths.join(', ')
     : `${paths.slice(0, MAX_NAMED).join(', ')} (+${paths.length - MAX_NAMED} more)`
 
+/** A path the reply echoes, without a leading `./` or `/`. */
+const bare = (path: string): string => path.replace(/^(?:\.\/|\/)+/, '')
+
 /**
- * The reply's files against stat.txt. A path the reply echoes that stat.txt does not hold is an error (the reviewer read
- * another change); stat paths the reply leaves out are `unreviewed` and recorded, never an error, unless it echoes none
- * of the text files (a reply that read nothing is no review).
+ * The stat.txt path an echoed path stands for, if any. A path stat.txt holds stands for itself. Otherwise it stands for
+ * the one stat.txt path it ends on a `/` boundary (`a.ts` for `src/a.ts`): a bare string suffix (`ts`) is no path,
+ * and a suffix that two stat.txt paths end with (`a.ts` for `x/a.ts` and `y/a.ts`) stands for neither.
+ */
+function standsFor(expected: string[], echoed: string): string | undefined {
+  const path = bare(echoed)
+  if (expected.includes(path)) return path
+  const ends = expected.filter((p) => p.endsWith(`/${path}`))
+  return ends.length === 1 ? ends[0] : undefined
+}
+
+/**
+ * The reply's files against stat.txt. Each echoed path resolves to the stat.txt path it stands for (`standsFor`); an
+ * echoed path that resolves to none is ignored (a stray word, `stat.txt` itself, an invented name). Stat paths the reply
+ * leaves out are `unreviewed` and recorded, never an error, unless the reply resolves none of the text files: a reply
+ * that read nothing, or that names only unknown paths, is no review and is refused.
  */
 function checkFiles(
   expected: string[],
   echoed: string[],
   optional: Set<string>,
 ): { problem: string } | { unreviewed: string[] } {
-  const want = new Set(expected)
-  const got = new Set(echoed)
-  const extra = [...got].filter((p) => !want.has(p))
+  const got = new Set(echoed.map((path) => standsFor(expected, path)).filter((p): p is string => p !== undefined))
   const required = expected.filter((p) => !optional.has(p))
   const missing = required.filter((p) => !got.has(p))
-  if (extra.length > 0) {
-    return { problem: `the reply files are not all in stat.txt; re-ask the reviewer; extra: ${named(extra)}` }
-  }
   if (required.length > 0 && missing.length === required.length) {
     return {
       problem: `the reply echoes none of the files in stat.txt; re-ask the reviewer; missing: ${named(missing)}`,
     }
+  }
+  if (required.length === 0 && got.size === 0 && echoed.length > 0) {
+    return { problem: `the reply echoes none of the files in stat.txt; re-ask the reviewer; unknown: ${named(echoed)}` }
   }
   return { unreviewed: missing }
 }
@@ -132,7 +146,16 @@ export async function submit(ctx: ReviewContext, input: z.output<typeof SubmitIn
   const checked = checkFiles(known.files, reply.files, optionalPaths(known.route))
   if ('problem' in checked) throw new ReviewError(checked.problem)
 
-  const anchoring = await anchorFindings({ worktree: known.worktree, jobDir: known.jobDir, findings: reply.findings })
+  // A finding's file resolves by the rule of the echoed paths (standsFor), so a bare suffix anchors on the file it names.
+  const resolved = {
+    ...reply,
+    findings: reply.findings.map((f) => ({ ...f, file: standsFor(known.files, f.file) ?? bare(f.file) })),
+  }
+  const anchoring = await anchorFindings({
+    worktree: known.worktree,
+    jobDir: known.jobDir,
+    findings: resolved.findings,
+  })
   const result = await ledger.transaction(async (client) => {
     await ledger.lockThread(client, known.thread)
     const job = await ledger.job(input.jobId, client, true)
@@ -145,7 +168,7 @@ export async function submit(ctx: ReviewContext, input: z.output<typeof SubmitIn
     const reviewer = reviewerOf(job, input)
     const output = assemble(
       { ...job, account },
-      reply,
+      resolved,
       existing,
       anchoring,
       priorFixRounds,

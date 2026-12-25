@@ -32,7 +32,7 @@ serve agent steps inside workflows and research, and the gateway holds them: agw
 1. A cheap check while building (`bun test <path>`).
 2. Read the diff, including a subagent's: a report is a claim, the diff is the proof.
 3. `/review` — review v4 (below): `agw review prepare` → the reviewer agent → `agw review submit` → `dispose` every
-   finding. The router picks the tier from `REVIEW.md`'s globs; `--min deep` for the runtime, middleware, CLI contract
+   important finding. The router picks the tier from `REVIEW.md`'s globs; `--min deep` for the runtime, middleware, CLI contract
    and anything security-adjacent.
 4. `make check-fast` after each change (CI's `make check` is the full gate on the pull request head).
 5. After a deploy on the mini, `@verifier` proves the wiring live: run record in Postgres, spans in ClickStack,
