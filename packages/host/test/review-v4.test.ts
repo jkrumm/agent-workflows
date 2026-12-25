@@ -150,6 +150,7 @@ describe('clones.txt', () => {
   test('no file without a group, a config, or a fallow that answers in time; prepare is ready all the same', async () => {
     const listed = `process.stdout.write(${JSON.stringify(report(['src/a.ts', 'src/b.ts']))})`
     expect(await prepared(listed)).toContain('src/b.ts:1-9')
+    expect(await prepared(`${listed}; process.exitCode = 1`)).toContain('src/b.ts:1-9')
     expect(await prepared(listed, { config: false })).toBeNull()
     expect(await prepared(`process.stdout.write(${JSON.stringify(report(['src/a.ts', 'test/a.ts']))})`)).toBeNull()
     expect(await prepared(`${listed}; process.exit(2)`)).toBeNull()

@@ -38,7 +38,8 @@ export async function cloneGroups(ctx: ReviewContext, worktree: string, diff: st
     return null
   }
   if (run.timedOut) return failed(`fallow ran past ${ctx.dupes.timeoutMs} ms`)
-  if (run.code !== 0) return failed(`fallow exit ${run.code}: ${tail(run.stderr)}`)
+  // 1 is a full report that trips a gate of the reviewed repo's own config (a duplication threshold).
+  if (run.code !== 0 && run.code !== 1) return failed(`fallow exit ${run.code}: ${tail(run.stderr)}`)
   let report: z.infer<typeof Report>
   try {
     report = Report.parse(JSON.parse(run.stdout))
