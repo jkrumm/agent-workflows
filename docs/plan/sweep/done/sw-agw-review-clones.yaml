@@ -10,6 +10,8 @@ paths:
   - "packages/host/test/review-v4.test.ts"
 after:
   - "sw-agw-review-prepare"
+issue: 11056
+outcome: done
 facts:
   why: |-
     Logic written a second time is the most frequent confirmed mistake of the sweep: 241 findings in 22 repos. The reviewer is asked to look for it and has only Grep. fallow lists every clone of argo, the largest repo, in 0.7 s of CPU (measured). As a gate it is wrong too often: 9 of 22 sites opened by hand, among them generated sheets, fixtures and route declarations.
