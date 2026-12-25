@@ -92,8 +92,8 @@ Every upstream call goes to the local inference gateway (`docs/gateway.md`), nev
 `AGW_GATEWAY_URL` (an origin with no path, required) and `AGW_API_SECRET` (required, the gateway's caller `agw`) and
 derives `<origin>/anthropic`, `/openai/v1`, `/gemini/v1beta` and `/replicate/v1`. A message names the variable, never a
 value. `IU_API_KEY` and `IU_BASE_URL` are gone with no fallback. The rules are those of `gatewayConfig` in
-`packages/capabilities`, repeated here (`config.ts`, `gateway.ts`): capabilities is not a dependency of this package,
-and its bases have no Gemini one.
+`packages/capabilities`, repeated here (`config.ts`, `gateway.ts`): from capabilities this package takes the vault lock
+alone, and its bases have no Gemini one.
 
 | Call | Headers |
 |-|-|

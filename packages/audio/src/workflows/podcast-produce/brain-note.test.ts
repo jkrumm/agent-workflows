@@ -309,6 +309,31 @@ describe('writeEpisodeBrainNote', () => {
     expect(commitCount(vault)).toBe(1)
   })
 
+  test('a lock taken over by another owner survives the release of the note', async () => {
+    const { vault } = initVault(false)
+    const lockDir = freshLockDir()
+    // Runs while the note holds the lock: another writer has reclaimed it.
+    const hook = join(vault, '.git', 'hooks', 'pre-commit')
+    writeFileSync(hook, `#!/bin/sh\necho other > '${lockDir}/owner'\n`, { mode: 0o755 })
+
+    const result = await writeEpisodeBrainNote(baseInput({ brainDir: vault, lockDir }))
+
+    expect(result.committed).toBe(true)
+    expect(readFileSync(join(lockDir, 'owner'), 'utf8')).toBe('other\n')
+  })
+
+  test('a title with [ ] commits its own note, not the one the pattern would match', async () => {
+    const { vault } = initVault(false)
+    const lockDir = freshLockDir()
+    await writeEpisodeBrainNote(baseInput({ brainDir: vault, lockDir, title: 'Folge 1' }))
+    const other = join(vault, 'Records', 'Podcasts', '2026-09-06 Folge 1.md')
+    writeFileSync(other, 'edited by hand\n')
+
+    await writeEpisodeBrainNote(baseInput({ brainDir: vault, lockDir, title: 'Folge [1]' }))
+
+    expect(git(vault, 'status', '--porcelain')).toContain(' M "Records/Podcasts/2026-09-06 Folge 1.md"')
+  })
+
   test('the commit message carries the Effect-Key line as its second paragraph', async () => {
     const { vault } = initVault(false)
     await writeEpisodeBrainNote(baseInput({ brainDir: vault, lockDir: freshLockDir(), effectKey: 'run-1:brain-note' }))

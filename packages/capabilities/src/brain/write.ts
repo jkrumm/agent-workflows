@@ -1,20 +1,6 @@
 import { exec } from '@agent-workflows/eval'
-import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import {
-  lstat,
-  mkdir,
-  mkdtemp,
-  open,
-  readFile,
-  realpath,
-  rename,
-  rm,
-  rmdir,
-  stat,
-  unlink,
-  writeFile,
-} from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, open, readFile, realpath, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
@@ -22,6 +8,7 @@ import { fail, redactSecrets } from '../errors.ts'
 import { defineCapability } from '../procedure.ts'
 import { webUsage } from '../web/deps.ts'
 import { classOf, type VaultClass } from './classes.ts'
+import { acquireLock, releaseLock } from './lock.ts'
 import { type BrainDeps, openVault, type Vault, vaultDir } from './vault.ts'
 
 // `brain.write` (`agw vault write`): the one write port into the vault. Gates in order, each refusal its own error code
@@ -44,9 +31,6 @@ export interface VaultWriteDeps {
   node?: string
 }
 
-const LOCK_TTL_MS = 10 * 60_000
-/** brain-sync's own rule: a lock without a pid file younger than this is a run still claiming it. */
-const PIDLESS_GRACE_MS = 60_000
 const DAY_MS = 24 * 60 * 60_000
 /** At most this many `derived` commits in the last 24 hours. */
 const DERIVED_CAP = 3
@@ -134,7 +118,8 @@ async function run(repo: Repo, file: string, args: string[], timeoutMs: number):
   }
 }
 
-const git = (repo: Repo, args: string[]) => run(repo, 'git', args, GIT_TIMEOUT_MS)
+/** Every path is a file name, never a pattern: a page named with `*`, `?` or `[` commits itself alone. */
+const git = (repo: Repo, args: string[]) => run(repo, 'git', ['--literal-pathspecs', ...args], GIT_TIMEOUT_MS)
 
 async function gitOrThrow(repo: Repo, args: string[]): Promise<string> {
   const out = await git(repo, args)
@@ -202,82 +187,6 @@ async function hashGate(repo: Repo, rel: string, expected: string): Promise<void
   const actual = (await gitOrThrow(repo, ['hash-object', '--', rel])).trim()
   if (actual !== expected)
     throw fail('VAULT_HASH_MISMATCH', `${rel} changed since it was read: its blob is ${actual}, not ${expected}`)
-}
-
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    // EPERM: a live process of another user.
-    return errno(error) === 'EPERM'
-  }
-}
-
-/** A held lock nobody will release: its pid is dead, its expiry has passed, or it has had no pid past the grace. */
-async function stale(dir: string, now: number): Promise<boolean> {
-  const read = (name: string) =>
-    readFile(join(dir, name), 'utf8').then(
-      (t) => t.trim(),
-      () => '',
-    )
-  const [pid, expires] = await Promise.all([read('pid'), read('expires')])
-  if (expires && Number(expires) * 1000 < now) return true
-  if (/^\d+$/.test(pid)) return !alive(Number(pid))
-  try {
-    return now - (await lstat(dir)).mtimeMs >= PIDLESS_GRACE_MS
-  } catch {
-    return false
-  }
-}
-
-interface Lock {
-  dir: string
-  token: string
-}
-
-/**
- * Gate 3: brain-sync's mkdir lock with a `pid`, an `expires` (epoch seconds, 10 minutes on) and an `owner` token. A
- * stale lock is moved aside atomically (one rename wins) and taken; a live one is retried, then refused.
- */
-async function acquireLock(deps: Required<VaultWriteDeps>): Promise<Lock> {
-  const dir = deps.lockDir
-  await mkdir(dirname(dir), { recursive: true })
-  let reclaims = 0
-  for (let attempt = 0; ;) {
-    try {
-      await mkdir(dir)
-      const token = randomUUID()
-      await Promise.all([
-        writeFile(join(dir, 'pid'), String(process.pid)),
-        writeFile(join(dir, 'expires'), String(Math.floor((deps.now() + LOCK_TTL_MS) / 1000))),
-        writeFile(join(dir, 'owner'), token),
-      ])
-      return { dir, token }
-    } catch (error) {
-      if (errno(error) !== 'EEXIST') throw error
-    }
-    if (reclaims < 3 && (await stale(dir, deps.now()))) {
-      reclaims++
-      const aside = `${dir}.stale-${randomUUID()}`
-      try {
-        await rename(dir, aside)
-        await rm(aside, { recursive: true, force: true })
-      } catch (error) {
-        if (errno(error) !== 'ENOENT') throw error
-      }
-      continue
-    }
-    if (attempt++ >= deps.lockAttempts)
-      throw fail('VAULT_LOCKED', `the brain-sync lock is held by a live run after ${deps.lockAttempts} retries`)
-    await deps.sleep(deps.lockDelayMs)
-  }
-}
-
-/** Removes the lock only while it is still this call's (an expired one may have been reclaimed by another). */
-async function releaseLock(lock: Lock): Promise<void> {
-  const owner = await readFile(join(lock.dir, 'owner'), 'utf8').catch(() => '')
-  if (owner === lock.token) await rm(lock.dir, { recursive: true, force: true }).catch(() => undefined)
 }
 
 /** The `Vault-Port` trailer values of a write: each class it touches, and `patch` for a hash-checked write. */
@@ -473,7 +382,8 @@ export const createWrite = (deps: BrainDeps) =>
       const pages = await Promise.all(paths.map((rel) => resolvePage(root, vault.classes, rel)))
       if (input.expectHash) await hashGate(repo, paths[0] as string, input.expectHash)
 
-      const lock = await acquireLock({ ...w, lockDir })
+      const lock = await acquireLock({ ...w, lockDir, attempts: w.lockAttempts, delayMs: w.lockDelayMs })
+      if (!lock) throw fail('VAULT_LOCKED', `the brain-sync lock is held by a live run after ${w.lockAttempts} retries`)
       try {
         // Again under the lock: the page may have changed while the call waited for it.
         if (input.expectHash) await hashGate(repo, paths[0] as string, input.expectHash)

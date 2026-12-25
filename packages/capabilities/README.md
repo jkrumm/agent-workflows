@@ -304,7 +304,7 @@ were:
 3. **Lock.** brain-sync's mkdir lock (`~/Library/Caches/brain-sync.lock`) with `pid`, `expires` (epoch seconds, 10
    minutes on) and an `owner` token. A lock whose pid is dead, whose expiry has passed, or that has had no pid for 60 s
    (brain-sync's own rule) is moved aside and taken; a live one is retried 6 times 5 s apart, then `VAULT_LOCKED`.
-   Only the call whose token is in `owner` removes it.
+   Only the call whose token is in `owner` removes it. The podcast note takes it the same way (`./vault-lock`).
 4. **Caps.** Counted from the commit trailers of HEAD's history, never a state file: at most 3 `derived` and 10 `records` commits in 24 hours
    (each counted on its own, by `Vault-Port: derived` or `Vault-Port: records`), and at most 5 in 7 days carrying `Vault-Port: patch`
    (`VAULT_CAP_REACHED`). A commit carries one `Vault-Port` trailer per class it touches, plus `patch` when written

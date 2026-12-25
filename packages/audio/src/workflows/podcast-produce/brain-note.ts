@@ -1,7 +1,8 @@
+import { acquireLock, type Lock, releaseLock } from '@agent-workflows/capabilities/vault-lock'
 import { exec } from '@agent-workflows/eval'
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import type { z } from 'zod'
 import type { Profile } from '../podcast/schema.ts'
 import { fileSafePartLabel } from '../podcast/series.ts'
@@ -216,39 +217,6 @@ const DEFAULT_LOCK_DIR = join(homedir(), 'Library', 'Caches', 'brain-sync.lock')
 const DEFAULT_LOCK_RETRY_ATTEMPTS = 6
 const DEFAULT_LOCK_RETRY_DELAY_MS = 5000
 
-/**
- * Acquire brain-sync's own mkdir lock (`~/SourceRoot/dotfiles/brain/brain-sync.sh`) before touching the vault's git state
- * — that job commits/pushes on its own 5-minute timer, and `mkdir` is the same atomic primitive it uses, so the two never
- * race for `.git/index.lock`. Retries a held lock a few times (mirrors brain-sync.sh's own tolerance) before giving up.
- * Returns whether THIS call created the lock — only the creator may remove it.
- */
-async function acquireBrainSyncLock(
-  lockDir: string,
-  attempts: number,
-  delayMs: number,
-  sleep: (ms: number) => Promise<void>,
-): Promise<boolean> {
-  // The default lock dir lives under ~/Library/Caches, which does not exist off macOS; the lock itself stays a plain mkdir.
-  await mkdir(dirname(lockDir), { recursive: true })
-  for (let attempt = 0; attempt <= attempts; attempt++) {
-    try {
-      await mkdir(lockDir)
-      return true
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
-      if (attempt === attempts) return false
-      await sleep(delayMs)
-    }
-  }
-  return false
-}
-
-/** Only removes the lock dir when `owned` — never clears a lock this call did not create. */
-async function releaseBrainSyncLock(lockDir: string, owned: boolean): Promise<void> {
-  if (!owned) return
-  await rm(lockDir, { recursive: true, force: true }).catch(() => {})
-}
-
 interface GitOutcome {
   ok: boolean
   stdout: string
@@ -257,9 +225,12 @@ interface GitOutcome {
 /** A helper bound (a push included): a git call that outlives it is stuck, not slow. */
 const GIT_TIMEOUT_MS = 2 * 60_000
 
-/** Runs one git command in `cwd` (argv, never a shell); `ok` is exit 0. */
+/** Runs one git command in `cwd` (argv, never a shell); `ok` is exit 0. Paths are file names: a title may hold `[`. */
 async function git(cwd: string, args: string[]): Promise<GitOutcome & { exitCode: number; stderr: string }> {
-  const { code, stdout, stderr } = await exec('git', args, { cwd, timeoutMs: GIT_TIMEOUT_MS })
+  const { code, stdout, stderr } = await exec('git', ['--literal-pathspecs', ...args], {
+    cwd,
+    timeoutMs: GIT_TIMEOUT_MS,
+  })
   return { ok: code === 0, stdout, stderr, exitCode: code }
 }
 
@@ -300,15 +271,16 @@ export async function writeEpisodeBrainNote(input: EpisodeNoteInput): Promise<Br
   }
 
   const lockDir = input.lockDir ?? DEFAULT_LOCK_DIR
-  let owned = false
+  let lock: Lock | null = null
   try {
-    owned = await acquireBrainSyncLock(
+    lock = await acquireLock({
       lockDir,
-      input.lockRetryAttempts ?? DEFAULT_LOCK_RETRY_ATTEMPTS,
-      input.lockRetryDelayMs ?? DEFAULT_LOCK_RETRY_DELAY_MS,
-      input.sleep ?? Bun.sleep,
-    )
-    if (!owned) {
+      attempts: input.lockRetryAttempts ?? DEFAULT_LOCK_RETRY_ATTEMPTS,
+      delayMs: input.lockRetryDelayMs ?? DEFAULT_LOCK_RETRY_DELAY_MS,
+      sleep: input.sleep ?? Bun.sleep,
+      now: Date.now,
+    })
+    if (!lock) {
       log.warn('brain note git chain skipped: brain-sync lock is busy', { jobId: input.jobId, lockDir })
       return { path: notePath, committed: false, pushed: false }
     }
@@ -332,6 +304,6 @@ export async function writeEpisodeBrainNote(input: EpisodeNoteInput): Promise<Br
     log.warn('brain note git chain failed', { error: messageOf(err), jobId: input.jobId })
     return { path: notePath, committed: false, pushed: false }
   } finally {
-    await releaseBrainSyncLock(lockDir, owned)
+    if (lock) await releaseLock(lock)
   }
 }

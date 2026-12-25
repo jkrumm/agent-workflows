@@ -21,6 +21,7 @@
       "name": "@agent-workflows/audio",
       "version": "0.0.0",
       "dependencies": {
+        "@agent-workflows/capabilities": "workspace:*",
         "@agent-workflows/eval": "workspace:*",
         "@agent-workflows/host": "workspace:*",
         "@agent-workflows/routes": "workspace:*",

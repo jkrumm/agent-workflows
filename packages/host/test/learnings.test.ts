@@ -182,6 +182,15 @@ describe('store', () => {
       expect(mine.learning.sources).toEqual([])
     })
 
+    test('a human’s proposal a run has sighted once is still proposed 10 weeks on', async () => {
+      const agent = 'rule-manual-seen'
+      await store.add({ agent, fact: FACT, source: 'manual' })
+      await store.add({ agent, fact: FACT, source: 'run-a', at: W44 })
+      const report = await store.tidy({ now: new Date(W44.getTime() + 10 * 7 * 86_400_000), agent })
+      expect(report.retired).toEqual([])
+      expect(await store.list({ agent })).toMatchObject([{ status: 'proposed', sources: ['run-a'] }])
+    })
+
     test('a human who revives a retired fact owns it: the runs that once proposed it no longer age it out or activate it', async () => {
       const agent = 'rule-revive'
       const first = await store.add({ agent, fact: FACT, source: 'run-a', at: W44 })

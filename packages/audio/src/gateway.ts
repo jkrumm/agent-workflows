@@ -22,8 +22,8 @@ const NAMES = {
 } as const satisfies Record<keyof Attribution, string>
 
 /**
- * The gateway's attribution headers for one call, the same set as `gatewayHeaders` of `packages/capabilities` (not a
- * dependency of audio). The session is the root run, so a run tree stays on one credit pool. A value that is absent
+ * The gateway's attribution headers for one call, the same set as `gatewayHeaders` of `packages/capabilities` (audio takes only
+ * the vault lock from that package). The session is the root run, so a run tree stays on one credit pool. A value that is absent
  * or not printable ASCII up to 200 characters is left out. `call` names the route the call dispatches on
  * (`x-agw-route`) and its effort (`x-agw-effort`), which the gateway stores on the usage row; each under the same filter.
  */

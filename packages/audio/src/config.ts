@@ -3,7 +3,7 @@ export type Env = Record<string, string | undefined>
 /**
  * The local inference gateway: its bearer (the host's API secret, which the gateway accepts as the caller `agw`) and
  * every wire's base, derived from `AGW_GATEWAY_URL` the way `gatewayConfig` of `packages/capabilities` does. That
- * function has no Gemini base and the package is not a dependency of audio, so the rule is repeated here.
+ * function has no Gemini base and audio takes only the vault lock from the package, so the rule is repeated here.
  */
 export interface AudioTransports {
   token: string
