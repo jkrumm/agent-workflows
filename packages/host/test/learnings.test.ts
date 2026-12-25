@@ -191,6 +191,18 @@ describe('store', () => {
       expect(await store.list({ agent })).toMatchObject([{ status: 'proposed', sources: ['run-a'] }])
     })
 
+    test('tidy keeps a human’s rewording over the run’s older proposal, so it is not retired 10 weeks on', async () => {
+      const agent = 'rule-manual-reworded'
+      await store.add({ agent, fact: FACT, source: 'run-a', at: W44 })
+      const mine = await store.add({ agent, fact: `${FACT} (reworded)`, source: 'manual', at: W44 })
+      expect(mine.created).toBe(true)
+      const report = await store.tidy({ now: new Date(W44.getTime() + 10 * 7 * 86_400_000), agent })
+      expect(report).toMatchObject({ merged: 1, retired: [] })
+      expect(await store.list({ agent })).toMatchObject([
+        { id: mine.learning.id, source: 'manual', status: 'proposed', sources: ['run-a'], weeks: ['2026-W44'] },
+      ])
+    })
+
     test('a human who proposes what a run proposed first owns it', async () => {
       const agent = 'rule-run-then-manual'
       await store.add({ agent, fact: FACT, source: 'run-a', at: W44 })
