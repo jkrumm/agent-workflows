@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { AGENT_SAFE_HDX, CapabilityCallError } from '@agent-workflows/capabilities'
-import { isStepSession, TOOL_GATE_FILES } from '@agent-workflows/opencode-host'
+import { isStepSession, TOOL_GATE_FILE } from '@agent-workflows/opencode-host'
 import type { Arm, Attribution, Json, Logger, Usage } from '@agent-workflows/runtime'
 import { z } from 'zod'
 
@@ -184,13 +184,13 @@ export class ToolGate {
     this.logger = options.logger ?? silent
   }
 
-  /** Every path the gate's address and key are written to (`TOOL_GATE_FILES`: no shell sandbox lets one be read). */
-  private get files() {
-    return TOOL_GATE_FILES.map((name) => join(this.options.stateDir, name))
+  /** Where the gate's address and key are written (`TOOL_GATE_FILE`: no shell sandbox lets it be read). */
+  private get file() {
+    return join(this.options.stateDir, TOOL_GATE_FILE)
   }
 
   /**
-   * Starts the server on first use and (re)writes the gate files; idempotent. A write that fails stops the server
+   * Starts the server on first use and (re)writes the gate file; idempotent. A write that fails stops the server
    * again and throws, so the next call retries from scratch rather than serving with no file for the agents to read.
    */
   ensureServing(): { url: string } {
@@ -199,7 +199,7 @@ export class ToolGate {
       const server = Bun.serve({ hostname: '127.0.0.1', port: 0, idleTimeout: 0, fetch: (req) => this.handle(req) })
       try {
         const content = `${JSON.stringify({ url: `http://127.0.0.1:${server.port}`, key: this.key })}\n`
-        for (const file of this.files) this.writeFile(file, content)
+        this.writeFile(this.file, content)
       } catch (error) {
         void server.stop(true)
         throw error
@@ -354,12 +354,12 @@ export class ToolGate {
     await Promise.all([...this.grants.values()].map((grant) => this.drop(grant)))
     void this.server?.stop(true)
     this.server = null
-    for (const file of this.files) if (this.owns(file)) rmSync(file, { force: true })
+    if (this.owns()) rmSync(this.file, { force: true })
   }
 
-  private owns(file: string): boolean {
+  private owns(): boolean {
     try {
-      return (JSON.parse(readFileSync(file, 'utf8')) as { key?: unknown }).key === this.key
+      return (JSON.parse(readFileSync(this.file, 'utf8')) as { key?: unknown }).key === this.key
     } catch {
       return false // gone, or not ours to read
     }

@@ -41,7 +41,7 @@ export {
   type SandboxKind,
   sandboxProfile,
   sandboxTmp,
-  TOOL_GATE_FILES,
+  TOOL_GATE_FILE,
 } from './sandbox.ts'
 export {
   installPlugin,

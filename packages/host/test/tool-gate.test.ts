@@ -266,22 +266,6 @@ describe('the door', () => {
     expect(file.key).toMatch(/^[0-9a-f]{64}$/)
   })
 
-  test("the previous release's path holds the same url and key, so a resumed run's old plugin still finds the gate", async () => {
-    const close = gate.open({ runId: 'a', stepId: 's', tools: { find: 'cap.find' } })
-    const legacy = join(dir, 'research', 'gate.json')
-    expect(statSync(legacy).mode & 0o777).toBe(0o600)
-    expect(await Bun.file(legacy).json()).toEqual(await gateFile())
-    // The old plugin reads that file and posts as the new one does.
-    const { url, key } = (await Bun.file(legacy).json()) as { url: string; key: string }
-    const response = await fetch(`${url}/tool/find`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${key}` },
-      body: JSON.stringify({ sessionID: 'a:s', args: { q: 1 } }),
-    })
-    expect(((await response.json()) as Answer).ok).toBe(true)
-    await close()
-  })
-
   test('a gate file that cannot be written leaves nothing serving, and the next open retries', async () => {
     // A regular file where the state dir should be: mkdir and write both fail.
     const blocked = join(dir, 'blocked')
@@ -503,13 +487,10 @@ describe('settle and close', () => {
   test("the gate's close ends every grant, stops serving and removes gate.json only while it holds this key", async () => {
     gate.open({ runId: 'a', stepId: 's', tools: { find: 'cap.find' } })
     const file = join(dir, 'gate.json')
-    const legacy = join(dir, 'research', 'gate.json')
     expect(await Bun.file(file).exists()).toBe(true)
-    expect(await Bun.file(legacy).exists()).toBe(true)
     const { url } = await gateFile()
     await gate.close()
     expect(await Bun.file(file).exists()).toBe(false)
-    expect(await Bun.file(legacy).exists()).toBe(false)
     await expect(fetch(`${url}/tool/find`, { method: 'POST', body: '{}' })).rejects.toBeDefined()
 
     // Another host's file is never removed, before or after this one.
@@ -522,10 +503,8 @@ describe('settle and close', () => {
     later.ensureServing()
     await first.close()
     expect(await Bun.file(file).exists()).toBe(true)
-    expect(await Bun.file(legacy).exists()).toBe(true)
     await later.close()
     expect(await Bun.file(file).exists()).toBe(false)
-    expect(await Bun.file(legacy).exists()).toBe(false)
   })
 })
 

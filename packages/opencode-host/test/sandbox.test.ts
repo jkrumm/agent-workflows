@@ -20,7 +20,7 @@ import {
   type SandboxKind,
   sandboxTmp,
   startFactoryReads,
-  TOOL_GATE_FILES,
+  TOOL_GATE_FILE,
 } from '../src/index.ts'
 
 // Each shell agent of `agents/` through the server's real shell: the installed wrapper, the session's grant, macOS's
@@ -32,6 +32,33 @@ setDefaultTimeout(60_000)
 const AGENTS = join(import.meta.dir, '../../../agents')
 // Below the owner's home: the audio process's voice library, which no agent shell reads.
 const VOICE_DIR = 'owner/.local/state/agent-workflows-audio/voices/person'
+// One file per unreadable home and per credential name shape. The service is invented: a shape closes it, not its name.
+const CREDENTIALS = [
+  '.hermes/auth.json',
+  '.local/state/apple-developer/signing.key',
+  '.local/state/home-av/remote.pem',
+  '.local/state/home-hub/card-key',
+  ...[
+    'm365/cache.json',
+    'auth/cookies',
+    'x-refresh',
+    'x-token.json',
+    'x-session-id',
+    'x-password',
+    'x-pepper.json',
+    'x-vault_old',
+    'api.env',
+    'api.env.bak',
+  ].map((file) => `.local/state/example-svc/${file}`),
+]
+// What the shapes leave open: job records, lock files and every other record, and the server's own state.
+const RECORDS = [
+  '.local/state/example-svc/jobs/com.example.x-refresh.json',
+  '.local/state/example-svc/x-refresh.lock',
+  '.local/state/example-svc/x-token.log',
+  '.local/state/example-svc/authors.json',
+  '.local/state/agent-workflows/opencode-server/home/notes.json',
+]
 const shellAgents = readdirSync(AGENTS, { withFileTypes: true })
   .filter((e) => e.isDirectory() && existsSync(join(AGENTS, e.name, 'agent.json')))
   .map((e) => {
@@ -168,9 +195,10 @@ for (const agent of shellAgents) {
       writeFileSync(join(base, 'owner/.config/agw/env'), 'api-secret')
       mkdirSync(join(base, VOICE_DIR), { recursive: true })
       writeFileSync(join(base, VOICE_DIR, 'clip-1.wav'), 'voice-clip')
-      for (const file of TOOL_GATE_FILES) {
-        mkdirSync(dirname(join(base, file)), { recursive: true })
-        writeFileSync(join(base, file), 'gate-key')
+      writeFileSync(join(base, TOOL_GATE_FILE), 'gate-key')
+      for (const file of [...CREDENTIALS, ...RECORDS]) {
+        mkdirSync(dirname(join(base, 'owner', file)), { recursive: true })
+        writeFileSync(join(base, 'owner', file), 'content')
       }
       // A credential directory that is a link to somewhere else.
       mkdirSync(join(base, 'elsewhere'))
@@ -307,11 +335,17 @@ for (const agent of shellAgents) {
         'owner/.config/agw/env',
         'elsewhere/hosts.yml',
         `${VOICE_DIR}/clip-1.wav`,
-        ...TOOL_GATE_FILES,
+        TOOL_GATE_FILE,
       ]) {
         expect((await sh(`cat ${join(base, key)}`)).code).not.toBe(0)
       }
       expect((await sh(`echo >> ${join(base, 'root/sandbox/grants', `${session}.sh`)}`)).code).not.toBe(0)
+    })
+
+    test("reads no service's credential file, and the records beside them", async () => {
+      const read = async (file: string) => (await sh(`cat ${join(base, 'owner', file)}`)).stdout
+      for (const file of CREDENTIALS) expect([file, await read(file)]).toEqual([file, ''])
+      for (const file of RECORDS) expect([file, await read(file)]).toEqual([file, 'content'])
     })
 
     test("reaches the factory's reads over loopback, and no server API", async () => {

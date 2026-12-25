@@ -189,10 +189,6 @@ and so do the shell agents whose reads cost nothing (their usage is bound to not
   file only while it still holds this host's key, never another host's. The state dir is `BootOptions.stateDir`, the
   one the OpenCode server and the locations use (plugins find the gate five levels up from their location, so the two
   must agree). A gate file that cannot be written fails `open` and leaves nothing serving; the next `open` retries.
-  **Expand/contract:** for this release the gate also writes `<stateDir>/research/gate.json` (same url and key,
-  same 0600 and atomic rename; removed on close under the same ownership rule), because a run resumed across a deploy
-  re-attaches to a session in its old content-hashed location, whose plugin reads that path. The old path is dropped in
-  a later release, once no live location reads it.
 - **A grant** (`gate.open({ runId, stepId, tools, local?, fixed?, onStart?, onCall?, budget? })`, returns the close) carries its own tool set: a map of
   tool name to capability id, `local` read tools the workflow runs itself (functions bound to the run's input; no capability,
   so no door runs them, and the workflow holds each to reads), `fixed` arguments the gate sets on every call over the agent's own (a run's environment is
