@@ -77,6 +77,8 @@ export interface GeminiSpeechRequest {
   summarize: boolean
   /** A delivery vocabulary key for the whole request; wins over a prep-chosen style. */
   delivery?: string
+  /** The request's own signal: the door cancels its fetch with it, so a read it cut is a hang-up, not a failure. */
+  clientSignal?: AbortSignal
 }
 
 export interface LaneResult {
@@ -384,6 +386,7 @@ async function* streamChunkPcm(
   started: number,
   signal: AbortSignal,
   meter: { promptTokens: number | null },
+  clientSignal: AbortSignal | undefined,
 ): AsyncGenerator<Uint8Array> {
   const model = scope.route(routeId).model
   const res = await openStream(scope, model, voiceName, chunk, signal)
@@ -440,7 +443,7 @@ async function* streamChunkPcm(
     }
   } catch (error) {
     // Before the first audio nothing else records this call. A cancel is not a failure.
-    if (!yielded && !signal.aborted && !scope.signal?.aborted) {
+    if (!yielded && !signal.aborted && !scope.signal?.aborted && !clientSignal?.aborted) {
       fail(errorMessage(error).slice(0, 500), errorMessage(error))
     }
     throw error
@@ -458,9 +461,15 @@ async function* streamChunkPcm(
  */
 async function streamGeminiSpeech(
   scope: AudioScope,
-  params: { routeId: string; voiceName: string; chunks: PrepChunk[]; headers: Record<string, string> },
+  params: {
+    routeId: string
+    voiceName: string
+    chunks: PrepChunk[]
+    headers: Record<string, string>
+    clientSignal?: AbortSignal
+  },
 ): Promise<LaneResult> {
-  const { routeId, voiceName, chunks, headers } = params
+  const { routeId, voiceName, chunks, headers, clientSignal } = params
   const model = scope.route(routeId).model
   const sampleRate = SAMPLE_RATE_DEFAULT
   const clock = scope.deps.clock
@@ -526,6 +535,7 @@ async function streamGeminiSpeech(
             chunkStart,
             upstream.signal,
             meter,
+            clientSignal,
           )) {
             if (cancelled) break
             if (firstByteMs === null) {
@@ -621,6 +631,7 @@ export async function handleGeminiSpeech(scope: AudioScope, req: GeminiSpeechReq
       voiceName,
       chunks,
       headers: { ...headers, 'content-type': 'audio/pcm' },
+      clientSignal: req.clientSignal,
     })
   }
 

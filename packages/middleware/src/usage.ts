@@ -561,20 +561,25 @@ export function usageRowsForStep(step: OutboxStep, options: UsageRowOptions): Us
       }
     })
 
+  const billed = new Set(rows.map((r) => r.model))
   const failed = Object.entries(step.byModel ?? {})
     .filter(([model]) => callerRecords(model))
-    .flatMap(([model, usage]) => (usage.failed ?? []).map((call, i) => ({ model, call, i })))
-  return [...rows, ...failed.map(({ model, call, i }) => failedRow(step, options, { model, call, index: i }))]
+    .flatMap(([model, usage]) => {
+      // With no row of the model to hold an unpriced call, the error row must not read as free.
+      const cost = !billed.has(model) && (usage.unpricedCalls ?? step.unpricedCalls) > 0 ? null : 0
+      return (usage.failed ?? []).map((call, index) => failedRow(step, options, { model, call, index, cost }))
+    })
+  return [...rows, ...failed]
 }
 
 /**
- * The `error` row of one failed call: a marker that carries no tokens and a cost of 0, since the model's row of the
- * step already holds whatever was billed.
+ * The `error` row of one failed call: a marker that carries no tokens. Its cost is 0, since the model's row of the step
+ * holds whatever was billed, and NULL when the model got no row and has unpriced calls.
  */
 function failedRow(
   step: OutboxStep,
   options: UsageRowOptions,
-  { model, call, index }: { model: string; call: FailedCall; index: number },
+  { model, call, index, cost }: { model: string; call: FailedCall; index: number; cost: 0 | null },
 ): UsageRow {
   const base = rowBase(step, options, model)
   return {
@@ -583,7 +588,7 @@ function failedRow(
     outcome: 'error',
     ...additiveTokens(counts({})),
     duration_ms: call.latencyMs > 0 ? call.latencyMs : null,
-    cost_reported_usd: 0,
+    cost_reported_usd: cost,
     raw: { ...base.raw, route: call.route, status: call.status, audioSeconds: call.audioSeconds },
   }
 }

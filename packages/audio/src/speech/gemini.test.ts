@@ -12,7 +12,7 @@ import {
   startFakeGateway,
   streamBody,
 } from '@agent-workflows/testing/gateway'
-import { caught, testDeps } from '../../test/support.ts'
+import { caught, silentLog, testDeps } from '../../test/support.ts'
 import type { CallEvent, RequestEvent, UsageEvent } from '../usage.ts'
 import { DELIVERY_STYLES } from './core.ts'
 import { multiSpeakerBody, sseAudio, stripWavHeader, synthBody, synthMultiSpeaker } from './gemini.ts'
@@ -333,6 +333,49 @@ describe('pcm streaming', () => {
       expect(calls(deps.usage.events)).toHaveLength(1)
       expect(calls(deps.usage.events)[0]).toMatchObject({ status: 502, costSource: 'not-billed' })
       expect(calls(deps.usage.events)[0]?.errorText).toMatch(/quota|unparseable/)
+      iu.stop()
+    }
+  })
+
+  test('a hang-up before the first audio is no failed call; an upstream that breaks by itself is', async () => {
+    const promptOnly = `data: ${JSON.stringify({ usageMetadata: { promptTokenCount: 4 } })}\n\n`
+    // Whatever reason the signal carries: the read of an aborted body rejects with it, under any name.
+    for (const [hangUp, reason] of [
+      [true, undefined],
+      [true, new Error('gone')],
+      [false, undefined],
+    ] as const) {
+      iu = startFakeGateway({
+        geminiStream: () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(c) {
+                c.enqueue(new TextEncoder().encode(promptOnly))
+                if (!hangUp) setTimeout(() => c.error(new Error('upstream broke')), 20)
+              },
+            }),
+            { headers: { 'content-type': 'text/event-stream' } },
+          ),
+      })
+      const client = new AbortController()
+      const logged: string[] = []
+      const deps = testDeps(iu, {
+        log: { ...silentLog, error: (message) => logged.push(message) },
+        // Bound to the request's signal, as the door binds it.
+        fetch: async (url, init) => {
+          const signals = [client.signal, ...(init?.signal ? [init.signal] : [])]
+          const res = await iu.fetch(url, { ...init, signal: AbortSignal.any(signals) })
+          if (hangUp) setTimeout(() => client.abort(reason), 20)
+          return res
+        },
+      })
+      const request = new Request(post({ model: LITE, input: 'Hallo.', response_format: 'pcm' }), {
+        signal: client.signal,
+      })
+      expect((await createSpeechHandler(deps)(request)).status).toBe(500)
+      expect(calls(deps.usage.events)).toHaveLength(hangUp ? 0 : 1)
+      expect(logged.includes('gemini tts stream error')).toBe(!hangUp)
+      expect(logged).toContain('audio request failed')
       iu.stop()
     }
   })

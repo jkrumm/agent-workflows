@@ -169,6 +169,7 @@ async function dispatchSpeech(scope: AudioScope, req: Request): Promise<Response
             responseFormat,
             summarize,
             ...(body.delivery !== undefined && { delivery: body.delivery }),
+            clientSignal: req.signal,
           })
         : await handleReplicateSpeech(scope, {
             routeId,
