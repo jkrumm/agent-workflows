@@ -146,6 +146,7 @@ routes guard matches model ids as tokens.
 - **No passthrough lane.** Legacy's IU `/audio/speech` proxy was reachable only when `TTS_MODEL` named a non-Gemini,
   non-Replicate model; no caller does, so the lane and its code are gone.
 - **Billed means recorded, failure or not.** A failed upstream call is `not-billed` at 0, except a
+  call cut off before anything could be measured, answered or not (`unknown`, counted unpriced), and a
   Replicate create that may have reached the vendor (a dropped connection, the gateway's own 502/504 cut, an unreadable
   2xx answer): its cost is `unknown` and it is never sent again. A call the provider billed is
   recorded with its quantity even when we fail after it: an ElevenLabs prediction that succeeded is billed by its
@@ -371,9 +372,9 @@ The run observes, it never gates:
   failure rate over `agw.runs` counts real failures only. A verify request answered 5xx, and any 4xx of another purpose,
   still fails the run.
 - The client going away does not end the record: it aborts the handler's upstream calls (every handler gets a
-  `fetch` bound to `request.signal`), and a call billed on the way out is still recorded. A call answered 2xx and cut off
-  before anything could be measured (a pcm stream before its first audio, a whole-file body still being read) records no
-  event and no failure; the summary counts it unpriced, so the output's `costUsd` is `null`, never 0. The record then
+  `fetch` bound to `request.signal`), and a call billed on the way out is still recorded. A call cut off before anything
+  could be measured (no answer yet, a pcm stream before its first audio, a whole-file body still being read) records no
+  event of its own, except an ElevenLabs call, whose row reads `not-billed`; the summary counts it unpriced, so the output's `costUsd` is `null`, never 0. The record then
   reports it once, with no tokens and no cost: the run's cost is `null`, or a lower bound marked by `unpriced_calls`
   when a preparing call was priced.
 - A handler that cannot even be built is answered like one that threw: 500 `proxy_error`, with `agw-run-id`, and
