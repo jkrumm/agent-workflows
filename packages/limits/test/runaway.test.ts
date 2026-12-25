@@ -285,8 +285,7 @@ describe('runaway cap', () => {
         })
         await ctx.step('b', async (s) => {
           // Cut off by the shutdown before it spent anything.
-          if (block)
-            await new Promise((_, reject) => s.signal.addEventListener('abort', () => reject(s.signal.reason)))
+          if (block) await new Promise((_, reject) => s.signal.addEventListener('abort', () => reject(s.signal.reason)))
           s.addUsage(costUsage(0.6))
           return 2
         })

@@ -221,6 +221,8 @@ export class RunScope {
     if (refusal) {
       const message = refusal.refused === undefined ? 'stepPre refused' : errorMessage(refusal.refused)
       outcome = { ok: false, error: new WorkflowError('middleware', message, { cause: refusal.refused }) }
+      // Refused on resume: the booked part is not the whole spend of a session that is never re-attached.
+      if (row?.booked && kind === 'agent' && row.handle?.prompted) usage.add(UNKNOWN_SPEND)
     } else {
       for (let tries = 1; ; tries++) {
         outcome = await this.attempt(

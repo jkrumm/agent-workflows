@@ -7,6 +7,7 @@ import {
   InfraError,
   type Json,
   type Middleware,
+  raceAbort,
   type ToolEvent,
   WorkflowError,
 } from '../src/index.ts'
@@ -165,6 +166,51 @@ describe('agent steps', () => {
       })
     } finally {
       await rt.close()
+    }
+  })
+
+  test('a cancel that ends a step a shutdown had booked leaves its cost a lower bound', async () => {
+    let attempts = 0
+    const host = new FakeAgentHost(async (s) => {
+      if (++attempts === 1) {
+        const failed = new WorkflowError('error', 'overflow')
+        failed.carryUsage(usage)
+        throw failed
+      }
+      await raceAbort(new Promise<never>(() => {}), s.signal)
+      throw new Error('unreachable')
+    })
+    const wf = defineWorkflow({
+      id: 'agent.booked-cancel',
+      version: 'v1',
+      input: z.object({}),
+      output: z.object({}),
+      async run(ctx) {
+        await ctx.agent('ask', { agent: 'helper', prompt: 'q', retry: { attempts: 2, backoffMs: 10 } })
+        return {}
+      },
+    })
+    const first = testRuntime({ schema: db.schema, workflows: [wf], host })
+    await first.open()
+    const { runId } = await first.start(wf, {}, { purpose: 'test' })
+    await until(async () => {
+      const handle = (await sql.step(runId, 'ask'))?.handle as { prompted?: boolean } | null | undefined
+      return attempts === 2 && handle?.prompted === true
+    }, 'the second session prompted')
+    await first.close()
+    expect((await sql.step(runId, 'ask'))?.unpriced_calls).toBe(0)
+    const second = testRuntime({ schema: db.schema, workflows: [], host })
+    await second.cancel(runId)
+    await second.close()
+    const third = testRuntime({ schema: db.schema, workflows: [wf], host })
+    await third.open()
+    try {
+      await third.wait(runId, { pollMs: 20 })
+      const row = await sql.step(runId, 'ask')
+      expect(row).toMatchObject({ status: 'cancelled', unpriced_calls: 1 })
+      expect(Number(row?.cost)).toBeCloseTo(usage.cost as number, 9)
+    } finally {
+      await third.close()
     }
   })
 
