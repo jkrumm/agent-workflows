@@ -4,6 +4,7 @@
 
 **Where to look:** workflow shape §3, middleware §4, porting a skill or a Hermes path §10, phase order §11.
 
+> **v3.25, 2026-12-25:** routes no longer register by directory: the list in `packages/routes/src/rates.ts` is the one place a group is registered (§Retro log). Narrows v3.8 for routes; workflows and eval suites still register by directory.
 > **v3.24, 2026-12-25:** docs brought to the code, no design change: §3 the API is `defineWorkflow` (the `continue` call names its step), §4 the OpenCode server exports no spans, §5 the fingerprint's inputs, §10 the migration table is gone (§Retro log). No decision reversed.
 > **v3.23, 2026-12-25:** §4 Control: `steer` is removed; `cancel` and the concurrency limit stay (§Retro log). No decision reversed: nothing in production ever sent a steer.
 > **v3.22, 2026-12-25:** docs brought to the code: the review v2 and v3 designs and three factory-judge eval write-ups are deleted (§Retro log). No decision reversed.
@@ -736,3 +737,8 @@ One entry per phase: what we learned, what changed on this page, and why.
 - **Changed.** Corrections and deletions only: the docs sweep's corrections to AGENTS.md, this file, `docs/shop.md`, `docs/review-v4.md` and `docs/validate-deploy-verify.md`; the spike pages `docs/spikes/review-v3`, `docs/spikes/review-v4` and `docs/spikes/gateway/REPORT.md` are deleted (git history), and the Admin-key finding of the gateway spike is in `docs/gateway.md` §Open. The owner's dated decisions keep their words, with the note that supersedes them behind.
 - **Process.** A correction whose quote is a dated decision of the owner keeps the decision's words and stands behind it, so the record of what was decided stays readable.
 - **Does the page hold?** Yes, as v3.23, with the corrections above.
+
+### The route table is listed once, 2026-12-25
+
+- **Changed.** v3.25: `rates.ts` imports and lists the route groups, `DEFAULT_ROUTES` and `RouteId` come from that list, and the directory scan and the per-file type declarations are deleted. The test that retyped each route's model and effort keeps one case per tier.
+- **Why.** The table was found twice (a static list for the bundles, a scan for everyone else), and a route edit was made in three places. A new group already had to join the static list, so the list adds no new shared file.

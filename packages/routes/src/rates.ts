@@ -1,7 +1,6 @@
-// A leaf of this package for a process that bundles to one file (`@agent-workflows/routes/rates`): the text-token rate
-// of a model, read from the route table without `discoverRoutes()`. The groups are imported statically, so a bundler
-// sees them; `rates.test.ts` fails when a file of `src/table/` is missing below. Nothing here may import `index.ts` or
-// `registry.ts`.
+// The one list of route groups, and a leaf of this package for a process that bundles to one file
+// (`@agent-workflows/routes/rates`): the text-token rate of a model. A new group file is imported and listed here;
+// `rates.test.ts` fails when a file of `src/table/` is missing. Nothing here may import `index.ts` or `registry.ts`.
 import type { Rate, RouteEntry } from './schema.ts'
 import audio from './table/audio.ts'
 import brain from './table/brain.ts'
@@ -24,8 +23,7 @@ import retrospective from './table/retrospective.ts'
 import triage from './table/triage.ts'
 import vision from './table/vision.ts'
 
-/** Every route group of `src/table/` by file name (`_shared.ts` holds no routes). */
-export const ROUTE_GROUPS: Readonly<Record<string, Readonly<Record<string, RouteEntry>>>> = Object.freeze({
+const groups = {
   audio,
   brain,
   cheap,
@@ -46,7 +44,16 @@ export const ROUTE_GROUPS: Readonly<Record<string, Readonly<Record<string, Route
   retrospective,
   triage,
   vision,
-})
+} satisfies Record<string, Record<string, RouteEntry>>
+
+/**
+ * Every route id of the table. It comes from the unwidened list above: a group typed `Record<string, RouteEntry>`
+ * instead of `satisfies` would turn it into `string` (guard.test.ts fails then).
+ */
+export type RouteId = { [G in keyof typeof groups]: keyof (typeof groups)[G] }[keyof typeof groups] & string
+
+/** Every route group of `src/table/` by file name (`_shared.ts` holds no routes), as written: not parsed, not frozen. */
+export const ROUTE_GROUPS: Readonly<Record<string, Readonly<Record<string, RouteEntry>>>> = Object.freeze(groups)
 
 const RATES: ReadonlyMap<string, Rate> = (() => {
   const rates = new Map<string, Rate>()

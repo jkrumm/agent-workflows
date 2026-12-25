@@ -2,8 +2,8 @@ import type { RouteEntry } from '../schema.ts'
 import { EASY, EXPERT, HARD } from './_shared.ts'
 
 const routes = {
-  // The factory's judges read the case file (factory-case.ts) and move to HARD, the tier that judges (owner direction
-  // 2026-11-21: "those agw flows should be very enabled and have all at hand to do good decisions"). Volumes are production
+  // The factory's judges read the case file (factory-case.ts; owner direction 2026-11-21: "those agw flows should be very
+  // enabled and have all at hand to do good decisions"). Each takes its own tier, EASY, HARD or EXPERT. Volumes are production
   // runs of the 7 days to 2026-11-21 (agw.runs, purpose not eval); a HARD call costs about 20 times an EASY one before the
   // case file adds its input.
   // Software-factory's steward: what ends a stalled Issue's stall when the factory's own rules do not say (wake, requeue,
@@ -44,7 +44,3 @@ const routes = {
 } satisfies Record<string, RouteEntry>
 
 export default routes
-
-declare module '../schema.ts' {
-  interface RouteTable extends Record<keyof typeof routes, true> {}
-}

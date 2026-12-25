@@ -161,7 +161,7 @@ Adding one touches no shared file (`package.json`/`bun.lock` excepted):
    directory name. `suite: 'plain'` (or an object with `read(path)` for cases that need a tree, as `check`
    have; its types and `defined` are in `src/workflows/suite.ts`) puts `<id>` into the `agw eval run|compare` enum. `phase: 'last'` builds the module after all others, with
    their workflows as `context.peers` (the retrospective reads their agents); `context.suites` is every suite.
-2. Its routes: `packages/routes/src/table/<group>.ts` (`packages/routes/README.md` §Table).
+2. Its routes: `packages/routes/src/table/<group>.ts`, listed in `packages/routes/src/rates.ts` (`packages/routes/README.md` §Table).
 3. Its docs: `src/workflows/<id>/README.md`, including a §Route with each route's source seat.
 
 `discoverWorkflowModules(dir)` (`src/workflows/registry.ts`) imports every `<dir>/*/module.ts` in sorted order;
@@ -358,7 +358,7 @@ Per workflow: its README. The host itself: none of its own beyond the OpenCode a
 | `learnings.test.ts` | the store (propose, activate, retire at once, dedupe by wording, activation by a repeat in a later week, stale retirement and `tidy`, a retired fact is never re-proposed and only a manual add revives it, activation order, the fence refused, the newest 25 read back), the read-back into the task message (proposed no, active yes, retired no on the next run), the fingerprint (unchanged without facts, moved by activate and retire), `agw learnings` over HTTP |
 | `retrospective.test.ts` | sampling (window, eval/running/cancelled/child runs excluded, failed first, limit, null friction, no run input, preview cut, tools by name), the agent step on `FakeAgentHost` with a fixture answer, dropped answers, the JSON retry (facts before the directive), no runs → no session, signals off/on/capped at 3 best-evidenced/refused/failed on a fake port, a fact repeated in a later week activating, ISO weeks, weekly idempotency, failed-week retries and their bound |
 | `retro-signal.test.ts` | the signal (structured fields only, ranking, hostile model text never in it, untracked targets refused, hash stability), `TrackedPaths` on a release tree and a git checkout, target shape, the prompt scrub |
-| `registry.test.ts` | discovery on fixture trees (`test/fixtures/registry/`): a new module dir is discovered, its suite joins the eval enum, its route group the table; a duplicate workflow id, a duplicate route id, an agent on an unknown route, a non-module default export, an id that is not its directory and an empty dir each fail naming the file |
+| `registry.test.ts` | discovery on fixture trees (`test/fixtures/registry/`): a new module dir is discovered, its suite joins the eval enum, its route group the table; a duplicate workflow id, an agent on an unknown route, a non-module default export, an id that is not its directory and an empty dir each fail naming the file; a route id two groups declare fails naming both |
 | `retro-wiring.test.ts` | config (`AGW_RETRO_*`), registration and fingerprint refs, the `factory signal file` argument list |
 | `prose.test.ts` | the keep gate (faithful kept; lost URL/fence, added fence/URL, open fence, worsened rule, format switch, word count, empty kept as original; a new text without an original); workflow ids with a hyphen; the gate over HTTP and as the only prose command |
 | `prose-lint.test.ts` | agent-gateway's lint tests, ported: every rule fires and stays silent, German with English terms yields no findings, the fence parser, content-integrity helpers |

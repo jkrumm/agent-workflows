@@ -425,7 +425,8 @@ describe('process', () => {
     const build = await Bun.build({ entrypoints: [MAIN], target: 'bun', outdir: out, naming: 'gateway.js' })
     expect(build.success).toBe(true)
     const inputs = await Bun.file(join(out, 'gateway.js')).text()
-    expect(inputs).not.toContain('discoverRoutes')
+    // the bundle carries the route table: nothing is read from disk at run time
+    expect(inputs).toContain('cheap.title')
     const proc = Bun.spawn(['bun', 'gateway.js'], {
       cwd: out,
       env: { PATH: process.env.PATH ?? '', ...baseEnv(), AGW_GATEWAY_PORT: '0', AGW_GATEWAY_BUILD: 'bundled' },

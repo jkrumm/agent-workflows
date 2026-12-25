@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import { CLAUDE_MODELS, claudeRate, DEFAULT_ROUTES, resolveRoute, routeIds } from './index.ts'
+import { CLAUDE_MODELS, claudeRate, DEFAULT_ROUTES, type RouteId, resolveRoute, routeIds } from './index.ts'
 import { CRITIC, DECIDE, EASY, EXPERT, FAST, HARD, QUICK } from './table/_shared.ts'
 
 // The home-of-model-ids rule: no source outside `packages/routes/src/table/` names a model that the table names. The
@@ -110,27 +110,25 @@ function modelIds(): string[] {
   ]
 }
 
-// Route ids are typed by module augmentation (`RouteTable`), the table is discovered at runtime: a group file without
-// the augmentation would be served but missing from `RouteId`. A type cannot be listed at runtime, so the group files
-// are held to the one shape whose key set is the export's by construction (`keyof typeof routes`). They import nothing
-// but the schema's types and `_shared.ts`, so the table's top-level await can never wait on a cycle.
-const AUGMENTATION =
-  /declare module '\.\.\/schema\.ts' \{\s*interface RouteTable extends Record<keyof typeof routes, true> \{\}\s*\}/
+// A group is one object of routes, its default export. It imports nothing but the schema's types and `_shared.ts`, so
+// `rates.ts`, which lists the groups, stays a leaf.
 const ALLOWED_IMPORTS = new Set(['../schema.ts', './_shared.ts'])
 
-test('every route group exports `routes` and adds exactly its keys to RouteId, importing only the schema and _shared', () => {
+test('every route group exports `routes`, importing only the schema and _shared', () => {
   const groups = readdirSync(TABLE).filter((f) => f !== '_shared.ts')
   expect(groups.length).toBeGreaterThan(0)
   for (const file of groups) {
     const text = readFileSync(join(TABLE, file), 'utf8')
-    expect({ file, exportsRoutes: /^export default routes$/m.test(text), augments: AUGMENTATION.test(text) }).toEqual({
-      file,
-      exportsRoutes: true,
-      augments: true,
-    })
+    expect({ file, exportsRoutes: /^export default routes$/m.test(text) }).toEqual({ file, exportsRoutes: true })
     const imports = [...text.matchAll(/^import .* from '([^']+)'$/gm)].map((m) => m[1])
     expect({ file, imports: imports.filter((i) => !ALLOWED_IMPORTS.has(i ?? '')) }).toEqual({ file, imports: [] })
   }
+})
+
+test('RouteId names the table keys: an unknown id does not compile', () => {
+  // @ts-expect-error a group typed `Record<string, RouteEntry>` would widen RouteId to string, and this would compile
+  const unknown: RouteId = 'no.such.route'
+  expect(routeIds()).not.toContain(unknown)
 })
 
 // Calls that name a route by literal outside a typed `RouteId` slot (a step's untyped `options.route`) would only fail
@@ -269,7 +267,7 @@ function textModelLiterals(file: string, text: string, media: Set<string>): stri
 }
 
 test('a text route takes its model from a tier or a _shared.ts constant: no `model:` literal in its group file', () => {
-  // Route discovery skips `*.test.ts` too (registry.ts), so those are no group files.
+  // A `*.test.ts` there is no group file.
   const hits = readdirSync(TABLE)
     .filter((f) => f !== '_shared.ts' && f !== 'claude.ts' && !f.endsWith('.test.ts'))
     .flatMap((f) =>

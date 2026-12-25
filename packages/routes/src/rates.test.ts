@@ -38,11 +38,10 @@ test('a model without a rate, or not in the table, has none', () => {
   expect(routeRate('toString')).toBeNull()
 })
 
-test('the leaf bundles without the route discovery', async () => {
+test('the leaf bundles with the whole table', async () => {
   const build = await Bun.build({ entrypoints: [join(import.meta.dir, 'rates.ts')], target: 'bun' })
   expect(build.success).toBe(true)
   const text = await build.outputs[0]?.text()
   expect(text).toContain('routeRate')
-  expect(text).not.toContain('discoverRoutes')
-  expect(text).not.toContain('Bun.Glob')
+  for (const id of Object.keys(DEFAULT_ROUTES)) expect(text).toContain(id)
 })

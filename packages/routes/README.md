@@ -26,22 +26,21 @@ The host serves the plain table as `agw routes` (`GET /routes`, unjournaled): pe
 
 `src/table/<group>.ts`, one file per workflow or capability group (`review.ts`, `check.ts`, `cheap.ts`, ...), each
 default-exporting its entries; `src/table/_shared.ts` holds the rates and fallbacks several groups use
-(the rates, the tiers `FAST`/`EASY`/`HARD`/`DECIDE`, the cross-lab seats; §Tiers). `discoverRoutes(dir)` imports every
-`*.ts` there in sorted order (only `_shared.ts` and `*.test.ts` skipped; any other file is a group) once per process; `DEFAULT_ROUTES` is the result,
-validated and deeply frozen. An empty directory, a default export that is not an object, an invalid id or entry, or a
-route id a second file declares fails the import, naming the file.
+(the rates, the tiers `FAST`/`EASY`/`HARD`/`DECIDE`, the cross-lab seats; §Tiers). `src/rates.ts` imports and lists
+every group by file name; that list is the one place a group is registered (`rates.test.ts` fails for a file of
+`src/table/` missing from it). `buildRoutes` turns the list into `DEFAULT_ROUTES`, validated and deeply frozen, once per
+process: an invalid id or entry, or a route id a second group declares, fails the import, naming the group.
 
-Route ids stay typed though the table is discovered: each group file adds its ids to the `RouteTable` interface by
-module augmentation, and `RouteId = keyof RouteTable`, so a typo in a caller is a compile error. `guard.test.ts` holds
-every group to that shape (`export default routes` plus the augmentation over `keyof typeof routes`, so the typed key
-set is the exported one by construction; a type cannot be listed at runtime to compare) and to importing only
-`../schema.ts` and `./_shared.ts`, so the table's top-level await can never wait on an import cycle. It also checks that
+Route ids are typed: `RouteId` is the union of the listed groups' keys, so a typo in a caller is a compile error. A group
+is one object ending in `satisfies Record<string, RouteEntry>` (a type annotation would widen `RouteId` to `string`, and
+`guard.test.ts` fails then). `guard.test.ts` also holds every group to `export default routes` and to importing only
+`../schema.ts` and `./_shared.ts`. It also checks that
 every route literal in a route position under `packages/*/src` (`route:`, `routeId:`, `resolve(…)`,
 `resolveRoute(…)`, `*_ROUTE[: RouteId] = …`) is a route the table serves: that covers call-time routes such as a step's untyped
 `options.route`. The host also checks at
 boot that every agent a workflow lists runs on a route the table has (`packages/host/README.md` §Adding a workflow).
 
-A new workflow's routes are a new group file, ending with the augmentation (copy it from any group):
+A new workflow's routes are a new group file, plus its import and line in `src/rates.ts`:
 
 ```ts
 import type { RouteEntry } from '../schema.ts'
@@ -53,10 +52,6 @@ const routes = {
 } satisfies Record<string, RouteEntry>
 
 export default routes
-
-declare module '../schema.ts' {
-  interface RouteTable extends Record<keyof typeof routes, true> {}
-}
 ```
 
 `_shared.ts` is imported, never edited by a port: a rate only one group uses lives in that group's file. A group's
@@ -180,7 +175,7 @@ baseline. There is no environment variable and no config file.
 - **`wire` cannot be patched** (`RouteOverrideError`): a route's transport is code.
 - **Only models the table names** (`TABLE_MODELS`: routes, fallbacks, the Claude models), on every wire: agw's own usage rows (`callerRecords`) and the prices come from the table, so a new model goes into the table first.
 - **A new model keeps a price.** Unless the patch sets them, it takes the table's `rate` and `price` for that model (`routeRate`, `claudeRate`); a priced route never moves to a model the table prices no such way.
-- **Efforts per provider** (`effortsOf`, `src/schema.ts`): a Sonnet takes no `none`, GPT-6 Astra and GPT-6.1 Sol take no `none`, DeepSeek takes `none`, `low`, `high`, `max` (its `medium`/`xhigh` are only aliases of `high`); every other model all six. The table import and every patch are held to it.
+- **Efforts per provider** (`effortsOf`, `src/schema.ts`): a Sonnet or Opus model takes no `none`; every other model all six (a new family with fewer gets its rule with its first route). The table import and every patch are held to it.
 - **`contextLimit`** (one of `CONTEXT_LIMITS`, `null` clears it) is accepted on an `opencode` route running a Claude model, and nowhere else: another value, a route on another wire, or a move to a non-Claude model is refused at admission. It is part of the resolved route, so it moves the run fingerprint. The fallback has none.
 - **Agent routes** (`opencode` wire) move only among the models the OpenCode server serves (`opencodeModels()`: every opencode-wire model of the table and its fallbacks, and every Claude model, Opus included), at any effort its provider takes; the server registers exactly those variants of each (`packages/opencode-host` README). `rate`, `maxOutputTokens` and `price` cannot be patched there: the server's config prices and limits a model, not a route.
 - `validateArm(arm)` checks the arm whole at admission: its shape, every patch (an unknown route id, a bad entry, a model the table does not name, an effort the provider does not take, an unserved agent model). A message names the route id and the problem, and the model for an unknown or unserved one; never a parser message or another value.

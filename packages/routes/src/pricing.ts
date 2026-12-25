@@ -1,6 +1,6 @@
 // The leaf of this package for a process that bundles to one file (`@agent-workflows/routes/pricing`): what prices and
-// classifies a call, with no route table. The package's index runs `discoverRoutes()` at import, a glob and dynamic
-// import of `src/table/` next to the source file, so nothing here may import `index.ts` or `registry.ts`.
+// classifies a call, with no route table. The package's index builds and validates the whole table at
+// import, so nothing here may import `index.ts`, `registry.ts` or `rates.ts`.
 import { CLAUDE_ALIASES, CLAUDE_RATES, CLAUDE_SNAPSHOT_ID, type ClaudeRate } from './table/claude.ts'
 
 export { BALANCE_MARKER, isBalanceFailure } from './balance.ts'

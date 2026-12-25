@@ -13,7 +13,7 @@ export type Wire = (typeof WIRES)[number]
 export const EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 export type Effort = (typeof EFFORTS)[number]
 
-/** Sanity ceiling; the largest output limit in agent-gateway's model registry is 128k. */
+/** Sanity ceiling, above the largest output limit a table model takes (128k). */
 const MAX_OUTPUT_TOKENS = 200_000
 const maxOutputTokens = z.int().positive().max(MAX_OUTPUT_TOKENS)
 
@@ -85,20 +85,10 @@ const decisionRule = [
  * OpenCode server registers as variants (`packages/opencode-host` config).
  * - Sonnet and Opus (`claude-<family>-<version>` or the alias): Anthropic's levels are low to max; "thinking off" is not one
  *   of them. `none` sends `thinking: disabled`, a 400 on Sonnet 5.5 and 5.6 and on Opus 5.5 and 5.6 (probed 2026-12-21 on both 5.6 ids).
- * - GPT-6 Astra and GPT-6.1 Sol: no `none` (HTTP 400); the rest of the GPT-6 family takes all six (OpenAI's GPT-6 guide
- *   and model pages, developers.openai.com/api/docs/guides/latest-model, read 2026-11-02).
- * - DeepSeek: `none`, `low`, `high`, `max` are its levels; `medium` and `xhigh` are only accepted as aliases of `high`
- *   (api-docs.deepseek.com/api/create-chat-completion, read 2026-11-02), so an arm at them would measure `high`.
  */
 const EFFORT_FAMILIES: readonly { name: string; match: RegExp; efforts: readonly Effort[] }[] = [
   { name: 'a Sonnet model', match: /^(?:claude-)?sonnet(?:-|$)/, efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
   { name: 'an Opus model', match: /^(?:claude-)?opus(?:-|$)/, efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
-  {
-    name: 'a GPT-6 Astra or GPT-6.1 Sol model',
-    match: /^gpt-6(?:-astra|\.1-sol)(?:-|$)/,
-    efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-  },
-  { name: 'a DeepSeek model', match: /^deepseek-/i, efforts: ['none', 'low', 'high', 'max'] },
 ]
 
 /** The efforts a model can run at (`EFFORTS` unless its family takes fewer). */
@@ -184,12 +174,3 @@ export const routePatchSchema = z.strictObject({
   fallback: fallbackPatchSchema.nullable().optional(),
 })
 export type RoutePatch = z.infer<typeof routePatchSchema>
-
-/**
- * Every route id, one key per route: each `table/<group>.ts` adds its own by module augmentation, so the ids stay
- * typed though the table is discovered at runtime. A route a group file does not declare here is still served, but no
- * caller can name it without a cast.
- */
-// oxlint-disable-next-line typescript/no-empty-object-type -- filled by declaration merging from table/<group>.ts
-export interface RouteTable {}
-export type RouteId = keyof RouteTable & string

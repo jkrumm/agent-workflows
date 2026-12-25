@@ -156,7 +156,7 @@ turn's tokens; the gateway's usage rows do.
   server once on the next deploy (the launch fingerprint covers the env).
 - **Config** (`buildServerConfig`, built once per server spawn from the route table): three providers with a model row
   for every `opencode`-wire route and its fallback, each row carrying exactly the efforts the model's provider takes
-  (`effortsOf` in `@agent-workflows/routes`: a Sonnet no `none`, DeepSeek `none`/`low`/`high`/`max`), so a step whose run's arm moves its route to another of these models or effort opens on the
+  (`effortsOf` in `@agent-workflows/routes`: a Sonnet no `none`), so a step whose run's arm moves its route to another of these models or effort opens on the
   running server without a restart (`open` resolves the route with `AgentOpenSpec.arm`, and the handle keeps the
   route's patch for the fallback and the pricing). An arm naming a model outside the config is refused at admission
   (`validateArm`), never served by a silent fallback to the table. Cost rows come from the one rate every route naming

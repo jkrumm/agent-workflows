@@ -907,7 +907,7 @@ describe('buildServerConfig: every effort variant of every served model', () => 
   type Rows = Record<string, { models: Record<string, { variants?: { id: string; settings: unknown }[] }> }>
   const providers = () => (buildServerConfig() as { providers: Rows }).providers
 
-  test('each model row carries exactly the efforts its provider takes (a Sonnet no none, DeepSeek its four levels)', () => {
+  test('each model row carries exactly the efforts its provider takes (a Sonnet no none)', () => {
     for (const route of opencodeRoutes()) {
       const row = Object.values(providers()).find((p) => route.model in p.models)?.models[route.model]
       expect(row?.variants?.map((v) => v.id)).toEqual([...effortsOf(route.model)])
