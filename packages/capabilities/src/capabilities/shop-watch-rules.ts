@@ -135,15 +135,15 @@ export interface Decision {
   alert: { reason: AlertReason; baselineEur: number | null } | null
   /** The state after the run, if the message (when there is one) was delivered. */
   next: WatchState
-  /** The state after the run when the message could not be delivered: it stays armed and the next run tries again. */
+  /** The state after the run when the message could not be delivered: as before it, so the next run tries again. */
   undelivered: WatchState
 }
 
 /**
- * The state after a run. A failed read of the source that gave the last cheapest offer says nothing about that price: the
- * ceiling state, the told price and the source stay as they were when the other sources show only prices above the price
- * last told (with or without a message due), or, with no message due, none or only prices above the ceiling. A message
- * that was not delivered (`delivered: false`) leaves the state armed.
+ * The state after a run. A failed read of the source that gave the last cheapest offer says nothing about that price. Its
+ * price (the told one, else its last one) and the source stay, and so does the ceiling state, when the other sources show
+ * only prices above it (with or without a drop due), or, with no message due, none or only prices above the ceiling. A
+ * ceiling message is the new price told. A message that was not delivered (`delivered: false`) changes nothing.
  */
 export function stateAfter(args: {
   ceilingEur: number
@@ -157,17 +157,12 @@ export function stateAfter(args: {
   const source = previous.cheapestSource
   const lowest = best?.totalEur ?? null
   const unread = source !== undefined && failedSources.includes(source)
-  const aboveTold = unread && lowest !== null && lowest > (previous.lastAlertedEur ?? Infinity)
-  if (!delivered && decision.alert)
-    return { ...decision.undelivered, cheapestSource: aboveTold ? source : (best?.source ?? source) }
-  if (aboveTold || (unread && !decision.alert && (lowest === null || lowest > ceilingEur)))
-    return {
-      ...decision.next,
-      // A ceiling message just sent counts, or every further run without that source would send it again.
-      underCeiling: previous.underCeiling || decision.next.underCeiling,
-      lastAlertedEur: previous.lastAlertedEur,
-      cheapestSource: source,
-    }
+  if (!delivered && decision.alert) return decision.undelivered
+  const held = previous.lastAlertedEur ?? previous.recent.at(-1) ?? null
+  const aboveHeld = unread && lowest !== null && lowest > (held ?? Infinity)
+  const nothingUnder = unread && !decision.alert && (lowest === null || lowest > ceilingEur)
+  if (decision.alert?.reason !== 'ceiling' && (aboveHeld || nothingUnder))
+    return { ...decision.next, underCeiling: previous.underCeiling, lastAlertedEur: held, cheapestSource: source }
   return { ...decision.next, cheapestSource: best?.source ?? source }
 }
 
@@ -211,7 +206,7 @@ export function decide(entry: WatchEntry, state: WatchState, lowestEur: number |
     alert,
     // A message starts the median anew: a price that rises a little afterwards is not "low" against the older runs.
     next: alert ? { ...base, lastAlertedEur: lowestEur, recent: [lowestEur] } : base,
-    // Not delivered: the ceiling transition and the baseline stay as they were, so the next run alerts again.
-    undelivered: alert ? { ...state, recent: base.recent } : base,
+    // Not delivered: the run does not count, so the next one at this price alerts again.
+    undelivered: alert ? state : base,
   }
 }
