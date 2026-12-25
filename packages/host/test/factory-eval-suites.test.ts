@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { STEWARD_ACTIONS } from '@agent-workflows/capabilities'
-import type { Json, ScoreJudge, Verdict } from '@agent-workflows/runtime'
-import { digestScorer } from '../src/workflows/digest/scorer.ts'
+import type { Verdict } from '@agent-workflows/runtime'
 import { suiteWorkflow } from '../src/workflows/eval/suites.ts'
 import factoryErrand from '../src/workflows/factory-errand/module.ts'
 import { FactoryErrandReference } from '../src/workflows/factory-errand/scorer.ts'
@@ -24,9 +23,7 @@ const run = (
   input: unknown,
   output: unknown,
   ref?: unknown,
-  judge?: ScoreJudge,
-) =>
-  scorer.score(input as never, output as never, { source: 'regression', reference: ref, judge, signal: abort } as never)
+) => scorer.score(input as never, output as never, { source: 'regression', reference: ref, signal: abort } as never)
 
 describe('the committed suites', () => {
   const sets = [
@@ -149,44 +146,5 @@ describe('factory-steward scorer', () => {
     expect(mean('recall.wake')).toBe(0.5)
     expect(mean('precision.backoff')).toBe(0.5)
     expect(mean('precision.wake')).toBe(1)
-  })
-})
-
-describe('judged drift scores', () => {
-  test('digest: up to one judged item per kind; a reply is judged on asks, the rest on faithfulness', async () => {
-    const input = {
-      items: [
-        { id: 'h1', kind: 'heading', text: 'Wave 3: callers move' },
-        { id: 'h2', kind: 'heading', text: 'Wave 4: eval' },
-        { id: 'r1', kind: 'reply', text: 'Should I go ahead?' },
-      ],
-    }
-    const output = {
-      model: 'm',
-      results: [
-        { id: 'h1', short: 'Callers move' },
-        { id: 'h2', short: 'Eval' },
-        { id: 'r1', asks: true, kind: 'question', short: 'Go ahead?', confidence: 'high' },
-      ],
-    }
-    let asked: Json = null
-    const judge: ScoreJudge = async (_c, i) => {
-      asked = i
-      return { answers: { i0: { type: 'boolean', value: true }, i1: { type: 'boolean', value: false } } }
-    }
-    // Item 1 (heading h1): faithful true -> 1. Item 2 (reply r1): judge says it does not ask, the answer says asks -> 0.
-    expect(await run(digestScorer, input, output, undefined, judge)).toEqual({
-      scores: { valid: 1, judged: 0.5 },
-      pass: true,
-    })
-    expect(Object.keys((asked as unknown as { questions: object }).questions)).toEqual(['i0', 'i1'])
-  })
-
-  test('digest: a run with no answerable item or no judge keeps valid alone', async () => {
-    const judge: ScoreJudge = async () => ({ answers: {} })
-    const input = { items: [{ id: 'h1', kind: 'heading', text: 'T' }] }
-    const output = { model: 'm', results: [{ id: 'h1', short: 'T' }] }
-    expect(await run(digestScorer, input, output, undefined, judge)).toEqual({ scores: { valid: 1 }, pass: true })
-    expect(run(digestScorer, input, output)).toEqual({ scores: { valid: 1 }, pass: true })
   })
 })

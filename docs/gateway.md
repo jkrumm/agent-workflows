@@ -418,7 +418,7 @@ suite exists. The table and its tiers are `packages/routes` (README §Tiers); th
   seat) produced, and a critic of the same lab shares its blind spots. The route guard test refuses a Claude model.
 - **Speech, transcription, image and `decide` stay on IU.** The credit pays only for Anthropic's Messages API; those
   models are not Claude's. `decide` also judges the scorers' sub-scores; the review eval's judges are pinned seats of their own (`eval.judge` on Claude, `eval.judge.b` on GPT).
-- **Opus only in the `EXPERT` tier** (the factory's plan, telemetry and throughput judges; reasons in `packages/routes/README.md` §Tiers) or where an arm shows it beats Sonnet beyond the CI on the seat's own suite. Otherwise the
+- **Opus only in the `EXPERT` tier** (the factory's telemetry and throughput judges; reasons in `packages/routes/README.md` §Tiers) or where an arm shows it beats Sonnet beyond the CI on the seat's own suite. Otherwise the
   seat stays on Sonnet or Haiku.
 - **Pick order per seat:** score first, then wall time. Cost counts only past the credit pacing line (§Credit pacing):
   below it the credit is spent anyway.

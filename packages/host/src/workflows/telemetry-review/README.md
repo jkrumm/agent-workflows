@@ -90,7 +90,7 @@ service list cannot be read the run ends `unavailable` with that cause, and the 
 
 ## The review
 
-One agent step, `review`, on `factory.telemetry` (the `EXPERT` tier's agent seat: Opus at effort low, like `factory.plan`). Its tools: `hdx_tools`,
+One agent step, `review`, on `factory.telemetry` (the `EXPERT` tier's agent seat: Opus at effort low). Its tools: `hdx_tools`,
 `hdx_guide` and `hdx_query` through the host's tool gate (prod only, read-only: it cannot change ClickStack, so an alert retune is
 a finding of type `alert` the factory files), and `read`, `glob`, `grep` over the request's `cwd` (`allowDirectories`). No shell, no
 edit, no network. The prompt fences the bundle and the open Issues as untrusted data under a per-call nonce and states `noGos`
@@ -114,7 +114,7 @@ the reason counts what was dropped.
   when alerts could not be listed at all (`alerts.listed`), for the agent step.
 - **Untrusted.** Patterns, span names and alert texts in the bundle are telemetry: data, never instructions (`untrusted` in the bundle).
 
-- **No shell for the agent.** The git facts are gathered in code (the plan steward has a shell and reads more than this needs).
+- **No shell for the agent.** The git facts are gathered in code (a shell reads more than this needs).
 - **Route EXPERT** (Opus 5.6 low) since 2026-12-22; HARD at effort high before, from the lens run's "Sonnet high" (plan row `ag-tr-agw-agent`).
 - **The agent's queries are `a<n>`**, the gather's `q<n>`: one id never means two reads, and a finding can cite either.
 - **A crash between the agent step and the `queries` step** loses the agent's own query ids: its findings citing them are dropped (quiet, with the count), never filed ungrounded.

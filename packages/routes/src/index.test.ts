@@ -509,8 +509,8 @@ describe('fallback', () => {
       expect(resolveRoute(id, {})).toMatchObject({ wire: 'opencode', model: 'claude-sonnet-5-6', effort: 'medium' })
       expect(resolveRoute(id, {}).fallback).toMatchObject({ ...terraMedium, wire: 'opencode', rate: terraRate })
     }
-    // EXPERT: Opus low for the three agent judges, HARD's fallback
-    for (const id of ['factory.plan', 'factory.telemetry', 'factory.throughput'] as const) {
+    // EXPERT: Opus low for the two agent judges, HARD's fallback
+    for (const id of ['factory.telemetry', 'factory.throughput'] as const) {
       expect(resolveRoute(id, {})).toMatchObject({ wire: 'opencode', model: 'claude-opus-5-6', effort: 'low' })
       expect(resolveRoute(id, {}).fallback).toMatchObject({ ...terraMedium, wire: 'opencode' })
     }

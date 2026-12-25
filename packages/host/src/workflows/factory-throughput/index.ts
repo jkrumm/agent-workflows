@@ -1,7 +1,7 @@
 import { type Ctx, defineWorkflow, StepFailed } from '@agent-workflows/runtime'
 import type { HostWorkflow } from '../../operations.ts'
 import { type ToolGate, underFreeGrant } from '../../tool-gate/index.ts'
-import { lookPaths } from '../factory-plan/paths.ts'
+import { lookPaths } from './paths.ts'
 import { citedPaths, guardThroughput, type RepoLooks } from './guard.ts'
 import { buildThroughputPrompt, SUBMIT_RESULT_RETRY, throughputNonce } from './prompt.ts'
 import { FactoryThroughputInput, FactoryThroughputOutput, type Packet, ThroughputDraft } from './schema.ts'

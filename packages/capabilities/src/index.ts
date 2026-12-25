@@ -10,50 +10,6 @@ export {
   MAX_OVERVIEW_FACTS_CHARS,
   RECOMMENDATIONS,
 } from './capabilities/overview-classify.ts'
-// The `digest` workflow shares the digest seat's item and answer schemas.
-export {
-  buildDigestPrompt,
-  checkAnswers,
-  DIGEST_ANSWERS,
-  DIGEST_INSTRUCTIONS,
-  DIGEST_KINDS,
-  DIGEST_TEXT_LIMITS,
-  digestInput,
-  digestOutput,
-  MAX_DIGEST_ITEMS,
-  REPLY_KINDS,
-  type DigestInput,
-  type DigestItem,
-  type DigestKind,
-  type DigestOutput,
-  type DigestResult,
-} from './capabilities/digest.ts'
-// The `factory-plan` workflow: the plan steward's input, answer, op ids, guard and task message.
-export {
-  buildFactoryPlanPrompt,
-  factoryPlanAnswer,
-  factoryPlanInput,
-  factoryPlanKey,
-  factoryPlanOutput,
-  guardPlan,
-  MAX_PLAN_OPS,
-  PLAN_EVENTS,
-  PLAN_OPS,
-  SEAT_EFFORTS,
-  SEAT_TIERS,
-  PLAN_SUBMIT_RETRY,
-  pathsIn,
-  planLookups,
-  planNonce,
-  planOpId,
-  quoteKey,
-  type FactoryPlanAnswer,
-  type FactoryPlanInput,
-  type FactoryPlanOutput,
-  type PathLook,
-  type PathLooks,
-  type PlanOp,
-} from './capabilities/factory-plan.ts'
 // Every factory judge's optional case file.
 export {
   CASE_OUTCOMES,
@@ -148,6 +104,7 @@ export {
   untrustedPreamble,
 } from './capabilities/prose-prompts.ts'
 export { checkoutPath } from './capabilities/checkout-path.ts'
+export { type PathLook, type PathLooks, quoteKey } from './capabilities/path-look.ts'
 export {
   clipLine,
   clipReason,

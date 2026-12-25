@@ -68,11 +68,11 @@ A text model is chosen once, in `src/table/_shared.ts`, as one of five **tiers**
 
 | Tier | Primary today | Routes |
 |-|-|-|
-| `FAST` | Haiku 5.5, effort none | `cheap.title`, `hermes.title`, `hermes.approval`, `hermes.vision`, `digest.items`, `audio.tts.prep`, `audio.tts.summary` (the prep follows the route's wire), the image enhance planner (effort high); `.agent`: `diagram.agent` |
+| `FAST` | Haiku 5.5, effort none | `cheap.title`, `hermes.title`, `hermes.approval`, `hermes.vision`, `audio.tts.prep`, `audio.tts.summary` (the prep follows the route's wire), the image enhance planner (effort high); `.agent`: `diagram.agent` |
 | `EASY` | Haiku 5.5, effort high | `cheap.summarize` (the iris gist: below high it ignores the 30-word bound), `cheap.extract`, `overview.classify`, `check`, `brain.agent`, `otel.agent`, `research.agent`, `podcast.metadata`, `hermes.compress`, `factory.errandneeded`, `factory.hygiene`, `factory.triage` (the judge; `docs/evals/2026-12-08-factory-triage-case-file.md`) |
 | `QUICK` | Haiku 5.5, effort low (`EASY.call` with the effort changed, so ceiling, rate and fallback are EASY's); `.call` only | `triage` (iris waits on it; `docs/evals/2026-11-20-iris-effort-arms.md`: quality held at low, 2.0 s p50 against 3.4 s; none lost answers) |
 | `HARD` | Sonnet 5.6, effort medium | `factory.steward` (an agent with a shell over a stalled Issue's checkout and worktree), `factory.errand` (an agent with a shell that tries an Errand's other way first), the factory judge `factory.screen` (it reads the case file), `prose.write` (no fallback: GPT never writes it), `llm.read`, the retro agent, the podcast writers' room (`podcast.research`, `.editorial`, `.outline`, `.write`), `hermes.brain` (at effort low, an override: a person waits on it) |
-| `EXPERT` | Opus 5.6, effort low; `.agent` only | `factory.plan` (the plan steward, an agent with a shell over the project's checkout), `factory.telemetry` (the telemetry review, an agent with read tools and three ClickStack reads), `factory.throughput` (the throughput judge, an agent with a shell over the packet's checkouts): a wrong answer costs a lead hours |
+| `EXPERT` | Opus 5.6, effort low; `.agent` only | `factory.telemetry` (the telemetry review, an agent with read tools and three ClickStack reads), `factory.throughput` (the throughput judge, an agent with a shell over the packet's checkouts): a wrong answer costs a lead hours |
 | `DECIDE` | `jev-1.16.0` (IU decision API), input-priced, no fallback | `decide` |
 
 A tier holds one entry per step kind, `.call` (a single call) and `.agent` (an OpenCode step), each `{ model, effort, rate, fallback }` (a `.call` also its `maxOutputTokens`); the route picks the kind and owns the wire:

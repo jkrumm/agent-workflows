@@ -47,7 +47,6 @@ test('every shell agent names its sandbox; a reading one gets the strict default
   expect(shellAgents.map((a) => [a.name, a.kind])).toEqual([
     ['check', 'check'],
     ['factory-errand', 'read-secrets'],
-    ['factory-plan', 'read'],
     ['factory-steward', 'read'],
     ['factory-throughput', 'read'],
   ])
