@@ -6,6 +6,8 @@ seat:
 paths:
   - packages/capabilities/src/capabilities/shop-watch-rules.ts
   - docs/shop.md
+issue: 11091
+outcome: done
 facts:
   why: |-
     After d74e8b3ab (row sw-agw-shop-watch) the last price told is kept only when no other shop answers under the ceiling. Ceiling 850: 700 is told, the next run that shop fails and another gives 800, then 700 comes back and is told again as a drop. The row set that limit itself; its title says each price is sent once. A second reader ran it. Re-check each line before acting.
