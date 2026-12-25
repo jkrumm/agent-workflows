@@ -1,0 +1,26 @@
+title: "A review names the copies its change adds"
+kind: feature
+prio: 5
+paths:
+  - "packages/host/src/review/prepare.ts"
+  - "packages/host/src/review/README.md"
+  - "packages/host/test/review-v4.test.ts"
+after:
+  - "sw-agw-review-prepare"
+facts:
+  why: |-
+    Logic written a second time is the most frequent confirmed mistake of the sweep: 241 findings in 22 repos. The reviewer is asked to look for it and has only Grep. fallow lists every clone of argo, the largest repo, in 0.7 s of CPU (measured). As a gate it is wrong too often: 9 of 22 sites opened by hand, among them generated sheets, fixtures and route declarations.
+  what: |-
+    packages/host/src/review/prepare.ts (the job directory), its README and test. fallow dupes takes a diff on stdin and lists only groups that a changed line touches.
+  change: |-
+    fallow becomes an exact dependency of packages/host, because the launchd process has no fnm path. When the reviewed worktree has a .fallowrc file, prepare pipes the diff of the range into fallow dupes --diff-stdin --format json --no-fragments, with a limit of 10 s, and writes at most ten groups (paths and lines, tests, fixtures and generated files left out) to clones.txt in the job directory, named in job.json. A failure, a timeout or no group writes no file and never fails a prepare. The process must not block the event loop.
+  acceptance: |-
+    - Tests with a stub on the PATH: a group that touches the diff is listed, a failing and a hanging fallow leave prepare as it is today.
+    - One real review of a repo with the config: the file names a real copy, quoted. p50 of prepare before and after over a day; more than 1 s slower turns it off again.
+    - make check-fast passes.
+  evidence: |-
+    The rate of wrong hits is the second reader's, from today's clone groups of ten repos. That prepare can add a file without a schema change was not checked.
+  decided: |-
+    A hint for the reviewer, never a gate: the sweep's.
+  not: |-
+    The reviewer's text: it gets its line for clones.txt in the row sw-dot-review-habits.
