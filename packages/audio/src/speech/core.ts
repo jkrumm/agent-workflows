@@ -31,7 +31,7 @@ const EN_MARKERS =
  * same line ("9 am Montag"), a time zone being no such word. No `i` flag: it would let \p{Lu} match lower case.
  */
 const EN_AM =
-  /\b[Ii] [Aa][Mm]\b|\b[Aa][Mm] [Ii]\b|(?<=\d)\s*AM\b|(?<=\d)(?<!(?<![\d:.])(?:1[3-9]|2[0-3]|00)[:.]\d\d)\s*[Aa]m\b(?![^\S\n]+(?:\d|(?!(?:UTC|GMT|CES?T|[ECMP][SD]?T|AK[SD]T|HST)\b)\p{Lu}))/gu
+  /\b[Ii] [Aa][Mm]\b|\b[Aa][Mm] [Ii]\b|(?<=\d)\s*AM\b|(?<=\d)(?<!(?<![\d:.])(?:1[3-9]|2[0-3])[:.]\d\d)\s*[Aa]m\b(?![^\S\n]+(?:\d|(?!(?:UTC|GMT|CES?T|[ECMP][SD]?T|AK[SD]T|HST)\b)\p{Lu}))/gu
 
 /**
  * Best-effort DE/EN detection for a single request. Umlauts or German

@@ -157,8 +157,10 @@ export async function rawFetch(
   const { fetch, clock } = scope.deps
   for (let attempt = 1; attempt <= attempts; attempt++) {
     if (scope.signal?.aborted) throw scope.signal.reason
+    let answered = false
     try {
       const res = await fetch(url, init)
+      answered = res.ok
       if ((res.status === 503 || res.status === 429) && attempt < attempts) {
         if (final) {
           const reply = { status: res.status, body: await res.text(), ...requestIdOf(res) }
@@ -174,7 +176,12 @@ export async function rawFetch(
       }
       return { status: res.status, body: await res.text(), ...requestIdOf(res) }
     } catch (error) {
-      if (attempt >= attempts || init.signal?.aborted || isAbort(error) || !repeatable(error)) throw error
+      if (attempt >= attempts || init.signal?.aborted || isAbort(error) || !repeatable(error)) {
+        // A 2xx whose body never arrived may be billed, so the request reads unknown. A cut or a repeatable failure
+        // only: a create that must not be sent again is recorded without a cost by its caller.
+        if (answered && (init.signal?.aborted || isAbort(error) || repeatable(error))) scope.cutOff()
+        throw error
+      }
       scope.retried()
       await clock.sleep(1000 * attempt)
     }

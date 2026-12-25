@@ -472,7 +472,13 @@ describe('the audio process', () => {
         }),
         { headers: { 'content-type': 'text/event-stream' } },
       )
+    // The whole-file call: 200 headers and half a JSON body.
+    const half = () =>
+      new Response(new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(encoder.encode('{"candidates":[')) }), {
+        headers: { 'content-type': 'application/json' },
+      })
     const iu = startFakeGateway({
+      gemini: half,
       geminiStream: silent,
       messages: () => prepMessage({ lang: 'de', chunks: [{ text: 'Hallo Welt.' }] }),
     })
@@ -490,18 +496,24 @@ describe('the audio process', () => {
     const audio = await start(handlers, async (url, init) => {
       const res = await iu.fetch(url, init)
       // Once the handler holds the 200.
-      if (url.includes('streamGenerateContent')) setTimeout(() => hangUp(), 20)
+      if (url.includes('enerateContent')) setTimeout(() => hangUp(), 20)
       return res
     })
     try {
       // Without and with a preparing call recorded before the one cut off.
-      for (const summarize of [false, true]) {
+      for (const [format, summarize] of [
+        ['pcm', false],
+        ['pcm', true],
+        ['mp3', false],
+        ['mp3', true],
+      ] as const) {
+        const source = `cut-${format}-${summarize}`
         const abort = new AbortController()
         hangUp = () => abort.abort()
         const pending = fetch(`${audio.url}/v1/audio/speech`, {
           method: 'POST',
-          body: JSON.stringify({ input: 'Hallo Welt.', response_format: 'pcm', summarize }),
-          headers: { ...bearer(HERMES), 'x-audio-source': `cut-${summarize}` },
+          body: JSON.stringify({ input: 'Hallo Welt.', response_format: format, summarize }),
+          headers: { ...bearer(HERMES), 'x-audio-source': source },
           signal: abort.signal,
         }).catch(() => undefined)
         await pending
@@ -510,14 +522,18 @@ describe('the audio process', () => {
             const {
               rows: [row],
             } = await sql.pool.query<{ id: string }>(
-              `SELECT id FROM "${db.schema}".runs WHERE input->>'source' = 'cut-${summarize}' AND status = 'done'`,
+              `SELECT id FROM "${db.schema}".runs WHERE input->>'source' = '${source}' AND status = 'done' AND post_hooks_at IS NOT NULL`,
             )
             return row ? await sql.run(row.id) : undefined
           },
-          `the cut run, summarize ${summarize}`,
+          `the cut run ${source}`,
           15_000,
         )
         expect(done.output).toMatchObject({ calls: summarize ? 1 : 0, costUsd: null, ended: 'client-gone' })
+        // The record says unknown too, never free: nothing priced, or the preparing call's cost as a lower bound.
+        expect(Number(done.unpriced_calls)).toBe(1)
+        if (summarize) expect(Number(done.cost)).toBeGreaterThan(0)
+        else expect(done.cost).toBeNull()
       }
       expect(logged).not.toContain('gemini tts stream error')
     } finally {
