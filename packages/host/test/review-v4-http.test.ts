@@ -5,7 +5,7 @@ import { assertValues, coerceStdin, parseArgs } from '../../cli/src/args.ts'
 import { buildCommands, resolveCommand } from '../../cli/src/spec.ts'
 import { createReviewService, type ReviewService, reviewOperations } from '../src/review/index.ts'
 import { gitRunner } from '../src/review/route.ts'
-import { startTestHost, type TestHost } from './support.ts'
+import { captureLogger, startTestHost, type TestHost } from './support.ts'
 import { fakeReviewer, lines, makeRepo, write } from './support/review-repo.ts'
 
 let t: TestHost
@@ -15,6 +15,7 @@ const spans: { route: string; attributes: Record<string, unknown> }[] = []
 let root: string
 /** The service needs the host's schema, which exists once the host does: the operations delegate. */
 let prepareFailure: Error | null = null
+const logger = captureLogger()
 const late: ReviewService = {
   prepare: (i) => (prepareFailure ? Promise.reject(prepareFailure) : service.prepare(i)),
   submit: (i) => service.submit(i),
@@ -29,7 +30,7 @@ const late: ReviewService = {
 beforeAll(async () => {
   t = await startTestHost({
     prefix: 'rv4http',
-    reads: reviewOperations(late),
+    reads: reviewOperations(late, logger),
     serverSpan: ({ route }) => {
       const span: (typeof spans)[number] = { route, attributes: {} }
       spans.push(span)
@@ -144,9 +145,6 @@ describe('agw review prepare → submit through the host', () => {
   })
 
   test('a role at its connection limit is a retryable 503, any other throw the opaque 500', async () => {
-    const logged: unknown[][] = []
-    const original = console.error
-    console.error = (...args: unknown[]) => void logged.push(args)
     try {
       prepareFailure = Object.assign(new Error('too many connections for role "agent_workflows"'), { code: '53300' })
       const exhausted = await agw(['review', 'prepare', '--cwd', root])
@@ -160,9 +158,14 @@ describe('agw review prepare → submit through the host', () => {
       prepareFailure = new Error('git clone: exit 128')
       const other = await agw(['review', 'prepare', '--cwd', root])
       expect(other.status).toBe(500)
-      expect(logged.some((l) => String(l[0]).includes('review prepare failed') && l[1] === prepareFailure)).toBe(true)
+      expect(logger.lines).toEqual([
+        {
+          level: 'error',
+          message: 'review prepare failed',
+          meta: { error: 'git clone: exit 128', stack: prepareFailure.stack },
+        },
+      ])
     } finally {
-      console.error = original
       prepareFailure = null
     }
   })

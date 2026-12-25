@@ -131,23 +131,29 @@ describe('reconcile', () => {
     ledger = new Ledger(join(dir.path, 'ledger.sqlite'))
   })
 
-  test('a network failure keeps the meter; a later success clears the error and keeps its stamp', async () => {
+  test('a network failure is reported as network', async () => {
     admin.stop()
     const { reconciler } = scene([pool('iu', { cycleDay: 15 })])
     await reconciler.runAll()
     expect(reconciler.status('iu').reconcileError).toBe('network')
-    admin = fakeUpstream(() => page([bucket('100')]))
-    const healed = new Reconciler({
-      registry: [pool('iu', { cycleDay: 15 })],
-      adminKeys: new Map([['iu', ADMIN_KEY]]),
-      pools: createPools({ registry: [pool('iu')], keys: new Map([['iu', POOL_KEY]]), meter: ledger }),
-      ledger,
-      logger: silentLogger(),
-      baseUrl: admin.url,
-    })
-    await healed.runAll()
-    expect(healed.status('iu').reconcileError).toBeNull()
-    expect(healed.status('iu').reconciledAt).not.toBeNull()
+  })
+
+  test('a later success clears the error; a later failure keeps its stamp and warns again', async () => {
+    admin.reply(() => new Response('boom', { status: 503 }))
+    const { reconciler, logger } = scene([pool('iu', { cycleDay: 15 })])
+    await reconciler.runAll()
+    expect(reconciler.status('iu').reconcileError).toBe('http-503')
+
+    admin.reply(() => page([bucket('100')]))
+    await reconciler.runAll()
+    const { reconciledAt, reconcileError } = reconciler.status('iu')
+    expect(reconcileError).toBeNull()
+    expect(reconciledAt).not.toBeNull()
+
+    admin.reply(() => new Response('boom', { status: 503 }))
+    await reconciler.runAll()
+    expect(reconciler.status('iu')).toEqual({ reconciledAt, reconcileError: 'http-503' })
+    expect(logger.lines.filter((line) => line.level === 'warn')).toHaveLength(2)
   })
 
   describe('the stored figure across a restart', () => {

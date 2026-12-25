@@ -52,7 +52,7 @@ function isConnectionExhausted(error: unknown): boolean {
  * the operation and its stack, then answered as the opaque 500: the access log line carries only the message.
  */
 const answer =
-  <I, O>(name: Name, work: (input: I, annotate: Annotate) => Promise<O>, logger?: Logger) =>
+  <I, O>(name: Name, work: (input: I, annotate: Annotate) => Promise<O>, logger: Logger) =>
   async ({ input, context }: { input: I; context: HostContext }): Promise<O> => {
     try {
       return await work(input, context.annotate)
@@ -64,14 +64,10 @@ const answer =
           cause: error,
         })
       }
-      if (logger) {
-        logger.error(`review ${name} failed`, {
-          error: error instanceof Error ? error.message : String(error),
-          ...(error instanceof Error && error.stack ? { stack: error.stack } : {}),
-        })
-      } else {
-        console.error(`[agw-host] review ${name} failed`, error)
-      }
+      logger.error(`review ${name} failed`, {
+        error: error instanceof Error ? error.message : String(error),
+        ...(error instanceof Error && error.stack ? { stack: error.stack } : {}),
+      })
       throw error
     }
   }
@@ -90,7 +86,7 @@ const OPERATION_IDS = {
 
 export function reviewOperations(
   service: ReviewService,
-  logger?: Logger,
+  logger: Logger,
 ): Record<(typeof OPERATION_IDS)[Name], HostOperation> {
   const op = <I extends z.ZodType, O extends z.ZodType>(
     name: Name,

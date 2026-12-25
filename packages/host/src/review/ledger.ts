@@ -411,18 +411,6 @@ export function reviewLedger(pool: ReviewPool, schema: string) {
       return rows[0] ? toFinding(rows[0]) : null
     },
 
-    /** Sets the disposition; a repeat with the same disposition and reason changes nothing. */
-    async dispose(id: string, disposition: Disposition, reason: string | null, at: Date): Promise<Finding> {
-      const { rows } = await pool.query(
-        `update ${findings} set disposition = $2, reason = $3, disposed_at = $4
-          where id = $1 and (disposition <> $2 or reason is distinct from $3) returning *`,
-        [id, disposition, reason, at],
-      )
-      if (rows[0]) return toFinding(rows[0])
-      const unchanged = await pool.query(`select * from ${findings} where id = $1`, [id])
-      return toFinding(unchanged.rows[0])
-    },
-
     /** Sets one disposition on several findings in one transaction: all of them or, on an error, none. */
     async disposeMany(ids: string[], disposition: Disposition, reason: string | null, at: Date): Promise<Finding[]> {
       if (ids.length === 0) return []

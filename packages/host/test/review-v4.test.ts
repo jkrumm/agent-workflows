@@ -1843,13 +1843,20 @@ describe('files the reviewer left out', () => {
     const s = service()
     const root = repo({ 'src/a.ts': lines(2), 'src/b.ts': lines(2) })
     const start = git(root, 'rev-parse', 'HEAD')
-    write(root, 'src/a.ts', lines(3))
-    const job = await ready(s.prepare({ cwd: root, min: 'standard' }))
-    // the reply echoes a.ts only, but b.ts is not in this job's diff: nothing is unreviewed
-    const out = await s.submit({ jobId: job.jobId, attempt: 1, reply: fakeReviewer(job.jobDir) })
-    expect(out.unreviewed).toBeUndefined()
-    commit(root, {}, 'the reviewed change')
-    expect(await s.covered({ cwd: root, range: `${start}..HEAD` })).toMatchObject({ covered: true })
+    commit(root, { 'src/a.ts': lines(3) }, 'reviewed')
+    const c2 = commit(root, { 'src/b.ts': lines(3) }, 'left out')
+    const job = await ready(s.prepare({ cwd: root, scope: `${start}..HEAD` }))
+    const out = await s.submit({
+      jobId: job.jobId,
+      attempt: 1,
+      reply: fakeReviewer(job.jobDir, [], { files: ['src/a.ts'] }),
+    })
+    expect(out.unreviewed).toEqual(['src/b.ts'])
+
+    const cover = await s.covered({ cwd: root, range: `${start}..HEAD` })
+    expect(cover.uncovered).toEqual([c2])
+    expect(cover.commits[0]).toMatchObject({ coveredBy: job.jobId })
+    expect(cover.commits[1]).toMatchObject({ coveredBy: null, reason: 'unreviewed', unreviewed: ['src/b.ts'] })
   })
 })
 
