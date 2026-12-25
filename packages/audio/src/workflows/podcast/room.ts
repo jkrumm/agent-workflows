@@ -186,7 +186,12 @@ export async function writeSegment(
           cacheableSystemPrefix: baseSystemPrompt(req, house.showBible, house.voice),
           jsonSchema: SEGMENT_TURNS_SCHEMA,
         }),
-      (raw) => sanitizeTurns(parseSegmentTurns(raw)),
+      (raw) => {
+        const turns = sanitizeTurns(parseSegmentTurns(raw))
+        // No turns is no segment: throwing makes callAndParse ask once more.
+        if (turns.length === 0) throw new Error('segment returned no usable turns')
+        return turns
+      },
     )
   if (!writer.agentic) return { turns: await singleShot(), agent: null }
   let run: AgentRun | null = null

@@ -25,6 +25,10 @@ const DE_MARKERS =
 const EN_MARKERS =
   /\b(the|and|or|but|is|are|were|been|of|with|from|this|that|these|those|it|its|you|your|i'm|i'll|we|they|he|she|will|would|can|could|should|does|did|not|yes|done|sure|thing|good|morning|meeting|moved|take|care|turn|down|weather|tomorrow|today)\b/i
 
+/** "am" as English: "I am", "am I", "3 am" — the last one stays German before a German weekday or a number. */
+const EN_AM =
+  /\bI am\b|\bam I\b|(?<=\d)\s*am\b(?!\s+(?:\d|(?:Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonnabend|Sonntag)\b))/gi
+
 /**
  * Best-effort DE/EN detection for a single request. Umlauts or German
  * function words → "de"; English function words → "en"; nothing decisive
@@ -35,8 +39,9 @@ const EN_MARKERS =
  */
 export function detectLanguage(text: string): 'de' | 'en' | null {
   if (/[äöüßÄÖÜ]/.test(text)) return 'de'
-  if (DE_MARKERS.test(text)) return 'de'
-  if (EN_MARKERS.test(text)) return 'en'
+  const rest = text.replace(EN_AM, ' ')
+  if (DE_MARKERS.test(rest)) return 'de'
+  if (rest !== text || EN_MARKERS.test(rest)) return 'en'
   return null
 }
 
@@ -327,6 +332,16 @@ const EN_WEEKDAYS: Record<string, string> = {
   sun: 'Sunday',
 }
 
+/** The words before an abbreviation that make it a month without a number beside it. */
+const DE_MONTH_CUE = /(?<!\p{L})(?:im|seit|ab|bis|anfang|mitte|ende)\s+$/iu
+const EN_MONTH_CUE = /(?<!\p{L})(?:in|since|until|early|mid|late)[\s-]+$/iu
+const DE_MONTH_WORD = [...Object.keys(DE_MONTHS), ...Object.values(DE_MONTHS), 'Mai'].join('|')
+/** What makes "So, …" Sunday rather than "so": a date ("27.", "28 Aug") or a time or range of hours. */
+const SUNDAY_CUE = new RegExp(
+  `^,\\s*(?:\\d{1,2}\\.(?=[\\s,:;)]|$|\\d{1,2}\\.)|\\d{1,2}\\s+(?:${DE_MONTH_WORD})(?!\\p{L})|\\d{1,2}:\\d{2}|(?:\\d{1,2}\\s+bis\\s+)?\\d{1,2}\\s*Uhr\\b)`,
+  'iu',
+)
+
 /**
  * Deterministic spoken-form rewrite for text that skips the prep LLM (the
  * chat fast path): abbreviated weekdays/months, units and symbols, numeric
@@ -349,7 +364,11 @@ export function normalizeForSpeech(text: string, lang: 'de' | 'en'): string {
     .replace(/[*_`#>]+/g, '')
     .replace(/[★☆•▪●◦✓✔➜→]+/g, ' ')
     .replace(/\p{Extended_Pictographic}\uFE0F?/gu, ' ')
-    .replace(/(\d)\s*[–—-]\s*(\d)/g, de ? '$1 bis $2' : '$1 to $2')
+    // A range is exactly two numbers: a longer chain is a date or an id ("2026-12-24").
+    .replace(/\d+(?:\s*[–—-]\s*\d+)+/g, (chain) => {
+      const parts = chain.split(/\s*[–—-]\s*/)
+      return parts.length === 2 ? parts.join(de ? ' bis ' : ' to ') : chain
+    })
     .replace(/(\d)\s*°\s*C\b/g, de ? '$1 Grad' : '$1 degrees')
     .replace(/(\d)\s*°/g, de ? '$1 Grad' : '$1 degrees')
     .replace(/(\d)\s*%/g, de ? '$1 Prozent' : '$1 percent')
@@ -360,8 +379,17 @@ export function normalizeForSpeech(text: string, lang: 'de' | 'en'): string {
     .replace(/\bbzw\.\s*/gi, 'beziehungsweise ')
     .replace(/\bEUR\b|€/g, de ? 'Euro' : 'euros')
   // "Do, 27. Aug.:" → "Donnerstag, 27. August:" — only abbreviated forms with a trailing dot/comma
-  out = out.replace(/\b([A-Za-zÄÖÜäöü]{2,4})\.(?=\s|,|:|$)/g, (m, abbr: string) => months[abbr.toLowerCase()] ?? m)
-  out = out.replace(/\b([A-Za-z]{2,3})(?=,\s*\d)/g, (m, abbr: string) => weekdays[abbr.toLowerCase()] ?? m)
+  // A month needs a number beside it or a cue before it: "Frag Jan." is a name.
+  const cue = de ? DE_MONTH_CUE : EN_MONTH_CUE
+  out = out.replace(/\b([A-Za-zÄÖÜäöü]{2,4})\.(?=\s|,|:|$)/g, (m, abbr: string, at: number, all: string) => {
+    const before = all.slice(0, at)
+    const dated = /\d\.?\s*$/.test(before) || /^\s*\d/.test(all.slice(at + m.length)) || cue.test(before)
+    return dated ? (months[abbr.toLowerCase()] ?? m) : m
+  })
+  out = out.replace(/\b([A-Z][A-Za-z]{1,2})(?=,\s*\d)/g, (m, abbr: string, at: number, all: string) => {
+    if (abbr === 'So' && !SUNDAY_CUE.test(all.slice(at + m.length))) return m
+    return weekdays[abbr.toLowerCase()] ?? m
+  })
   return out
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/\s+([,.;:!?])/g, '$1')

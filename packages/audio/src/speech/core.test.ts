@@ -87,6 +87,45 @@ describe('normalizeForSpeech', () => {
   })
 })
 
+describe('normalizeForSpeech — plain cases stay plain', () => {
+  const stays = (s: string, lang: 'de' | 'en' = 'de') => expect(normalizeForSpeech(s, lang)).toBe(s)
+  test('an ISO date is no range', () => stays('Stand 2026-12-24.'))
+  test('"so, 5 Minuten" is no Sunday', () => {
+    stays('Warte so, 5 Minuten.')
+    stays('So, 5 Minuten noch.')
+    stays('So, 5.9 Liter.')
+  })
+  test('"Frag Jan." is a name, not January', () => stays('Frag Jan.'))
+  test('a month expands with a number beside it or a cue before it', () => {
+    expect(normalizeForSpeech('Erst im Aug.', 'de')).toBe('Erst im August')
+    expect(normalizeForSpeech('Aug. 2026', 'de')).toBe('August 2026')
+    expect(normalizeForSpeech('Am 27. Aug.', 'de')).toBe('Am 27. August')
+    expect(normalizeForSpeech('Open since mid Aug.', 'en')).toBe('Open since mid August')
+  })
+  test('weekdays still expand before a time, date or temperature', () => {
+    expect(normalizeForSpeech('Mo, 14 Uhr', 'de')).toBe('Montag, 14 Uhr')
+    expect(normalizeForSpeech('Sa, 17–32 °C', 'de')).toBe('Samstag, 17 bis 32 Grad')
+    expect(normalizeForSpeech('So, 14–16 Uhr', 'de')).toBe('Sonntag, 14 bis 16 Uhr')
+    expect(normalizeForSpeech('So, 14:00', 'de')).toBe('Sonntag, 14:00')
+    expect(normalizeForSpeech('So, 27.', 'de')).toBe('Sonntag, 27.')
+    expect(normalizeForSpeech('So, 28 Aug', 'de')).toBe('Sonntag, 28 Aug')
+    expect(normalizeForSpeech('Fri, 3 pm', 'en')).toBe('Friday, 3 pm')
+  })
+})
+
+describe('detectLanguage — "am"', () => {
+  test('English uses of "am" are English', () => {
+    for (const s of ['I am done.', 'I am tired.', 'Why am I here?', 'See me at 3 am.']) {
+      expect(detectLanguage(s)).toBe('en')
+    }
+  })
+  test('German "am" stays German', () => {
+    for (const s of ['Meeting am Montag.', 'Meeting um 14:00 am Montag.', 'Meeting um 14:00 am 27.']) {
+      expect(detectLanguage(s)).toBe('de')
+    }
+  })
+})
+
 describe('looksGerman', () => {
   test('detects umlauts', () => {
     expect(looksGerman('Grüß dich')).toBe(true)

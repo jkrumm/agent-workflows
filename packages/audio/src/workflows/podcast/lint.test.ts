@@ -11,6 +11,11 @@ const rules = (segments: ScriptSegment[], opts = {}): string[] =>
   lintSegments(segments, opts).findings.map((f) => f.rule)
 
 describe('lintSegments', () => {
+  test('an acronym with an umlaut is not cut', () => {
+    const found = lintSegments([seg([['A', 'Heute fährt der ÖPNV wieder.']])], { source: 'Der ÖPNV.' }).findings
+    expect(found.find((f) => f.rule === 'unintroduced-term')?.message).toStartWith('"ÖPNV"')
+  })
+
   test('flags a turn that opens by repeating the previous turn', () => {
     const s = seg([
       ['A', 'Um die zu übernehmen, brauchte es einen Sweeper von gut zweitausend Zeilen.'],

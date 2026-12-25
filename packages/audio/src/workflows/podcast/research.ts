@@ -4,7 +4,7 @@ import { runToolLoop } from './llm.ts'
 import { log } from './log.ts'
 import type { BrainPort, HistoryPort, ResearchDepth, ResearchPort } from './ports.ts'
 import { researchAnswered, researchKey, researchRunKey } from './ports.ts'
-import { repairGermanQuotes } from './script.ts'
+import { extractJsonObject } from './script.ts'
 import type { Dossier, LoadBearingFact, ToolCallRecord } from './types.ts'
 
 // The research stage (audio-gateway `podcast-research.ts`): a tool loop that reads the listener's own material, gives
@@ -269,16 +269,6 @@ export function buildResearchTools(deps: ResearchDeps & { token: string }): Tool
 // Dossier parsing
 // ---------------------------------------------------------------------------
 
-/** Pulls a JSON object out of a reply that may be fenced in a markdown code block or carry stray prose around it. */
-function extractJsonObject(raw: string): string | null {
-  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i)
-  const candidate = (fenced ? fenced[1] : raw)?.trim() ?? ''
-  const start = candidate.indexOf('{')
-  const end = candidate.lastIndexOf('}')
-  if (start === -1 || end === -1 || end <= start) return null
-  return candidate.slice(start, end + 1)
-}
-
 function stringField(obj: Record<string, unknown>, key: string): string {
   const value = obj[key]
   return typeof value === 'string' ? value.trim() : ''
@@ -286,9 +276,7 @@ function stringField(obj: Record<string, unknown>, key: string): string {
 
 /** Tolerant: missing arrays become `[]`, strings are trimmed. Throws only if no JSON object can be found at all. */
 export function parseDossier(raw: string): Dossier {
-  const jsonText = extractJsonObject(raw)
-  if (!jsonText) throw new Error('no JSON object found in research dossier response')
-  const parsed = JSON.parse(repairGermanQuotes(jsonText)) as Record<string, unknown>
+  const parsed = JSON.parse(extractJsonObject(raw)) as Record<string, unknown>
 
   const additions = Array.isArray(parsed['additions'])
     ? (parsed['additions'] as unknown[]).map((item) => {
