@@ -39,7 +39,7 @@ const EVAL_PURPOSE = 'eval'
 export const EVAL_WORKFLOW_IDS: ReadonlySet<string> = new Set(['eval.run', 'eval.compare', 'eval.mine'])
 
 /** Sets attributes on the server span of the request; nothing when the process traces none. */
-export type Annotate = (attributes: Record<string, string | number>) => void
+export type Annotate = (attributes: Record<string, string | number | boolean>) => void
 
 /** What the host's fetch hands every procedure. */
 export type HostContext = RequestContext & {

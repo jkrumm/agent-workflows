@@ -2,7 +2,14 @@
 // fingerprint, telemetry, the usage outbox and the limits apply to it like to any workflow. In-process calls
 // (`registry.call` from a workflow step) stay plain calls; their usage belongs to the calling step.
 import { createHash } from 'node:crypto'
-import { type Capability, CapabilityCallError, ERRORS, fetchFacts, sourceRefused } from '@agent-workflows/capabilities'
+import {
+  type Capability,
+  CapabilityCallError,
+  ERRORS,
+  fetchFacts,
+  sourceRefused,
+  videoGone,
+} from '@agent-workflows/capabilities'
 import { ERROR_ANSWER } from '@agent-workflows/middleware'
 import { type AnyWorkflow, defineWorkflow, type Json, type Logger, type Runtime } from '@agent-workflows/runtime'
 import { ORPCError } from '@orpc/server'
@@ -129,12 +136,13 @@ const VAULT_WRITE_REFUSALS = new Set([
 
 /**
  * A failure that is the answer, not a breakage: nothing is listed under the name, an on-demand local dependency is not
- * up, a page a read asked for is gone or turned the read away, or a gate of the vault write port refused the request.
- * Its run fails all the same, but no span of it is an error span (packages/hyperdx/README.md).
+ * up, a page a read asked for is gone or turned the read away, a video is private or removed, or a gate of the vault write port refused the request.
+ * Its run fails all the same, but no span of it, the request's included, is an error span (packages/hyperdx/README.md).
  */
-function isAnswer(capability: string, error: CapabilityCallError): boolean {
+function isAnswer(capability: string, error: { code: string; message: string; data?: unknown }): boolean {
   if (error.code === 'NOT_FOUND' || error.code === 'NOT_RUNNING') return true
   if (capability === 'brain.write') return VAULT_WRITE_REFUSALS.has(error.code)
+  if (capability === 'web.youtube') return videoGone(error.message)
   return (capability === 'web.fetch' || capability === 'web.read') && sourceRefused(error.message, error.data)
 }
 
@@ -192,7 +200,7 @@ export interface CapabilityCall {
   /** Already validated against the capability's input. */
   input: unknown
   signal: AbortSignal
-  context: Pick<HostContext, 'headers' | 'response'>
+  context: Pick<HostContext, 'headers' | 'response' | 'annotate'>
 }
 
 const cancelled = () =>
@@ -245,7 +253,12 @@ export function capabilityRuns(workflows: CapabilityWorkflows, deps: CapabilityR
     })
     if (!state) throw new Error(`run ${runId} vanished`)
     if (state.status === 'done') return state.output
-    if (isTerminal(state.status)) throw failureOf(state, deps.logger)
+    if (isTerminal(state.status)) {
+      const failure = failureOf(state, deps.logger)
+      // Marked from the journaled error, not by the step: a replayed call's request span stays clean too.
+      if (isAnswer(capability, failure)) context.annotate({ [ERROR_ANSWER]: true })
+      throw failure
+    }
     // The caller went away mid-run. A keyed run is left to finish, so a retry with the key gets its result; an unkeyed
     // one was created by this request alone (`start` without a key always inserts) and is cancelled, unless the host
     // is shutting down and recovery owns it.

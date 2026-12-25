@@ -1,4 +1,4 @@
-import { createCapabilities, createRegistry, gatewayTransports } from '@agent-workflows/capabilities'
+import { createCapabilities, createRegistry, gatewayTransports, type WebDeps } from '@agent-workflows/capabilities'
 import { startFakeGateway, chatStream, messageResponse, type FakeGateway } from '@agent-workflows/testing/gateway'
 import { defineWorkflow, type Logger, type Middleware, type Runtime } from '@agent-workflows/runtime'
 import { Pool } from 'pg'
@@ -112,6 +112,8 @@ export async function startTestHost(
     /** Read operations served beside the run operations (`host.reads`). */
     reads?: Record<string, HostOperation>
     iu?: FakeGateway
+    /** The web capabilities' ports: a test that reads a page fakes `fetch` and `resolve`. */
+    web?: WebDeps
     ping?: () => Promise<void>
     healthTimeoutMs?: number
     serverSpan?: HostOptions['serverSpan']
@@ -145,10 +147,13 @@ export async function startTestHost(
         }),
     })
   const registry = createRegistry(
-    createCapabilities({
-      transports: gatewayTransports({ env: { AGW_API_SECRET: 'test-key', AGW_GATEWAY_URL: iu.url }, backoffMs: 0 }),
-      env: {},
-    }),
+    createCapabilities(
+      {
+        transports: gatewayTransports({ env: { AGW_API_SECRET: 'test-key', AGW_GATEWAY_URL: iu.url }, backoffMs: 0 }),
+        env: {},
+      },
+      options.web,
+    ),
   )
   const held = testWorkflows()
   const workflows = [createSmokePing(registry), ...held.entries, ...(options.extra ?? [])]

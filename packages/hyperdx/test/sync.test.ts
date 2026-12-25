@@ -211,6 +211,47 @@ describe('exportDefinitions', () => {
     const key = (a: AlertDef) => [a.name, a.tile, a.threshold, a.interval].join('|')
     expect(new Set(back.alerts.map(key))).toEqual(new Set(defs.alerts.map(key)))
   })
+
+  test('a failed read, or an alert on an unknown tile or webhook, leaves the old files and names the alert', async () => {
+    const { hdx, store } = fakeHdx()
+    await apply(hdx, await loadDefinitions(DEFINITIONS), { dryRun: false })
+    const dir = tempDir('hdx-keep-')
+    await exportDefinitions(hdx, dir, 'agw', 'agw')
+    const snapshot = async () => {
+      const files = ['dashboard.json', ...(await readdir(join(dir, 'alerts'))).sort().map((f) => join('alerts', f))]
+      return Promise.all(files.map(async (f) => [f, await readFile(join(dir, f), 'utf8')]))
+    }
+    const before = await snapshot()
+    // A change on the live side that a half export would write into dashboard.json.
+    const dashboard = store.dashboards?.[0]
+    if (dashboard === undefined) throw new Error('no dashboard')
+    dashboard.tags = ['changed']
+
+    const down: Hdx = {
+      send: (method, path, body) => hdx.send(method, path, body),
+      get: async (path) => {
+        if (path === '/alerts') throw new Error('HyperDX is down')
+        return hdx.get(path)
+      },
+    }
+    expect(await failure(exportDefinitions(down, dir, 'agw', 'agw'))).toBe('HyperDX is down')
+
+    const alert = store.alerts?.[0]
+    if (alert === undefined) throw new Error('no alert')
+    const { tileId: tile, channels } = alert
+    alert.tileId = 'gone-tile'
+    const noTile = await failure(exportDefinitions(hdx, dir, 'agw', 'agw'))
+    expect(noTile).toContain(String(alert.name))
+    expect(noTile).toContain('gone-tile')
+    alert.tileId = tile
+    alert.channels = [{ type: 'webhook', webhookId: 'gone-hook' }]
+    const noHook = await failure(exportDefinitions(hdx, dir, 'agw', 'agw'))
+    expect(noHook).toContain(String(alert.name))
+    expect(noHook).toContain('gone-hook')
+    alert.channels = channels
+
+    expect(await snapshot()).toEqual(before)
+  })
 })
 
 describe('cli', () => {

@@ -35,6 +35,8 @@
   },
   "devDependencies": {
     "@agent-workflows/testing": "workspace:*",
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/sdk-trace": "3.1.2",
     "@types/pg": "8.23.1"
   }
 }

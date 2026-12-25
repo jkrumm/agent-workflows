@@ -18,7 +18,7 @@ import {
 } from './browser.ts'
 import { askHumanAssist, type HumanAnswer, type HumanAssist } from './human-assist.ts'
 import { pinnedFetch } from './pinned.ts'
-import { formatTranscript, videoIdOf } from './youtube.ts'
+import { formatTranscript, videoGone, videoIdOf } from './youtube.ts'
 import { isPrivateAddress } from './ssrf.ts'
 import { alternateUrls, cleanUrl, incompleteReason, isLoginWall, productIdNotice } from './pages.ts'
 import { parseHtml } from './text.ts'
@@ -2764,6 +2764,15 @@ describe('web.youtube', () => {
     expect((await failure(run(gated.deps).call('web.youtube', { url: 'https://example.com/x' }))).code).toBe(
       'INVALID_INPUT',
     )
+  })
+
+  test('videoGone: a private or removed video, never a bot wall or a mix', () => {
+    const both = (reason: string) => `web.youtube: ANDROID: LOGIN_REQUIRED: ${reason} · IOS: ERROR: ${reason}`
+    expect(videoGone(both('Dieses Video ist privat'))).toBe(true)
+    expect(videoGone(both('Dieses Video wurde vom Uploader entfernt'))).toBe(true)
+    expect(videoGone(both('Melde dich an, um zu bestätigen, dass du kein Bot bist'))).toBe(false)
+    expect(videoGone(both('Sign in to confirm you are not a bot'))).toBe(false)
+    expect(videoGone('web.youtube: ANDROID: LOGIN_REQUIRED: Dieses Video ist privat · IOS: timed out')).toBe(false)
   })
 
   test('formatTranscript opens a block every 30 s and clocks past an hour', () => {
