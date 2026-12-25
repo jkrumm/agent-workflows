@@ -27,6 +27,8 @@ paths:
   - packages/host/test/factory-eval-suites.test.ts
   - packages/host/src/workflows/telemetry-review/README.md
   - docs/gateway.md
+issue: 10631
+outcome: done
 facts:
   why: |-
     Software-factory removed the plan steward on 2026-12-06 and the endeavour words on 2026-12-11. They were the only callers of `agw factory-plan` and `agw digest`. About 2,250 lines, two routes and an agent are kept for nobody.
