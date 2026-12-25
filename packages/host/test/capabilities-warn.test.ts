@@ -3,13 +3,14 @@ import { BrowserFailure, createRegistry, gatewayTransports } from '@agent-workfl
 import { createLogShipper } from '@agent-workflows/middleware'
 import { resolveRoute } from '@agent-workflows/routes'
 import { type FakeGateway, sse, startFakeGateway } from '@agent-workflows/testing/gateway'
-import type { LogRecordExporter, ReadableLogRecord } from '@opentelemetry/sdk-logs'
 import { hostCapabilities } from '../src/capabilities.ts'
 
-let iu: FakeGateway
-let records: ReadableLogRecord[]
+type Exporter = NonNullable<Parameters<typeof createLogShipper>[0]['exporter']>
 
-const exporter: LogRecordExporter = {
+let iu: FakeGateway
+let records: Parameters<Exporter['export']>[0]
+
+const exporter: Exporter = {
   export: (logs, done) => {
     records.push(...logs)
     done({ code: 0 })
