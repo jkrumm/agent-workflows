@@ -34,11 +34,6 @@ const CASES: { file: string; capability: string; inputs: Record<string, unknown>
   },
   { file: 'image/enhance.ts', capability: 'image.enhance', inputs: [{ brief: 'a red circle on white' }] },
   {
-    file: 'capabilities/digest.ts',
-    capability: 'digest.items',
-    inputs: [{ items: [{ id: 'a', kind: 'heading', text: 't' }] }],
-  },
-  {
     file: 'capabilities/factory-triage.ts',
     capability: 'factory.triage',
     inputs: [

@@ -28,9 +28,3 @@ export async function decideBooleans(
     }),
   )
 }
-
-/** The mean of the answers that came back; `null` when none did (the score is left out, not 0). */
-export function shareTrue(answers: (boolean | null)[]): number | null {
-  const given = answers.filter((a): a is boolean => a !== null)
-  return given.length === 0 ? null : given.filter(Boolean).length / given.length
-}

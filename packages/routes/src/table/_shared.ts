@@ -83,7 +83,7 @@ export const HARD = {
   call: { ...SONNET, effort: 'medium', maxOutputTokens: 32_000, fallback: callFallback(TERRA_MEDIUM) },
   agent: { ...SONNET, effort: 'medium', fallback: agentFallback(TERRA_MEDIUM) },
 } as const
-/** The few agent judges whose wrong answer costs a lead hours (the plan steward, the telemetry review, the throughput judge). Opus low: on third-party coding and general benchmarks it is ahead of Sonnet at `high` for the same to a third more a task (modelpick docs/decisions/claude-5-6.md). Agent steps only, falls back to Terra medium. */
+/** The few agent judges whose wrong answer costs a lead hours (the telemetry review, the throughput judge). Opus low: on third-party coding and general benchmarks it is ahead of Sonnet at `high` for the same to a third more a task (modelpick docs/decisions/claude-5-6.md). Agent steps only, falls back to Terra medium. */
 export const EXPERT = {
   agent: { ...OPUS, effort: 'low', fallback: agentFallback(TERRA_MEDIUM) },
 } as const

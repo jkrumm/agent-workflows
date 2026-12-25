@@ -136,7 +136,6 @@ const DRIVEN: Partial<Record<RouteId, () => Promise<unknown>>> = {
           headers: { 'content-type': 'text/html; charset=utf-8' },
         }),
     }).call('web.read', { url: 'https://shop.example.com/page', ask: 'What is the price?' }, noop),
-  'digest.items': () => registry().call('digest.items', { items: [{ id: '1', kind: 'heading', text: 'x' }] }, noop),
   'factory.screen': () =>
     registry().call(
       'factory.screen',

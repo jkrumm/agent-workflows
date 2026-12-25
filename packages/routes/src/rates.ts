@@ -10,7 +10,6 @@ import check from './table/check.ts'
 import claude from './table/claude.ts'
 import decide from './table/decide.ts'
 import diagram from './table/diagram.ts'
-import digest from './table/digest.ts'
 import evalSeats from './table/eval.ts'
 import factory from './table/factory.ts'
 import hermes from './table/hermes.ts'
@@ -34,7 +33,6 @@ export const ROUTE_GROUPS: Readonly<Record<string, Readonly<Record<string, Route
   claude,
   decide,
   diagram,
-  digest,
   eval: evalSeats,
   factory,
   hermes,
