@@ -41,6 +41,8 @@ const COUNT_TOKENS_PATH = '/anthropic/v1/messages/count_tokens'
 const MODELS_PATH = '/anthropic/v1/models'
 /** One path segment: the personal key must not carry an encoded slash to IU. */
 const MODEL_ID = /^[A-Za-z0-9._:-]+$/
+/** The same for the IU passthrough, whose paths have real slashes: an encoded slash or backslash has no route. */
+const ENCODED_SEPARATOR = /%2f|%5c/i
 /** An IU catalog read when it is a GET: a path ending in `/models` or `/models/<one segment>`. */
 const IU_CATALOG = /\/models(?:\/[A-Za-z0-9._:-]+)?$/
 /** The media agw prices itself, per minute, per character or per image. */
@@ -435,7 +437,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       ['/decisions/v1/', iu.origin, 'iu.decisions'],
     ]
     for (const [prefix, base, system] of iuRoutes) {
-      if (pathname.startsWith(prefix)) {
+      if (pathname.startsWith(prefix) && !ENCODED_SEPARATOR.test(pathname)) {
         return { kind: 'iu', url: `${base}${pathname}${search}`, system, catalog: IU_CATALOG.test(pathname) }
       }
     }

@@ -121,6 +121,16 @@ describe('reconcile', () => {
     expect(JSON.stringify(logger.lines)).not.toContain(ADMIN_KEY)
   })
 
+  test('a fault of the gateway itself is internal, with its message in the log', async () => {
+    const { reconciler, logger } = scene([pool('iu', { cycleDay: 15 })])
+    ledger.close()
+    await reconciler.runAll()
+    expect(reconciler.status('iu').reconcileError).toBe('internal')
+    expect(JSON.stringify(logger.lines)).toContain('closed database')
+    expect(JSON.stringify(logger.lines)).not.toContain(ADMIN_KEY)
+    ledger = new Ledger(join(dir.path, 'ledger.sqlite'))
+  })
+
   test('a network failure keeps the meter; a later success clears the error and keeps its stamp', async () => {
     admin.stop()
     const { reconciler } = scene([pool('iu', { cycleDay: 15 })])

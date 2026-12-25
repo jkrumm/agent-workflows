@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { chmodSync, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -117,6 +117,32 @@ describe('ledger', () => {
     ledger.settle(ledger.pending(10), none())
     expect(ledger.requeueQuarantined()).toBe(0)
     expect(ledger.stats()).toMatchObject({ unsynced: 0, quarantined: 0 })
+  })
+
+  test('stats and prune search an index, never the whole table', () => {
+    const sql: string[] = []
+    const original = Database.prototype.query
+    const spy = spyOn(Database.prototype, 'query').mockImplementation(function (this: Database, text: string) {
+      sql.push(text)
+      return original.call(this, text)
+    } as typeof original)
+    try {
+      ledger.stats()
+      ledger.prune()
+    } finally {
+      spy.mockRestore()
+    }
+    // records and picks: owed and quarantined for stats, one delete each for prune.
+    expect(sql).toHaveLength(6)
+    const db = new Database(join(dir.path, 'ledger.sqlite'))
+    for (const text of sql) {
+      const params = text.includes('$before') ? { $before: 0 } : {}
+      const plan = db.query<{ detail: string }, [Record<string, number>]>(`explain query plan ${text}`).all(params)
+      expect(plan.map((step) => step.detail).join()).toMatch(
+        /USING (COVERING )?INDEX (records|picks)_(outbox|quarantined|synced)/,
+      )
+    }
+    db.close()
   })
 
   test('prune drops synced rows past 62 days, never unsynced or quarantined ones', () => {

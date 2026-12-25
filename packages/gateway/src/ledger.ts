@@ -88,6 +88,8 @@ const SCHEMA = `
   );
   create index if not exists records_meter on records (pool, written_at_ms);
   create index if not exists records_outbox on records (id) where synced_at_ms is null and quarantine_error is null;
+  create index if not exists records_quarantined on records (written_at_ms) where quarantine_error is not null;
+  create index if not exists records_synced on records (written_at_ms) where synced_at_ms is not null;
   create table if not exists picks (
     id integer primary key,
     request_id text not null,
@@ -99,6 +101,8 @@ const SCHEMA = `
     unique (request_id, picked)
   );
   create index if not exists picks_outbox on picks (id) where synced_at_ms is null and quarantine_error is null;
+  create index if not exists picks_quarantined on picks (written_at_ms) where quarantine_error is not null;
+  create index if not exists picks_synced on picks (written_at_ms) where synced_at_ms is not null;
   create table if not exists reconcile_floors (
     pool text primary key,
     cycle_key text not null,
