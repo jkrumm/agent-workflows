@@ -125,9 +125,13 @@ export async function postTranscription(
   }
 }
 
-/** Records a call that threw as a failed one: not billed, unless its answer had already started. */
+/**
+ * Records a call that threw as a failed one: not billed, unless its answer had already started or a cancel cut it,
+ * which leaves its cost unknown.
+ */
 export function recordNoReply(scope: AudioScope, routeId: string, error: unknown, cutSeconds: number | null): void {
-  const none = { status: 0, body: '', contentType: '', latencyMs: 0, costUnknown: error instanceof ReplyLost }
+  const costUnknown = error instanceof ReplyLost || scope.signal?.aborted === true || isAbort(error)
+  const none = { status: 0, body: '', contentType: '', latencyMs: 0, costUnknown }
   record(scope, routeId, none, null, null, cutSeconds, errorMessage(error))
 }
 
@@ -170,8 +174,7 @@ export async function transcribeParts(
           ...(opts.recordNoReply && { recordsFailures: true }),
         })
       } catch (error) {
-        const aborted = scope.signal?.aborted === true || isAbort(error)
-        if (opts.recordNoReply && !aborted) recordNoReply(scope, routeId, error, seconds)
+        if (opts.recordNoReply) recordNoReply(scope, routeId, error, seconds)
         throw error
       }
     }

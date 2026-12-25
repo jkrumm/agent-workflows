@@ -136,7 +136,7 @@ describe('transcribeTrack', () => {
     expect(new Set(done.segments.map((x) => x.speaker))).toEqual(new Set(['Owner']))
   })
 
-  test('a cancel during a request ends as cancelled: no usage event for a failed call, no further request', async () => {
+  test('a cancel during a request ends as cancelled: one call of unknown cost, no further request', async () => {
     const abort = new AbortController()
     gw = startFakeGateway({
       transcriptions: () => {
@@ -151,7 +151,7 @@ describe('transcribeTrack', () => {
     )
     expect(error.name).toBe('AbortError')
     expect(gw.requests).toHaveLength(1)
-    expect(deps.usage.events).toEqual([])
+    expect(deps.usage.events).toMatchObject([{ kind: 'call', costUsd: null, costSource: 'unknown' }])
   })
 
   test('one retry on a 5xx, then success: two attempts, two priced calls', async () => {
