@@ -6,6 +6,8 @@ paths:
   - packages/capabilities/src/capabilities/shop-watch.test.ts
   - packages/capabilities/src/capabilities/shop-watch.ts
   - docs/shop.md
+issue: 11139
+outcome: done
 facts:
   why: |-
     ef552f37c (row sw-ship-agw-one-price) keeps the told price while its shop fails, but only when no message is due. Ceiling 850, drop 5 %: idealo 700 is told; idealo fails and geizhals gives 800, 800, then 740, a drop message; idealo answers 700 again and the unchanged 700 is told a second time.
