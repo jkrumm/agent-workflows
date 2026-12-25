@@ -10,7 +10,7 @@ ship:
   - { via: pr } # CI runs the full gate (make check) on the pull request head before the merge; leads run check-fast
 # A lead runs `make check-fast` (static, and the tests the branch touches); CI runs `make check` on the pull request head and the merge waits for
 # it, so the full suite runs once per Issue instead of once per change (packages/testing/src/fast-tier.ts decides what the fast tier runs).
-checks: { fast: make check-fast, full: make check, ci: true }
+checks: { fast: make check-fast, full: make check, ci: true, ownSlots: true }
 # The test suite and the lead tier's `test-fast` may run on the factory's step host when the mini's test line would make them wait (Makefile
 # `test` and `test-fast`, `$(call slot,<step>)`; `factory slot run` places them). None needs a secret or a mini service on the host:
 # `test` starts a private Postgres cluster from the image's server binaries (scripts/test-env.sh), as it does on the mini. `test` and `test-fast` name their own image because the suite also runs zsh scripts, the real ffmpeg and Node
@@ -20,7 +20,7 @@ checks: { fast: make check-fast, full: make check, ci: true }
 steps:
   test: { make: test, remote: true, dockerfile: tools/step-image/Dockerfile }
   test-fast: { make: test-fast, remote: true, dockerfile: tools/step-image/Dockerfile }
-  # the lead's wrapper stays on the mini: its nested test-fast runs inside it (FACTORY_SLOT_ACTIVE), and the VPS step image has no ffmpeg for the audio tests
+  # the lead's wrapper takes no slot (checks.ownSlots), so test-fast is placed on its own; the wrapper's own step stays on the mini
   check-fast: { make: check-fast, remote: false }
 signals:
   github:
