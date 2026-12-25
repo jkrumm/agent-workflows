@@ -1,0 +1,22 @@
+title: "A run wait cut by a deploy also survives when both contracts are new"
+kind: bug
+prio: 35
+after: [sw-agw-cli]
+paths:
+  - packages/cli/src/run.ts
+  - packages/cli/test/restart.test.ts
+facts:
+  why: |-
+    8e54a8668 to 725b356ed let a held run wait go on after a deploy. A contract's sha includes the deployed git sha, so a deploy that restarts host and audio changes both contracts. The CLI goes on to audio, gets 412, refreshes audio only, starts again at the host with the host's old sha, gets a second 412 and ends with contract_mismatch (exit 9), although the run goes on. It needs the new host to be open at audio's first answer, which is rare: audio came back first in 275 of 276 deploys in deploy-gaps.log. The new test keeps both contracts, so it cannot see it. A second reader walked it by reading, nobody ran it; re-check each line before acting.
+  what: |-
+    packages/cli/src/run.ts, retryAfterMismatch (302 to 324 at 725b356ed) and its caller; packages/cli/src/platform.ts:203-221 (call) for the order of the processes; packages/cli/test/restart.test.ts:261-287.
+  change: |-
+    Allow one refresh for each process instead of one for each command: on a second StaleContract from another process refresh that one and execute once more. The same process stale twice still ends in exit 9.
+  acceptance: |-
+    - A new case in restart.test.ts: two fake hosts with cached contracts, the wait lost once on the host, both versions bumped during the hold; run wait exits 0 with the result. Show it red (exit 9) before the change.
+    - The conformance case "a 412 on a shared run command refreshes the process that answered it, not a down one" stays green unchanged.
+    - make check-fast passes.
+  decided: |-
+    The sweep's: refresh a process only when it answered 412. Refreshing every process at the first 412 would hang on one that is still down.
+  not: |-
+    Which commands may be sent twice, the exit codes and the time left of a wait stay as 725b356ed made them.
