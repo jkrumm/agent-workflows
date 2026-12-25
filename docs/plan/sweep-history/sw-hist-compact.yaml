@@ -13,9 +13,9 @@ facts:
   what: |-
     config/settings.template.json:186 (autoCompactWindow, set by 01c8a78 on 2026-10-27) and the AUTO-COMPACT sentence of _NOTE; docs/statusline.md:26; docs/writing-for-agents.md:99.
   change: |-
-    autoCompactWindow 600000 becomes 400000, with the three sentences that name the figure. make setup on both Macs, every account home included.
+    autoCompactWindow 600000 becomes 400000, with the three sentences that name the figure (writing-for-agents.md:99 records a measurement: keep that it was made at 600,000). The mini is rendered by the deploy. MacBook, never the full make setup over ssh (it wants Touch ID): ssh iumac dotfiles-sync, then ssh iumac 'export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"; cd ~/SourceRoot/dotfiles && make _setup-settings claude-accounts-setup'.
   acceptance: |-
-    Every account settings file on both Macs holds 400000 (path and value listed). The ship gives the query for the reading after 3 days: weighted tokens per main thread, compactions, and files read again within 30 calls after a compaction (before: 110 reads after 37 compactions). make check passes.
+    ~/.claude and every registry account home (config/claude-accounts.json) on both Macs holds 400000 (path and value listed). The ship gives the query for the reading after 3 days: weighted tokens per main thread, compactions, and files read again within 30 calls after a compaction (before: 110 reads after 37 compactions). make check passes.
   decided: |-
     The sweep's: 400000 first; it reverses a deliberate setting whose commit gives no reason. Revert: set 600000 and run make setup.
     It reaches leads too: 1,043 sample requests ran above 300,000, and no lead in the sample ever compacted.
