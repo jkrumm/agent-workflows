@@ -1,17 +1,16 @@
 # First runs of the factory-decision suites, and the references refreshed (2026-11-16)
 
-> 2026-11-20: the `factory-digest` workflow, its suite and route were removed (software-factory builds the digest in code); its row below is history.
+> Of the five suites below only `factory-steward` and `factory-hygiene` remain; `factory-digest`, `factory-queue` and `factory-fix-classes` were removed with their routes, so their rows are history.
 
 Issue 1602. Five model decisions that steer the factory had no eval: `factory-steward`, `factory-queue`,
 `factory-fix-classes`, `factory-digest` and the `factory-hygiene` agent. Each now has a committed suite and a scorer with a
-score beyond `valid` (`packages/host/src/workflows/<id>/eval/cases.jsonl`, `scorer.ts`; the steward's arm comparison is
-`2026-11-16-steward-wording.md`, the judged drift scores `2026-11-16-judged-drift.md`). This is the first run of each on the
+score beyond `valid` (`packages/host/src/workflows/<id>/eval/cases.jsonl`, `scorer.ts`; the judged drift scores `2026-11-16-judged-drift.md`). This is the first run of each on the
 deployed release, on the route as the table has it, with the limits each number carries. One run each: these are baselines for
 the next change, not comparisons.
 
 | Suite | Cases | Scorer | Result | USD |
 |-|-|-|-|-|
-| `factory-steward` | 14 | `2026-11-16.1` | per action, in the wording report: 76 % correct on the new wording, 62 % on the old | 0.0105 a run |
+| `factory-steward` | 14 | `2026-11-16.1` | 76 % correct on the new wording, 62 % on the old | 0.0105 a run |
 | `factory-queue` | 10 | `2026-11-16.1` | 9 of 10 pass; `edgeRecall` 0.83 (5 of 6 pairs), `quiet` 1.00 (4 of 4) | 0.0060 |
 | `factory-fix-classes` | 9 (33 commits at the first run, 30 now) | `2026-11-16.1` | 25 of 33 commits right; 25 of 30 once three contested labels are dropped | 0.0053 |
 | `factory-digest` | 9 | `2026-11-16.1` | 8 of 9 pass; `riskRecall` 0.67, `sections`, `grouped`, `quiet`, `nextEmpty` and `clean` 1.00; `judged` 0.22 | 0.0032 |

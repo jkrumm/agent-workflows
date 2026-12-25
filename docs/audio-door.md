@@ -9,7 +9,7 @@ holds the provider keys. Callers authenticate with a door token from the local t
 
 | Route | Does | Run |
 |-|-|-|
-| `POST /v1/audio/speech` (also without `/v1`) | text to speech, mp3 / opus / pcm | `door.speech` |
+| `POST /v1/audio/speech` (also without `/v1`) | text to speech, mp3 (default) / opus / wav / pcm | `door.speech` |
 | `POST /v1/audio/transcriptions` (also without `/v1`) | speech to text | `door.transcriptions` |
 | `POST /v1/live/sessions` | create a live session | `door.live`, until the session ends |
 | `GET /v1/live/sessions/:id/attach` | WebSocket: the session's events, both ways | |
@@ -99,7 +99,8 @@ The door is built for the provider's documented API, and a real session cannot r
 (`docs/spikes/live.md`, rerun 2026-12-19, same answers):
 
 1. Route `POST /openai/v1/live/sessions` by `session.model`. Today IU wants a top-level `model` and OpenAI refuses it, so
-   every create is a 502 `upstream_error` naming IU's refusal. This alone unlocks WebRTC creates.
+   a WebRTC create is a 400 `upstream_error` naming IU's refusal, and a websocket create a 502 (its socket does not open).
+   A WebRTC create also needs change 2, for the door's sideband.
 2. Enable WebSocket upgrades for `/openai/v1/live/sessions` and `…/attach`, and give the gateway an upgrade path for them
    (it forwards with `fetch`, which drops the upgrade: 501). The door's sideband, the websocket transport and the attach relay need it.
 

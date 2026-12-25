@@ -74,7 +74,7 @@ Submit one result with `submit_result`; text is not read. Shape:
     {
       "service": "a service of the bundle, copied exactly",
       "type": "capture | alert | kpi | query | fix",
-      "title": "one line, at most 200 characters, a stable name for the fault",
+      "title": "one line, at most 240 characters, a stable name for the fault",
       "evidence": "the service, the query ids and what they returned, the onset, the commit",
       "query": { "tool": "clickstack_...", "arguments": {} } or null,
       "figure": { "name": "...", "before": 0, "after": 0, "unit": "...", "window": "..." } or null,

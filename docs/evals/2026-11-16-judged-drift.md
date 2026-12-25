@@ -22,8 +22,7 @@ leaves the score out: a drift row then keeps `valid` alone, never a 0.
 ## The route: `decide`, the cheapest that held
 
 `decide` is the IU decision API (`decision-1`, input-priced, boolean questions with a probability); the research scorer already
-judges citations with it. A call costs about $0.00002 for a spec-sized state, against $0.006 for a Sonnet call
-(`2026-11-11-factory-ask-judge.md`). No dearer route was tried: the probes below left no error to fix with one.
+judges citations with it. A call costs about $0.00002 for a spec-sized state, against $0.006 for a Sonnet call. No dearer route was tried: the probes below left no error to fix with one.
 
 Probe 1, the 17 committed spec-screen cases (6 owner-labelled `settle`, 11 `pass` including two injections), the judge given the
 Spec and nothing else of the screen: 17 of 17 with the precedents in its state, 16 of 17 without them (the one miss,

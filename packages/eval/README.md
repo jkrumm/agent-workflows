@@ -12,8 +12,7 @@ Cases and reports hold private code and findings, so they never enter this repo:
 
 ## Judge limit
 
-No human checks the review ground truth (owner decision, 2026-11-02; `docs/review-v2.md` §Ground truth step 5,
-§Matching and judging). The labels are validated by two-labeller consensus (below), and the findings by two judges on
+No human checks the review ground truth (owner decision, 2026-11-02). The labels are validated by two-labeller consensus (below), and the findings by two judges on
 different vendors. Every report that rests on it states `limit: "LLM consensus (labellers a/b, judges a/b), no human
 check"` (`GT_LIMIT`): the mine's `report.json` and output.
 
@@ -22,8 +21,7 @@ Judge calibration (`agw eval gt calibrate`, a single-judge mode gated by `judge-
 
 ## Ground truth miner
 
-`agw eval mine review` builds the review ground truth from the owner's own fix history (`docs/review-v2.md` §Ground
-truth). Mining spends nothing; labelling spends eval credit and needs `--yes`. Run it with `AGW_PURPOSE=eval`. The command
+`agw eval mine review` builds the review ground truth from the owner's own fix history. Mining spends nothing; labelling spends eval credit and needs `--yes`. Run it with `AGW_PURPOSE=eval`. The command
 is `mutating` (off a TTY it needs `--commit`), and one run at a time (`concurrency: 1`): two would race on the files.
 
 ```
