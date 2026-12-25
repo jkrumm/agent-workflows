@@ -8,6 +8,5 @@ IU_BASE_URL=op://common/anthropic/BASE_URL
 AGW_API_SECRET=op://mini/agent-workflows/API_SECRET
 # Usage database (schema `usage`, role `usage`): launch-gateway.sh builds USAGE_PG_URL from the password.
 USAGE_PG_PASSWORD=op://mini/vps-dev/SHARED_USAGE_DB_PASSWORD
-# Span export; the key is a separate var because secrets-run resolves whole-value refs only.
-OTEL_EXPORTER_OTLP_ENDPOINT=op://mini/agent-workflows/OTEL_EXPORTER_OTLP_ENDPOINT
-OTEL_EXPORTER_OTLP_AUTHORIZATION=op://vps/argo/HYPERDX_API_KEY_PROD
+# Span and log export: the host agent's loopback OTLP receiver (dotfiles docs/host-agent.md), no key: it holds the ClickStack key.
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4417

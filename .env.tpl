@@ -22,9 +22,9 @@ FACTORY_TOKEN=op://mini/software-factory/FACTORY_TOKEN
 FACTORY_READ_TOKEN=op://mini/software-factory/FACTORY_READ_TOKEN
 # Host (scripts/launch.sh). The API secret is also what `make deploy` writes into the CLI's env file.
 AGW_API_SECRET=op://mini/agent-workflows/API_SECRET
-# Span export. The key is a separate var: secrets-run resolves whole-value refs only, launch.sh builds the header.
-OTEL_EXPORTER_OTLP_ENDPOINT=op://mini/agent-workflows/OTEL_EXPORTER_OTLP_ENDPOINT
-OTEL_EXPORTER_OTLP_AUTHORIZATION=op://vps/argo/HYPERDX_API_KEY_PROD
+# Span and log export: the host agent's loopback OTLP receiver (dotfiles docs/host-agent.md). It holds the ClickStack key,
+# queues on disk and takes no key itself, so nothing here is secret. A restart of ClickStack costs the queue nothing.
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4417
 # Journal database password; launch.sh builds AGW_PG_URL from it (percent-encoding it).
 AGW_PG_PASSWORD=op://mini/vps-dev/AGENT_WORKFLOWS_DB_PASSWORD
 # Usage database (schema `usage` in `shared`, role `usage`): the middleware outbox writes usage rows there. launch.sh builds

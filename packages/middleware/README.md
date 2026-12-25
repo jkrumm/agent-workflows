@@ -157,7 +157,7 @@ call, spans still queued are lost on `process.exit`, on a natural exit and on SI
   to the same logger at `warn`.
 - **Receiver is env.** The default exporter is OTLP http/protobuf, configured only by the standard env.
   - Local: `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4319` (unauthed loopback).
-  - Leaving the host: the authed tier plus `OTEL_EXPORTER_OTLP_HEADERS` from `secrets-run`.
+  - On the mini (every deployed process): the host agent's loopback receiver, `http://127.0.0.1:4417`, no key; it queues on disk and holds the ClickStack key.
 - **S2's open question, answered.** On Bun 1.4.3, `exporter-trace-otlp-proto` 0.300.0 reads
   `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS` itself.
 

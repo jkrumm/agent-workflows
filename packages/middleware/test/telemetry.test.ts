@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { RunPreArgs, StepUsage } from '@agent-workflows/runtime'
 import { diag, SpanKind, SpanStatusCode } from '@opentelemetry/api'
+import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto'
 import { InMemorySpanExporter } from '@opentelemetry/sdk-trace'
 import { redactForSpan, Telemetry } from '../src/index.ts'
 import { captureLogger } from './support.ts'
@@ -177,6 +178,29 @@ describe('telemetry', () => {
     expect(await t.flush()).toBe(true)
     expect(exported).toEqual(['agw.run t.wf'])
     expect(logger.lines).toEqual([])
+    await t.shutdown()
+  })
+
+  test('a stopped exporter target holds no run: the runs end at once, and the loss is logged, never silent', async () => {
+    const logger = captureLogger()
+    const t = new Telemetry({
+      logger,
+      scheduledDelayMillis: 10,
+      flushTimeoutMs: 1000,
+      exporter: new OTLPTraceExporter({ url: 'http://127.0.0.1:9/v1/traces', timeoutMillis: 500 }),
+    })
+    const mw = t.middleware()
+    const began = performance.now()
+    for (let i = 0; i < 20; i++) {
+      const runId = `r-dead-${i}`
+      await mw.runPre?.(run(runId))
+      const { resume: _, ...info } = run(runId)
+      const at = new Date()
+      await mw.runPost?.({ ...info, status: 'done', output: null, error: null, startedAt: at, finishedAt: at })
+    }
+    expect(performance.now() - began).toBeLessThan(250)
+    await t.flush()
+    expect(logger.lines.some((line) => line.message.includes('span export failed'))).toBe(true)
     await t.shutdown()
   })
 
