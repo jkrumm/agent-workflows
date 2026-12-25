@@ -8,6 +8,8 @@ paths:
   - .env.gateway.tpl
   - scripts/launch.sh
   - scripts/launch-gateway.sh
+issue: 11110
+outcome: done
 facts:
   why: |-
     A service that sends its telemetry straight to the public door loses it at each restart of ClickStack: the exporter tries a 502 again only within its 10 s, a restart takes about 55 s, the outage of 16 December took 10 minutes. The change of vps 73b331afc (row sw-err-vps-otlp-door) helps only senders with a queue. The host agent on the mini is one: it takes OTLP on 127.0.0.1:4417 without a key and keeps a queue on disk (dotfiles docs/host-agent.md). A second reader confirmed it by walking the code. Re-check each line before acting.
