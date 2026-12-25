@@ -1,0 +1,32 @@
+title: "A cut speech call counts as unknown cost in the run record too, and \"00:30 am\" is English"
+kind: bug
+prio: 35
+paths:
+  - packages/audio/src/process/door.ts
+  - packages/audio/src/process/process.test.ts
+  - packages/audio/src/http.ts
+  - packages/audio/src/speech/gemini.ts
+  - packages/audio/src/speech/core.ts
+  - packages/audio/src/speech/core.test.ts
+  - packages/audio/README.md
+facts:
+  why: |-
+    1. 954f2a226 (row sw-ship-agw-cut-call) sets costUsd to null in the output of a call whose client left before the first audio. The run record still says cost 0 with no unpriced call, which means known free: the door reports usage only for recorded calls. The README now says the opposite.
+    2. Not proven: an mp3 or opus call cut while the 200 body is read may still cost 0 in the output as well.
+    3. 4077f9866 (row sw-ship-agw-am-words) keeps "am" as German after 00:xx, so "The backup ran at 00:30 am." is spoken as German.
+  what: |-
+    packages/audio/src/process/door.ts:297-310 and 386-392, scope.ts:222-225 (cutOff), packages/runtime/src/usage.ts:71 and scope.ts:685 (UNKNOWN_SPEND, for reading); packages/audio/src/http.ts:175, speech/gemini.ts:196; speech/core.ts:33-34; README.md:373-376.
+  change: |-
+    1. When the output's cost is unknown and every recorded cost is known, report usage once with zero tokens, cost null and source unknown.
+    2. First a test: response_format mp3, 200 with headers and half a body, the client aborts. Red: count it with cutOff() when a 2xx had arrived, then rethrow. Green: drop this point and say so.
+    3. Take 00 out of the hours that keep "am" German.
+    4. The README says: null, or a lower bound marked by unpriced_calls when a preparing call was priced.
+  acceptance: |-
+    - New test, red before: after a cut call runs.unpriced_calls is 1, and runs.cost is null without a preparing call and that call's cost with one.
+    - "The backup ran at 00:30 am." and "The job starts at 00:15 am every day." are English, red before; "Treffen um 00:15 am alten Bahnhof." stays German, and every existing case passes.
+    - make check-fast passes. No paid call.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+    "Abfahrt 00:15 am neuen Hafen", with no other German word, is read as English again: accepted.
+  not: |-
+    Row sw-agw-podcast-dedupe, which moves code into core.ts later.
