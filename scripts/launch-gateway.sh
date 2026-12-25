@@ -52,8 +52,8 @@ fi
 KEYS=( ${(f)"$(/usr/bin/grep -hoE '^[A-Za-z_][A-Za-z0-9_]*=' "$TPL" | /usr/bin/tr -d =)"} )
 
 # secrets-run resolves whole-value refs only, so the composite values are built after it, inside its child: the usage
-# database URL (role usage, database shared; the password URL-encoded the way launch.sh does) and the OTLP header. The raw
-# USAGE_PG_PASSWORD and OTEL_EXPORTER_OTLP_AUTHORIZATION are dropped before the gateway starts. IU_KEY_ID is a constant:
+# database URL (role usage, database shared; the password URL-encoded the way launch.sh does). The raw USAGE_PG_PASSWORD is
+# dropped before the gateway starts; the span and log endpoint is the host agent's, which takes no key. IU_KEY_ID is a constant:
 # this process only ever holds the personal key. The pool keys the gateway resolves itself (`secrets-run read`, on PATH).
 exec "$SECRETS_RUN" run --env-file="$TPL" -- /bin/sh -c '
   for key in "$@"; do
@@ -61,9 +61,8 @@ exec "$SECRETS_RUN" run --env-file="$TPL" -- /bin/sh -c '
     [ -n "$value" ] || { echo "agent-workflows-gateway: $key resolved to an empty value; refusing to start." >&2; exit 78; }
   done
   USAGE_PG_URL="postgres://usage:$(bun -e "process.stdout.write(encodeURIComponent(process.env.USAGE_PG_PASSWORD))")@127.0.0.1:5432/shared"
-  OTEL_EXPORTER_OTLP_HEADERS="authorization=$OTEL_EXPORTER_OTLP_AUTHORIZATION"
   IU_KEY_ID=personal
-  export USAGE_PG_URL OTEL_EXPORTER_OTLP_HEADERS IU_KEY_ID
-  unset USAGE_PG_PASSWORD OTEL_EXPORTER_OTLP_AUTHORIZATION
+  export USAGE_PG_URL IU_KEY_ID
+  unset USAGE_PG_PASSWORD
   exec bun gateway.js
 ' sh "${KEYS[@]}"

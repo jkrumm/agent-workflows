@@ -2,7 +2,7 @@
 // refs table; `bun` is a shim that runs real bun for `-e` (the URL encoding) and dumps the environment for the final
 // `exec bun gateway.js`. What is asserted: the template's key wins over a planted iu.env (the Athena team key), the label
 // is `personal`, an unresolved or empty ref refuses with 78 naming the ref and never a value, and the composite values are
-// built while the raw password/authorization are dropped.
+// built while the raw password is dropped. The span endpoint is the host agent's loopback receiver, which takes no key.
 import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, expect, test } from 'bun:test'
 import { chmodSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -50,8 +50,6 @@ const REFS: Record<string, string> = {
   'op://common/anthropic/BASE_URL': 'https://iu.example.com',
   'op://mini/agent-workflows/API_SECRET': 'api-secret-VALUE',
   'op://mini/vps-dev/SHARED_USAGE_DB_PASSWORD': 'p@ss/word VALUE',
-  'op://mini/agent-workflows/OTEL_EXPORTER_OTLP_ENDPOINT': 'https://otel.example.com',
-  'op://vps/argo/HYPERDX_API_KEY_PROD': 'otel-key-VALUE',
 }
 
 function run(options: { refs?: Record<string, string>; iuEnv?: string } = {}) {
@@ -123,8 +121,8 @@ describeZsh('launch-gateway.sh', () => {
     expect(r.env.get('USAGE_PG_URL')).toBe(
       `postgres://usage:${encodeURIComponent('p@ss/word VALUE')}@127.0.0.1:5432/shared`,
     )
-    expect(r.env.get('OTEL_EXPORTER_OTLP_HEADERS')).toBe('authorization=otel-key-VALUE')
-    expect(r.env.get('OTEL_EXPORTER_OTLP_ENDPOINT')).toBe('https://otel.example.com')
+    expect(r.env.get('OTEL_EXPORTER_OTLP_ENDPOINT')).toBe('http://127.0.0.1:4417')
+    expect(r.env.has('OTEL_EXPORTER_OTLP_HEADERS')).toBe(false)
     // The raw pieces are dropped; the journal's password was never in this template.
     expect(r.env.has('USAGE_PG_PASSWORD')).toBe(false)
     expect(r.env.has('OTEL_EXPORTER_OTLP_AUTHORIZATION')).toBe(false)

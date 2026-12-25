@@ -63,10 +63,10 @@ KEYS=( ${(f)"$(/usr/bin/grep -hoE '^[A-Za-z_][A-Za-z0-9_]*=' "$TPL" | /usr/bin/t
 # password is percent-encoded (the usage database URL the same way: role usage, database
 # shared). USAGE_PG_PASSWORD is a required deploy secret like every other ref in .env.tpl: unresolved or empty, this script
 # exits 78 and the process never starts, so the usage outbox is never "off" on a deployed host (seed the ref before the
-# deploy that needs it). The raw AGW_PG_PASSWORD, USAGE_PG_PASSWORD and OTEL_EXPORTER_OTLP_AUTHORIZATION are dropped before the host
-# starts. The built OTEL_EXPORTER_OTLP_HEADERS (`authorization=<ClickStack ingest key>`)
-# stays: it is what the exporter reads. The OpenCode server's env allow-list forwards no OTEL_EXPORTER_OTLP_* variable
-# (packages/opencode-host/README.md, "Accepted risk"), so the ingest key is not in its env or its tool shells. The host holds no provider key: every model call
+# deploy that needs it). The raw AGW_PG_PASSWORD and USAGE_PG_PASSWORD are dropped before the host starts. The span and log
+# exporter's endpoint is the host agent's loopback receiver, which takes no key (dotfiles docs/host-agent.md): no ClickStack
+# key reaches this process. The OpenCode server's env allow-list forwards no OTEL_EXPORTER_OTLP_* variable
+# (packages/opencode-host/README.md, "Accepted risk"). The host holds no provider key: every model call
 # goes through the gateway (AGW_GATEWAY_URL).
 exec "$SECRETS_RUN" run --env-file="$TPL" -- /bin/sh -c '
   # >>> gateway-tool-token
@@ -109,9 +109,8 @@ exec "$SECRETS_RUN" run --env-file="$TPL" -- /bin/sh -c '
   done
   AGW_PG_URL="postgres://agent_workflows:$(bun -e "process.stdout.write(encodeURIComponent(process.env.AGW_PG_PASSWORD))")@127.0.0.1:5432/agent_workflows"
   USAGE_PG_URL="postgres://usage:$(bun -e "process.stdout.write(encodeURIComponent(process.env.USAGE_PG_PASSWORD))")@127.0.0.1:5432/shared"
-  OTEL_EXPORTER_OTLP_HEADERS="authorization=$OTEL_EXPORTER_OTLP_AUTHORIZATION"
-  export AGW_PG_URL USAGE_PG_URL OTEL_EXPORTER_OTLP_HEADERS
-  unset AGW_PG_PASSWORD USAGE_PG_PASSWORD OTEL_EXPORTER_OTLP_AUTHORIZATION
+  export AGW_PG_URL USAGE_PG_URL
+  unset AGW_PG_PASSWORD USAGE_PG_PASSWORD
   # The podcast notice (ntfy) base URL is deployment config that is not written into this repo: when NTFY_URL is unset it
   # is read from the `base-url:` line of the ntfy server config. Non-fatal and not in .env.tpl: a missing file leaves it
   # unset, which turns the notice off. The value is never printed.
