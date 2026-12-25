@@ -1,7 +1,7 @@
 import type { Rate, RouteEntry } from '../schema.ts'
 
 // The Claude models the inference gateway serves and prices (docs/gateway.md §Model aliases). Model ids live only under
-// this directory (guard.test.ts). The registry treats every file here as a route group, so this file is one with no
+// this directory (guard.test.ts). Every file here is a route group (`rates.ts` lists them), so this file is one with no
 // routes: `routes` below is empty, and the models, aliases and rates are named exports that `src/index.ts` wraps
 // (`resolveModelAlias`, `claudeRate`, `CLAUDE_MODELS`).
 //
