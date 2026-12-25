@@ -5,6 +5,9 @@ prio: 30
 paths:
   - skills/review/SKILL.md
   - agents/reviewer.md
+issue: 10864
+outcome: done
+closed: 2026-12-25T02:52:51.407Z
 facts:
   why: |-
     Three costs of one text, a week over all leads. A clean review with one nit starts another round: 642 rounds, up to 145 M weighted tokens and 42 hours. The reviewer is started in a request of its own after prepare: 728 such requests in the 1-in-5 sample, 14 M there, about 70 M in all. The reviewer's JSON is typed out again to submit it: about 2,400 requests, 22 M, 3.3 hours. The skill is also loaded about 2,300 times a week at 8,908 characters.
