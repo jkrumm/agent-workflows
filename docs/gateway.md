@@ -40,7 +40,7 @@ not cut streams.
 |-|-|
 | `/anthropic/v1/messages` (+ `count_tokens`) | a credit org, else IU `/anthropic` (same protocol, same models) |
 | `GET /anthropic/v1/models`, `GET /anthropic/v1/models/<id>` (one segment of model-id characters, else 404) | IU `/anthropic`, with the `personal` key: door auth, no pick, no row, the way modelpick reads the catalog |
-| `/openai/v1/*`, `/gemini/v1beta/*`, `/decisions/v1/*`, `/replicate/v1/*` | IU, with the `personal` key |
+| `/openai/v1/*`, `/gemini/v1beta/*`, `/decisions/v1/*`, `/replicate/v1/*` | IU, with the `personal` key; a path with an encoded slash or backslash is a 404 |
 
 **Passthrough is byte-exact.** Request bytes and end-to-end headers (`anthropic-beta`, `anthropic-version`) go upstream
 unchanged; the auth header is swapped, `content-length` recomputed, hop-by-hop headers (`connection`, `keep-alive`,

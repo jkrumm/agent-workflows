@@ -16,7 +16,7 @@ from the subscriptions' API credit before IU, and records every request. Design 
 | `POST /anthropic/v1/messages` | a credit pool, else IU `/anthropic` | `x-api-key: <pool key>`, else `authorization: Bearer <IU key>` |
 | `POST /anthropic/v1/messages/count_tokens` | the same pick; no ledger row, no binding | same |
 | `GET /anthropic/v1/models`, `GET /anthropic/v1/models/<id>` (one segment of `[A-Za-z0-9._:-]`) | IU `/anthropic`, no pick; no ledger row, no `gateway_picks` row; a 200 answer is [cached](../../docs/gateway.md#the-model-list-cache) | `authorization: Bearer <IU key>` |
-| `/openai/v1/*`, `/gemini/v1beta/*`, `/replicate/v1/*` | IU root + the same path | `authorization: Bearer <IU key>` |
+| `/openai/v1/*`, `/gemini/v1beta/*`, `/replicate/v1/*` | IU root + the same path; with an encoded slash or backslash (here or on `/decisions/v1/*`) a 404 | `authorization: Bearer <IU key>` |
 | `GET` on one of these paths or `/decisions/v1/*` ending in `/models` or `/models/<one segment>` | IU, the same path; a catalog read: no ledger row, no `gateway_picks` row | `authorization: Bearer <IU key>` |
 | `/decisions/v1/*` | IU origin + the same path | `authorization: Bearer <IU key>` |
 | `GET /health` | the gateway, no auth | none |
