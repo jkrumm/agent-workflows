@@ -63,7 +63,8 @@ describe('researchClient', () => {
     expect(headers.authorization).toBe(`Bearer ${OPTIONS.secret}`)
     expect(headers['x-agw-purpose']).toBe('eval')
     expect(headers.prefer).toBe('wait=0')
-    expect((host.calls[1]?.init.headers as Record<string, string>).prefer).toBe('wait=240')
+    const waitHeaders = host.calls[1]?.init.headers as Record<string, string> | undefined
+    expect(waitHeaders?.prefer).toBe('wait=240')
     expect(progress).toBe(2)
   })
 
