@@ -4461,3 +4461,118 @@ test('a refusal of the source is told from a failed read', () => {
   expect(sourceRefused('web.fetch: direct: timed out', undefined)).toBe(false)
   expect(sourceRefused('anthropic request failed (404): no such model', { status: 404 })).toBe(false)
 })
+
+describe('web.fetch: the FixTweet leg of an x.com status', () => {
+  const STATUS = 'https://x.com/example_author/status/1900000000000000001'
+  const API_THREAD = 'https://api.fxtwitter.com/2/thread/1900000000000000001'
+  const API_CONVERSATION = 'https://api.fxtwitter.com/2/conversation/1900000000000000001'
+  const WALL = '<title>Just a moment...</title> challenge-platform'
+  const READ = 'Plain words about the status and its thread. '.repeat(40)
+  const PAGE = `<html><body><article>${READ}</article></body></html>`
+  /** The recorded-shape answer of the thread endpoint for the status above (test-fixtures/fxtwitter-thread.json). */
+  const thread = async () =>
+    (await Bun.file(new URL('./test-fixtures/fxtwitter-thread.json', import.meta.url)).json()) as {
+      thread: { text: string }[]
+    }
+  /** A browser that reads the page as plain text: no challenge, no sign-in page. */
+  const readPage = (counter: { n: number }) => async (url: string) => {
+    counter.n++
+    return { finalUrl: url, title: 'Status', text: READ, challenge: false }
+  }
+  const legsOf = (out: unknown) =>
+    (out as { legs: { leg: string; outcome: string }[] }).legs.map((l) => [l.leg, l.outcome])
+
+  test('a status is read through the API before any page read: the whole thread, in order, no browser', async () => {
+    const body = await thread()
+    const n = net({ [API_THREAD]: json(body) })
+    const browsed = { n: 0 }
+    const { call, usage } = run({ ...n.deps, browser: readPage(browsed) })
+    const out = (await call('web.fetch', { url: STATUS })) as {
+      via: string
+      text: string
+      finalUrl: string
+      cached: boolean
+    }
+    expect(out).toMatchObject({ via: 'fxtwitter-api', cached: false, finalUrl: STATUS })
+    for (const post of body.thread) expect(out.text).toContain(post.text)
+    expect(out.text.indexOf(body.thread[1]!.text)).toBeLessThan(out.text.indexOf(body.thread[2]!.text))
+    expect(legsOf(out)).toEqual([['fxtwitter-api', 'ok']])
+    expect(browsed.n).toBe(0)
+    expect(n.calls.map((c) => c.url)).toEqual([API_THREAD])
+    expect(usage.map((u) => u.model)).toEqual(['fxtwitter-api'])
+    expect(usage.every((u) => u.cost === 0)).toBe(true)
+  })
+
+  test('a 400 from the API falls through to the page, which answers', async () => {
+    const n = net({
+      [API_THREAD]: status(400, '{"code":400}'),
+      [API_CONVERSATION]: status(400, '{"code":400}'),
+      [STATUS]: html(PAGE),
+    })
+    const { call } = run(n.deps)
+    const out = (await call('web.fetch', { url: STATUS })) as { via: string; legs: unknown }
+    expect(out.via).toBe('direct')
+    expect(legsOf(out)).toEqual([
+      ['fxtwitter-api', 'failed'],
+      ['direct', 'ok'],
+    ])
+  })
+
+  test('a malformed API body falls through to the page as well', async () => {
+    const n = net({
+      [API_THREAD]: json({ nope: true }),
+      [API_CONVERSATION]: json({ nope: true }),
+      [STATUS]: html(PAGE),
+    })
+    const { call } = run(n.deps)
+    expect(await call('web.fetch', { url: STATUS })).toMatchObject({ via: 'direct' })
+  })
+
+  test('a render goes to the browser, not to the API answer cached for the same status', async () => {
+    const n = net({ [API_THREAD]: json(await thread()) })
+    const browsed = { n: 0 }
+    const { call } = run({ ...n.deps, browser: readPage(browsed) })
+    expect(await call('web.fetch', { url: STATUS })).toMatchObject({ via: 'fxtwitter-api' })
+    const rendered = (await call('web.fetch', { url: STATUS, render: true })) as { via: string; cached: boolean }
+    expect(rendered).toMatchObject({ via: 'browser', cached: false })
+    expect(browsed.n).toBe(1)
+    expect(n.to(API_THREAD)).toHaveLength(1)
+  })
+
+  test('a remembered wall for the host does not block the API leg', async () => {
+    const n = net({
+      [API_THREAD]: [status(400, '{"code":400}'), json(await thread())],
+      [API_CONVERSATION]: status(400, '{"code":400}'),
+      [STATUS]: status(403, WALL),
+    })
+    const challenged = async (url: string) => ({
+      finalUrl: url,
+      title: 'Just a moment...',
+      text: 'Checking',
+      challenge: true,
+    })
+    const { call } = run({ ...n.deps, browser: challenged })
+    // The first call meets the wall (the API leg misses, the page is a challenge nobody passes): the host is remembered.
+    await failure(call('web.fetch', { url: STATUS }))
+    expect(await call('web.fetch', { url: STATUS })).toMatchObject({ via: 'fxtwitter-api' })
+  })
+
+  test('a remembered wall still stops the page once the API leg misses too', async () => {
+    const n = net({
+      [API_THREAD]: status(400, '{"code":400}'),
+      [API_CONVERSATION]: status(400, '{"code":400}'),
+      [STATUS]: status(403, WALL),
+    })
+    const browsed = { n: 0 }
+    const challenged = async (url: string) => {
+      browsed.n++
+      return { finalUrl: url, title: 'Just a moment...', text: 'Checking', challenge: true }
+    }
+    const { call } = run({ ...n.deps, browser: challenged })
+    await failure(call('web.fetch', { url: STATUS }))
+    const error = await failure(call('web.fetch', { url: STATUS }))
+    expect(error.message).toContain('known wall')
+    expect(n.to(API_THREAD)).toHaveLength(2)
+    expect(browsed.n).toBe(1)
+  })
+})
