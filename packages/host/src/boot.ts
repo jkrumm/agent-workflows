@@ -221,6 +221,8 @@ export interface LazyOpenCodeOptions {
   closeWaitMs?: number
   /** The agents the host serves (`agents/<name>/`). Default: none. */
   agents?: AgentDefinitions
+  /** Where the server and the host log their warnings. Default: the console. */
+  logger?: Logger
 }
 
 /**
@@ -233,8 +235,8 @@ export function lazyOpenCodeHost(
   traceparent: OpenCodeTraceparent,
   options: LazyOpenCodeOptions = {},
 ): LazyAgentHost {
-  const { stateDir, closeWaitMs = 5000, agents = [] } = options
-  const createServer = options.createServer ?? (() => new OpenCodeServer({ env, stateDir }))
+  const { stateDir, closeWaitMs = 5000, agents = [], logger } = options
+  const createServer = options.createServer ?? (() => new OpenCodeServer({ env, stateDir, logger }))
   let built: Promise<{ server: LazyServer; host: OpenCodeHost }> | undefined
   let closed = false
   const get = () => {
@@ -247,7 +249,7 @@ export function lazyOpenCodeHost(
         await server.close()
         throw new Error('opencode host is closed')
       }
-      return { server, host: new OpenCodeHost({ server, agents, traceparent, stateDir }) }
+      return { server, host: new OpenCodeHost({ server, agents, traceparent, stateDir, logger }) }
     })().catch((error: unknown) => {
       built = undefined
       throw error
@@ -479,7 +481,7 @@ export async function bootProcess(
     closers.push(() => platform.close())
     const stepTraceparent = (runId: string, stepId: string) =>
       platform.telemetry.traceparent(runId, stepId) ?? undefined
-    owned = options.agentHost ? undefined : lazyOpenCodeHost(env, stepTraceparent, { agents, stateDir })
+    owned = options.agentHost ? undefined : lazyOpenCodeHost(env, stepTraceparent, { agents, stateDir, logger })
     const agentHost = options.agentHost ?? owned
     const lazy = owned
     if (lazy) closers.push(() => lazy.close())

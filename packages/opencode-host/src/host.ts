@@ -750,7 +750,7 @@ export class OpenCodeHost implements AgentHost {
       // An OpenCode bump may reword its summary failures: say so once per failed turn, with the text, instead of
       // failing the step with no trace of why the fallback did not run.
       if (/compaction/i.test(state.error)) {
-        this.logger.warn('unrecognised compaction failure', { sessionId: h.sessionId, text: state.error.slice(0, 500) })
+        this.logger.warn('unrecognised compaction failure', { sessionId: h.sessionId, length: state.error.length })
       }
       return null
     }
