@@ -23,7 +23,7 @@ export interface ReconcileStatus {
   reconcileError: string | null
 }
 
-type FailureKind = 'admin-key-missing' | 'timeout' | 'network' | 'malformed' | `http-${number}`
+type FailureKind = 'admin-key-missing' | 'timeout' | 'network' | 'malformed' | 'internal' | `http-${number}`
 
 class ReportFailure extends Error {
   constructor(readonly kind: FailureKind) {
@@ -210,13 +210,17 @@ export class Reconciler {
   }
 
   private failed(pool: string, error: unknown): void {
-    const kind: FailureKind = error instanceof ReportFailure ? error.kind : 'malformed'
+    const kind: FailureKind = error instanceof ReportFailure ? error.kind : 'internal'
     const previous = this.status(pool)
     this.state.set(pool, { reconciledAt: previous.reconciledAt, reconcileError: kind })
     const logged = this.logged.get(pool) ?? new Set<FailureKind>()
     this.logged.set(pool, logged)
     if (logged.has(kind)) return
     logged.add(kind)
-    this.logger.warn(`reconcile ${pool}: keeping the ledger meter`, { pool, kind })
+    this.logger.warn(`reconcile ${pool}: keeping the ledger meter`, {
+      pool,
+      kind,
+      ...(kind === 'internal' ? { error: errorMessage(error) } : {}),
+    })
   }
 }

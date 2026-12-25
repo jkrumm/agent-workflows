@@ -2058,6 +2058,19 @@ describe('the model catalog', () => {
     expect(iu.seen).toHaveLength(1)
   })
 
+  test('an encoded slash or backslash has no IU route either', async () => {
+    const gw = start()
+    for (const path of [
+      '/openai/v1/a%2Fb',
+      '/gemini/v1beta/models/a%2f..%2fb:generateContent',
+      '/replicate/v1/predictions/a%5Cb',
+      '/decisions/v1/a%5cb',
+    ]) {
+      expect((await gw.call(path, { method: 'POST', body: '{}' })).status).toBe(404)
+    }
+    expect(iu.seen).toHaveLength(0)
+  })
+
   test('a neighbouring path is not the catalog, and a path cannot climb out of it', async () => {
     const gw = start()
     expect((await gw.call('/anthropic/v1/modelsx')).status).toBe(404)
