@@ -7,6 +7,8 @@ paths:
   - packages/gateway/src/proxy.ts
   - packages/gateway/test/ledger.test.ts
   - packages/gateway/test/proxy.test.ts
+issue: 10632
+outcome: done
 facts:
   why: |-
     Every /health scans two ledger tables on the event loop that also relays all model streams, and the tables grow with 62 days of calls. A fault inside the reconcile shows as "malformed", without its message.
