@@ -1,9 +1,12 @@
 import { tempDir } from '@agent-workflows/testing/tmp'
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -11,7 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
-import { join, sep } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { Pool } from 'pg'
 import { freshSchema, PG_URL, testRuntime } from '@agent-workflows/testing/pg'
 import { createHash } from 'node:crypto'
@@ -580,7 +583,7 @@ describe('the job sweep and a broken REVIEW.md', () => {
   })
 
   for (const end of ['submit', 'cancel'] as const) {
-    test(`${end} answers while the delete of the checkout hangs; the tree is already in the trash`, async () => {
+    test(`${end} of a tree that cannot be parked answers while its delete hangs; the tree is already in the trash`, async () => {
       const removed: string[] = []
       const s = withReviewer(
         sweeping(
@@ -591,6 +594,7 @@ describe('the job sweep and a broken REVIEW.md', () => {
         ),
       )
       const job = await ready(s.prepare({ cwd: changed() }))
+      rmSync(join(job.worktree, '.git/objects/info/alternates'))
       if (end === 'submit') await s.submit({ jobId: job.jobId, attempt: 1, reply: fakeReviewer(job.jobDir) })
       else await s.cancel({ jobId: job.jobId })
       expect(existsSync(job.worktree)).toBe(false)
@@ -629,6 +633,156 @@ describe('the job sweep and a broken REVIEW.md', () => {
     const again = await ready(s.prepare({ cwd: root }))
     expect(again.jobId).not.toBe(first.jobId)
     expect(again.reused).toBeUndefined()
+  })
+})
+
+describe('the parked checkouts', () => {
+  const pooled = (now?: () => Date) => {
+    const own = realpathSync(tempDir('agw-rv4-pool-'))
+    repos.push(own)
+    const s = withReviewer(
+      createReviewService({ pool, schema: db.schema, stateDir: own, git: gitRunner, ...(now ? { now } : {}) }),
+    )
+    const parked = () => {
+      const dir = join(own, 'review-parked')
+      if (!existsSync(dir)) return []
+      return readdirSync(dir).flatMap((store) => readdirSync(join(dir, store)).map((name) => join(dir, store, name)))
+    }
+    return { s, own, parked }
+  }
+  /** Every path outside .git with its content or link target. */
+  const treeOf = (root: string) =>
+    Object.fromEntries(
+      readdirSync(root, { recursive: true, withFileTypes: true })
+        .map((e) => join(e.parentPath, e.name))
+        .filter((path) => relative(root, path).split(sep)[0] !== '.git')
+        .toSorted()
+        .map((path) => {
+          const s = lstatSync(path)
+          const what = s.isSymbolicLink() ? `-> ${readlinkSync(path)}` : s.isFile() ? readFileSync(path, 'utf8') : 'dir'
+          return [relative(root, path), what]
+        }),
+    )
+  const project = () => {
+    const root = repo({ '.gitignore': 'out/\n', 'src/a.ts': lines(2), 'src/b.ts': lines(2), 'src/c.ts': lines(2) })
+    symlinkSync('/etc', join(root, 'escapes'))
+    symlinkSync('src/a.ts', join(root, 'stays'))
+    commit(root, { 'src/a.ts': lines(3) })
+    return root
+  }
+  const next = (root: string, n: number) => commit(root, { 'src/a.ts': lines(n) })
+  const inode = (path: string) => lstatSync(path).ino
+
+  test('a second review takes the tree of the first, whatever was left in it, and it equals a fresh clone at its head', async () => {
+    const root = project()
+    const { s, parked } = pooled()
+    const first = await ready(s.prepare({ cwd: root, scope: 'head' }))
+    const tree = inode(first.worktree)
+    await s.submit({ jobId: first.jobId, attempt: 1, reply: fakeReviewer(first.jobDir) })
+    expect(existsSync(first.worktree)).toBe(false)
+    const [left] = parked()
+    if (!left) throw new Error('nothing parked')
+    writeFileSync(join(left, 'src/b.ts'), 'changed\n')
+    rmSync(join(left, 'src/c.ts'))
+    writeFileSync(join(left, 'src/untracked.ts'), 'left\n')
+    write(left, 'out/ignored.ts', 'left\n')
+    symlinkSync('/usr', join(left, 'src/link'))
+    git(left, 'config', 'core.excludesFile', '/nowhere')
+    writeFileSync(join(left, '.git/info/exclude'), 'src/untracked.ts\n')
+
+    const head = next(root, 5)
+    const second = await ready(s.prepare({ cwd: root, scope: 'head' }))
+    expect(inode(second.worktree)).toBe(tree)
+    expect(second.worktree).not.toBe(first.worktree)
+    expect(parked()).toEqual([])
+    expect(git(second.worktree, 'rev-parse', 'HEAD')).toBe(head)
+    const cold = await ready(pooled().s.prepare({ cwd: root, scope: 'head' }))
+    expect(treeOf(second.worktree)).toEqual(treeOf(cold.worktree))
+    expect(treeOf(second.worktree)).toMatchObject({ stays: '-> src/a.ts', 'src/a.ts': lines(5) })
+    expect(existsSync(join(second.worktree, 'escapes'))).toBe(false)
+    const config = (dir: string) => readFileSync(join(dir, '.git/config'), 'utf8')
+    expect(config(second.worktree)).toBe(config(cold.worktree))
+  })
+
+  test('two prepares at once never share a tree; a cancelled one is parked too', async () => {
+    const root = project()
+    const { s, parked } = pooled()
+    const first = await ready(s.prepare({ cwd: root, scope: 'head' }))
+    await s.cancel({ jobId: first.jobId })
+    expect(existsSync(first.worktree)).toBe(false)
+    expect(parked()).toHaveLength(1)
+    const both = await Promise.all(['x', 'y'].map((thread) => ready(s.prepare({ cwd: root, scope: 'head', thread }))))
+    const [x, y] = both.map((job) => job.worktree) as [string, string]
+    expect(x).not.toBe(y)
+    expect(inode(x)).not.toBe(inode(y))
+    expect(treeOf(x)).toEqual(treeOf(y))
+    expect(parked()).toEqual([])
+  })
+
+  test('a parked tree whose switch fails, or whose .gitattributes differ, leads to a clone', async () => {
+    const root = project()
+    const { s, parked } = pooled()
+    const again = async (spoil: (left: string) => void) => {
+      const job = await ready(s.prepare({ cwd: root, scope: 'head', thread: crypto.randomUUID() }))
+      await s.cancel({ jobId: job.jobId })
+      const [left] = parked()
+      if (!left) throw new Error('nothing parked')
+      spoil(left)
+      // Not the inode: Linux hands a freed one to the clone.
+      const warned = spyOn(console, 'warn')
+      const after = await ready(s.prepare({ cwd: root, scope: 'head', thread: crypto.randomUUID() }))
+      const cloned = warned.mock.calls.filter(([line]) => String(line).includes('was not reused, cloning'))
+      warned.mockRestore()
+      expect(cloned).toHaveLength(1)
+      expect(git(after.worktree, 'rev-parse', 'HEAD')).toBe(git(root, 'rev-parse', 'HEAD'))
+      expect(readFileSync(join(after.worktree, 'src/b.ts'), 'utf8').replaceAll('\r\n', '\n')).toBe(lines(2))
+      expect(parked()).toEqual([])
+      expect(existsSync(join(after.jobDir, 'fresh'))).toBe(false)
+      return after
+    }
+    await again((left) => writeFileSync(join(left, '.git/index'), 'no index'))
+    await again((left) => rmSync(join(left, '.git'), { recursive: true }))
+    const eol = await again(() => void commit(root, { '.gitattributes': '*.ts eol=crlf\n' }))
+    expect(readFileSync(join(eol.worktree, 'src/c.ts'), 'utf8')).toContain('\r\n')
+  })
+
+  test('at most three trees stay parked per repository, the newest; the sweep takes one parked over 24 h ago', async () => {
+    const root = project()
+    let now = Date.now()
+    const { s, parked } = pooled(() => new Date(now))
+    const jobs = await Promise.all(
+      ['a', 'b', 'c', 'd'].map((thread) => ready(s.prepare({ cwd: root, scope: 'head', thread }))),
+    )
+    const trees = jobs.map((job) => inode(job.worktree))
+    for (const job of jobs) {
+      now += 1000
+      await s.cancel({ jobId: job.jobId })
+    }
+    expect(parked().map(inode).toSorted()).toEqual(trees.slice(1).toSorted())
+    now += 25 * 3_600_000
+    const other = repo({ 'src/a.ts': lines(2) })
+    write(other, 'src/a.ts', lines(3))
+    await ready(s.prepare({ cwd: other }))
+    for (let i = 0; i < 200 && parked().length > 0; i++) await Bun.sleep(10)
+    expect(parked()).toEqual([])
+  })
+
+  test('the clone of a branch review is never parked', async () => {
+    const root = project()
+    const origin = realpathSync(tempDir('agw-rv4-origin-'))
+    repos.push(origin)
+    git(origin, 'init', '-q', '--bare', '-b', 'master')
+    git(root, 'remote', 'add', 'origin', origin)
+    git(root, 'push', '-q', 'origin', 'master')
+    git(root, 'switch', '-q', '-c', 'topic')
+    next(root, 6)
+    git(root, 'push', '-q', 'origin', 'topic')
+    const { s, parked } = pooled()
+    const job = await ready(s.prepare({ cwd: root, branch: 'topic' }))
+    expect(job.worktree).toContain(`${sep}review-clones${sep}`)
+    await s.cancel({ jobId: job.jobId })
+    expect(existsSync(job.worktree)).toBe(false)
+    expect(parked()).toEqual([])
   })
 })
 
