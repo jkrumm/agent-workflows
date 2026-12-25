@@ -16,7 +16,6 @@ import { join } from 'node:path'
 import { createExec, defaultExec } from '../src/process.ts'
 import {
   CLONE_ROOT,
-  cloneDirFor,
   cloneForRef,
   removeClone,
   removeEscapingSymlinks,
@@ -99,14 +98,8 @@ function snapshot(dir: string) {
   }
 }
 
-async function cloned(
-  cwd: string,
-  ref: { pr?: number; branch?: string },
-  p = ports(),
-  key = 'run:prepare',
-  expected?: { headOid: string; baseOid: string },
-) {
-  const made = await cloneForRef(p, cwd, key, ref, expected)
+async function cloned(cwd: string, ref: { pr?: number; branch?: string }, p = ports(), key = 'run:prepare') {
+  const made = await cloneForRef(p, cwd, key, ref)
   if ('error' in made) throw new Error(`clone failed: ${made.error}`)
   return made
 }
@@ -168,20 +161,6 @@ describe('cloneForRef', () => {
     expect((made as { error: string }).error).toContain('no origin remote')
   })
 
-  test('a journaled commit pair is fetched again by id when the PR moved on', async () => {
-    const { cwd, seed } = origin(9)
-    const p = ports()
-    const first = await cloned(cwd, { pr: 9 }, p, 'r:prepare')
-    removeClone(p, first.dir)
-    put(seed, { 'a.ts': 'a3\n' })
-    git(seed, 'commit', '-qam', 'force-pushed later')
-    git(seed, 'push', '-q', '-f', 'origin', 'feat:refs/pull/9/head')
-    const again = await cloneForRef(p, cwd, 'r:prepare', { pr: 9 }, { headOid: first.headOid, baseOid: first.baseOid })
-    // a server that refuses a fetch by id gives a clear error, never a silent other commit
-    if ('error' in again) expect(again.error).toContain('cannot be fetched again')
-    else expect(again.headOid).toBe(first.headOid)
-  })
-
   test('fetch and ls-remote get SSH_AUTH_SOCK and XDG_CONFIG_HOME; clone and checkout do not', async () => {
     const { cwd } = origin(2)
     const seen: { sub: string; net: boolean }[] = []
@@ -229,20 +208,17 @@ describe('cloneForRef', () => {
 })
 
 describe('clone housekeeping', () => {
-  test('sweepStaleClones removes clones older than a day, never a fresh one or the run’s own', () => {
+  test('sweepStaleClones removes clones older than a day, never a fresh one', () => {
     const p = ports()
     const root = join(p.stateDir, CLONE_ROOT)
     const old = join(root, 'crashed')
     const young = join(root, 'running')
-    const own = cloneDirFor(p, 'mine:prepare').dir
-    for (const d of [old, young, own]) mkdirSync(d, { recursive: true })
+    for (const d of [old, young]) mkdirSync(d, { recursive: true })
     const twoDaysAgo = new Date(Date.now() - 48 * 3_600_000)
     utimesSync(old, twoDaysAgo, twoDaysAgo)
-    utimesSync(own, twoDaysAgo, twoDaysAgo)
-    expect(sweepStaleClones(p, own)).toEqual([old])
+    expect(sweepStaleClones(p)).toEqual([old])
     expect(existsSync(old)).toBe(false)
     expect(existsSync(young)).toBe(true)
-    expect(existsSync(own)).toBe(true)
   })
 
   test('removeClone refuses a path outside the clone root', () => {

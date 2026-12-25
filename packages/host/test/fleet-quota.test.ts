@@ -117,11 +117,11 @@ describe('claudeAccountCli (a real script)', () => {
   })
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-  function script(body: string): AccountCli {
+  function script(body: string, parentEnv: Record<string, string> = {}): AccountCli {
     const bin = join(dir, 'claude-account')
     writeFileSync(bin, `#!/bin/sh\n${body}\n`)
     chmodSync(bin, 0o755)
-    return claudeAccountCli({ bin, env: { PATH: process.env.PATH, HOME: dir } })
+    return claudeAccountCli({ bin, env: { ...parentEnv, PATH: process.env.PATH, HOME: dir } })
   }
 
   test(
@@ -150,7 +150,8 @@ describe('claudeAccountCli (a real script)', () => {
   test(
     'the child sees only PATH, HOME, TMPDIR and LANG',
     async () => {
-      const out = await script('env | sort | cut -d= -f1')(['x']).then((r) => r?.stdout.split('\n'))
+      const run = script('env | sort | cut -d= -f1', { AGW_API_SECRET: 'host-secret' })
+      const out = await run(['x']).then((r) => r?.stdout.split('\n'))
       expect(out).toContain('PATH')
       expect(out).not.toContain('AGW_API_SECRET')
     },

@@ -241,7 +241,7 @@ describe('speech-roundtrip workflow', () => {
         end.status === 'done'
           ? await runtime.scoreRun(runId, { source: 'regression', reference: { maxWer: 0.1 } })
           : null
-      return { end, score, requests: iu.requests }
+      return { runId, end, score, requests: iu.requests }
     } finally {
       await runtime.close()
     }
@@ -344,10 +344,8 @@ describe('speech-roundtrip workflow', () => {
   })
 
   test('the audio is kept in the run directory of the artifact store', async () => {
-    const { end } = await run({ text: SENTENCE, language: 'en' })
+    const { runId, end } = await run({ text: SENTENCE, language: 'en' })
     expect(end.status).toBe('done')
-    const kept = [...new Bun.Glob('speech-roundtrip/*/speech.mp3').scanSync({ cwd: root })]
-    expect(kept.length).toBeGreaterThan(0)
-    expect(existsSync(join(root, kept[0] ?? ''))).toBe(true)
+    expect(existsSync(join(root, 'speech-roundtrip', runId, 'speech.mp3'))).toBe(true)
   })
 })
