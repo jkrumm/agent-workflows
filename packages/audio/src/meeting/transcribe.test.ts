@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { type FakeGateway, startFakeGateway } from '@agent-workflows/testing/gateway'
-import { fakeMedia, testDeps } from '../../test/support.ts'
+import { caught, fakeMedia, testDeps } from '../../test/support.ts'
 import type { MediaPort } from '../media/audio.ts'
 import { audioRoutes } from '../routes.ts'
 import { createAudioScope } from '../scope.ts'
@@ -132,6 +132,24 @@ describe('transcribeTrack', () => {
       label: 'Owner',
     })
     expect(new Set(done.segments.map((x) => x.speaker))).toEqual(new Set(['Owner']))
+  })
+
+  test('a cancel during a request ends as cancelled: no usage event for a failed call, no further request', async () => {
+    const abort = new AbortController()
+    gw = startFakeGateway({
+      transcriptions: () => {
+        abort.abort(new Error('cancelled'))
+        return reply([s('late', 0, 1)])
+      },
+    })
+    const deps = testDeps(gw, { media: short() })
+    const scope = createAudioScope(deps, { requestId: 'req', caller: 'meeting', signal: abort.signal })
+    const error = await caught(
+      transcribeTrack(scope, { file: TRACK, name: 'mic', diarize: false, references: [], label: 'Me' }),
+    )
+    expect(error.name).toBe('AbortError')
+    expect(gw.requests).toHaveLength(1)
+    expect(deps.usage.events).toEqual([])
   })
 
   test('one retry on a 5xx, then success: two attempts, two priced calls', async () => {

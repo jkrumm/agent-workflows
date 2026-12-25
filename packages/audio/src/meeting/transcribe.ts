@@ -6,7 +6,7 @@ import {
   transcribeParts,
   type UpstreamReply,
 } from '../transcriptions/dispatch.ts'
-import { prepareSttInput, snapBoundaries } from '../transcriptions/input.ts'
+import { prepareSttInput, signalOf, snapBoundaries } from '../transcriptions/input.ts'
 import { UNKNOWN_LABEL_RE } from '../voices/library.ts'
 
 // One meeting track through Voxtral: compressed once, cut at silence into requests of at most 55 minutes (Voxtral v3
@@ -86,8 +86,6 @@ interface VoxtralSegment {
 type Attempt = { ok: true; segments: VoxtralSegment[] } | { ok: false; retryable: boolean; salvage?: VoxtralSegment[] }
 
 const round2 = (n: number): number => Math.round(n * 100) / 100
-
-const signalOf = (scope: AudioScope): { signal?: AbortSignal } => (scope.signal ? { signal: scope.signal } : {})
 
 /** Network errors, 429, 404 (IU's "no suitable backend") and 5xx are worth one more try; the rest are final. */
 const worthRetry = (status: number): boolean => status === 429 || status === 404 || status >= 500

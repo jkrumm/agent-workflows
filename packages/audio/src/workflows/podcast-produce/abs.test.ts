@@ -395,6 +395,45 @@ describe('publishToAudiobookshelf: failures', () => {
   })
 })
 
+describe('publishToAudiobookshelf: cancel', () => {
+  test('an abort during a request ends as the abort reason, and no further request is made', async () => {
+    const fake = fakeAbs()
+    const abort = new AbortController()
+    const reason = new Error('cancelled')
+    const sent: AbortSignal[] = []
+    const { deps } = depsFor(fake, {
+      signal: abort.signal,
+      fetch: (async (url: string, init?: RequestInit) => {
+        if (!url.endsWith('/api/upload')) return fake.impl(url, init)
+        abort.abort(reason)
+        sent.push(init?.signal as AbortSignal)
+        throw new Error('socket closed')
+      }) as unknown as typeof fetch,
+    })
+    expect<unknown>(await rejected(publishToAudiobookshelf(deps, input()))).toBe(reason)
+    expect(sent.map((s) => s.aborted)).toEqual([true])
+    expect(fake.count('POST', '/api/libraries/lib1/scan')).toBe(0)
+  })
+
+  test('an abort ends the scan poll in its pause, without another poll', async () => {
+    const fake = fakeAbs({ neverAppears: true })
+    const abort = new AbortController()
+    const reason = new Error('cancelled')
+    let atAbort = 0
+    const { deps } = depsFor(fake, {
+      signal: abort.signal,
+      // A pause that never ends on its own: only the abort gets the poll out of it.
+      sleep: () => {
+        atAbort = fake.calls.length
+        queueMicrotask(() => abort.abort(reason))
+        return new Promise<void>(() => {})
+      },
+    })
+    expect<unknown>(await rejected(publishToAudiobookshelf(deps, input()))).toBe(reason)
+    expect(fake.calls).toHaveLength(atAbort)
+  })
+})
+
 describe('filenameMatches', () => {
   test('matches the whole name, whatever ABS did to whitespace and the Unicode form', () => {
     expect(

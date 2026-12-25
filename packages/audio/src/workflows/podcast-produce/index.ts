@@ -224,7 +224,7 @@ export async function publishEpisode(
   }
   try {
     const published = await publishToAudiobookshelf(
-      { ...deps.abs, config: config.abs },
+      { ...deps.abs, config: config.abs, signal },
       {
         series: input.request.series,
         author: config.author,
