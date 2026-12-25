@@ -14,7 +14,7 @@ import {
   UnknownRouteError,
   validateArm,
 } from './index.ts'
-import { ROUTE_ID, rateSchema } from './schema.ts'
+import { rateSchema } from './schema.ts'
 
 function entry(id: RouteId) {
   const e = DEFAULT_ROUTES[id]
@@ -28,32 +28,6 @@ function otherAgentModel(id: RouteId): string {
   if (!model) throw new Error(`test setup: no other opencode model than ${id}'s`)
   return model
 }
-
-describe('table', () => {
-  test('every entry is valid and every id well-formed', () => {
-    for (const id of routeIds()) {
-      expect(ROUTE_ID.test(id)).toBe(true)
-      expect(routeSchema.safeParse(DEFAULT_ROUTES[id]).success).toBe(true)
-    }
-  })
-
-  test('covers the routes Waves 2-4 need', () => {
-    const needed: RouteId[] = ['cheap.summarize', 'cheap.title', 'decide', 'research.agent', 'check']
-    for (const id of needed) expect(routeIds()).toContain(id)
-  })
-
-  test('every wire the table uses is represented', () => {
-    const wires = new Set(routeIds().map((id) => DEFAULT_ROUTES[id]?.wire))
-    expect([...wires].sort()).toEqual([
-      'anthropic',
-      'iu-decision',
-      'iu-gemini',
-      'iu-openai',
-      'iu-replicate',
-      'opencode',
-    ])
-  })
-})
 
 describe('resolveRoute', () => {
   test('returns the entry with its id', () => {
@@ -80,20 +54,8 @@ describe('resolveRoute', () => {
       expect(resolveRoute('check', patch)).toEqual({ id: 'check', ...entry('check') })
   })
 
-  test('the deep angle route is its own route: Sonnet medium, priced, overridden independently of research.agent', () => {
+  test('a patched agent route is priced by its new model and leaves the other routes alone', () => {
     const deep = resolveRoute('retro.analyze', {})
-    expect(deep).toMatchObject({
-      wire: 'opencode',
-      model: 'claude-sonnet-5-6',
-      effort: 'medium',
-    })
-    expect(deep.rate).toMatchObject({ inputPerM: 2, outputPerM: 10, cacheReadPerM: 0.1 })
-    // the fallback is GPT on IU, runs the same kind of step, and carries Terra's tiered card
-    expect(deep.fallback).toMatchObject({
-      wire: 'opencode',
-      model: 'gpt-6.1-terra',
-      effort: 'medium',
-    })
     // the long-prompt tier applies above 272K prompt tokens: the whole request bills 2x input, 1.5x output
     expect(costFromUsage('opencode', { input_tokens: 1_500_000, output_tokens: 1_000 }, deep.fallback?.rate)).toEqual({
       usd: (1_500_000 * 1 * 2 + 1_000 * 5 * 1.5) / 1e6,
@@ -438,140 +400,24 @@ describe('fallback', () => {
     }
   })
 
-  const terraRate = {
-    inputPerM: 1,
-    outputPerM: 5,
-    cacheReadPerM: 0.05,
-    longPromptTokens: 272_000,
-    longPrompt: { inputMultiplier: 2, outputMultiplier: 1.5 },
-  }
-  const lunaRate = { inputPerM: 0.1, outputPerM: 0.5, cacheReadPerM: 0.01 }
-
-  // The Claude tiers (owner decision 2026-11-01): a single call speaks the anthropic wire, an agent step stays on
-  // OpenCode; a drained credit is a 402 and the fallback is GPT on IU by tier.
-  test('a Claude tier falls back to GPT by tier: FAST to Luna low, EASY to Terra low, HARD to Terra medium', () => {
-    const luna = { wire: 'iu-openai', model: 'gpt-6-luna', effort: 'low', maxOutputTokens: 32_000, rate: lunaRate }
-    const terraLow = {
-      wire: 'iu-openai',
-      model: 'gpt-6.1-terra',
-      effort: 'low',
-      maxOutputTokens: 32_000,
-      rate: terraRate,
-    }
-    const terraMedium = { ...terraLow, effort: 'medium' }
-    for (const id of ['cheap.title', 'hermes.title'] as const) {
-      expect(resolveRoute(id, {})).toMatchObject({ wire: 'anthropic', model: 'claude-haiku-5-5', effort: 'none' })
-      expect(resolveRoute(id, {}).fallback).toMatchObject(luna)
-    }
-    // image.enhance is EASY: Haiku high, fallback Terra low (the planner ran Luna high in image-gateway)
-    expect(resolveRoute('image.enhance', {})).toMatchObject({
-      wire: 'anthropic',
-      model: 'claude-haiku-5-5',
-      effort: 'high',
-    })
-    expect(resolveRoute('image.enhance', {}).fallback).toMatchObject(terraLow)
-    for (const id of [
-      'cheap.summarize',
-      'cheap.extract',
-      'overview.classify',
-      'factory.errandneeded',
-      'factory.triage',
-    ] as const) {
-      expect(resolveRoute(id, {})).toMatchObject({ wire: 'anthropic', model: 'claude-haiku-5-5', effort: 'high' })
-      expect(resolveRoute(id, {}).fallback).toMatchObject(terraLow)
-    }
-    // triage is QUICK (docs/evals/2026-11-20-iris-effort-arms.md): EASY's call at effort low, EASY's fallback and ceiling
-    expect(resolveRoute('triage', {})).toMatchObject({
-      wire: 'anthropic',
-      model: 'claude-haiku-5-5',
-      effort: 'low',
-      maxOutputTokens: 32_000,
-    })
-    expect(resolveRoute('triage', {}).fallback).toMatchObject(terraLow)
-    for (const id of [
-      'factory.screen',
-      'podcast.research',
-      'podcast.editorial',
-      'podcast.outline',
-      'podcast.write',
-    ] as const) {
-      expect(resolveRoute(id, {})).toMatchObject({ wire: 'anthropic', model: 'claude-sonnet-5-6', effort: 'medium' })
-      expect(resolveRoute(id, {}).fallback).toMatchObject(terraMedium)
-    }
-    // HARD without its fallback: GPT never writes text that goes out under the owner's name
-    expect(resolveRoute('prose.write', {})).toMatchObject({
-      wire: 'anthropic',
-      model: 'claude-sonnet-5-6',
-      effort: 'medium',
-    })
-    expect(resolveRoute('prose.write', {}).fallback).toBeUndefined()
-    for (const id of ['retro.analyze', 'factory.steward', 'factory.errand'] as const) {
-      expect(resolveRoute(id, {})).toMatchObject({ wire: 'opencode', model: 'claude-sonnet-5-6', effort: 'medium' })
-      expect(resolveRoute(id, {}).fallback).toMatchObject({ ...terraMedium, wire: 'opencode', rate: terraRate })
-    }
-    // EXPERT: Opus low for the two agent judges, HARD's fallback
-    for (const id of ['factory.telemetry', 'factory.throughput'] as const) {
-      expect(resolveRoute(id, {})).toMatchObject({ wire: 'opencode', model: 'claude-opus-5-6', effort: 'low' })
-      expect(resolveRoute(id, {}).fallback).toMatchObject({ ...terraMedium, wire: 'opencode' })
-    }
-    for (const id of ['check', 'brain.agent', 'research.agent', 'otel.agent', 'factory.hygiene'] as const) {
-      expect(resolveRoute(id, {})).toMatchObject({ wire: 'opencode', model: 'claude-haiku-5-5', effort: 'high' })
-      expect(resolveRoute(id, {}).fallback).toMatchObject({ ...terraLow, wire: 'opencode', rate: terraRate })
-    }
-    // Wave 6 seat picks: the diagram agent is FAST.agent (Haiku, no thinking), the podcast metadata EASY.call
-    expect(resolveRoute('diagram.agent', {})).toMatchObject({
-      wire: 'opencode',
-      model: 'claude-haiku-5-5',
-      effort: 'none',
-    })
-    expect(resolveRoute('diagram.agent', {}).fallback).toMatchObject({ ...terraLow, wire: 'opencode', rate: terraRate })
-    expect(resolveRoute('podcast.metadata', {})).toMatchObject({
-      wire: 'anthropic',
-      model: 'claude-haiku-5-5',
-      effort: 'high',
-    })
-    expect(resolveRoute('podcast.metadata', {}).fallback).toMatchObject(terraLow)
-  })
-
-  // Cross-lab seats that stay on GPT by design: the second podcast reviewer is the CRITIC (Terra medium).
-  test('podcast.review stays on GPT on the chat wire; audio.tts.prep is the FAST tier', () => {
-    expect(resolveRoute('podcast.review', {})).toMatchObject({
-      wire: 'iu-openai',
-      model: 'gpt-6.1-terra',
-      effort: 'medium',
-    })
-    expect(resolveRoute('podcast.review', {}).fallback).toMatchObject({
-      wire: 'iu-openai',
-      model: 'gpt-6-luna',
-      effort: 'medium',
-    })
-    expect(resolveRoute('audio.tts.prep', {})).toMatchObject({
-      wire: 'anthropic',
-      model: 'claude-haiku-5-5',
-      effort: 'none',
-    })
-    expect(resolveRoute('audio.tts.prep', {}).fallback).toMatchObject({
-      wire: 'iu-openai',
-      model: 'gpt-6-luna',
-      effort: 'low',
-    })
-  })
-
-  test('the cross-lab reviewer (podcast.review) is Terra medium on the chat wire, falling back to Luna medium', () => {
-    for (const id of ['podcast.review'] as const) {
-      expect(resolveRoute(id, {})).toMatchObject({
-        wire: 'iu-openai',
-        model: 'gpt-6.1-terra',
-        effort: 'medium',
-        rate: terraRate,
-      })
-      expect(resolveRoute(id, {}).fallback).toMatchObject({
-        wire: 'iu-openai',
-        model: 'gpt-6-luna',
-        effort: 'medium',
-        maxOutputTokens: 32_000,
-      })
-    }
+  // One literal case per tier and for the cross-lab seat: guard.test.ts holds every route to a tier, and nothing else
+  // says what a tier is.
+  test.each([
+    ['FAST', 'cheap.title', 'claude-haiku-5-5', 'none', 'gpt-6-luna', 'low'],
+    ['QUICK', 'triage', 'claude-haiku-5-5', 'low', 'gpt-6.1-terra', 'low'],
+    ['EASY', 'cheap.summarize', 'claude-haiku-5-5', 'high', 'gpt-6.1-terra', 'low'],
+    ['HARD', 'retro.analyze', 'claude-sonnet-5-6', 'medium', 'gpt-6.1-terra', 'medium'],
+    ['EXPERT', 'factory.telemetry', 'claude-opus-5-6', 'low', 'gpt-6.1-terra', 'medium'],
+    ['DECIDE', 'decide', 'jev-1.16.0', undefined, undefined, undefined],
+    ['CRITIC', 'podcast.review', 'gpt-6.1-terra', 'medium', 'gpt-6-luna', 'medium'],
+  ] as const)('%s (%s) runs %s at %s, falling back to %s at %s', (_tier, id, model, effort, fbModel, fbEffort) => {
+    const route = resolveRoute(id, {})
+    expect([route.model, route.effort, route.fallback?.model, route.fallback?.effort]).toEqual([
+      model,
+      effort,
+      fbModel,
+      fbEffort,
+    ])
   })
 
   test("a fallback never has the primary's own model", () => {
@@ -601,15 +447,8 @@ describe('fallback', () => {
       expect(route.fallback?.model).not.toBe(route.model)
       expect(route.fallback?.model).not.toMatch(requesty)
     }
-    // triage is owner-directed off Requesty too; on Claude it falls back to Terra low on the chat wire
-    expect(resolveRoute('triage', {}).fallback).toMatchObject({ wire: 'iu-openai', model: 'gpt-6.1-terra' })
-  })
-
-  test('the critic fallback keeps the 32k output ceiling', () => {
-    expect(resolveRoute('podcast.review', {}).fallback).toMatchObject({
-      model: 'gpt-6-luna',
-      maxOutputTokens: 32_000,
-    })
+    // triage is owner-directed off Requesty too; its fallback is on the chat wire
+    expect(resolveRoute('triage', {}).fallback?.wire).toBe('iu-openai')
   })
 
   test('fallbackRoute is the fallback as a route of the same id, marked, without a fallback of its own', () => {

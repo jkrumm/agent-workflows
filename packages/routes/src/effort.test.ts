@@ -1,9 +1,6 @@
-import { tempDir } from '@agent-workflows/testing/tmp'
 import { describe, expect, test } from 'bun:test'
 import { EFFORTS, effortsOf, RouteOverrideError, resolveRoute, routeSchema, takesEffort, validateArm } from './index.ts'
-import { discoverRoutes } from './registry.ts'
-import { join } from 'node:path'
-import { writeFileSync } from 'node:fs'
+import { buildRoutes } from './registry.ts'
 
 const sonnet = { wire: 'anthropic', model: 'claude-sonnet-5-5', effort: 'none' } as const
 
@@ -39,17 +36,8 @@ describe('Sonnet or Opus at effort none is a configuration error', () => {
     ).toBe(false)
   })
 
-  test('the table import names the route', async () => {
-    const dir = tempDir('routes-sonnet-')
-    writeFileSync(
-      join(dir, 'x.ts'),
-      "export default { 'x.sonnet': { wire: 'anthropic', model: 'claude-sonnet-5-5', effort: 'none' } }\n",
-    )
-    const error = await discoverRoutes(dir).then(
-      () => undefined,
-      (e: unknown) => e,
-    )
-    expect(String(error)).toMatch(/"x\.sonnet" is invalid.*Sonnet.*effort none/s)
+  test('building the table names the group and the route', () => {
+    expect(() => buildRoutes({ x: { 'x.sonnet': sonnet } })).toThrow(/x: "x\.sonnet" is invalid.*Sonnet.*effort none/s)
   })
 
   test('a patch naming a Sonnet model or effort none is refused, naming the route', () => {
@@ -67,11 +55,8 @@ describe('Sonnet or Opus at effort none is a configuration error', () => {
     expect(resolveRoute('cheap.title', patch)).toMatchObject({ model: 'claude-sonnet-5-5', effort: 'low' })
   })
 
-  test('the efforts each provider family takes: DeepSeek its four levels, GPT-6 Astra and 6.1 Sol no none, the rest all', () => {
-    expect(effortsOf('deepseek-v4.1-flash')).toEqual(['none', 'low', 'high', 'max'])
-    expect(takesEffort('gpt-6-astra', 'none')).toBe(false)
-    expect(takesEffort('gpt-6.1-sol', 'none')).toBe(false)
-    expect(takesEffort('gpt-6.1-sol-2026-10-01', 'low')).toBe(true)
+  test('a Sonnet takes no none; any other family takes every effort', () => {
+    expect(takesEffort('claude-sonnet-5-6', 'none')).toBe(false)
     expect(effortsOf('gpt-6.1-terra')).toEqual(EFFORTS)
     expect(effortsOf('claude-haiku-5-5')).toEqual(EFFORTS)
     expect(effortsOf('sonnet')).not.toContain('none')

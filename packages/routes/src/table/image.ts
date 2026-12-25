@@ -47,7 +47,3 @@ const routes = {
 } satisfies Record<string, RouteEntry>
 
 export default routes
-
-declare module '../schema.ts' {
-  interface RouteTable extends Record<keyof typeof routes, true> {}
-}

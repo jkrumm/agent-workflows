@@ -66,7 +66,7 @@ const OPUS = { model: 'claude-opus-5-6', rate: claudeRate('claude-opus-5-6') } a
 /** The eval seats' Sonnet, pinned: the recorded labels and grades were made on it, so a new Sonnet in the tiers never moves the ground truth. */
 const EVAL_SONNET = { model: 'claude-sonnet-5-5', rate: claudeRate('claude-sonnet-5-5') } as const
 
-/** Straight-up steps that need almost no judgment: labelling, titles, the factory classify (`.call`), the diagram agent (`.agent`). Haiku without thinking, 16k output ceiling, falls back to Luna low (call) or Terra low (agent). */
+/** Straight-up steps that need almost no judgment: labelling, titles, the TTS prep (`.call`), the diagram agent (`.agent`). Haiku without thinking, 16k output ceiling, falls back to Luna low (call) or Terra low (agent). */
 export const FAST = {
   call: { ...HAIKU, effort: 'none', maxOutputTokens: 16_000, fallback: callFallback(LUNA) },
   agent: { ...HAIKU, effort: 'none', fallback: agentFallback(TERRA_LOW) },

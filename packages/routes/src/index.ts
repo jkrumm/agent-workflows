@@ -3,19 +3,11 @@ import { PROVIDER_ECHO, TABLE_MODELS } from './models.ts'
 import { CLAUDE_MODELS } from './pricing.ts'
 import { z } from 'zod'
 import { applyPatch, type PatchInput, parsePatch, RouteOverrideError, routesPatchSchema } from './overrides.ts'
+import type { RouteId } from './rates.ts'
 import { DEFAULT_ROUTES } from './registry.ts'
-import type { ResolvedRoute, RouteEntry, RouteId, RoutePatch, Wire } from './schema.ts'
+import type { ResolvedRoute, RouteEntry, RoutePatch, Wire } from './schema.ts'
 
-export {
-  type Price,
-  type PriceUsage,
-  priceCall,
-  priceSchema,
-  type Unit,
-  UNITS,
-  type UnitPrice,
-  type UnitsUsed,
-} from './price.ts'
+export { type Price, type PriceUsage, priceCall } from './price.ts'
 export type { Cost } from './cost.ts'
 export {
   BALANCE_MARKER,
@@ -29,8 +21,8 @@ export {
 } from './pricing.ts'
 export { FALLBACK_FAILED, FallbackFailedError } from './balance.ts'
 export { canonicalModel } from './models.ts'
-export { type PatchInput, RouteOverrideError, type RoutesPatch, routesPatchSchema } from './overrides.ts'
-export { DEFAULT_ROUTES, discoverRoutes } from './registry.ts'
+export { type PatchInput, RouteOverrideError } from './overrides.ts'
+export { buildRoutes, DEFAULT_ROUTES } from './registry.ts'
 export {
   CONTEXT_LIMITS,
   type ContextLimit,
@@ -42,7 +34,6 @@ export {
   type ResolvedRoute,
   type RouteEntry,
   type RoutePatch,
-  type RouteTable,
   routeSchema,
   takesEffort,
   WIRES,
@@ -63,7 +54,7 @@ export function routeIds(): RouteId[] {
 }
 
 /** An arm (`agw eval run --arm <file>`): route patches and workflow params, layered over one run tree. */
-export const armSchema = z.strictObject({
+const armSchema = z.strictObject({
   routes: routesPatchSchema.optional(),
   params: z.record(z.string(), z.json()).optional(),
 })

@@ -16,6 +16,6 @@ test('the leaf bundles without the route table', async () => {
   expect(build.success).toBe(true)
   const text = await build.outputs[0]?.text()
   expect(text).toContain('claudeRate')
-  expect(text).not.toContain('discoverRoutes')
-  expect(text).not.toContain('Bun.Glob')
+  // no route of the table is in it (a dotted id: a bare one such as `check` is also a plain word)
+  for (const id of index.routeIds().filter((id) => id.includes('.'))) expect(text).not.toContain(id)
 })

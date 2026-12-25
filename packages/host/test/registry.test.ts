@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { createCapabilities, createRegistry } from '@agent-workflows/capabilities'
 import { fakeTransports } from '@agent-workflows/testing/transports'
-import { DEFAULT_ROUTES, discoverRoutes } from '@agent-workflows/routes'
+import { buildRoutes, DEFAULT_ROUTES } from '@agent-workflows/routes'
 import type { HostWorkflow } from '../src/operations.ts'
 import { ToolGate } from '../src/tool-gate/index.ts'
 import { EVAL_COMPARE_ID, EVAL_RUN_ID } from '../src/workflows/eval/index.ts'
@@ -100,7 +100,7 @@ describe('workflow discovery', () => {
   test('a new module directory is discovered, its suite joins the eval enum, its route group the table', async () => {
     const [alpha] = await discoverWorkflowModules(at('ok/workflows'))
     expect(alpha).toMatchObject({ id: 'alpha', suite: 'plain', file: at('ok/workflows/alpha/module.ts') })
-    const routes = await discoverRoutes(at('ok/routes'))
+    const routes = buildRoutes({ alpha: (await import(at('ok/routes/alpha.ts'))).default })
     expect(Object.keys(routes)).toEqual(['alpha.agent'])
 
     const modules = [...(await hostModules()), alpha].filter((m) => m !== undefined)
@@ -141,7 +141,6 @@ describe('workflow discovery', () => {
     )
     const empty = tempDir('agw-registry-')
     expect(await rejection(discoverWorkflowModules(empty))).toContain(`no */module.ts under ${empty}`)
-    expect(await rejection(discoverRoutes(empty))).toContain(`no route group under ${empty}`)
   })
 })
 
@@ -190,16 +189,9 @@ test('a tree without suites builds no eval commands instead of failing on an emp
   expect(ids).toEqual(['ghost'])
 })
 
-describe('route discovery', () => {
-  test('a file in the table directory other than _shared.ts is a group: a stray one fails, naming it', async () => {
-    expect(await rejection(discoverRoutes(at('stray-route')))).toContain(
-      `${at('stray-route/_draft.ts')}: default export is not an object of routes`,
-    )
-  })
-
-  test('a duplicate route id fails, naming both files', async () => {
-    expect(await rejection(discoverRoutes(at('dup-route')))).toContain(
-      `${at('dup-route/b.ts')}: route "same.route" is already declared by ${at('dup-route/a.ts')}`,
-    )
-  })
+test('a route id two groups declare fails, naming both', () => {
+  const entry = { wire: 'iu-openai', model: 'm' }
+  expect(() => buildRoutes({ a: { 'same.route': entry }, b: { 'same.route': entry } })).toThrow(
+    'route table: b: route "same.route" is already declared by a',
+  )
 })
