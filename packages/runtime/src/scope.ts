@@ -223,8 +223,12 @@ export class RunScope {
       outcome = { ok: false, error: new WorkflowError('middleware', message, { cause: refusal.refused }) }
     } else {
       for (let tries = 1; ; tries++) {
-        outcome = await this.attempt({ ...info, attempt }, options.idleTimeoutMs ?? null, usage, (scope) =>
-          body(scope, row),
+        outcome = await this.attempt(
+          { ...info, attempt },
+          options.idleTimeoutMs ?? null,
+          usage,
+          (scope) => body(scope, row),
+          Boolean(row?.booked),
         )
         if (outcome.ok) break
         if (outcome.error instanceof Shutdown) await this.handOff(stepId, usage)
@@ -308,6 +312,7 @@ export class RunScope {
     idleMs: number | null,
     usage: UsageTotals,
     body: (scope: StepScope) => T | Promise<T>,
+    booked = false,
   ): Promise<{ ok: true; value: T } | { ok: false; error: unknown }> {
     const { stepId, attempt } = info
     const idle = new AbortController()
@@ -359,6 +364,7 @@ export class RunScope {
       addUsage,
       attribution,
       ...arm,
+      ...(booked ? { booked } : {}),
       callContext: { signal, addUsage, attribution, ...arm },
       progress,
     }
@@ -641,9 +647,12 @@ export class RunScope {
             }
             throw err
           })
-        // Aborted while the answer came in: after a shutdown the session is re-attached and reports all of it again.
+        // Shut down while the answer came in: the session is re-attached and reports all of it again. After any other
+        // abort it is not, so its spend is booked first.
+        if (!(scope.signal.reason instanceof InfraError)) {
+          for (const usage of reports(result.usage)) scope.addUsage(usage)
+        }
         checkpoint()
-        for (const usage of reports(result.usage)) scope.addUsage(usage)
         if (!spec.output) return result.output
         const parsed = spec.output.safeParse(result.output)
         if (!parsed.success) {

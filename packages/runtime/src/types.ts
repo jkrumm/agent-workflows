@@ -128,6 +128,11 @@ export type StepScope = {
    * (`resolveRoute(id, scope.arm?.routes)`), and `registry.call(id, input, scope)` hands it to the capability.
    */
   arm?: Arm
+  /**
+   * This step's usage already starts from what a shutdown booked: a body that records an earlier attempt's spend from
+   * its own store must not add it again.
+   */
+  booked?: boolean
   /** The capability-call context of this step: pass it to every `registry.call` as is (spread it to wrap `addUsage`). */
   callContext: CallContext
   /** Resets the idle timer. */

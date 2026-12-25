@@ -343,7 +343,7 @@ export function createProduceWorkflows(deps: ProduceDeps) {
         })),
       ),
       as<StoredFile | null>(
-        ctx.step('cover', async ({ addUsage, key, callContext }) => {
+        ctx.step('cover', async ({ addUsage, booked, key, callContext }) => {
           if (!input.request.cover || !deps.cover) return null
           const request = { prompt: input.metadata.coverPrompt, size: '1024x1024', quality: 'medium' as const, n: 1 }
           const hash = unitRequestHash(request)
@@ -351,7 +351,7 @@ export function createProduceWorkflows(deps: ProduceDeps) {
           if (found) {
             // Stored by an earlier attempt (of this step: its usage is recorded here) or run: not generated again.
             log.info('podcast cover found in the store, not generated again', { key })
-            for (const usage of usageToRecord(found.billed, key)) addUsage(usage)
+            if (!booked) for (const usage of usageToRecord(found.billed, key)) addUsage(usage)
             return json(found.file)
           }
           let file: StoredFile
