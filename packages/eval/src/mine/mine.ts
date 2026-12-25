@@ -219,7 +219,7 @@ async function mineRepo(
 }
 
 /**
- * The ground-truth miner, steps 1 to 3 plus the clean controls (`docs/review-v2.md` §Ground truth): SZZ candidates of
+ * The ground-truth miner, steps 1 to 3 plus the clean controls (`packages/eval/README.md` §Ground truth miner): SZZ candidates of
  * the owner's fix history across every checkout under `root`, and the controls to pair them with. Pure over `exec`
  * (git), `now` and `seed`: the same history gives the same result. Reads only; the ignore-revs files go to a temp
  * directory it removes.

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { evalDir } from './cases.ts'
 
 /**
- * The review ground truth (`docs/review-v2.md` §Ground truth): bugs mined from the owner's fix history with SZZ, each
+ * The review ground truth (`packages/eval/README.md` §Ground truth miner): bugs mined from the owner's fix history with SZZ, each
  * confirmed by two labelers on different vendors, plus clean controls. The contract between the miner
  * (`eval.mine`), the labelers (`eval.label`), the judges (`eval.judge`) and review's scorer.
  * Every file lives under `$AGW_EVAL_DIR/review-gt/` (mode 0600): cases name private repos, so none of it enters this
