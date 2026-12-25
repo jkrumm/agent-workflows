@@ -1,0 +1,21 @@
+title: "agw run works again by itself after a release changes the run operations"
+kind: bug
+prio: 35
+paths:
+  - packages/cli/src/run.ts
+  - packages/cli/src/platform.ts
+  - packages/cli/test
+facts:
+  why: |-
+    When a release changes the shape of a run, the first "agw run wait" gets a 412, fetches the contract of the answering process, compares it with the old cached one of the other process and ends with contract_mismatch, exit 9. The mixed caches stay on disk, so every later run status, wait, cancel and retry fails before it sends anything, until somebody fetches both contracts by hand. 3b5b6f476 (row sw-ship-agw-wait-contracts) comes after this check and never runs then.
+  what: |-
+    packages/cli/src/run.ts:167-174 and 312-313 (the two conflict checks), packages/cli/src/platform.ts:103-156 (conflictError, freshen, the hint).
+  change: |-
+    On a conflict call freshen() once, prepare the command again (the call holds the old one), and fail only when the conflict still stands. Without a conflict nothing more is fetched. The hint of the conflict names "agw schema --refresh".
+  acceptance: |-
+    - New tests with two fakes and cached contracts, both with a changed run output: run wait and run status exit 0, also when they start from mixed caches. Red before.
+    - The case of run operations that really differ stays exit 9, and the one with a process that is down stays green. make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+  not: |-
+    Row sw-hist-cli-accepts, which also edits run.ts: whoever lands second rebases.

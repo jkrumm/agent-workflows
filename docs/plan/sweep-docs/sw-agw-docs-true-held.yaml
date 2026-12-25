@@ -20,6 +20,7 @@ facts:
     The corrections, each with file, lines, the text that stands, what holds, the proof and the new text: ~/.local/state/plan/sweep/out/rest/corrections/sw-agw-docs-true-held.json on the mini. Passages per page: docs/concept.md 14, docs/shop.md 11, AGENTS.md 8, docs/review-v4.md 2, docs/validate-deploy-verify.md 1, docs/spikes/review-v3 1, docs/spikes/review-v4/wiring.md 1, docs/spikes/review-v4 1, docs/spikes/gateway/REPORT.md 1.
   change: |-
     In the root of the worktree run bun ~/.local/state/plan/sweep/out/rest/apply.ts sw-agw-docs-true-held. It puts in the plain replacements (27 when it was written) and prints the others with their proof; those are yours to work in. Read the whole diff against the sentence before and after each change. Where the code has moved since, write what holds now. A generated page is corrected in its source and then generated again, never by hand. When a page is deleted, change every pointer the correction names.
+    One more for docs/shop.md, the sentence on a held price (about line 174, from 5af87e0e7): a held price that no message named counts as the price last alerted, so until a price rises above it with that shop read again, only a drop of dropPercent below it, or the ceiling, is sent.
   acceptance: |-
     - The ship names how many corrections went in, and each one left out with its reason in a few words.
     - Every path, command and make target in a changed line exists: checked by looking, not from the correction.

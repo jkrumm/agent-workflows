@@ -1,0 +1,23 @@
+title: "A speech call cut before its answer counts as unknown cost, also beside a priced one"
+kind: bug
+prio: 35
+paths:
+  - packages/audio/src/http.ts
+  - packages/audio/src/speech/gemini.ts
+  - packages/audio/src/process/process.test.ts
+facts:
+  why: |-
+    9b924a057 (row sw-ship-agw-cut-record) marks a call as unpriced when it is cut after its 200. When the client leaves before the headers, only the door's comparison of lost with recorded calls can tell, and one recorded call hides one lost one. With a preparing call, a later batch of an mp3 or a Replicate create, the run reads as fully priced or free although the provider may bill. A whole file spends most of its time before the headers.
+  what: |-
+    packages/audio/src/http.ts:179-184 (rawFetch), speech/gemini.ts:364-368 (openStream), process/door.ts:303-311 and 393-400, door/speech.ts:182-184, speech/replicate.ts:204-207 and 457-460 (for reading).
+  change: |-
+    1. rawFetch counts a cut with cutOff() also without an answer, when the signal is aborted or the error is an abort.
+    2. openStream does the same before it throws.
+    Nothing more in the door and no costUnknown in Replicate: that would count the call twice, and a call recorded after the abort must keep its price (process.test.ts:596).
+  acceptance: |-
+    - New tests, red before: an upstream that never answers and a client that leaves, for mp3 and pcm with summarize, and for one Replicate create: costUsd null and unpriced_calls 1.
+    - Every existing cost test passes unchanged. make check-fast passes. No paid call.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+  not: |-
+    Transcriptions: row sw-err-agw-door-deadline.
