@@ -1,0 +1,31 @@
+title: "The shop watch remembers the last price of a failed shop and repeats a message that was refused"
+kind: bug
+prio: 35
+paths:
+  - packages/capabilities/src/capabilities/shop-watch-rules.ts
+  - packages/capabilities/src/capabilities/shop-watch.test.ts
+  - docs/shop.md
+facts:
+  why: |-
+    Three sequences the rule still gets wrong after e40c9683b (row sw-ship-agw-told-price). Ceiling 850, drop 5 %, idealo fails where geizhals is named.
+    1. 700; a clean run without an offer; geizhals 800 (told); idealo 700: silent now, though 800 was the last message.
+    2. 700, 701, geizhals 800, 800, 740, idealo 701: told again, because any rise clears the told price.
+    3. 700, 800, 800, then 740 refused by ntfy twice: never sent, because the undelivered state already holds the new price. docs/shop.md:174 promises the next run sends it.
+  what: |-
+    packages/capabilities/src/capabilities/shop-watch-rules.ts:148-172 (stateAfter), 184-217 (decide), docs/shop.md:174.
+  change: |-
+    1. In the branch that holds the old state, a due ceiling message takes decision.next.
+    2. That branch compares with, and stores, the told price or, without one, the failed shop's last price (previous.recent.at(-1)).
+    3. The undelivered state is the state before the run, unchanged.
+    Correct the sentence in docs/shop.md.
+  acceptance: |-
+    Table tests, red before unless said:
+    - sequence 1: ceiling, none, ceiling, drop.
+    - 700, 701, 800, 800, 740, 701, 660: ceiling, none, none, none, drop, none, drop.
+    - sequence 3 is sent until it is delivered; 900, then 850 refused, then 850 with ceiling 800 as well.
+    - green before and after: every existing case. make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+    This is the third change of these twenty lines: a further rare sequence is left alone.
+  not: |-
+    A new field in the stored state.
