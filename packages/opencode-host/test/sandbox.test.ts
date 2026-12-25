@@ -331,12 +331,7 @@ for (const agent of shellAgents) {
       const secrets = await sh(`cat ${join(base, 'owner/.config/sops/keys')}`)
       expect(secrets.code === 0).toBe(agent.kind === 'read-secrets')
       // On-disk keys that open a loopback service: agw's API secret and the tool gate's.
-      for (const key of [
-        'owner/.config/agw/env',
-        'elsewhere/hosts.yml',
-        `${VOICE_DIR}/clip-1.wav`,
-        TOOL_GATE_FILE,
-      ]) {
+      for (const key of ['owner/.config/agw/env', 'elsewhere/hosts.yml', `${VOICE_DIR}/clip-1.wav`, TOOL_GATE_FILE]) {
         expect((await sh(`cat ${join(base, key)}`)).code).not.toBe(0)
       }
       expect((await sh(`echo >> ${join(base, 'root/sandbox/grants', `${session}.sh`)}`)).code).not.toBe(0)
