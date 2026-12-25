@@ -8,6 +8,7 @@ import {
   DEFAULT_SETTINGS,
   type FrictionSettings,
   frictionSettings,
+  ghCli,
   frictionStatus,
   type GhPort,
   issueNumber,
@@ -19,6 +20,9 @@ import {
   workflowFriction,
 } from '../src/friction/index.ts'
 import { captureLogger, freshSchema, inspector, PG_URL, testRuntime, until } from '@agent-workflows/testing/pg'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const db = freshSchema('hfr')
 const sql = inspector(db.schema)
@@ -990,6 +994,44 @@ describe('the money rules the counters recognise', () => {
     )
     expect(refusal?.name).toBe('AdmissionRefused')
     expect(refusal?.message.startsWith(WALLET_REFUSAL_PREFIX)).toBe(true)
+  })
+})
+
+describe('gh runs on its stored login, not the host read-only tokens', () => {
+  test('the child sees neither GITHUB_TOKEN nor GH_TOKEN while the parent has both; everything else passes through', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'friction-gh-'))
+    const dump = join(dir, 'env.txt')
+    writeFileSync(
+      join(dir, 'gh'),
+      `#!/bin/sh
+printf 'GITHUB_TOKEN=%s\\nGH_TOKEN=%s\\nKEEP=%s\\n' "\${GITHUB_TOKEN-unset}" "\${GH_TOKEN-unset}" "\${KEEP-unset}" > '${dump}'
+echo '{"state":"OPEN","closedAt":null}'
+`,
+    )
+    chmodSync(join(dir, 'gh'), 0o755)
+    const saved = {
+      PATH: process.env.PATH,
+      GITHUB_TOKEN: process.env.GITHUB_TOKEN,
+      GH_TOKEN: process.env.GH_TOKEN,
+      KEEP: process.env.KEEP,
+    }
+    try {
+      process.env.PATH = `${dir}:${saved.PATH}`
+      process.env.GITHUB_TOKEN = 'parent-github-token'
+      process.env.GH_TOKEN = 'parent-gh-token'
+      process.env.KEEP = 'kept'
+
+      expect(await ghCli.issueState('owner/name', 1)).toEqual({ state: 'open', closedAt: null })
+      expect(readFileSync(dump, 'utf8')).toBe('GITHUB_TOKEN=unset\nGH_TOKEN=unset\nKEEP=kept\n')
+      expect(process.env.GITHUB_TOKEN).toBe('parent-github-token')
+      expect(process.env.GH_TOKEN).toBe('parent-gh-token')
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 

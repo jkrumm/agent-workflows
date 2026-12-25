@@ -17,11 +17,24 @@ export type GhPort = {
 
 const HELPER_TIMEOUT_MS = 60_000
 
+/** The host's read-only tokens (GITHUB_TOKEN is web.package's public PAT). gh prefers them to its stored login, and they cannot create an issue. */
+const GH_TOKEN_VARS = ['GITHUB_TOKEN', 'GH_TOKEN']
+
+/** The environment gh runs with: the parent's, without the token variables, so gh uses its stored login. */
+export function ghEnv(parent: Record<string, string | undefined> = process.env): Record<string, string> {
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(parent)) {
+    if (value !== undefined && !GH_TOKEN_VARS.includes(key)) env[key] = value
+  }
+  return env
+}
+
 async function gh(args: string[], options: { stdin?: string; signal?: AbortSignal } = {}): Promise<string> {
   const proc = Bun.spawn(['gh', ...args], {
     stdin: options.stdin === undefined ? 'ignore' : new TextEncoder().encode(options.stdin),
     stdout: 'pipe',
     stderr: 'pipe',
+    env: ghEnv(),
     // A helper subprocess, not an agent run: a hang guard is fine here. Shutdown aborts it through the signal.
     timeout: HELPER_TIMEOUT_MS,
     signal: options.signal,
