@@ -1,7 +1,7 @@
 title: "The deploy cannot be cut halfway and has no second description of itself"
 kind: bug
 prio: 10
-after: [sw-agw-opencode-host]
+after: [ sw-agw-opencode-host ]
 paths:
   - scripts/deploy.sh
   - scripts/verify.sh
@@ -12,6 +12,8 @@ paths:
   - packages/host/test/deploy-gateway.test.ts
   - packages/host/test/deploy-drain.test.ts
   - packages/host/README.md
+issue: 11489
+outcome: done
 facts:
   why: |-
     A signal between the stop and the start of a deploy leaves the host's processes unloaded until somebody deploys again. verify.sh says "no quarantined usage steps" when its query failed. And the suite on the step host runs on PostgreSQL 16, while CI, the mini and production run 18.
