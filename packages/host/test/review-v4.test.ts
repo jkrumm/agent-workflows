@@ -1,11 +1,11 @@
 import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Pool } from 'pg'
 import { freshSchema, PG_URL, testRuntime } from '@agent-workflows/testing/pg'
 import { createHash } from 'node:crypto'
-import { createReviewService, type QuotaReading, ReviewError } from '../src/review/index.ts'
+import { createReviewService, type QuotaReading, ReviewError, type SweepFiles } from '../src/review/index.ts'
 import { reviewLedger } from '../src/review/ledger.ts'
 import { normalizeOrigin, patchId } from '../src/review/repo.ts'
 import { gitRunner } from '../src/review/route.ts'
@@ -351,6 +351,70 @@ describe('prepare', () => {
     await rejects(service().prepare({ cwd: root, scope: 'nope' }), /not a commit/)
     await rejects(service().prepare({ cwd: root, scope: 'head', pr: 3 }), /omitted/)
     await rejects(service().prepare({ cwd: '/definitely/not/here' }), /does not exist/)
+  })
+})
+
+describe('the job sweep and a broken REVIEW.md', () => {
+  const sweeping = (sweepFiles: SweepFiles) =>
+    createReviewService({
+      pool,
+      schema: db.schema,
+      // its own state dir: the once-an-hour limit is per jobs root
+      stateDir: realpathSync(tempDir('agw-rv4-sweep-')),
+      git: gitRunner,
+      sweepFiles,
+    })
+  const changed = () => {
+    const root = repo({ 'src/a.ts': lines(2) })
+    write(root, 'src/a.ts', lines(3))
+    return root
+  }
+
+  test('a second prepare inside the hour reads no job directory', async () => {
+    const reads: string[] = []
+    const s = sweeping({
+      readdir: async (dir) => {
+        reads.push(dir)
+        return []
+      },
+      stat: async () => ({ mtimeMs: Date.now() }),
+      remove: async () => {},
+    })
+    const root = changed()
+    await ready(s.prepare({ cwd: root }))
+    await ready(s.prepare({ cwd: root }))
+    expect(reads).toHaveLength(1)
+  })
+
+  test('prepare answers while a sweep still hangs', async () => {
+    let started = false
+    const hang = () => {
+      started = true
+      return new Promise<never>(() => {})
+    }
+    const s = sweeping({ readdir: hang, stat: hang, remove: hang })
+    await ready(s.prepare({ cwd: changed() }))
+    expect(started).toBe(true)
+  })
+
+  test('a REVIEW.md with broken YAML: the answer names it in its note', async () => {
+    const root = repo({ 'REVIEW.md': '---\nsensitive: [core/**\n---\n', 'src/a.ts': lines(2) })
+    write(root, 'src/a.ts', lines(3))
+    const first = await ready(service().prepare({ cwd: root }))
+    expect(first.note).toContain('REVIEW.md frontmatter ignored')
+    const again = await ready(service().prepare({ cwd: root }))
+    expect(again).toMatchObject({ reused: true, note: first.note })
+  })
+
+  test('the same request on a prepared job of over 23 h gets a new job, also when no sweep has run since', async () => {
+    const s = service()
+    const root = changed()
+    const first = await ready(s.prepare({ cwd: root }))
+    const old = new Date(Date.now() - 23.5 * 3_600_000)
+    utimesSync(first.jobDir, old, old)
+    const again = await ready(s.prepare({ cwd: root }))
+    expect(again.jobId).not.toBe(first.jobId)
+    expect(again.reused).toBeUndefined()
   })
 })
 

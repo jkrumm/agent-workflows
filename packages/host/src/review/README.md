@@ -50,7 +50,7 @@ share it. Thread: `sha256(repo \0 key)[:12]`, key `--thread` (or the 12-hex id o
 of base..head unless a snapshot), `history.txt` (15 commits on the touched paths before base), `prior.json` (≤ 20 ledger
 findings of this thread on the touched paths, newest first, with the disposition as `state`; another thread's findings are never in it), `REVIEW.md`
 (from base, or a note that there is none), `tree/` (a `clone --shared --no-checkout`, detached at head, escaping
-symlinks removed). The tree goes on submit; each prepare sweeps trees older than 24 h and job dirs older than 14 days.
+symlinks removed). The tree goes on submit. A prepare starts a sweep of trees older than 24 h and job dirs older than 14 days, at most once an hour per process and without waiting for it; a prepared job over 23 h old is not handed back.
 
 ## The ledger (migrations 0017, 0018, 0019, 0023)
 

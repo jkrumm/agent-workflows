@@ -7,6 +7,14 @@ import type { GitRunner } from './route.ts'
 
 export type QuotaReading = { fiveHour: number | null; sevenDay: number | null }
 
+/** The file calls of the job sweep. */
+export interface SweepFiles {
+  readdir(dir: string): Promise<{ name: string; isDirectory(): boolean }[]>
+  stat(path: string): Promise<{ mtimeMs: number }>
+  /** Recursive; a missing path is no error. */
+  remove(path: string): Promise<void>
+}
+
 export interface ReviewContext {
   ledger: ReviewLedger
   git: GitRunner
@@ -15,6 +23,8 @@ export interface ReviewContext {
   /** The clone helpers (pr/branch) run on these. */
   clonePorts: ReviewPorts
   stateDir: string
+  /** Absent: `fs.promises`. */
+  sweepFiles?: SweepFiles
   quota?: (account: string) => Promise<QuotaReading | null>
   now: () => Date
   env: Record<string, string | undefined>
