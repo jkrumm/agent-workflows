@@ -19,7 +19,7 @@ facts:
     3. shop-watch.ts:518: write the state file (atomic rename) after each delivered message.
     4. shop-fetch.ts:40,282,364: a call cancelled in the queue ends before it counts against the daily cap.
     5. shop-fetch.ts:363: the cooldown error says how long it still lasts.
-    6. shop-fetch.ts: a parse error carries the page's title, final path and length. Geizhals has not parsed for one kit since 23 November (123 runs) and alternate for another since 9 December (61); no parser change without a captured page.
+    6. A page without an offer is no parse error (shop-offers-parse.ts, shop-direct-parse.ts:198): geizhals "Derzeit keine Angebote" gives the product with no offers, alternate "zur Zeit leider nicht verfügbar" counts as not listed. Two watched kits report "unrecognized layout" for this on every run (123 since 23 November, 61 since 9 December), which would hide a real change of layout. Fixtures from the pages as the research Chrome renders them.
   acceptance: |-
     Tests: 1209.61 three times, 1134.47, 1139 gives one message; between two equal prices under the ceiling, a run where the source that gave the price fails while tech shops answer "not listed" gives none; a crash after the first message does not repeat it; a cancelled queued read takes no budget. docs/shop.md says what the median covers.
   decided: |-
