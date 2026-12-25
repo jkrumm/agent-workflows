@@ -5,6 +5,7 @@ import { AGENT_SAFE_HDX, CapabilityCallError } from '@agent-workflows/capabiliti
 import { isStepSession, TOOL_GATE_FILE } from '@agent-workflows/opencode-host'
 import type { Arm, Attribution, Json, Logger, Usage } from '@agent-workflows/runtime'
 import { z } from 'zod'
+import { isOffset, pagedField, pageAnswer } from './page.ts'
 
 /** How the gate runs a capability: the host's registry, in process. */
 export type CapabilityCall = (
@@ -412,14 +413,25 @@ export class ToolGate {
     if (capability === undefined && local === undefined)
       return refuse(403, 'not_granted', `${tool} is not granted to this agent`)
     // humanAssist opens a dialog on the owner's screen: an agent's arguments never ask for it, only a grant may.
-    const { humanAssist: _ignored, ...given } = call.args
+    const { humanAssist: _ignored, ...asked } = call.args
+    // A paged tool's `offset` picks the part of its answer that goes back. The capability never sees it: the next part
+    // is the same call (a cache hit for web.fetch), and the call hook sees the whole answer.
+    const page = pagedField(tool)
+    let given = asked
+    let offset = 0
+    if (page && Object.hasOwn(asked, 'offset')) {
+      const { offset: wanted, ...others } = asked
+      if (!isOffset(wanted)) return refuse(400, 'bad_request', 'offset expects a whole number of characters, 0 or more')
+      offset = wanted
+      given = others
+    }
     const args = { ...given, ...grant.fixed }
     const label = this.label(grant, tool, args)
     const note = budgetNote(grant.budget, ++grant.calls)
     const run = local
       ? () => local(args, { signal: grant.controller.signal })
       : () => this.run(grant, capability as string, args)
-    const work = this.serve(grant, tool, run, args, label, note)
+    const work = this.serve(grant, tool, run, args, label, note, page ? { field: page, offset } : undefined)
     grant.inflight.add(work)
     try {
       return answer(200, await work)
@@ -458,6 +470,7 @@ export class ToolGate {
     args: Record<string, Json>,
     label: string | undefined,
     note: string | undefined,
+    page?: { field: string; offset: number },
   ): Promise<Record<string, unknown>> {
     let outcome: ToolCallRecord['outcome']
     const began = Date.now()
@@ -490,7 +503,11 @@ export class ToolGate {
       })
     }
     const tag = { ...(label ? { label } : {}), ...(note ? { note } : {}) }
-    if (outcome.ok) return { ok: true, result: outcome.result, ...tag }
+    if (outcome.ok) {
+      // Only the answer is cut: the hook above has seen the whole of it.
+      const result = page ? pageAnswer(outcome.result, page.field, page.offset) : outcome.result
+      return { ok: true, result, ...tag }
+    }
     // Cut off by its grant ending (a deploy of the host): the plugin asks again, as for a call that found no grant.
     const cut: { code?: GateRefusal } = grant.controller.signal.aborted ? { code: 'no_grant' } : {}
     return { ok: false, error: outcome.error.slice(0, 1_000), ...cut, ...tag }
