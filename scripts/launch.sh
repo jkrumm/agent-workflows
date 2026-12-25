@@ -65,7 +65,7 @@ KEYS=( ${(f)"$(/usr/bin/grep -hoE '^[A-Za-z_][A-Za-z0-9_]*=' "$TPL" | /usr/bin/t
 # exits 78 and the process never starts, so the usage outbox is never "off" on a deployed host (seed the ref before the
 # deploy that needs it). The raw AGW_PG_PASSWORD and USAGE_PG_PASSWORD are dropped before the host starts. The span and log
 # exporter's endpoint is the host agent's loopback receiver, which takes no key (dotfiles docs/host-agent.md): no ClickStack
-# key reaches this process. The OpenCode server's env allow-list forwards no OTEL_EXPORTER_OTLP_* variable
+# ingest key reaches this process. The OpenCode server's env allow-list forwards no OTEL_EXPORTER_OTLP_* variable
 # (packages/opencode-host/README.md, "Accepted risk"). The host holds no provider key: every model call
 # goes through the gateway (AGW_GATEWAY_URL).
 exec "$SECRETS_RUN" run --env-file="$TPL" -- /bin/sh -c '

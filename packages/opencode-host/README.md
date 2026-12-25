@@ -278,7 +278,7 @@ One server and one door token serve every agent; the server's env holds no provi
 password file nor another process's environment is readable from one. The server's `HOME` is its own (no `~/.claude`,
 `~/.agents` or dotfiles at `~`), its env is an allow-list, and it listens on loopback with a password.
 
-The allow-list forwards no `OTEL_EXPORTER_OTLP_*` and sets `OTEL_SDK_DISABLED=true`. The host holds no ClickStack key (its
+The allow-list forwards no `OTEL_EXPORTER_OTLP_*` and sets `OTEL_SDK_DISABLED=true`. The host holds no ClickStack ingest key (its
 spans go to the host agent, which holds it), so the server's env and its tool shells carry none. The server's own spans
 (polling `GET /`, `Session.get`, `Project.activate`) were 871,916 in 7 days against 33,087 for agw, the gateway and audio
 together; a run's spans are the host's (`agw.run`, `agw.step`). OpenCode 2.0.32 read no `OTEL_TRACES_SAMPLER` (not re-checked on 2.6.3)
