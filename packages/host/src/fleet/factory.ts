@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { z } from 'zod'
 import { helperEnv, killTree } from '../process.ts'
 import { oneLine, truncate } from './text.ts'
@@ -14,7 +14,7 @@ const FACTORY_TIMEOUT_MS = 10_000
 const DEFAULT_STALE_HOURS = 24
 const MAX_STDOUT_BYTES = 16 * 1024 * 1024 // the live session cards are well under 1 MB
 const MAX_STDERR_BYTES = 64 * 1024 // a diagnostic, never a payload
-export const MAX_WARNING_CHARS = 300
+const MAX_WARNING_CHARS = 300
 
 export interface CommandResult {
   stdout: string
@@ -128,12 +128,10 @@ const FACTORY_SESSION = z.object({
   id: z.string(),
   // A string, not the factory's enum: a state the factory adds degrades that one row to `unknown`, never the whole fleet.
   state: z.string(),
-  hc: z.string().nullable().default(null),
   wait: z.string().nullable().default(null),
   account: z.string().nullable().default(null),
   terminal: z.string().nullable().default(null),
-  plan: z.string().nullable().default(null),
-  wave: z.number().nullable().default(null),
+  space: z.string().nullable().default(null),
   title: z.string().nullable().default(null),
   headline: z.string().nullable().default(null),
   since: z.string().nullable().default(null),
@@ -141,27 +139,10 @@ const FACTORY_SESSION = z.object({
 })
 export type FactorySession = z.infer<typeof FACTORY_SESSION>
 
-const FACTORY_COMMIT = z.object({ sha: z.string(), subject: z.string(), at: z.string() })
-
 const FACTORY_FLEET = z.object({
   asks: z.array(z.object({ id: z.string(), kind: z.string(), text: z.string(), at: z.string() })).default([]),
-  repos: z.array(
-    z.object({
-      name: z.string(),
-      space: z.string(),
-      git: z
-        .object({
-          branch: z.string().nullable().default(null),
-          dirty: z.boolean().default(false),
-          lastCommit: FACTORY_COMMIT.nullable().default(null),
-        })
-        .nullable()
-        .default(null),
-      sessions: z.array(FACTORY_SESSION).default([]),
-    }),
-  ),
+  repos: z.array(z.object({ name: z.string(), sessions: z.array(FACTORY_SESSION).default([]) })),
   unplaced: z.array(FACTORY_SESSION).default([]),
-  errors: z.array(z.string()).default([]),
 })
 export type FactoryFleet = z.infer<typeof FACTORY_FLEET>
 
@@ -196,16 +177,14 @@ type ReadSession = z.infer<typeof READ_SESSION>
 
 const READ_SESSIONS = z.object({ sessions: z.array(READ_SESSION) })
 
-/** The /v1 session card as agw's session. The read API has no hc word: a blocked terminal shows as its `state`. */
+/** The /v1 session card as agw's session. */
 const toSession = (card: ReadSession): FactorySession => ({
   id: card.id,
   state: card.state,
-  hc: null,
   wait: card.wait,
   account: card.account,
   terminal: card.terminal?.id ?? null,
-  plan: null,
-  wave: null,
+  space: card.terminal?.space ?? null,
   title: card.title,
   headline: card.summary,
   since: card.since,
@@ -213,14 +192,14 @@ const toSession = (card: ReadSession): FactorySession => ({
 })
 
 /**
- * The cards grouped by their herdr space (a worktree session falls under its repo's space), else by their repo path;
- * a card with neither is unplaced. The read API carries no git facts: `git` is null.
+ * The cards grouped by their repo (a worktree session carries its Issue's repo), else by their herdr space; a card with
+ * neither is unplaced.
  */
 function buildFleet(overview: z.infer<typeof READ_OVERVIEW>, cards: ReadSession[]): FactoryFleet {
   const repos = new Map<string, FactorySession[]>()
   const unplaced: FactorySession[] = []
   for (const card of cards) {
-    const key = card.terminal?.space ?? card.repo
+    const key = card.repo ?? card.terminal?.space
     if (!key) {
       unplaced.push(toSession(card))
       continue
@@ -233,9 +212,8 @@ function buildFleet(overview: z.infer<typeof READ_OVERVIEW>, cards: ReadSession[
   for (const { id, text, at } of overview.humanQueue) asks.set(id, { id, kind: 'human', text, at })
   return {
     asks: [...asks.values()],
-    repos: [...repos].map(([space, sessions]) => ({ name: basename(space), space, git: null, sessions })),
+    repos: [...repos].map(([name, sessions]) => ({ name, sessions })),
     unplaced,
-    errors: [],
   }
 }
 

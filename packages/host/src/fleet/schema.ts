@@ -153,12 +153,6 @@ export const ACCOUNT_QUOTA = z.object({
 })
 export type AccountQuota = z.infer<typeof ACCOUNT_QUOTA>
 
-const LANE_PICK = z.object({ picked: z.string(), reason: z.string(), stale: z.boolean() })
-export type LanePick = z.infer<typeof LANE_PICK>
-
-export const LANE_PICKS = ['interactive', 'wave', 'fan', 'headless'] as const
-export type LanePicks = Partial<Record<(typeof LANE_PICKS)[number], LanePick>>
-
 /** The merged agent: the snapshot's fields plus the newest verdict, nulled when the agent moved after it. */
 const ENRICHED_AGENT = AGENT.extend({
   recommendation: RECOMMENDATION.nullable(),
@@ -178,7 +172,6 @@ export const OVERVIEW_PAYLOAD = SNAPSHOT.omit({ projects: true }).extend({
     .describe('The newest completed overview run; null when none exists'),
   quota: z.object({
     accounts: z.record(z.string(), ACCOUNT_QUOTA),
-    picks: z.record(z.string(), LANE_PICK),
   }),
 })
 export type OverviewPayload = z.infer<typeof OVERVIEW_PAYLOAD>

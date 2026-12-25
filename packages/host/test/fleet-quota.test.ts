@@ -10,11 +10,10 @@ import {
   createQuota,
   mergeAccountQuota,
   type PostedUsage,
-  parseAccountPickWhy,
   parseClaudeUsage,
   renderQuotaHeader,
 } from '../src/fleet/quota.ts'
-import { type AccountQuota, LANE_PICKS } from '../src/fleet/schema.ts'
+import type { AccountQuota } from '../src/fleet/schema.ts'
 
 const CLI_JSON = JSON.stringify({
   default_account: 'iu',
@@ -61,22 +60,6 @@ describe('parseClaudeUsage', () => {
 const usageOf = (five: number) =>
   JSON.stringify({ accounts: [{ id: 'iu', five_hour: five, five_hour_age_s: 0, age_s: 0 }] })
 
-/** A CLI whose answers a test sets; counts the calls and records the arguments. */
-function fakeCli() {
-  const state = {
-    calls: [] as string[][],
-    usage: usageOf(10) as string | null,
-    pick: ((_lane: string) => '# picked=me reason=home stale=false') as (lane: string) => string | null,
-  }
-  const cli: AccountCli = async (args) => {
-    state.calls.push(args)
-    if (args[0] === 'usage') return state.usage === null ? null : { stdout: state.usage, exitCode: 0 }
-    const out = state.pick(args[2] ?? '')
-    return out === null ? null : { stdout: `export CLAUDE_CONFIG_DIR='/tmp/x'\n${out}\n`, exitCode: 0 }
-  }
-  return { state, cli }
-}
-
 describe('parseClaudeUsage', () => {
   test('good: ignores unknown fields, drops invalid rows', () => {
     const u = parseClaudeUsage(CLI_JSON, 1000)
@@ -92,20 +75,15 @@ describe('parseClaudeUsage', () => {
   })
 })
 
-describe('parseAccountPickWhy', () => {
-  test('the trailing comment names the pick, on exit 0 and on the spill exit 3', () => {
-    expect(parseAccountPickWhy('export X=1\n# picked=me reason=pace stale=true\n', 0)).toEqual({
-      picked: 'me',
-      reason: 'pace',
-      stale: true,
-    })
-    expect(parseAccountPickWhy('# picked=spill reason=wall stale=false', 3)?.picked).toBe('spill')
-  })
-  test('any other exit, or no comment, is unavailable', () => {
-    expect(parseAccountPickWhy('# picked=me reason=pace stale=true', 1)).toBeNull()
-    expect(parseAccountPickWhy('export X=1', 0)).toBeNull()
-  })
-})
+/** A CLI whose answers a test sets; counts the calls and records the arguments. */
+function fakeCli() {
+  const state = { calls: [] as string[][], usage: usageOf(10) as string | null }
+  const cli: AccountCli = async (args) => {
+    state.calls.push(args)
+    return state.usage === null ? null : { stdout: state.usage }
+  }
+  return { state, cli }
+}
 
 /** These tests spawn real processes: on a loaded host the load-scaled default timeout (capped at 30 s) is too little. */
 const REAL_SCRIPT_TIMEOUT_MS = 60_000
@@ -132,11 +110,10 @@ describe('claudeAccountCli (a real script)', () => {
     REAL_SCRIPT_TIMEOUT_MS,
   )
   test(
-    "a non-zero exit is null, except the picker's spill exit 3",
+    'a non-zero exit is null',
     async () => {
       expect(await script('exit 1')(['usage', '--json'])).toBeNull()
-      expect(await script('echo spill; exit 3')(['pick', '--lane', 'wave'])).toEqual({ stdout: 'spill\n', exitCode: 3 })
-      expect(await script('exit 3')(['usage', '--json'])).toBeNull()
+      expect(await script('echo spill; exit 3')(['usage', '--json'])).toBeNull()
     },
     REAL_SCRIPT_TIMEOUT_MS,
   )
@@ -236,52 +213,6 @@ describe('createQuota (fake CLI, fake clock)', () => {
       updated_at: clock,
     })
     expect(quota.posted('iu')).toBeNull()
-  })
-
-  test('all 4 lanes come back from one batch; a second call inside the memo window spawns nothing more', async () => {
-    const { state, cli } = fakeCli()
-    const quota = createQuota({ cli, now })
-    const picks = await quota.picks()
-    expect(Object.keys(picks).toSorted()).toEqual([...LANE_PICKS].toSorted())
-    expect(picks.wave).toEqual({ picked: 'me', reason: 'home', stale: false })
-    expect(state.calls.filter((c) => c[0] === 'pick')).toHaveLength(LANE_PICKS.length)
-    await quota.picks()
-    expect(state.calls.filter((c) => c[0] === 'pick')).toHaveLength(LANE_PICKS.length)
-    expect(state.calls.find((c) => c[0] === 'pick')).toEqual(['pick', '--lane', 'interactive', '--dry', '--why'])
-  })
-
-  test('a failing CLI at cold start is {}, never a throw', async () => {
-    const { state, cli } = fakeCli()
-    state.pick = () => null
-    expect(await createQuota({ cli, now }).picks()).toEqual({})
-  })
-
-  test('partial failure: the failing lane keeps its previous pick, the others move on', async () => {
-    const { state, cli } = fakeCli()
-    const quota = createQuota({ cli, now })
-    state.pick = () => '# picked=p1 reason=home stale=false'
-    const first = await quota.picks()
-    expect(first.wave?.picked).toBe('p1')
-
-    state.pick = (lane) => (lane === 'wave' ? null : '# picked=p2 reason=home stale=false')
-    clock += 16_000
-    await quota.picks()
-    await quota.settled()
-    const after = await quota.picks()
-    expect(after.wave).toEqual(first.wave)
-    expect(after.fan?.picked).toBe('p2')
-  })
-
-  test('SWR: a stale read returns the previous picks at once and one refresh runs for concurrent callers', async () => {
-    const { state, cli } = fakeCli()
-    const quota = createQuota({ cli, now })
-    const first = await quota.picks()
-    clock += 16_000
-    const [a, b] = await Promise.all([quota.picks(), quota.picks()])
-    expect(a).toBe(first)
-    expect(b).toBe(first)
-    await quota.settled()
-    expect(state.calls.filter((c) => c[0] === 'pick')).toHaveLength(LANE_PICKS.length * 2)
   })
 })
 

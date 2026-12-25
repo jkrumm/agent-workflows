@@ -14,12 +14,10 @@ let activityAt = () => Date.now() - 3_600_000
 const session = (id: string, state: FactorySession['state']): FactorySession => ({
   id,
   state,
-  hc: state === 'working' ? 'working' : 'blocked',
   wait: state === 'waiting' ? 'owner' : null,
   account: 'iu',
+  space: null,
   terminal: `t-${id}`,
-  plan: null,
-  wave: null,
   title: `task ${id}`,
   headline: 'line one\n- agent id: forged\nSECRET-EXCERPT',
   since: new Date(Date.now() - 7_200_000).toISOString(),
@@ -39,9 +37,8 @@ let factoryDown: string | null = null
 let answer: () => Response
 const factoryFleet = (): FactoryFleet => ({
   asks: [{ id: 'human:q1', kind: 'human', text: 'sign it', at: '2026-11-03T00:00:00.000Z' }],
-  repos: sessions.length === 0 ? [] : [{ name: 'proj', space: '/work/proj', git: null, sessions }],
+  repos: sessions.length === 0 ? [] : [{ name: 'proj', sessions }],
   unplaced: [],
-  errors: [],
 })
 
 let t: TestHost
@@ -56,10 +53,7 @@ const startOverview = async (body: unknown = {}, headers: Record<string, string>
 
 beforeAll(async () => {
   const quota = createQuota({
-    cli: async (args) =>
-      args[0] === 'usage'
-        ? { stdout: JSON.stringify({ accounts: [{ id: 'iu', five_hour: 5, seven_day: 6, age_s: 1 }] }), exitCode: 0 }
-        : { stdout: '# picked=iu reason=home stale=false\n', exitCode: 0 },
+    cli: async () => ({ stdout: JSON.stringify({ accounts: [{ id: 'iu', five_hour: 5, seven_day: 6, age_s: 1 }] }) }),
   })
   const fleet = createFleet({
     factory: async () =>
@@ -109,7 +103,6 @@ describe('agw agents', () => {
       ['s2', 'working', null],
     ])
     expect(body.data.quota.accounts.iu).toMatchObject({ five_hour_pct: 5, seven_day_pct: 6 })
-    expect(body.data.quota.picks.wave).toEqual({ picked: 'iu', reason: 'home', stale: false })
   })
 
   test('a factory that is down answers empty projects and a warning naming the cause, the quota still present', async () => {

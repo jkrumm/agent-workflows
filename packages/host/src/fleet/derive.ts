@@ -1,6 +1,6 @@
-import { type FactoryFleet, type FactorySession, MAX_WARNING_CHARS } from './factory.ts'
-import type { Agent, AgentState, HerdrAgentStatus, HumanQueueEntry, Project, Snapshot, Summary } from './schema.ts'
-import { oneLine, stripControlBytes, truncate } from './text.ts'
+import type { FactoryFleet, FactorySession } from './factory.ts'
+import type { Agent, AgentState, HumanQueueEntry, Project, Snapshot, Summary } from './schema.ts'
+import { oneLine, stripControlBytes } from './text.ts'
 
 // Pure steps of the snapshot: the factory's fleet view mapped onto the overview's shapes, and the urgency state of one agent.
 
@@ -27,32 +27,28 @@ const epochMs = (iso: string | null): number | null => {
   return Number.isNaN(ms) ? null : ms
 }
 
-const normalizeHerdrStatus = (raw: string | null): HerdrAgentStatus | null =>
-  raw == null ? null : raw === 'working' || raw === 'idle' || raw === 'blocked' || raw === 'done' ? raw : 'unknown'
-
 /**
  * The one urgency state, first match wins:
- * - needs_you: hc `blocked` (a terminal stuck on a permission prompt, whatever the factory says), or factory state
- *   `waiting` / `blocked` / `walled` / `stuck` except a managed wait (`workers`, `deploy`: the machines, not the owner)
+ * - needs_you: factory state `waiting` / `blocked` / `walled` / `stuck` except a managed wait (`workers`, `deploy`: the
+ *   machines, not the owner)
  * - working: `working` / `starting`
  * - unknown: a state the factory added that this client does not know (that one row degrades, not the fleet)
- * - stale: idle (a managed wait included) or hc `done`, and the last activity older than `staleAfterMs`
- * - done: hc `done`; idle: everything else that is not working
+ * - stale: idle (a managed wait included) and the last activity older than `staleAfterMs`
+ * - idle: everything else that is not working
  */
 export function deriveState(input: {
-  session: Pick<FactorySession, 'state' | 'hc' | 'wait'>
+  session: Pick<FactorySession, 'state' | 'wait'>
   lastActivityAt: number | null
   now: number
   staleAfterMs: number
 }): AgentState {
   const { session, lastActivityAt, now, staleAfterMs } = input
-  if (session.hc === 'blocked') return 'needs_you'
   const managed = session.state === 'waiting' && session.wait != null && MANAGED_WAITS.has(session.wait)
   if (!managed && NEEDS_YOU_STATES.has(session.state)) return 'needs_you'
   if (WORKING_STATES.has(session.state)) return 'working'
   if (!managed && !IDLE_STATES.has(session.state)) return 'unknown'
   if (lastActivityAt != null && now - lastActivityAt > staleAfterMs) return 'stale'
-  return session.hc === 'done' ? 'done' : 'idle'
+  return 'idle'
 }
 
 /** The generic `✳ Claude Code` banner says nothing; anything else loses only its leading symbols and spaces (`(wip)` and `#42` keep their punctuation). */
@@ -73,10 +69,10 @@ function toAgent(session: FactorySession, now: number, staleAfterMs: number): Ag
     source: 'factory',
     sessionId: id,
     paneId: cleanLine(session.terminal) || null,
-    workspaceId: null,
+    workspaceId: cleanLine(session.space) || null,
     title: agentTitle(session.title),
     state: deriveState({ session, lastActivityAt, now, staleAfterMs }),
-    herdrStatus: normalizeHerdrStatus(session.hc),
+    herdrStatus: null,
     claudeStatus: null,
     waitingFor: cleanLine(session.wait) || null,
     lastPrompt: null,
@@ -84,8 +80,8 @@ function toAgent(session: FactorySession, now: number, staleAfterMs: number): Ag
     lastActivityAt,
     account: cleanLine(session.account) || null,
     startedAt: epochMs(session.since),
-    plan: cleanLine(session.plan) || null,
-    wave: session.wave,
+    plan: null,
+    wave: null,
   }
 }
 
@@ -96,7 +92,6 @@ function summarize(projects: Project[]): Summary {
     else if (agent.state === 'working') summary.working += 1
     else if (agent.state === 'idle') summary.idle += 1
     else if (agent.state === 'stale') summary.stale += 1
-    else if (agent.state === 'done') summary.done += 1
   }
   return summary
 }
@@ -139,26 +134,8 @@ export function mapFleet(
   for (const repo of fleet.repos) {
     const agents = agentsOf(repo.sessions)
     if (agents.length === 0) continue
-    const branch = cleanLine(repo.git?.branch)
-    const commit = repo.git?.lastCommit
-    projects.push({
-      name: cleanLine(repo.name) ?? '',
-      cwd: cleanLine(repo.space) ?? '',
-      // The factory has no upstream counts: ahead and behind are 0 (Argo requires numbers), and the model is not told them.
-      git:
-        repo.git && branch
-          ? {
-              branch,
-              dirty: repo.git.dirty,
-              ahead: 0,
-              behind: 0,
-              lastCommit: commit
-                ? { sha: cleanLine(commit.sha) ?? '', subject: cleanLine(commit.subject) ?? '', at: commit.at }
-                : null,
-            }
-          : null,
-      agents,
-    })
+    const name = cleanLine(repo.name) ?? ''
+    projects.push({ name, cwd: name, git: null, agents })
   }
   const unplaced = agentsOf(fleet.unplaced)
   if (unplaced.length > 0) projects.push({ name: UNPLACED_PROJECT, cwd: '', git: null, agents: unplaced })
@@ -188,11 +165,7 @@ export function mapFleet(
     summary: summarize(projects),
     projects,
     humanQueue,
-    warnings: [
-      ...(options.warnings ?? []),
-      ...fleet.errors.map((e) => truncate(cleanLine(e) ?? '', MAX_WARNING_CHARS)),
-      ...dropped,
-    ],
+    warnings: [...(options.warnings ?? []), ...dropped],
   }
 }
 
