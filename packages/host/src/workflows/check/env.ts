@@ -9,7 +9,7 @@ const CREDENTIAL = /(TOKEN|SECRET|PASSWORD|PASSWD|_KEY|APIKEY|API_KEY|CREDENTIAL
  * `AGW_API_SECRET`, is a credential by name) and any IU variable left in the environment.
  */
 const HOST_OWN =
-  /^(AGW_PG_URL|AGW_TEST_PG_URL|USAGE_PG_URL|USAGE_TEST_PG_URL|DATABASE_URL|AGW_GATEWAY_URL|IU_.*|OTEL_EXPORTER_OTLP_(.*_)?HEADERS)$/i
+  /^(AGW_PG_URL|AGW_TEST_PG_URL|USAGE_PG_URL|USAGE_TEST_PG_URL|DATABASE_URL|AGW_GATEWAY_URL|IU_.*|OTEL_EXPORTER_OTLP_.*)$/i
 /**
  * git's env-injected config: `GIT_CONFIG_COUNT` says how many `GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n` pairs follow, and a
  * value can be a credential (an `http.extraHeader`). The family goes together: the `_KEY` pattern alone would strip
