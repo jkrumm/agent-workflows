@@ -117,8 +117,8 @@ describe('credentials', () => {
       .split('\n')
       .map((line) => line.split('=')[0])
       .filter(Boolean)
-    for (const name of ['PATH', 'HOME', 'LANG', 'OTEL_EXPORTER_OTLP_ENDPOINT', 'PWD']) expect(seen).toContain(name)
-    const kept = ['PATH', 'HOME', 'LANG', 'OTEL_EXPORTER_OTLP_ENDPOINT']
+    for (const name of ['PATH', 'HOME', 'LANG', 'PWD']) expect(seen).toContain(name)
+    const kept = ['PATH', 'HOME', 'LANG']
     const credentials = Object.keys(env).filter((name) => !kept.includes(name))
     expect(seen.filter((name) => name !== undefined && credentials.includes(name))).toEqual([])
     expect(result.output).not.toContain('postgres://')
@@ -126,7 +126,7 @@ describe('credentials', () => {
 
   test('commandEnv drops exactly the credential-shaped names', () => {
     const kept = Object.keys(commandEnv(env, '/work')).sort()
-    expect(kept).toEqual(['HOME', 'LANG', 'OTEL_EXPORTER_OTLP_ENDPOINT', 'PATH', 'PWD'])
+    expect(kept).toEqual(['HOME', 'LANG', 'PATH', 'PWD'])
   })
 
   test('commandEnv drops the GIT_CONFIG_COUNT/KEY_n/VALUE_n family together and keeps the path variables', async () => {
