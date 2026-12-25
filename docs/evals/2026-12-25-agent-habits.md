@@ -48,7 +48,7 @@ The final text also started the reviewer in the prepare script in every run that
 ## What it decides
 
 - **The review skill is replaced by the final text.** It ends a clean review, saves the request that only starts the reviewer, and the typed reply.
-- **How the reply stopped being typed.** "Never type it" alone failed (0 of 4). "A hook has written the file" worked, but naming what to do when
+- **How the reply stopped being typed.** "Write the reply byte for byte to a file" still had it typed (0 of 4). "A hook has written the file, never type it" worked, but naming what to do when
   the file is missing made every Sonnet answer type it again. Agents without that way out copied the reply from the reviewer's own transcript.
   That is the final text: one `jq` line and no hook. In 361 of 365 real reviewer transcripts the last text is the reply; four had none.
 - **An attack on the first version found a fault the cases had missed.** It always passed a thread, and an undefined one arrives as the word
