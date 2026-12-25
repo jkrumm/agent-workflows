@@ -1,0 +1,23 @@
+title: "The shop watch does not tell an unchanged price again after another shop's drop"
+kind: bug
+prio: 35
+paths:
+  - packages/capabilities/src/capabilities/shop-watch-rules.ts
+  - packages/capabilities/src/capabilities/shop-watch.test.ts
+  - packages/capabilities/src/capabilities/shop-watch.ts
+  - docs/shop.md
+facts:
+  why: |-
+    ef552f37c (row sw-ship-agw-one-price) keeps the told price while its shop fails, but only when no message is due. Ceiling 850, drop 5 %: idealo 700 is told; idealo fails and geizhals gives 800, 800, then 740, a drop message; idealo answers 700 again and the unchanged 700 is told a second time.
+  what: |-
+    packages/capabilities/src/capabilities/shop-watch-rules.ts:145-172 (stateAfter) and 189-226 (decide), shop-watch.ts:309-333 (alertFor), docs/shop.md:174.
+  change: |-
+    stateAfter also keeps lastAlertedEur, underCeiling and cheapestSource when a message is due, if the previous cheapest source failed and the lowest price is above the price last told; recent still restarts at decision.next. alertFor keeps the previous cheapestSource in the undelivered state in that same case. Correct the sentence in docs/shop.md.
+  acceptance: |-
+    - New test, red before: 700; 800, 800, 740 with idealo failed; 700 gives ceiling, none, none, drop, none. A later 660 is still a drop.
+    - An undelivered 740 message keeps the source too.
+    - The existing cases pass unchanged. make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+  not: |-
+    The 740 message stays: muting it would hide real falls elsewhere for as long as one shop is broken.

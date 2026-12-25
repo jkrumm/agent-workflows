@@ -1,0 +1,24 @@
+title: "\"10:30 AM Monday\" is spoken as English and \"um 14:00 am alten Bahnhof\" as German"
+kind: bug
+prio: 35
+paths:
+  - packages/audio/src/speech/core.ts
+  - packages/audio/src/speech/core.test.ts
+facts:
+  why: |-
+    03c699ce1 (row sw-ship-agw-german-time) reads "am" after a digit as German when a capitalised word follows, in any letter case. So "Your next meeting is at 10:30 AM Monday.", "The backup ran at 3 AM UTC." and "The call is at 9 am CET" come out German, and before a lower-case adjective ("Treffen um 14:00 am alten Bahnhof.") the German sentence still comes out English.
+  what: |-
+    packages/audio/src/speech/core.ts:23-24 (DE_MARKERS), 28-32 (EN_AM), 42-49 (detectLanguage).
+  change: |-
+    1. In EN_AM, upper-case AM after a digit is always English.
+    2. Lower-case "am" after a digit is English unless a 24-hour time from 13:00 to 23:59 or 00:xx stands before it, or a number or a capitalised word follows on the same line. A time zone (UTC, GMT, CET, CEST and the American ones) is no such word.
+    3. "um" followed by a number joins DE_MARKERS.
+    A pattern that gave the right answer for every sentence below stands in ~/.local/state/plan/sweep/out/ships/read/sw-ship-agw-german-time.judge.json.
+  acceptance: |-
+    - New cases, red before, English: the three above, "10:30 AM Standup with Bob", "See you at 3 am" with a capitalised word on the next line. German: "Treffen um 14:00 am alten Bahnhof.", "Abfahrt 14:00 am neuen Hafen", "Treffen um 14:00 am kommenden Montag".
+    - Every existing "am" case passes unchanged. make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+    Lower-case "9 am Monday" stays German, as the row before decided.
+  not: |-
+    Any other language rule; row sw-agw-podcast-dedupe moves code into this file later.
