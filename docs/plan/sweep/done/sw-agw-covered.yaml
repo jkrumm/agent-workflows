@@ -14,6 +14,8 @@ paths:
   - packages/runtime/src/migrations
   - packages/host/test/review-v4.test.ts
   - packages/middleware/README.md
+issue: 10608
+outcome: done
 facts:
   why: |-
     POST /review/covered is the largest cost of the host: 11,408 calls and 37,546 s of server time in 7 days (2026-12-17 to 24), p50 0.9 s, p95 12 to 22 s a day. Every factory land waits for it. Its span says nothing about where the time goes.
