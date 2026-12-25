@@ -150,12 +150,11 @@ Every run writes one record: workflow id, input hash, output, outcome, wall time
 
 The **fingerprint** is a hash over (`packages/middleware/src/fingerprint.ts`):
 
-- the workflow code version and the run's arm
-- for each agent it runs: `AGENTS.md`, `agent.json`, skills, plugins, active learnings and route (model + effort)
-- for a workflow with agents: OpenCode version and the host's session policy
+- the workflow code version, the OpenCode version and the run's arm (when it has one)
+- the host's session policy (when the run has one)
+- for each agent it runs: its files (`AGENTS.md`, `agent.json`, skills, plugins, active learnings) and its route (model + effort)
 
 The route of a single model call is not in it.
-- OpenCode version
 
 "Did the change help?" becomes a query: score, cost, latency, tokens and tool calls grouped by fingerprint.
 
