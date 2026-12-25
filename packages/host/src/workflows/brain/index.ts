@@ -1,7 +1,8 @@
 import { parseJsonLoose } from '@agent-workflows/capabilities'
-import { type Ctx, defineWorkflow, type Logger, type StepScope, WorkflowError } from '@agent-workflows/runtime'
+import { type Ctx, defineWorkflow, type Logger, WorkflowError } from '@agent-workflows/runtime'
 import { z } from 'zod'
 import type { HostWorkflow } from '../../operations.ts'
+import { runGrantedAgent, type ToolsBody } from '../agent-steps.ts'
 import type { HostDeps } from '../index.ts'
 import { memoryToolLedger, type ToolLedger } from '../research/ledger.ts'
 import { brainTask, JSON_ONLY_REASK } from './prompts.ts'
@@ -68,24 +69,6 @@ function parseDraft(text: string): Draft | null {
   return parsed.success ? parsed.data : null
 }
 
-/** `done`, or the signal's reason once it aborts; the listener goes with it, and none is added when already aborted. */
-async function untilAborted(done: Promise<void>, signal: AbortSignal): Promise<void> {
-  signal.throwIfAborted()
-  let onAbort!: () => void
-  const aborted = new Promise<never>((_resolve, reject) => {
-    onAbort = () => reject(signal.reason)
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
-  try {
-    await Promise.race([done, aborted])
-  } finally {
-    signal.removeEventListener('abort', onAbort)
-  }
-}
-
-/** What a step body is given by `ctx.step`: the part of its scope the tools step uses. */
-type ToolsBody = (scope: Pick<StepScope, 'addUsage' | 'signal' | 'attribution' | 'arm'>) => Promise<Evidence>
-
 /**
  * One try of the agent, as its own agent step with its own grant and evidence: `stepId` is the agent step's id, the
  * gate's grant key and the ledger's step. The ids are written out at the call sites (step ids are literals), so the
@@ -93,7 +76,7 @@ type ToolsBody = (scope: Pick<StepScope, 'addUsage' | 'signal' | 'attribution' |
  */
 type Attempt = {
   stepId: string
-  tools: (body: ToolsBody) => Promise<Evidence>
+  tools: (body: ToolsBody<Evidence>) => Promise<Evidence>
   agent: () => Promise<string>
   reask: () => Promise<string>
 }
@@ -116,64 +99,21 @@ export function createBrainWorkflows(deps: HostDeps, options: BrainOptions = {})
   /** Runs one attempt under its grant: the draft (null when the answer was not the JSON, even after the re-ask) and the notes it read. */
   async function runAttempt(ctx: Ctx, attempt: Attempt): Promise<{ draft: Draft | null; ev: Evidence }> {
     const { stepId } = attempt
-    const runId = ctx.runId
-    const close = toolGate.open({ runId, stepId, ...grant })
-    let agentEnded!: () => void
-    const ended = new Promise<void>((resolve) => {
-      agentEnded = resolve
-    })
-    // The one teardown, from wherever the attempt leaves first: the agent has ended, so its calls in flight are served
-    // (bounded; not on a cancel) and the grant closes, a late call refused. Idempotent: later callers await the same.
-    let teardown: Promise<void> | undefined
-    const endAgent = (drain = !ctx.signal.aborted) => {
-      agentEnded()
-      teardown ??= (drain ? toolGate.settle(runId, stepId) : Promise.resolve()).then(close)
-      return teardown
-    }
-    let toolsBound!: () => void
-    const bound = new Promise<void>((resolve) => {
-      toolsBound = resolve
-    })
-    // The grant is closed on every path out, the early ones included (the tools step failing before it binds).
-    try {
-      // The tools step lives as long as the agent's turns: every gate call books its usage here as it is reported, so
-      // a cancelled or failed attempt keeps its spend. Its output is the evidence from the ledger, read once the agent
-      // has ended and every call in flight is served.
-      const tools = attempt.tools(async ({ addUsage, signal, attribution, arm }) => {
-        const unbind = toolGate.bindUsage(runId, stepId, addUsage, attribution, arm)
-        toolsBound()
-        try {
-          await untilAborted(ended, signal)
-        } finally {
-          // The grant ends before the step does: a late call is refused, and every booked usage is on this step.
-          await endAgent(!signal.aborted)
-          unbind()
-        }
-        const entries = await ledger.read(runId, stepId)
+    const { draft, failure, recorded } = await runGrantedAgent(ctx, {
+      toolGate,
+      grant: { stepId, ...grant },
+      tools: attempt.tools,
+      evidence: async () => {
+        const entries = await ledger.read(ctx.runId, stepId)
         const { read, counts } = evidence(entries)
         return { read, counts, calls: entries.length } satisfies Evidence
-      })
-      tools.catch(() => {}) // awaited below; a rejection before that is not unhandled
-      // A replayed tools step never runs its body: the step itself resolves.
-      await Promise.race([bound, tools.then(() => {})])
-
-      let draft: Draft | null = null
-      let failure: unknown = null
-      try {
-        draft = parseDraft(await attempt.agent())
-        // One re-ask in the same session (concept §4: one re-ask, then invalid_output).
-        if (!draft) draft = parseDraft(await attempt.reask())
-      } catch (error) {
-        failure = error
-      } finally {
-        await endAgent()
-      }
-      const recorded = await tools
-      if (failure) throw failure
-      return { draft, ev: Evidence.parse(recorded) }
-    } finally {
-      await endAgent()
-    }
+      },
+      agent: attempt.agent,
+      reask: attempt.reask,
+      parse: parseDraft,
+    })
+    if (failure) throw failure
+    return { draft, ev: Evidence.parse(recorded) }
   }
 
   async function runBrain(ctx: Ctx, input: z.output<typeof BrainInput>): Promise<BrainResult> {

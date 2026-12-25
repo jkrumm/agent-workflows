@@ -37,7 +37,7 @@ Behaviour is ported from agent-gateway's `check`, the code is written fresh. Leg
    location, so the step passes `options.allowDirectories: [cwd]` and the prompt names `cwd`. The step is a JSON step:
    the report comes back through the host's `submit_result` tool (`packages/opencode-host` README §Structured output).
    A turn without a valid call (or a step name outside the contract) fails the step as `invalid_output`; one more
-   session (`agent-retry`) gets the same prompt plus `SUBMIT_RESULT_RETRY` (submit the report through the tool; it is a
+   session (`agent-retry`) gets the same prompt with `SUBMIT_RESULT_RETRY` as its `tail` (submit the report through the tool; it is a
    new session, so running the steps again is expected). A second miss ends the run `done` with `passed: false`,
    `steps: []` and a summary. Any other step failure fails the run.
 

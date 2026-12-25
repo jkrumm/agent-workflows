@@ -1,8 +1,7 @@
 import { mkdirSync } from 'node:fs'
-import { rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { defineWorkflow, type StepScope, WorkflowError } from '@agent-workflows/runtime'
-import { type ArtifactOptions, artifactDir } from '../../artifacts.ts'
+import { type ArtifactOptions, artifactDir, writeArtifact } from '../../artifacts.ts'
 import type { HostWorkflow } from '../../operations.ts'
 import type { HostRegistry } from '../index.ts'
 import { readImageSource, rasterizeSvg } from '../image-source.ts'
@@ -89,13 +88,6 @@ async function afterBilled<T>(billed: Billed[], work: () => Promise<T>): Promise
   }
 }
 
-/** One file through a temp file and a rename, so it is whole or absent. */
-async function writeFile(path: string, bytes: Uint8Array | string): Promise<void> {
-  const temp = `${path}.tmp`
-  await Bun.write(temp, bytes)
-  await rename(temp, path)
-}
-
 const decodeBase64 = (b64: string) => Buffer.from(b64, 'base64')
 
 /** A source image as the pixels the pipeline reads; an SVG is rendered at 1024 px and its text is kept for the favicon. */
@@ -140,19 +132,19 @@ async function prepareStep({ input, workDir }: IconRun): Promise<PrepareResult> 
   const scale = upscaleScale(input.upscale, rgba)
   assertCutoutReachable({ rgba, scale, cutout: input.cutout })
   const sourcePath = join(workDir(), 'source.png')
-  await writeFile(sourcePath, await encodePng(rgba))
+  await writeArtifact(sourcePath, await encodePng(rgba))
   // The favicon comes from the flat source when there is one, else from the master.
   const flat = input.flat ? await loadSource(input.flat) : undefined
   const faviconSvg = input.svg === 'auto' ? (flat ? flat.svg : master.svg) : undefined
   // Optimised here, not at the publish step, so an SVG that cannot be published fails before anything is billed.
   const faviconSvgPath = faviconSvg ? join(workDir(), 'favicon-source.svg') : undefined
   if (faviconSvg && faviconSvgPath) {
-    await writeFile(faviconSvgPath, optimizeAuthoredSvg(Buffer.from(faviconSvg).toString('utf8')))
+    await writeArtifact(faviconSvgPath, optimizeAuthoredSvg(Buffer.from(faviconSvg).toString('utf8')))
   }
   const svgPart = faviconSvgPath ? { faviconSvgPath } : {}
   if (!flat) return { scale, sourcePath, ...svgPart }
   const flatPath = join(workDir(), 'flat-source.png')
-  await writeFile(flatPath, await encodePng(await decodeRgba(flat.pixels)))
+  await writeArtifact(flatPath, await encodePng(await decodeRgba(flat.pixels)))
   return { scale, sourcePath, flatPath, ...svgPart }
 }
 
@@ -163,7 +155,7 @@ async function upscaleStep(
 ): Promise<UpscaleResult> {
   const out = await registry.call('image.upscale', { file: source.sourcePath, scale: source.scale }, callContext)
   const path = join(workDir(), 'upscaled.png')
-  await afterBilled([{ step: 'upscale', usd: out.cost.usd }], () => writeFile(path, decodeBase64(out.image.b64)))
+  await afterBilled([{ step: 'upscale', usd: out.cost.usd }], () => writeArtifact(path, decodeBase64(out.image.b64)))
   return { path, model: out.model, cost: out.cost, latencyMs: out.latencyMs }
 }
 
@@ -178,13 +170,13 @@ async function cutoutStep(
     input.cutout === 'always' || (input.cutout === 'auto' && lacksTransparency((await decodeRgba(bytes)).data))
   if (!needed) return { ran: false, path: imagePath }
   const inputPath = join(workDir(), 'cutout-input.png')
-  await writeFile(inputPath, await prepareCutoutInput(bytes, { maxEdge: CUTOUT_INPUT_MAX_EDGE }))
+  await writeArtifact(inputPath, await prepareCutoutInput(bytes, { maxEdge: CUTOUT_INPUT_MAX_EDGE }))
   const out = await afterBilled(billed, () =>
     registry.call('image.cutout', { file: inputPath, model: input.cutoutModel }, callContext),
   )
   const path = join(workDir(), 'cutout.png')
   await afterBilled([...billed, { step: 'cutout', usd: out.cost.usd }], () =>
-    writeFile(path, decodeBase64(out.image.b64)),
+    writeArtifact(path, decodeBase64(out.image.b64)),
   )
   return { ran: true, path, model: out.model, cost: out.cost, latencyMs: out.latencyMs }
 }
@@ -198,12 +190,12 @@ function renderStep(
     const { background, cardTitle, cardLine } = run.input
     const master = await buildMaster(await decodeRgba(await Bun.file(source.finalImage).bytes()))
     const masterPath = join(run.workDir(), 'master.png')
-    await writeFile(masterPath, master)
+    await writeArtifact(masterPath, master)
     const small = source.flatPath
       ? await buildMaster(await decodeRgba(await Bun.file(source.flatPath).bytes()))
       : undefined
     const smallPath = small ? join(run.workDir(), 'small-master.png') : undefined
-    if (small && smallPath) await writeFile(smallPath, small)
+    if (small && smallPath) await writeArtifact(smallPath, small)
 
     const tile = await detectTile(master)
     const assets = [...(await renderRasters(master, background, small ? { small } : {}))]
@@ -211,7 +203,7 @@ function renderStep(
       const bytes = await renderCard({ master, tile, background, title: cardTitle, line: cardLine })
       assets.push({ name: 'og-image.png', mime: 'image/png', width: CARD_WIDTH, height: CARD_HEIGHT, bytes })
     }
-    await Promise.all(assets.map((asset) => writeFile(join(run.dir(), asset.name), asset.bytes)))
+    await Promise.all(assets.map((asset) => writeArtifact(join(run.dir(), asset.name), asset.bytes)))
     const listed = assets.map((asset) => listing(run, asset))
     const card = cardTitle ? listed.pop() : undefined
     return {
@@ -232,7 +224,10 @@ async function vectorizeStep(
 ): Promise<VectorizeResult> {
   const inputPath = join(run.workDir(), 'vectorize-input.png')
   await afterBilled(billed, async () =>
-    writeFile(inputPath, await vectorizeInput(Buffer.from(await Bun.file(sourcePath).bytes()), run.input.background)),
+    writeArtifact(
+      inputPath,
+      await vectorizeInput(Buffer.from(await Bun.file(sourcePath).bytes()), run.input.background),
+    ),
   )
   const out = await afterBilled(billed, () => run.registry.call('image.vectorize', { file: inputPath }, callContext))
   const step = { model: out.model, cost: out.cost, latencyMs: out.latencyMs }
@@ -261,7 +256,7 @@ function faviconSvgStep(run: IconRun, svgPath: string, billed: Billed[]): Promis
 /** Writes favicon.svg, or says why it is left out when it is over the size limit. */
 async function publishFaviconSvg(run: IconRun, svg: Buffer, oversize: (kb: number) => string): Promise<FaviconSvg> {
   if (svg.byteLength > SVG_MAX_BYTES) return { skippedReason: oversize(Math.round(svg.byteLength / 1024)) }
-  await writeFile(join(run.dir(), 'favicon.svg'), svg)
+  await writeArtifact(join(run.dir(), 'favicon.svg'), svg)
   // 0x0: an SVG has no intrinsic pixel size (its viewBox is its own coordinate space).
   return {
     file: listing(run, { name: 'favicon.svg', mime: 'image/svg+xml', width: 0, height: 0, bytes: svg }),
@@ -317,8 +312,8 @@ async function assemble(run: IconRun, started: number, results: Results): Promis
   )
   const htmlPath = join(dir(), 'head.html')
   const manifestPath = join(dir(), 'manifest.webmanifest')
-  await writeFile(htmlPath, `${html}\n`)
-  await writeFile(manifestPath, `${JSON.stringify(ICONS_MANIFEST, null, 2)}\n`)
+  await writeArtifact(htmlPath, `${html}\n`)
+  await writeArtifact(manifestPath, `${JSON.stringify(ICONS_MANIFEST, null, 2)}\n`)
 
   const ran = ranSteps(results)
   const skippedReason = faviconSvg && 'skippedReason' in faviconSvg ? faviconSvg.skippedReason : undefined

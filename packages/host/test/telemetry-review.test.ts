@@ -446,6 +446,31 @@ describe('gather', () => {
     })
   })
 
+  test('the real git port reports the committer date, the one its window selects on', async () => {
+    const cwd = tempDir('agw-telemetry-git-')
+    const git = async (...args: string[]) => {
+      const env = {
+        ...process.env,
+        GIT_AUTHOR_DATE: '2026-03-01T10:00:00Z',
+        GIT_COMMITTER_DATE: '2026-03-05T10:00:00Z',
+      }
+      const identity = ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false']
+      expect(await Bun.spawn(['git', ...identity, ...args], { cwd, env, stdout: 'ignore' }).exited).toBe(0)
+    }
+    try {
+      await git('init', '-q')
+      await Bun.write(join(cwd, 'a.ts'), 'x')
+      await git('add', 'a.ts')
+      await git('commit', '-q', '--no-verify', '-m', 'late landing')
+      const log = await gitLog({ cwd, ref: 'HEAD', since: '2026-03-04T00:00:00Z', until: '2026-03-06T00:00:00Z' })
+      if (!log.ok) throw new Error(log.error)
+      const { commits } = parseGitLog(log.output)
+      expect(commits.map((c) => new Date(c.at).toISOString())).toEqual(['2026-03-05T10:00:00.000Z'])
+    } finally {
+      await rm(cwd, { recursive: true, force: true })
+    }
+  })
+
   test('sources that cannot be read make the bundle unavailable, with no further call', async () => {
     const { port, asked } = hdxFor({ fail: ['clickstack_list_sources'] })
     const bundle = await gather(weekly, { hdx: port, git: noGit })

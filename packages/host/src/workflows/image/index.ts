@@ -1,8 +1,8 @@
-import { rename, rm } from 'node:fs/promises'
+import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { EnhanceOutput } from '@agent-workflows/capabilities'
 import { defineWorkflow, type Json, type StepScope, WorkflowError } from '@agent-workflows/runtime'
-import { type ArtifactOptions, artifactDir } from '../../artifacts.ts'
+import { type ArtifactOptions, artifactDir, writeArtifact } from '../../artifacts.ts'
 import type { HostWorkflow } from '../../operations.ts'
 import type { HostRegistry } from '../index.ts'
 import { ImageInput, ImageOutput, type ImageOutputValue } from './schema.ts'
@@ -37,10 +37,8 @@ async function store(directory: () => string, images: ImageResult[], billed: str
     const settled = await Promise.allSettled(
       images.map(async (image, index) => {
         const path = join(dir, `${index + 1}.png`)
-        const temp = `${path}.tmp`
-        written.push(temp)
-        await Bun.write(temp, Buffer.from(image.b64, 'base64'))
-        await rename(temp, path)
+        written.push(`${path}.tmp`)
+        await writeArtifact(path, Buffer.from(image.b64, 'base64'))
         written.push(path)
         return { path, bytes: image.bytes, width: image.width, height: image.height, hasAlpha: image.hasAlpha }
       }),

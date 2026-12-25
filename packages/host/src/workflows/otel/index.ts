@@ -2,6 +2,7 @@ import { parseJsonLoose } from '@agent-workflows/capabilities'
 import { type Ctx, defineWorkflow, WorkflowError } from '@agent-workflows/runtime'
 import { z } from 'zod'
 import type { HostWorkflow } from '../../operations.ts'
+import { runGrantedAgent } from '../agent-steps.ts'
 import type { HostDeps } from '../index.ts'
 import { Draft, OtelInput, OtelOutput, type OtelResult, type Query, UNTRUSTED } from './schema.ts'
 import { JSON_ONLY_REASK, otelTask } from './prompts.ts'
@@ -75,90 +76,41 @@ function parseDraft(text: string): Draft | null {
   return parsed.success ? parsed.data : null
 }
 
-/** `done`, or the signal's reason once it aborts; the listener goes with it, and none is added when already aborted. */
-async function untilAborted(done: Promise<void>, signal: AbortSignal): Promise<void> {
-  signal.throwIfAborted()
-  let onAbort!: () => void
-  const aborted = new Promise<never>((_resolve, reject) => {
-    onAbort = () => reject(signal.reason)
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
-  try {
-    await Promise.race([done, aborted])
-  } finally {
-    signal.removeEventListener('abort', onAbort)
-  }
-}
-
 export function createOtelWorkflows(deps: HostDeps, options: OtelOptions = {}): HostWorkflow[] {
   const toolGate = deps.toolGate
 
   async function runAgent(ctx: Ctx, input: z.output<typeof OtelInput>): Promise<OtelResult> {
-    const runId = ctx.runId
     const startedAt = await ctx.step('clock', () => new Date().toISOString())
     const calls = runCalls()
-    const close = toolGate.open({ runId, stepId: STEP, ...otelGrant(calls, input.env) })
-    let agentEnded!: () => void
-    const ended = new Promise<void>((resolve) => {
-      agentEnded = resolve
-    })
-    // The one teardown, from wherever the run leaves first: the agent has ended, so its calls in flight are served
-    // (bounded; not on a cancel) and the grant closes, a late call refused. Idempotent: later callers await the same.
-    let teardown: Promise<void> | undefined
-    const endAgent = (drain = !ctx.signal.aborted) => {
-      agentEnded()
-      teardown ??= (drain ? toolGate.settle(runId, STEP) : Promise.resolve()).then(close)
-      return teardown
-    }
-    let toolsBound!: () => void
-    const bound = new Promise<void>((resolve) => {
-      toolsBound = resolve
-    })
     try {
-      // The tools step lives as long as the agent's turns: every gate call books its usage here as it is reported (free
-      // for hdx, but the middleware still records it), and its output is the run's calls, journaled so a replay grounds
-      // the same way. Calls made before a host restart are lost (the resumed attempt numbers its queries apart, `q2.1`): the
-      // earlier ids match nothing, so findings resting on them end up flagged, never dropped.
-      const tools = ctx.step('tools', async ({ addUsage, signal, attempt, attribution, arm }) => {
-        calls.begin(attempt)
-        const unbind = toolGate.bindUsage(runId, STEP, addUsage, attribution, arm)
-        toolsBound()
-        try {
-          await untilAborted(ended, signal)
-        } finally {
-          await endAgent(!signal.aborted)
-          unbind()
-        }
-        return { calls: calls.take() } satisfies Calls
+      const { draft, failure, recorded } = await runGrantedAgent(ctx, {
+        toolGate,
+        grant: { stepId: STEP, ...otelGrant(calls, input.env) },
+        // The output is the run's calls, journaled so a replay grounds the same way. Calls made before a host restart are
+        // lost (the resumed attempt numbers its queries apart, `q2.1`): the earlier ids match nothing, so findings resting
+        // on them end up flagged, never dropped.
+        tools: (body) =>
+          ctx.step('tools', (scope) => {
+            calls.begin(scope.attempt)
+            return body(scope)
+          }),
+        evidence: () => ({ calls: calls.take() }) satisfies Calls,
+        agent: () =>
+          ctx.agent('otel', {
+            agent: AGENT,
+            prompt: otelTask(input, startedAt),
+            output: z.string(),
+            options: { output: 'text' },
+            retry: { attempts: AGENT_ATTEMPTS, backoffMs: options.agentBackoffMs ?? 1_000 },
+          }),
+        reask: () => ctx.continue('otel:reask', STEP, JSON_ONLY_REASK, { output: z.string() }),
+        parse: parseDraft,
       })
-      tools.catch(() => {}) // awaited below; a rejection before that is not unhandled
-      // A replayed tools step never runs its body: the step itself resolves.
-      await Promise.race([bound, tools.then(() => {})])
-
-      let draft: Draft | null = null
-      let failure: unknown = null
-      try {
-        const text = await ctx.agent('otel', {
-          agent: AGENT,
-          prompt: otelTask(input, startedAt),
-          output: z.string(),
-          options: { output: 'text' },
-          retry: { attempts: AGENT_ATTEMPTS, backoffMs: options.agentBackoffMs ?? 1_000 },
-        })
-        draft = parseDraft(text)
-        // One re-ask in the same session (concept §4: one re-ask, then invalid_output).
-        if (!draft) draft = parseDraft(await ctx.continue('otel:reask', STEP, JSON_ONLY_REASK, { output: z.string() }))
-      } catch (error) {
-        failure = error
-      } finally {
-        await endAgent()
-      }
-      const recorded = Calls.parse(await tools)
+      const journaled = Calls.parse(recorded)
       if (failure) throw failure
       if (!draft) throw new WorkflowError('invalid_output', 'the otel agent did not answer with the findings JSON')
-      return assemble(draft, input.env, recorded.calls)
+      return assemble(draft, input.env, journaled.calls)
     } finally {
-      await endAgent()
       calls.close()
     }
   }

@@ -1,5 +1,6 @@
-import { defineWorkflow, StepFailed, type Ctx } from '@agent-workflows/runtime'
+import { defineWorkflow, type Ctx } from '@agent-workflows/runtime'
 import type { HostWorkflow } from '../../operations.ts'
+import { retryInvalid } from '../agent-steps.ts'
 import { guardHygiene } from './guard.ts'
 import { buildHygienePrompt, hygieneNonce, SUBMIT_RESULT_RETRY } from './prompt.ts'
 import { findEscapingLink } from './scan.ts'
@@ -13,10 +14,8 @@ import {
 } from './schema.ts'
 
 const FACTORY_HYGIENE_WORKFLOW_ID = 'factory-hygiene'
-const FACTORY_HYGIENE_VERSION = '2026-11-08.1'
+const FACTORY_HYGIENE_VERSION = '2026-12-25.1'
 const HYGIENE_AGENT = 'factory-hygiene'
-
-const isInvalidOutput = (error: unknown) => error instanceof StepFailed && error.stepKind === 'invalid_output'
 
 /** One agent step and one retry with a `submit_result` directive; two invalid answers fail the call (and so close). */
 async function review(ctx: Ctx, input: HygieneInput): Promise<FactoryHygieneOutputValue> {
@@ -28,12 +27,10 @@ async function review(ctx: Ctx, input: HygieneInput): Promise<FactoryHygieneOutp
     output: FactoryHygieneOutput,
     options: { output: 'json', allowDirectories: [input.cwd] },
   }
-  try {
-    return await ctx.agent('review', { ...spec, prompt })
-  } catch (error) {
-    if (!isInvalidOutput(error)) throw error
-  }
-  return ctx.agent('review-retry', { ...spec, prompt: prompt + SUBMIT_RESULT_RETRY })
+  return retryInvalid(
+    () => ctx.agent('review', { ...spec, prompt }),
+    () => ctx.agent('review-retry', { ...spec, prompt, tail: SUBMIT_RESULT_RETRY }),
+  )
 }
 
 /**

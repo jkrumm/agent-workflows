@@ -1,8 +1,9 @@
 import { defaultExec } from '../../process.ts'
-import { type Ctx, defineWorkflow, type Json, StepFailed } from '@agent-workflows/runtime'
+import { type Ctx, defineWorkflow, type Json } from '@agent-workflows/runtime'
 import type { HostWorkflow } from '../../operations.ts'
 import { requireEvalPurpose } from '../eval-fixture.ts'
 import { type ToolGate, underFreeGrant } from '../../tool-gate/index.ts'
+import { retryInvalid } from '../agent-steps.ts'
 import type { HostRegistry } from '../index.ts'
 import { Calls, otelGrant, runCalls } from '../otel/tools.ts'
 import { type Bundle, decide, type GatherDeps, gather, GIT_LOG_FORMAT, type GitPort, type HdxPort } from './gather.ts'
@@ -14,7 +15,7 @@ import { telemetryReviewScorer } from './scorer.ts'
 import { ReviewDraft, TelemetryReviewAnswer, TelemetryReviewInput, type TelemetryReviewRequest } from './schema.ts'
 
 const TELEMETRY_REVIEW_WORKFLOW_ID = 'telemetry-review'
-const TELEMETRY_REVIEW_VERSION = '2026-12-22.1'
+const TELEMETRY_REVIEW_VERSION = '2026-12-25.1'
 const REVIEW_AGENT = 'telemetry-review'
 const GIT_TIMEOUT_MS = 60_000
 /** The most characters one ClickStack answer may carry: a longer one is cut, and a cut answer is not read. */
@@ -29,8 +30,6 @@ export type TelemetryReviewDeps = {
   toolGate: Pick<ToolGate, 'open' | 'bindUsage'>
   git?: GitPort
 }
-
-const isInvalidOutput = (error: unknown) => error instanceof StepFailed && error.stepKind === 'invalid_output'
 
 /** Where a product keeps its upkeep plan, the one software-factory reviews it under. */
 const UPKEEP_PLAN_PATH = 'docs/plan/upkeep/plan.md'
@@ -86,15 +85,10 @@ async function review(
   const granted = <T>(stepId: 'review' | 'review-retry', agent: () => Promise<T>) =>
     underFreeGrant(deps.toolGate, { runId: ctx.runId, stepId, ...otelGrant(calls, 'prod') }, agent)
   try {
-    let draft: ReviewDraft
-    try {
-      draft = await granted('review', () => ctx.agent('review', { ...spec, prompt }))
-    } catch (error) {
-      if (!isInvalidOutput(error)) throw error
-      draft = await granted('review-retry', () =>
-        ctx.agent('review-retry', { ...spec, prompt: prompt + SUBMIT_RESULT_RETRY }),
-      )
-    }
+    const draft = await retryInvalid(
+      () => granted('review', () => ctx.agent('review', { ...spec, prompt })),
+      () => granted('review-retry', () => ctx.agent('review-retry', { ...spec, prompt, tail: SUBMIT_RESULT_RETRY })),
+    )
     // A step, so the calls outlive the process: a replayed agent step never runs its tools again.
     const recorded = await ctx.step('queries', async () => JSON.parse(JSON.stringify({ calls: calls.take() })) as Json)
     return { draft, calls: Calls.parse(recorded).calls }

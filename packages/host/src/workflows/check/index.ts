@@ -6,11 +6,11 @@ import {
   defineWorkflow,
   InfraError,
   type Logger,
-  StepFailed,
   type StepScope,
   WorkflowError,
 } from '@agent-workflows/runtime'
 import type { HostWorkflow } from '../../operations.ts'
+import { isInvalidOutput, retryInvalid } from '../agent-steps.ts'
 import type { WorkflowDeps } from '../index.ts'
 import { bunExec, type Exec, type ExecResult } from './exec.ts'
 import { hasMakeCheckTarget } from './make.ts'
@@ -262,8 +262,6 @@ async function commandsCheck(
   }
 }
 
-const isInvalidOutput = (error: unknown) => error instanceof StepFailed && error.stepKind === 'invalid_output'
-
 /** DISCOVER: one agent step, one retry with a JSON-only directive; two invalid replies are a failed check, not a crash. */
 async function agentCheck(
   context: Context,
@@ -283,12 +281,10 @@ async function agentCheck(
     options: { output: 'json', allowDirectories: [input.cwd] },
   }
   try {
-    return await ctx.agent('agent', { ...spec, prompt })
-  } catch (error) {
-    if (!isInvalidOutput(error)) throw error
-  }
-  try {
-    return await ctx.agent('agent-retry', { ...spec, prompt: prompt + SUBMIT_RESULT_RETRY })
+    return await retryInvalid(
+      () => ctx.agent('agent', { ...spec, prompt }),
+      () => ctx.agent('agent-retry', { ...spec, prompt, tail: SUBMIT_RESULT_RETRY }),
+    )
   } catch (error) {
     if (!isInvalidOutput(error)) throw error
     return {
@@ -314,7 +310,7 @@ export function createCheckWorkflows(shared: CheckDeps | WorkflowDeps = {}): Hos
   }
   const workflow = defineWorkflow({
     id: 'check',
-    version: '2026-12-25.1',
+    version: '2026-12-25.2',
     input: CHECK_INPUT,
     output: CHECK_OUTPUT,
     scorer: checkScorer,

@@ -1,21 +1,20 @@
-import { type Ctx, defineWorkflow, StepFailed } from '@agent-workflows/runtime'
+import { type Ctx, defineWorkflow } from '@agent-workflows/runtime'
 import type { HostWorkflow } from '../../operations.ts'
 import { type ToolGate, underFreeGrant } from '../../tool-gate/index.ts'
+import { retryInvalid } from '../agent-steps.ts'
 import { lookPaths } from './paths.ts'
 import { citedPaths, guardThroughput, type RepoLooks } from './guard.ts'
 import { buildThroughputPrompt, SUBMIT_RESULT_RETRY, throughputNonce } from './prompt.ts'
 import { FactoryThroughputInput, FactoryThroughputOutput, type Packet, ThroughputDraft } from './schema.ts'
 
 const FACTORY_THROUGHPUT_WORKFLOW_ID = 'factory-throughput'
-const FACTORY_THROUGHPUT_VERSION = '2026-12-08.1'
+const FACTORY_THROUGHPUT_VERSION = '2026-12-25.1'
 const THROUGHPUT_AGENT = 'factory-throughput'
 
 /** The telemetry reads, as in `factory-steward`: `agw hdx` does not work in the agent's shell. */
 const THROUGHPUT_TOOLS = { hdx_tools: 'hdx.tools', hdx_query: 'hdx.query' } as const
 
 export type ThroughputDeps = { toolGate: Pick<ToolGate, 'open' | 'bindUsage'> }
-
-const isInvalidOutput = (error: unknown) => error instanceof StepFailed && error.stepKind === 'invalid_output'
 
 /** One agent step and one retry in a new session on an answer of the wrong shape; two invalid ones fail the run. */
 async function judge(ctx: Ctx, deps: ThroughputDeps, packet: Packet): Promise<ThroughputDraft> {
@@ -29,12 +28,10 @@ async function judge(ctx: Ctx, deps: ThroughputDeps, packet: Packet): Promise<Th
   }
   const granted = <T>(stepId: 'judge' | 'judge-retry', agent: () => Promise<T>) =>
     underFreeGrant(deps.toolGate, { runId: ctx.runId, stepId, tools: THROUGHPUT_TOOLS }, agent)
-  try {
-    return await granted('judge', () => ctx.agent('judge', { ...spec, prompt }))
-  } catch (error) {
-    if (!isInvalidOutput(error)) throw error
-  }
-  return granted('judge-retry', () => ctx.agent('judge-retry', { ...spec, prompt: prompt + SUBMIT_RESULT_RETRY }))
+  return retryInvalid(
+    () => granted('judge', () => ctx.agent('judge', { ...spec, prompt })),
+    () => granted('judge-retry', () => ctx.agent('judge-retry', { ...spec, prompt, tail: SUBMIT_RESULT_RETRY })),
+  )
 }
 
 /** What each repo's checkout holds for the paths the draft cites; a checkout that is not there holds nothing. */

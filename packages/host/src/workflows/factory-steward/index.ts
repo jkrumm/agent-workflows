@@ -6,14 +6,15 @@ import {
   STEWARD_SUBMIT_RETRY,
   stewardNonce,
 } from '@agent-workflows/capabilities'
-import { type Ctx, defineWorkflow, StepFailed } from '@agent-workflows/runtime'
+import { type Ctx, defineWorkflow } from '@agent-workflows/runtime'
 import type { HostWorkflow } from '../../operations.ts'
 import { type ToolGate, underFreeGrant } from '../../tool-gate/index.ts'
+import { retryInvalid } from '../agent-steps.ts'
 import { factoryStewardScorer } from './scorer.ts'
 import { FactoryStewardInput, FactoryStewardOutput, type FactoryStewardOutputValue } from './schema.ts'
 
 const FACTORY_STEWARD_WORKFLOW_ID = 'factory-steward'
-const FACTORY_STEWARD_VERSION = '2026-12-01.5'
+const FACTORY_STEWARD_VERSION = '2026-12-25.1'
 const STEWARD_AGENT = 'factory-steward'
 
 /**
@@ -23,8 +24,6 @@ const STEWARD_AGENT = 'factory-steward'
 const STEWARD_TOOLS = { hdx_tools: 'hdx.tools', hdx_query: 'hdx.query' } as const
 
 export type StewardDeps = { toolGate: Pick<ToolGate, 'open' | 'bindUsage'> }
-
-const isInvalidOutput = (error: unknown) => error instanceof StepFailed && error.stepKind === 'invalid_output'
 
 /** The agent's answer, with one retry in a new session on an answer of the wrong shape; two invalid ones fail the run. */
 async function steward(ctx: Ctx, deps: StewardDeps, stall: Stall): Promise<FactoryStewardOutputValue> {
@@ -39,12 +38,10 @@ async function steward(ctx: Ctx, deps: StewardDeps, stall: Stall): Promise<Facto
   // An hdx call costs nothing and books no tokens: a free grant.
   const granted = <T>(stepId: 'look' | 'look-retry', agent: () => Promise<T>) =>
     underFreeGrant(deps.toolGate, { runId: ctx.runId, stepId, tools: STEWARD_TOOLS }, agent)
-  try {
-    return await granted('look', () => ctx.agent('look', { ...spec, prompt }))
-  } catch (error) {
-    if (!isInvalidOutput(error)) throw error
-  }
-  return granted('look-retry', () => ctx.agent('look-retry', { ...spec, prompt: prompt + STEWARD_SUBMIT_RETRY }))
+  return retryInvalid(
+    () => granted('look', () => ctx.agent('look', { ...spec, prompt })),
+    () => granted('look-retry', () => ctx.agent('look-retry', { ...spec, prompt, tail: STEWARD_SUBMIT_RETRY })),
+  )
 }
 
 /**

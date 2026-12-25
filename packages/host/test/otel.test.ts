@@ -1,5 +1,5 @@
 import { tempDir } from '@agent-workflows/testing/tmp'
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { AGENT_SAFE_HDX, createCapabilities, createRegistry } from '@agent-workflows/capabilities'
@@ -332,6 +332,31 @@ describe('otel workflow on a fake host', () => {
     )
     expect(never.result.status).toBe('failed')
     expect(never.result.error?.kind).toBe('invalid_output')
+  })
+
+  test('a cancel during the agent step closes the grant at once, without waiting for calls in flight', async () => {
+    const settle = spyOn(gate, 'settle')
+    const working = Promise.withResolvers<FakeSession>()
+    const host = new FakeAgentHost(async (s) => {
+      expect((await query(s, 'clickstack_table')).ok).toBe(true)
+      working.resolve(s)
+      await s.sleep(60_000)
+      return { output: answer() }
+    })
+    const rt = testRuntime({ schema: db.schema, workflows: [otel], host })
+    await rt.open()
+    try {
+      const { runId } = await rt.start(otel, { investigation: 'checkout, cancelled midway' }, { purpose: 'build' })
+      const session = await working.promise
+      await rt.cancel(runId)
+      expect((await rt.wait(runId)).status).toBe('cancelled')
+      expect((await sql.step(runId, 'tools'))?.status).toBe('cancelled')
+      expect(await query(session, 'clickstack_table')).toMatchObject({ ok: false, code: 'no_grant' })
+      expect(settle).not.toHaveBeenCalled()
+    } finally {
+      settle.mockRestore()
+      await rt.close()
+    }
   })
 
   test('the input is strict; the env defaults to prod', () => {

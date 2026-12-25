@@ -48,7 +48,7 @@ route-time read is the one service health uses. A service's weeks before the att
 unfiltered, so a route's earlier time reads larger for the first reviews.
 
 The onset day of a pattern is the first day in the window that stands above its own earlier days (twice the mean of up to seven
-earlier days and at least 5 rows); the commits of that UTC day sit with the pattern. An alert's history holds only its last
+earlier days and at least 5 rows); the commits of that UTC day (by committer date, as `git log` selects them) sit with the pattern. An alert's history holds only its last
 evaluations (about 20), so `fires` counts entries into ALERT inside that history, not a week.
 
 ## The quiet exit
