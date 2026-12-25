@@ -89,6 +89,62 @@ describe('drive cap (F7)', () => {
   })
 })
 
+describe('usage across a shutdown', () => {
+  test('a step stopped by a shutdown and resumed books the sum of every part, once', async () => {
+    let entered = 0
+    let finish = false
+    const report = (cost: number) => ({
+      model: 'm',
+      route: 'r',
+      tokens: { input: cost, output: 0, cacheRead: 0, reasoning: 0 },
+      cost,
+    })
+    const wf = defineWorkflow({
+      id: 'recov.usage',
+      version: 'v1',
+      input: empty,
+      output: empty,
+      async run(ctx) {
+        await ctx.step('spend', async ({ addUsage, signal }) => {
+          const boot = ++entered
+          addUsage(report(boot))
+          if (finish) return null
+          await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))
+          // A call the shutdown cuts off reports its spend a moment later, as the tool gate's do.
+          await Bun.sleep(50)
+          addUsage(report(10 * boot))
+          throw signal.reason
+        })
+        return {}
+      },
+    })
+    let runId = ''
+    for (const booked of [11, 33]) {
+      const rt = testRuntime({ schema: db.schema, workflows: [wf] })
+      await rt.open()
+      const boot = entered + 1
+      if (boot === 1) runId = (await rt.start(wf, {}, { purpose: 'test' })).runId
+      await until(() => entered === boot, `boot ${boot} in the step`)
+      await rt.close()
+      const row = await sql.step(runId, 'spend')
+      expect(row).toMatchObject({ status: 'running', model: 'm', route: 'r', unpriced_calls: 0 })
+      expect(Number(row?.cost)).toBe(booked)
+    }
+    finish = true
+    const rt = testRuntime({ schema: db.schema, workflows: [wf] })
+    await rt.open()
+    try {
+      expect((await rt.wait(runId, { pollMs: 20 })).status).toBe('done')
+      const row = await sql.step(runId, 'spend')
+      expect(Number(row?.cost)).toBe(36)
+      expect(Number(row?.tokens_input)).toBe(36)
+      expect(row?.usage_by_model).toMatchObject({ m: { cost: 36, tokens: { input: 36 } } })
+    } finally {
+      await rt.close()
+    }
+  })
+})
+
 describe('runs of an unregistered workflow (F6)', () => {
   test('failed as infra after the grace period; a foreign or registered workflow is left alone', async () => {
     const gone = gated('recov.gone')

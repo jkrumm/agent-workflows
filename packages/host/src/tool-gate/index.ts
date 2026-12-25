@@ -490,9 +490,10 @@ export class ToolGate {
       })
     }
     const tag = { ...(label ? { label } : {}), ...(note ? { note } : {}) }
-    return outcome.ok
-      ? { ok: true, result: outcome.result, ...tag }
-      : { ok: false, error: outcome.error.slice(0, 1_000), ...tag }
+    if (outcome.ok) return { ok: true, result: outcome.result, ...tag }
+    // Cut off by its grant ending (a deploy of the host): the plugin asks again, as for a call that found no grant.
+    const cut: { code?: GateRefusal } = grant.controller.signal.aborted ? { code: 'no_grant' } : {}
+    return { ok: false, error: outcome.error.slice(0, 1_000), ...cut, ...tag }
   }
 
   private book(grant: Grant, usage: Usage) {

@@ -204,7 +204,7 @@ and so do the shell agents whose reads cost nothing (their usage is bound to not
   `{sessionID, args}` and the bearer key; the session resolves to its step's grant by the OpenCode host's
   deterministic session ids (`isStepSession`), so a run's session never reaches another run's grant. A tool outside
   that grant is refused (`403`, `code: 'not_granted'`) before any capability or hook is reached; a session with no
-  grant is `no_grant`; the other refusals are `unauthorized`, `not_found`, `too_large` (64 KiB, checked before
+  grant is `no_grant`, and so is a call that failed because its grant ended under it; the other refusals are `unauthorized`, `not_found`, `too_large` (64 KiB, checked before
   anything is buffered) and `bad_request`. Every answer is `{ok, result}` or `{ok: false, error, code?}`.
 - **Usage and evidence are kept apart.** The capability's usage is booked on the granting step as it is reported
   (`bindUsage(runId, stepId, addUsage)`; held until bound, returns the unbind). The `onCall` hook is told each
@@ -218,13 +218,17 @@ and so do the shell agents whose reads cost nothing (their usage is bound to not
   so a last call books its cost and writes its row before the step reads them. The close of a grant aborts what is
   still in flight, awaits it (bounded) and revokes: a later call is `no_grant`. Call it in a `finally`. A second grant
   for the same step (a resumed run) replaces the first.
+- **A deploy under a running agent.** The OpenCode server and the session live on while the gate and its grants go. The
+  plugins of research, `brain` and `otel` ask again, with growing pauses for up to 90 s, on `no_grant` or when the gate
+  cannot be reached (`ctx.signal` ends the pause); every other answer goes to the model at once
+  (`test/agent-plugin-gate.test.ts`). The other agents' plugins do not ask again.
 - **The plugin.** An agent's tools are an OpenCode plugin in its location (`agents/<name>/plugins/agw-tools.ts`)
   that forwards each call to the gate. `agents/research/plugins/agw-tools.ts` is the template: copy it, change `id`
   and the `TOOLS` table (name, description, input schema), nothing else; the gate's address and key are found at
   `../../../../../gate.json` from the file (`<stateDir>/gate.json`), one mechanism for every agent. The plugin is not
   shared as one module: `loadAgentDefinitions` reads only `agents/<name>/plugins/**` and `compileLocation` writes only
   that into the location, so a shared file would need a loader change (and a copy step into each content-hashed
-  location); the forwarding is ~15 lines, kept per agent. A number input takes a number or a numeric string (a small model
+  location); the forwarding is kept per agent. A number input takes a number or a numeric string (a small model
   sends `"8"`) and the gate gets a number; blank or other text is refused (`test/agent-plugins.test.ts`, every copy). An agent's `agent.json` lists the same tool names as
   `allow` permissions.
 

@@ -5,6 +5,7 @@ import {
   errorKind,
   errorMessage,
   InfraError,
+  Shutdown,
   StepFailed,
   StepTimeout,
   ToolRefused,
@@ -13,7 +14,7 @@ import {
 import type { AgentHandleState, Fence, Journal, RunRow, StepRow } from './journal.ts'
 import { type Json, jsonViolation } from './json.ts'
 import { checkVerdict } from './score.ts'
-import { UsageTotals } from './usage.ts'
+import { hasReports, UsageTotals } from './usage.ts'
 import type {
   AgentHost,
   AgentSpec,
@@ -42,6 +43,9 @@ const tokenSum = (t: { input: number; output: number; cacheRead: number; reasoni
   t.input + t.output + t.cacheRead + t.reasoning
 
 export const DEFAULT_AGENT_IDLE_MS = 5 * 60_000
+
+/** How long a shutdown waits for an aborted step body to finish booking before it writes the step's usage. */
+const SHUTDOWN_BOOK_MS = 10_000
 
 /** A hook refused: wrapped, so a hook that throws `undefined` still refuses. */
 export type Refusal = { refused: unknown }
@@ -103,6 +107,8 @@ export class RunScope {
   private readonly refusers = new Map<string, (reason: WorkflowError) => void>()
   /** Where an agent host's in-step usage snapshot goes, by running step: it feeds the `stepLive` hooks. */
   private readonly liveSinks = new Map<string, (usage: Usage) => void>()
+  /** The latest body of each running step, for `handOff`. */
+  private readonly bodies = new Map<string, Promise<unknown>>()
   /** The agent handle each running step last used, for `stepPost`. */
   private readonly handles = new Map<string, Json>()
   /** Agent steps called in this drive, for `ctx.continue`: the spec by step id, and the step of each object output. */
@@ -209,7 +215,7 @@ export class RunScope {
     const refusal = await this.rt.stepPre({ ...info, status: 'running', replay: row !== null })
     await this.j(() => journal.stepRunning(runId, stepId, kind, this.fence))
 
-    const usage = new UsageTotals()
+    const usage = new UsageTotals(row?.booked)
     const policy = retryPolicy(options.retry)
     let outcome: { ok: true; value: T } | { ok: false; error: unknown }
     if (refusal) {
@@ -221,6 +227,7 @@ export class RunScope {
           body(scope, row),
         )
         if (outcome.ok) break
+        if (outcome.error instanceof Shutdown) await this.handOff(stepId, usage)
         if (this.infra) throw this.infra
         if (outcome.error instanceof InfraError) throw outcome.error
         if (outcome.error instanceof Cancelled || outcome.error instanceof ToolRefused || tries >= policy.attempts) {
@@ -229,6 +236,7 @@ export class RunScope {
         try {
           await this.sleep(backoffMs(policy, tries))
         } catch (err) {
+          if (err instanceof Shutdown) await this.handOff(stepId, usage)
           if (err instanceof InfraError) throw err
           outcome = { ok: false, error: err }
           break
@@ -268,6 +276,26 @@ export class RunScope {
     if (outcome.ok) return outcome.value
     if (cancelled) throw outcome.error
     throw new StepFailed(stepId, error?.kind ?? 'error', error?.message ?? '')
+  }
+
+  /**
+   * A shutdown leaves the step running: what it booked is written for the resumed step to start from. The aborted
+   * body is waited for first (bounded), since a tool call it cuts off may still report its spend. An open agent
+   * session's spend is not in it: the re-attach reports the whole session.
+   */
+  private async handOff(stepId: string, usage: UsageTotals) {
+    const body = this.bodies.get(stepId)
+    if (body) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const bound = new Promise((resolve) => {
+        timer = setTimeout(resolve, SHUTDOWN_BOOK_MS)
+      })
+      await Promise.race([Promise.allSettled([body]), bound])
+      clearTimeout(timer)
+    }
+    const booked = usage.snapshot()
+    if (!hasReports(booked)) return
+    await this.j(() => this.rt.journal.bookStep(this.run.id, stepId, this.fence, booked, usage.model()))
   }
 
   /**
@@ -339,6 +367,7 @@ export class RunScope {
       signal.throwIfAborted()
       const running = Promise.resolve().then(() => body(scope))
       this.inflight.add(running)
+      this.bodies.set(stepId, running)
       const settle = () => this.inflight.delete(running)
       running.then(settle, settle)
       const value = await raceAbort(running, signal)
@@ -612,6 +641,8 @@ export class RunScope {
             }
             throw err
           })
+        // Aborted while the answer came in: after a shutdown the session is re-attached and reports all of it again.
+        checkpoint()
         for (const usage of reports(result.usage)) scope.addUsage(usage)
         if (!spec.output) return result.output
         const parsed = spec.output.safeParse(result.output)

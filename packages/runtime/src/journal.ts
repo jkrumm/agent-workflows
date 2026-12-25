@@ -2,7 +2,7 @@ import type { Pool, QueryResult, QueryResultRow } from 'pg'
 import { type ErrorKind, errorMessage, InfraError, LeaseLost, WorkflowError } from './errors.ts'
 import type { Json } from './json.ts'
 import { lockKey } from './lease.ts'
-import { recordedCost } from './usage.ts'
+import { hasReports, recordedCost } from './usage.ts'
 import type {
   Arm,
   FinalScore,
@@ -15,6 +15,38 @@ import type {
   StepUsage,
   Verdict,
 } from './types.ts'
+
+const USAGE_COLUMNS = `route, tokens_input, tokens_output, tokens_cache_read, tokens_cache_write, tokens_reasoning,
+  cost, tool_calls, usage_by_model, unpriced_calls`
+
+/** `bigint` and `numeric` columns arrive as strings. */
+type UsageColumns = {
+  route: string | null
+  tokens_input: string
+  tokens_output: string
+  tokens_cache_read: string
+  tokens_cache_write: string
+  tokens_reasoning: string
+  cost: string | null
+  tool_calls: number
+  usage_by_model: StepUsage['byModel'] | null
+  unpriced_calls: number
+}
+
+const usageOf = (row: UsageColumns): StepUsage => ({
+  tokens: {
+    input: Number(row.tokens_input),
+    output: Number(row.tokens_output),
+    cacheRead: Number(row.tokens_cache_read),
+    cacheWrite: Number(row.tokens_cache_write),
+    reasoning: Number(row.tokens_reasoning),
+  },
+  cost: row.cost === null ? null : Number(row.cost),
+  toolCalls: row.tool_calls,
+  unpricedCalls: row.unpriced_calls,
+  byModel: row.usage_by_model ?? {},
+  route: row.route,
+})
 
 /** Every journal write of a run tree carries its root's lease token; a stale holder's write matches nothing. */
 export type Fence = { rootId: string; token: string }
@@ -73,6 +105,8 @@ export type StepRow = {
   attempts: number
   /** Milliseconds since the latest execution started, by the database clock. */
   attempt_age_ms: number
+  /** What a shutdown had booked on a step it left running (`bookStep`); null: nothing. */
+  booked: StepUsage | null
 }
 
 export type NewRun = {
@@ -474,13 +508,48 @@ export class Journal {
   }
 
   async getStep(runId: string, stepId: string): Promise<StepRow | null> {
-    const { rows } = await this.query<StepRow>(
+    const { rows } = await this.query<Omit<StepRow, 'booked'> & UsageColumns>(
       `select step_id, kind, status, handle, output, error, error_kind, attempts,
-         (extract(epoch from now() - attempt_started_at) * 1000)::float8 as attempt_age_ms
+         (extract(epoch from now() - attempt_started_at) * 1000)::float8 as attempt_age_ms,
+         ${USAGE_COLUMNS}
        from ${this.steps} where run_id = $1 and step_id = $2`,
       [runId, stepId],
     )
-    return rows[0] ?? null
+    const row = rows[0]
+    if (!row) return null
+    const booked = usageOf(row)
+    return { ...row, booked: row.status === 'running' && hasReports(booked) ? booked : null }
+  }
+
+  /**
+   * Writes the usage of a step that a shutdown leaves running: the resumed step starts from it, and a cancel that
+   * ends the step before then keeps it.
+   */
+  async bookStep(runId: string, stepId: string, fence: Fence, usage: StepUsage, model: string | null) {
+    await this.fenced(
+      fence,
+      `update ${this.steps} set model = $5, route = $6, tokens_input = $7, tokens_output = $8,
+         tokens_cache_read = $9, tokens_cache_write = $10, tokens_reasoning = $11, cost = $12, tool_calls = $13,
+         usage_by_model = $14, unpriced_calls = $15
+       where run_id = $1 and step_id = $2 and status = 'running' and ${this.fence(3, 4)}`,
+      [
+        runId,
+        stepId,
+        fence.rootId,
+        fence.token,
+        model,
+        usage.route ?? null,
+        usage.tokens.input,
+        usage.tokens.output,
+        usage.tokens.cacheRead,
+        usage.tokens.cacheWrite,
+        usage.tokens.reasoning,
+        usage.cost,
+        usage.toolCalls,
+        Object.keys(usage.byModel).length ? JSON.stringify(usage.byModel) : null,
+        usage.unpricedCalls,
+      ],
+    )
   }
 
   /** Inserts the step as running, or flips a resumed/retried row back to running with one more attempt. */
