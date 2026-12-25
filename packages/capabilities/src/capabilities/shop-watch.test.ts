@@ -400,9 +400,23 @@ describe('shop.watch', () => {
     const stopped = rig({ pages: r.pages, env: NTFY, watch: { dir: r.dir, notifyFetch } })
     await failure(stopped.watch.call({}, { ...stopped.options, signal: stop.signal }))
     expect(sent).toHaveLength(1)
+    expect(r.records()).toMatchObject([{ notified: 'sent' }])
     const next = await r.watch.call({}, r.options)
     expect(next.sent).toBe(0)
     expect(next.rows[0]).toMatchObject({ alert: null })
+  })
+
+  test('a failed read of the page that gave the price keeps the ceiling state, so its return is silent', async () => {
+    const r = await watchRig()
+    await r.watch.call({}, r.options)
+    const broken = rig({
+      pages: { ...r.pages, [IDEALO_CMK]: { fail: 'the page answered HTTP 500' } },
+      env: NTFY,
+      watch: { dir: r.dir },
+    })
+    await broken.watch.call({}, broken.options)
+    expect((await r.watch.call({}, r.options)).rows[0]).toMatchObject({ lowestTotalEur: 564.85, alert: null })
+    expect(r.sent).toHaveLength(1)
   })
 
   test('a product nobody offers is a read with 0 offers and no error, on geizhals and alternate', async () => {

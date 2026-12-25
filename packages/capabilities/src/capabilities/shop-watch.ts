@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { appendFile, readFile, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -445,21 +445,8 @@ async function runFeed(
   }
 }
 
-/** The record and the state, written atomically enough: the state through a rename. */
-async function persist(
-  dir: string,
-  rows: RecordRow[],
-  states: Record<string, WatchState>,
-  feeds: { rows: FeedRow[]; state: FeedState },
-): Promise<void> {
-  await mkdir(dir, { recursive: true })
-  await appendFile(join(dir, 'record.jsonl'), rows.map((r) => `${JSON.stringify(r)}\n`).join(''))
-  if (feeds.rows.length > 0) {
-    await appendFile(join(dir, 'feeds.jsonl'), feeds.rows.map((r) => `${JSON.stringify(r)}\n`).join(''))
-    await writeAtomically(join(dir, 'feeds.json'), feeds.state)
-  }
-  await writeAtomically(join(dir, 'state.json'), states)
-}
+/** One line of a record, appended as soon as the row exists: a run that stops later keeps what it sent. */
+const append = (path: string, row: RecordRow | FeedRow) => appendFile(path, `${JSON.stringify(row)}\n`)
 
 async function writeAtomically(path: string, value: unknown): Promise<void> {
   const tmp = `${path}.${process.pid}.tmp`
@@ -514,7 +501,9 @@ export const createShopWatch = (shop: ShopFetch, web: ResolvedWebDeps, now: () =
         if (notified === 'sent') await writeAtomically(join(dir, 'state.json'), states)
         reads += g.reads
         failures.push(...g.failures)
-        rows.push(recordRow(new Date(now()).toISOString(), entry, g, best, { alert, notified }))
+        const row = recordRow(new Date(now()).toISOString(), entry, g, best, { alert, notified })
+        rows.push(row)
+        if (!dryRun) await append(join(dir, 'record.jsonl'), row)
       }
       // The feeds go last: a wall at a store's collection feed starts that host's cooldown, and the products come first.
       const feedRows: FeedRow[] = []
@@ -523,12 +512,16 @@ export const createShopWatch = (shop: ShopFetch, web: ResolvedWebDeps, now: () =
         if (ctx.signal.aborted) throw fail('CANCELLED', 'cancelled')
         const run = await runFeed(shop, feed, feedState, notify, new Date(now()).toISOString(), ctx)
         feedRows.push(run.row)
+        if (!dryRun) await append(join(dir, 'feeds.jsonl'), run.row)
         if (run.seen !== undefined) nextFeeds[feed.label] = { seen: run.seen }
         if (run.row.notified === 'sent') await writeAtomically(join(dir, 'feeds.json'), nextFeeds)
         if (run.read) reads++
         else failures.push(run.failure)
       }
-      if (!dryRun) await persist(dir, rows, states, { rows: feedRows, state: nextFeeds })
+      if (!dryRun) {
+        if (feedRows.length > 0) await writeAtomically(join(dir, 'feeds.json'), nextFeeds)
+        await writeAtomically(join(dir, 'state.json'), states)
+      }
       // The run fails only when no source of any product could be read: a blocked site is a field of the row.
       if (reads === 0 && failures.length > 0) throw (failures.find(isBlockedError) ?? failures[0]) as Error
       const sent = [...rows, ...feedRows].filter((r) => r.notified === 'sent').length
