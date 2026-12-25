@@ -12,7 +12,7 @@ export interface SweepFiles {
   readdir(dir: string): Promise<{ name: string; isDirectory(): boolean }[]>
   stat(path: string): Promise<{ mtimeMs: number }>
   /** Recursive; a missing path is no error. */
-  remove(path: string): Promise<void>
+  remove: (path: string) => Promise<void>
 }
 
 export interface ReviewContext {

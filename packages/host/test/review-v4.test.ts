@@ -1,7 +1,8 @@
 import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { readdir, stat } from 'node:fs/promises'
+import { join, sep } from 'node:path'
 import { Pool } from 'pg'
 import { freshSchema, PG_URL, testRuntime } from '@agent-workflows/testing/pg'
 import { createHash } from 'node:crypto'
@@ -456,6 +457,44 @@ describe('the job sweep and a broken REVIEW.md', () => {
     const s = sweeping({ readdir: hang, stat: hang, remove: hang })
     await ready(s.prepare({ cwd: changed() }))
     expect(started).toBe(true)
+  })
+
+  const disk = (remove: SweepFiles['remove']): SweepFiles => ({
+    readdir: (dir) => readdir(dir, { withFileTypes: true }),
+    stat: (path) => stat(path),
+    remove,
+  })
+
+  for (const end of ['submit', 'cancel'] as const) {
+    test(`${end} answers while the delete of the checkout hangs; the tree is already in the trash`, async () => {
+      const removed: string[] = []
+      const s = withReviewer(
+        sweeping(
+          disk((path) => {
+            removed.push(path)
+            return new Promise<never>(() => {})
+          }),
+        ),
+      )
+      const job = await ready(s.prepare({ cwd: changed() }))
+      if (end === 'submit') await s.submit({ jobId: job.jobId, attempt: 1, reply: fakeReviewer(job.jobDir) })
+      else await s.cancel({ jobId: job.jobId })
+      expect(existsSync(job.worktree)).toBe(false)
+      expect(removed).toHaveLength(1)
+      expect(removed[0]).toContain(`${sep}review-trash${sep}`)
+      expect(existsSync(join(removed[0] as string, 'src/a.ts'))).toBe(true)
+    })
+  }
+
+  test('an entry left in review-trash is gone after the next sweep', async () => {
+    const own = realpathSync(tempDir('agw-rv4-trash-'))
+    const left = join(own, 'review-trash', 'left-by-a-restart')
+    mkdirSync(left, { recursive: true })
+    writeFileSync(join(left, 'a.ts'), 'a')
+    const s = createReviewService({ pool, schema: db.schema, stateDir: own, git: gitRunner })
+    await ready(s.prepare({ cwd: changed() }))
+    for (let i = 0; i < 200 && existsSync(left); i++) await Bun.sleep(10)
+    expect(existsSync(left)).toBe(false)
   })
 
   test('a REVIEW.md with broken YAML: the answer names it in its note', async () => {

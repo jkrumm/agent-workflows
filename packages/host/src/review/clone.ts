@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readlinkSync, realpathSync, rmSync,
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { type Env, type Exec, networkEnv, tail } from '../process.ts'
 import { branchProblem } from './scope.ts'
+import { discardDir } from './trash.ts'
 
 /** What the review needs from the machine; every part defaults inside `createReviewService` and tests replace it. */
 export type ReviewPorts = {
@@ -11,6 +12,8 @@ export type ReviewPorts = {
   /** The host state directory; throwaway clones live under `<stateDir>/review-clones/`. */
   stateDir: string
   now: () => number
+  /** The recursive delete behind `removeClone` (`trash.ts`). */
+  remove?: (path: string) => Promise<void>
 }
 
 const GIT_TIMEOUT_MS = 30_000
@@ -52,7 +55,7 @@ export function cloneDirFor(ports: ReviewPorts, key: string): { root: string; di
 export function removeClone(ports: ReviewPorts, dir: string): void {
   const root = cloneRoot(ports, false)
   if (!dir.startsWith(`${root}${sep}`)) throw new Error(`refusing to remove ${dir}: not under ${root}`)
-  rmSync(dir, { recursive: true, force: true })
+  discardDir(ports, dir)
 }
 
 /** Clones left by a run that never reached its cleanup (a crash, a cancel). Best effort. */

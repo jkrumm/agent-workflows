@@ -12,6 +12,7 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createExec, defaultExec } from '../src/process.ts'
 import {
@@ -227,6 +228,31 @@ describe('clone housekeeping', () => {
     expect(() => removeClone(p, outside)).toThrow('refusing to remove')
     expect(() => removeClone(p, join(p.stateDir, CLONE_ROOT))).toThrow('refusing to remove')
     expect(existsSync(outside)).toBe(true)
+  })
+})
+
+describe('the trash', () => {
+  test('a removed clone takes a link with it and leaves the link target', async () => {
+    const removed: Promise<void>[] = []
+    const p = ports({
+      remove: (path) => {
+        const done = rm(path, { recursive: true, force: true })
+        removed.push(done)
+        return done
+      },
+    })
+    const outside = fresh('kept')
+    put(outside, { 'precious.ts': 'p\n' })
+    const dir = join(p.stateDir, CLONE_ROOT, 'done')
+    put(dir, { 'a.ts': 'a\n' })
+    symlinkSync(outside, join(dir, 'link'))
+    removeClone(p, dir)
+    expect(existsSync(dir)).toBe(false)
+    await Bun.sleep(0)
+    expect(removed).toHaveLength(1)
+    await Promise.all(removed)
+    expect(readdirSync(join(p.stateDir, 'review-trash'))).toEqual([])
+    expect(readFileSync(join(outside, 'precious.ts'), 'utf8')).toBe('p\n')
   })
 })
 

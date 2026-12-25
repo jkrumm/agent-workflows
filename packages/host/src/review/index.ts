@@ -83,7 +83,7 @@ export function createReviewService(ports: ReviewServicePorts): ReviewService {
     ledger: reviewLedger(ports.pool, ports.schema),
     git: ports.git,
     exec,
-    clonePorts: { exec, env, stateDir: ports.stateDir, now: () => now().getTime() },
+    clonePorts: { exec, env, stateDir: ports.stateDir, now: () => now().getTime(), remove: ports.sweepFiles?.remove },
     stateDir: ports.stateDir,
     sweepFiles: ports.sweepFiles,
     quota: ports.quota,
