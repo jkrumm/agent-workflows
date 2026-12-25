@@ -15,10 +15,15 @@ facts:
   what: |-
     packages/opencode-host/src/sandbox.ts:29-56 and its test and README; packages/host/src/tool-gate/index.ts:186.
   change: |-
-    1. Extend UNREADABLE with the homes listed in the finding file below, and with the token files the finding file misses: every directory `ls -d ~/.local/state/*/m365 ~/.local/state/*/auth` shows on the mini, and every directory that holds a hit of `ls ~/.local/state/*/*refresh-*.json` (stored refresh tokens; list names, open none); one test case each.
+    1. Two parts, one test case per entry and per pattern. This wins over the finding file's list.
+       a. Extend UNREADABLE with the finding file's homes that belong to his own services: .hermes, and below .local/state apple-developer, home-av and home-hub.
+       b. Work services are never named: this repo is public, and their names would tell where their tokens lie. Deny them, and every later service, by two regex rules in the profile (escape the home path as gitBelow does), for a direct child of a state directory only:
+          <home>/.local/state/[^/]+/(m365|auth)(/|$)
+          <home>/.local/state/[^/]+/([^/.]*-(refresh|token|session|password|pepper|vault)[^/.]*(\.json)?|[^/]+\.env[^/]*)$
+          On the mini they hit every token, key and env file the finding file names below a work service, those it misses, and modelpick's gateway.env, and no job record. Compare with `find ~/.local/state -mindepth 2 -maxdepth 2` (names only, open none).
     2. The tool gate still writes its key to a second path for a cutover of 2026-10-29 that nothing reads: write gate.json only, and delete the old path's test and README paragraph.
   acceptance: |-
-    sandbox.test.ts has a case per new entry and shows that the server's own state stays readable. After a start only one gate file exists. make check-fast passes.
+    sandbox.test.ts has a case per new entry and pattern, with invented service names, and shows that the server's own state and a job record (jobs/com.example.x-refresh.json) stay readable. No work service is named in the diff, the commits or the pull request. After a start only one gate file exists. make check-fast passes.
   decided: |-
     The sweep's: name no owner path in the pull request text beyond what the code needs.
     Read at 00f6779a, each point confirmed by a second reader; re-check each line before acting. Full claims, what was checked and what must not change: ~/.local/state/plan/sweep/out/agent-workflows/{hunt-n-shell,read-s047}.json.
