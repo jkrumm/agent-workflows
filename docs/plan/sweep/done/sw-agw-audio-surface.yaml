@@ -1,7 +1,7 @@
 title: "The audio process loses its unused settings, exports and copies"
 kind: chore
 prio: 0
-after: [sw-agw-podcast-dedupe, sw-agw-review-leftovers]
+after: [ sw-agw-podcast-dedupe, sw-agw-review-leftovers ]
 seat:
   tier: opus
   effort: medium
@@ -21,6 +21,8 @@ paths:
   - packages/audio/src/workflows/podcast
   - packages/audio/src/workflows/podcast-produce
   - bun.lock
+issue: 11512
+outcome: done
 facts:
   why: |-
     audioConfig reads 31 TTS_ and STT_ variables of which one is set anywhere. The barrel exports about 50 names for 7 importers. The gateway headers, raceAbort and a test helper are copies.
