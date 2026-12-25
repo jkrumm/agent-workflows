@@ -220,7 +220,8 @@ An agent names its profile in `agent.json` (`permissions.sandbox`); unnamed is `
 | Reads | all but the list below | the list below without the secrets cache and its key | as `read` |
 
 - **Unreadable:** the owner's whole `~/.config` (agw's API secret, the `gh` logins and every other service's
-  credentials), agw's door tokens, the secrets cache, `~/.ssh`, the keychains and the other credential stores (paths:
+  credentials), agw's door tokens, the secrets cache, `~/.ssh`, the keychains and the other credential stores, a few
+  service homes, and below any other state directory the direct children named like a credential (paths and name shapes:
   `sandbox.ts`), the server's `server.json` and the tool gate's `gate.json`. `read-secrets` reads what `secrets-run read`
   needs. Every other file the user can read stays readable.
 - **A directory a shell writes in** keeps its own entry: a link put in the place of the temp directory or the test slots

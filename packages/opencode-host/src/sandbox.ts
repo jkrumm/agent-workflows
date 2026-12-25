@@ -30,7 +30,7 @@ export type SandboxKind = (typeof SANDBOX_KINDS)[number]
 /**
  * What no shell reads below the owner's home: every service's credentials, several of which open writes over loopback
  * (agw's API secret and door tokens among them). `~/.config` is closed whole: a list of its files would miss the next
- * service's.
+ * service's. State directories hold records a shell does read, so those are closed by name (`STATE_SECRETS`).
  */
 const UNREADABLE = [
   '.config',
@@ -45,6 +45,10 @@ const UNREADABLE = [
   // The audio process's voice library: clips of colleagues' voices that stay on the mini.
   '.local/state/agent-workflows-audio/voices',
   'SourceRoot/dotfiles-private/cache',
+  '.hermes',
+  '.local/state/apple-developer',
+  '.local/state/home-av',
+  '.local/state/home-hub',
   '.ssh',
   'Library/Keychains',
   '.aws',
@@ -58,12 +62,20 @@ const UNREADABLE = [
 const SECRETS = ['.config/secrets', '.config/sops', 'SourceRoot/dotfiles-private/cache']
 
 /**
- * Where the host's tool gate writes its address and key, a key that calls agents' tools: below the state directory, the
- * parent of the server's root. The first is the one it is read at. The second is where the previous release's plugins
- * look: a run resumed across a deploy re-attaches to a session in its old content-hashed location, so for this release
- * the gate writes both, with the same url and key. Dropped in a later release, once no live location reads it.
+ * The credentials a service keeps as a direct child of its state directory, closed by the shape of the name, so that
+ * this public file names no service and a later one is closed too. The class is positive on purpose: `[^/.]` matches a
+ * dot in a profile's regex (measured), which would close job records and lock files.
  */
-export const TOOL_GATE_FILES = ['gate.json', 'research/gate.json']
+const STATE_SECRETS = [
+  '(m365|auth)(/|$)',
+  '([-a-zA-Z0-9_]*-(refresh|token|session|password|pepper|vault)[-a-zA-Z0-9_]*(\\.json)?|[^/]+\\.env[^/]*)$',
+]
+
+/**
+ * Where the host's tool gate writes its address and key, a key that calls agents' tools: below the state directory, the
+ * parent of the server's root.
+ */
+export const TOOL_GATE_FILE = 'gate.json'
 
 /** The shared and the research Chrome. A browser's debugger reads any file, writes downloads and has the network. */
 const BROWSER_DEBUG_PORTS = [9222, 9223]
@@ -107,11 +119,13 @@ function literal(value: string): string {
 
 const subpath = (path: string) => `(subpath ${literal(path)})`
 const exact = (path: string) => `(literal ${literal(path)})`
-/** Every `.git` below `dir`, and what it holds. */
-function gitBelow(dir: string): string {
-  if (dir.includes('"')) throw new Error('a checked tree holds a quote')
-  return `(regex #"^${dir.replace(/[.*+?^$()[\]{}|\\]/g, '\\$&')}/(.*/)?\\.git(/|$)")`
+/** A filter for the paths below `dir` whose rest matches `pattern`. */
+function below(dir: string, pattern: string): string {
+  if (dir.includes('"')) throw new Error('a sandbox regex path holds a quote')
+  return `(regex #"^${dir.replace(/[.*+?^$()[\]{}|\\]/g, '\\$&')}/${pattern}")`
 }
+/** Every `.git` below `dir`, and what it holds. */
+const gitBelow = (dir: string) => below(dir, '(.*/)?\\.git(/|$)')
 /** One argument of a `/bin/sh` line. */
 const word = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
 
@@ -157,8 +171,9 @@ export function sandboxProfile(input: ProfileInput): string {
     `(allow file-write* ${subpath(tmp)} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/dtracehelper") (subpath "/dev/fd"))`,
     `(deny file-write-unlink ${ownEntries.map(exact).join(' ')})`,
     `(deny file-read* ${UNREADABLE.map(homePath).join(' ')})`,
+    `(deny file-read* ${STATE_SECRETS.map((name) => below(real(join(home, '.local/state')), `[^/]+/${name}`)).join(' ')})`,
     ...(kind === 'read-secrets' ? [`(allow file-read* ${SECRETS.map(homePath).join(' ')})`] : []),
-    `(deny file-read* ${exact(join(root, 'server.json'))} ${TOOL_GATE_FILES.map((file) => exact(join(dirname(root), file))).join(' ')})`,
+    `(deny file-read* ${exact(join(root, 'server.json'))} ${exact(join(dirname(root), TOOL_GATE_FILE))})`,
     // No network, unix sockets included (herdr-core, Docker, launchd's helpers all listen on one).
     '(deny network*)',
     ...(kind === 'check'
