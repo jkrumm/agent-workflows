@@ -411,7 +411,9 @@ export class ToolGate {
     const local = Object.hasOwn(grant.local, tool) ? grant.local[tool] : undefined
     if (capability === undefined && local === undefined)
       return refuse(403, 'not_granted', `${tool} is not granted to this agent`)
-    const args = { ...call.args, ...grant.fixed }
+    // humanAssist opens a dialog on the owner's screen: an agent's arguments never ask for it, only a grant may.
+    const { humanAssist: _ignored, ...given } = call.args
+    const args = { ...given, ...grant.fixed }
     const label = this.label(grant, tool, args)
     const note = budgetNote(grant.budget, ++grant.calls)
     const run = local

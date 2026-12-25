@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Schema } from 'effect'
+import { Schema, SchemaTransformation } from 'effect'
 
 // <stateDir>/locations/<agent>/<hash>/.opencode/plugins/agw-tools.ts
 const GATE_FILE = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..', '..', '..', 'gate.json')
@@ -38,7 +38,11 @@ async function forward(tool: string, args: Record<string, unknown>, ctx: Ctx) {
   return { output: content, content, metadata: {} }
 }
 
-const optionalNumber = Schema.optional(Schema.Number)
+// A small model sends a number as text ("8"), so the gate is handed the number; blank text is not zero.
+const numericString = Schema.String.check(Schema.isPattern(/\S/)).pipe(
+  Schema.decodeTo(Schema.Finite, SchemaTransformation.numberFromString),
+)
+const optionalNumber = Schema.optional(Schema.Union([Schema.Finite, numericString]))
 const optionalString = Schema.optional(Schema.String)
 const optionalBoolean = Schema.optional(Schema.Boolean)
 

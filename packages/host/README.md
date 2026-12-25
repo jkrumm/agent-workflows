@@ -196,7 +196,7 @@ and so do the shell agents whose reads cost nothing (their usage is bound to not
 - **A grant** (`gate.open({ runId, stepId, tools, local?, fixed?, onStart?, onCall?, budget? })`, returns the close) carries its own tool set: a map of
   tool name to capability id, `local` read tools the workflow runs itself (functions bound to the run's input; no capability,
   so no door runs them, and the workflow holds each to reads), `fixed` arguments the gate sets on every call over the agent's own (a run's environment is
-  not the agent's to pick), an optional `onStart` hook (told of each granted call before it runs; the string it returns is the call's `label`, sent
+  not the agent's to pick; an agent's own `humanAssist` is dropped before them, so only a grant can raise the owner's dialog), an optional `onStart` hook (told of each granted call before it runs; the string it returns is the call's `label`, sent
   back with the answer for the agent's tool to show, and handed to `onCall`), and an optional `onCall` hook the workflow supplies.
   An optional `budget` is a call figure the agent was told: the answer to call number `budget`, and again to the one at 1.5x
   (rounded up), carries a `note` that the agent's plugin shows after the result (`budget reached: write the report now,
@@ -228,7 +228,8 @@ and so do the shell agents whose reads cost nothing (their usage is bound to not
   `../../../../../gate.json` from the file (`<stateDir>/gate.json`), one mechanism for every agent. The plugin is not
   shared as one module: `loadAgentDefinitions` reads only `agents/<name>/plugins/**` and `compileLocation` writes only
   that into the location, so a shared file would need a loader change (and a copy step into each content-hashed
-  location); the forwarding is ~15 lines, kept per agent. An agent's `agent.json` lists the same tool names as
+  location); the forwarding is ~15 lines, kept per agent. A number input takes a number or a numeric string (a small model
+  sends `"8"`) and the gate gets a number; blank or other text is refused (`test/agent-plugins.test.ts`, every copy). An agent's `agent.json` lists the same tool names as
   `allow` permissions.
 
 ## Process

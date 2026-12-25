@@ -26,7 +26,8 @@ try {
 }
 
 type Step = { tool: string; args: Record<string, unknown> } | { text: string }
-type Seen = { tools: string[]; messages: Record<string, unknown>[] }
+type Offered = { name: string; input_schema?: { properties?: Record<string, unknown> } }
+type Seen = { tools: string[]; offered: Offered[]; messages: Record<string, unknown>[] }
 
 /**
  * A scripted endpoint on the Anthropic Messages wire (the gateway's `/anthropic/v1/messages`, what Claude routes use): it
@@ -40,8 +41,12 @@ function fakeModel(script: Step[]) {
     port: 0,
     hostname: '127.0.0.1',
     async fetch(req) {
-      const body = (await req.json()) as { tools?: { name: string }[]; messages: Record<string, unknown>[] }
-      seen.push({ tools: (body.tools ?? []).map((t) => t.name).sort(), messages: normalise(body.messages) })
+      const body = (await req.json()) as { tools?: Offered[]; messages: Record<string, unknown>[] }
+      seen.push({
+        tools: (body.tools ?? []).map((t) => t.name).sort(),
+        offered: body.tools ?? [],
+        messages: normalise(body.messages),
+      })
       const step = script[Math.min(seen.length - 1, script.length - 1)] as Step
       const event = (type: string, data: unknown) =>
         `event: ${type}\ndata: ${JSON.stringify({ type, ...(data as object) })}\n\n`
@@ -235,6 +240,31 @@ test.skipIf(!binary)(
     })
     // The gate's key file is the user's only.
     expect(statSync(join(stateDir, 'gate.json')).mode & 0o777).toBe(0o600)
+  },
+  120_000,
+)
+
+test.skipIf(!binary)(
+  'a number sent as text runs the tool as a number; other text is refused before the gate',
+  async () => {
+    const before = calls.length
+    const { seen } = await runAgent(
+      'research',
+      [
+        { tool: 'web_search', args: { query: 'a', maxResults: '8' } },
+        { tool: 'web_search', args: { query: 'b', maxResults: 'x' } },
+        { text: REPORT },
+      ],
+      [...GATE_TOOLS],
+    )
+    expect(calls.slice(before)).toEqual([{ id: 'web.search', input: { query: 'a', maxResults: 8 } }])
+    const results = (seen.at(-1)?.messages ?? []).filter((m) => m.role === 'tool').map((m) => String(m.content))
+    expect(results).toHaveLength(2)
+    expect(results[0]).toContain('runtime-config-connection')
+    expect(results[1]).not.toContain('runtime-config-connection')
+    // What the model is shown for the input.
+    const search = seen[0]?.offered.find((t) => t.name === 'web_search')
+    console.log('web_search schema', JSON.stringify(search?.input_schema))
   },
   120_000,
 )
