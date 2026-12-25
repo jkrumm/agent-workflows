@@ -14,8 +14,9 @@ export function setProduceLogger(logger: Logger) {
 }
 
 export const log = {
-  /** Informational lines go to `warn` with `info: true`: the platform `Logger` has no info level. */
-  info: (message: string, meta?: Record<string, unknown>) => sink.warn(message, { ...meta, info: true }),
+  /** To stderr, past the sink: the platform `Logger` has no info level, and its warnings are shipped to ClickStack. */
+  info: (message: string, meta?: Record<string, unknown>) =>
+    console.error(JSON.stringify({ level: 'info', scope: 'podcast.produce', message, ...meta })),
   warn: (message: string, meta?: Record<string, unknown>) => sink.warn(message, meta),
   error: (message: string, meta?: Record<string, unknown>) => sink.error(message, meta),
 }

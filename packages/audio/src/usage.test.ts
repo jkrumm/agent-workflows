@@ -129,10 +129,9 @@ describe('config', () => {
     }
   })
 
-  test("legacy env names and defaults; prep models default to the scope's routes flagged prep, an arm's patch applied", () => {
+  test("STT_PROMPT is read, the rest is the defaults; prep models are the scope's routes flagged prep, an arm's patch applied", () => {
     const env = { AGW_API_SECRET: 'k', AGW_GATEWAY_URL: 'https://gateway.example.com' }
     const config = audioConfig(env)
-    expect(config.ttsGeminiPrepModels).toBeUndefined()
     const scope = (routes?: PatchInput) =>
       createAudioScope(
         { config, usage: {} as never, ...(routes ? { routes } : {}) },
@@ -145,30 +144,9 @@ describe('config', () => {
     expect(scope().prepModels('replicate')).toEqual([ROUTES['audio.tts.elevenlabs-v3'].model])
     const lite = ROUTES['audio.tts.gemini-flash-lite'].model
     expect(scope({ 'audio.tts.gemini-flash': { model: lite } }).prepModels('gemini')).toEqual([lite])
-    const listed = createAudioScope(
-      { config: audioConfig({ ...env, TTS_GEMINI_PREP_MODELS: 'a' }), usage: {} as never },
-      {
-        requestId: 'r',
-        caller: 't',
-      },
-    )
-    expect(listed.prepModels('gemini')).toEqual(['a'])
     expect(config.sttMaxChunkSeconds).toBe(240)
-    const tuned = audioConfig({ ...env, STT_PROMPT: 'p', TTS_CONCURRENCY: '20', TTS_GEMINI_PREP_MODELS: 'a, b' })
-    expect(tuned).toMatchObject({ sttPrompt: 'p', ttsConcurrency: 8, ttsGeminiPrepModels: ['a', 'b'] })
-    for (const [raw, n] of [
-      ['0', 1],
-      ['-3', 1],
-      ['2.7', 2],
-      ['99', 8],
-    ] as const) {
-      expect(audioConfig({ ...env, STT_CHUNK_CONCURRENCY: raw, TTS_CONCURRENCY: raw })).toMatchObject({
-        sttChunkConcurrency: n,
-        ttsConcurrency: n,
-      })
-    }
-    expect(() => audioConfig({ ...env, STT_MAX_CHUNKS: 'many' })).toThrow(/STT_MAX_CHUNKS/)
-    expect(() => audioConfig({ ...env, TTS_PREP: 'sometimes' })).toThrow(/TTS_PREP/)
+    expect(config.sttPrompt).toBe('')
+    expect(audioConfig({ ...env, STT_PROMPT: 'p' })).toEqual({ ...config, sttPrompt: 'p' })
   })
 
   test('every STT fallback is an STT route', () => {

@@ -104,7 +104,7 @@ function defaultPrep(scope: AudioScope, input: string): PrepResult {
   return { lang, title: fallbackTitle(input, de), chunks: [{ style: '', text }] }
 }
 
-/** Whether `model` runs the prep LLM (`AudioScope.prepModels`: `TTS_GEMINI_PREP_MODELS`, id or prefix, or the prep routes). */
+/** Whether `model` runs the prep LLM (`AudioScope.prepModels`, id or prefix). */
 const geminiWantsPrep = (scope: AudioScope, model: string): boolean => listed(scope.prepModels('gemini'), model)
 
 /**

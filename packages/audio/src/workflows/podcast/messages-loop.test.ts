@@ -4,21 +4,13 @@ import type { Usage } from '../../../../runtime/src/index.ts'
 import { anthropicReply, iuModelPort, parseAnthropicMessage } from './iu.ts'
 import { Llm, ModelError, runToolLoop, type ToolDef, type ToolLoopParams } from './llm.ts'
 import type { PodcastRouteId } from './routes.ts'
+import { caught } from '../../../test/support.ts'
 
 // The tool loop on the Anthropic Messages wire, end to end: the real `iuModelPort` over a fake `fetch`, the real `Llm`
 // and `runToolLoop`. Requests are asserted as they were serialised.
 
 const ENV = { AGW_GATEWAY_URL: 'https://gateway.example.com', AGW_API_SECRET: 'k' }
 const ATTRIBUTION = { runId: 'run-1', rootId: 'root-1', workflow: 'podcast', step: 'write', purpose: 'verify' }
-
-async function rejected(promise: Promise<unknown>): Promise<Error> {
-  const error = await promise.then(
-    () => undefined,
-    (e: unknown) => e,
-  )
-  if (!(error instanceof Error)) throw new Error('expected a rejection')
-  return error
-}
 
 type Block = Record<string, unknown>
 const THINKING: Block = { type: 'thinking', thinking: 'two plus three', signature: 'sig-abc==' }
@@ -329,7 +321,7 @@ describe('tool loop on the Messages wire', () => {
     'a %s stop fails at once, naming the stop reason, without a retry',
     async (stop) => {
       const { llm, seen } = harness({}, [sse([{ type: 'text', text: 'no' }], stop)])
-      const error = await rejected(runToolLoop(llm, params()))
+      const error = await caught(runToolLoop(llm, params()))
       expect(error.message).toContain(`stop_reason=${stop}`)
       expect(seen).toHaveLength(1)
     },
@@ -346,7 +338,7 @@ describe('tool loop on the Messages wire', () => {
   test('a truncated text answer is retried, and still truncated it fails instead of returning half an answer', async () => {
     const cut = sse([{ type: 'text', text: 'half an ans' }], 'max_tokens')
     const { llm, seen } = harness({}, [cut, cut])
-    const error = await rejected(runToolLoop(llm, params()))
+    const error = await caught(runToolLoop(llm, params()))
     expect(error.message).toContain('finish_reason=length')
     expect(seen).toHaveLength(2)
   })
@@ -359,14 +351,14 @@ describe('tool loop on the Messages wire', () => {
     expect(seen).toHaveLength(2)
 
     const broke = harness({}, [() => new Response('{"error":"credit"}', { status: 402 })])
-    const error = await rejected(runToolLoop(broke.llm, params()))
+    const error = await caught(runToolLoop(broke.llm, params()))
     expect(error).toBeInstanceOf(ModelError)
     expect((error as ModelError).balance).toBe(true)
   })
 
   test('a route on a wire other than iu-openai or anthropic fails loudly by name, before anything is sent', async () => {
     const { llm, seen } = harness({ wire: 'opencode' }, [])
-    const error = await rejected(runToolLoop(llm, params()))
+    const error = await caught(runToolLoop(llm, params()))
     expect(error.message).toContain('opencode wire')
     expect(error.message).toContain('podcast.write')
     expect(seen).toHaveLength(0)
@@ -447,7 +439,7 @@ describe('balance failure mid-loop: the loop stays on the fallback', () => {
 
   test('a balance failure on the fallback itself is thrown, not looped', async () => {
     const { llm, seen } = harness(withFallback({}), [BALANCE, BALANCE])
-    const error = await rejected(runToolLoop(llm, params()))
+    const error = await caught(runToolLoop(llm, params()))
     expect(error.message).toContain('the fallback gpt-fallback failed')
     expect(error).toMatchObject({ balance: false })
     expect(seen).toHaveLength(2)

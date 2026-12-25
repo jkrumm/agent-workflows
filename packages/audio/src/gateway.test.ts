@@ -1,7 +1,6 @@
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { createSpeechHandler } from './door/speech.ts'
 import { createTranscriptionsHandler } from './door/transcriptions.ts'
-import { gatewayHeaders } from './gateway.ts'
 import { audioRoutes } from './routes.ts'
 import { createAudioScope } from './scope.ts'
 import { callPrepLlm, GEMINI_PREP_SYSTEM_PROMPT } from './speech/prep.ts'
@@ -37,60 +36,6 @@ afterEach(() => gateway?.stop())
 /** Routes agw prices itself; every other gateway-bound route is a text call whose row the gateway writes. */
 const MEDIA: FakeRoute[] = ['gemini', 'geminiStream', 'replicateCreate', 'replicatePoll', 'transcriptions']
 const TEXT: FakeRoute[] = ['chat', 'messages']
-
-describe('gatewayHeaders', () => {
-  test('maps the attribution to the x-agw headers; the session is the root run', () => {
-    expect(gatewayHeaders(ATTRIBUTION)).toEqual({
-      'x-agw-session': 'root-1',
-      'x-agw-run-id': 'run-1',
-      'x-agw-workflow': 'podcast.produce.unit',
-      'x-agw-step': 'synth',
-      'x-agw-purpose': 'prod',
-      'x-agw-project': 'agw',
-      traceparent: ATTRIBUTION.traceparent,
-    })
-    expect(gatewayHeaders(undefined)).toEqual({})
-  })
-
-  test('origin is x-agw-origin, under the same value filter', () => {
-    expect(gatewayHeaders({ ...ATTRIBUTION, origin: 'claude-code' })['x-agw-origin']).toBe('claude-code')
-    expect(gatewayHeaders(ATTRIBUTION)).not.toHaveProperty('x-agw-origin')
-    expect(gatewayHeaders({ ...ATTRIBUTION, origin: ' cli' })).not.toHaveProperty('x-agw-origin')
-    expect(gatewayHeaders({ ...ATTRIBUTION, routeFallback: 'unknown' })['x-agw-route-fallback']).toBe('unknown')
-    expect(gatewayHeaders(ATTRIBUTION)).not.toHaveProperty('x-agw-route-fallback')
-  })
-
-  test('a value that is not printable ASCII up to 200 characters, or has a space at either end, is left out', () => {
-    const headers = gatewayHeaders({
-      ...ATTRIBUTION,
-      project: 'ünï',
-      workspace: ' work',
-      step: 'x'.repeat(201),
-      purpose: 'a b',
-    })
-    expect(headers['x-agw-project']).toBeUndefined()
-    expect(headers['x-agw-workspace']).toBeUndefined()
-    expect(headers['x-agw-step']).toBeUndefined()
-    expect(headers['x-agw-purpose']).toBe('a b')
-  })
-})
-
-describe('gatewayHeaders call', () => {
-  test('route and effort land as x-agw-route and x-agw-effort, with or without attribution', () => {
-    const call = { route: 'audio.tts.prep', effort: 'low' }
-    expect(gatewayHeaders(ATTRIBUTION, call)).toMatchObject({ 'x-agw-route': 'audio.tts.prep', 'x-agw-effort': 'low' })
-    expect(gatewayHeaders(undefined, call)).toEqual({ 'x-agw-route': 'audio.tts.prep', 'x-agw-effort': 'low' })
-  })
-
-  test('absent or invalid values are left out, never thrown', () => {
-    expect(gatewayHeaders(ATTRIBUTION)).not.toHaveProperty('x-agw-route')
-    expect(gatewayHeaders(ATTRIBUTION, { route: 'a' })).not.toHaveProperty('x-agw-effort')
-    const headers = gatewayHeaders(ATTRIBUTION, { route: ' lead', effort: 'ünï' })
-    expect(headers).not.toHaveProperty('x-agw-route')
-    expect(headers).not.toHaveProperty('x-agw-effort')
-    expect(gatewayHeaders(undefined, { route: 'x'.repeat(201) })).toEqual({})
-  })
-})
 
 describe('headers per lane', () => {
   let mp3: Uint8Array<ArrayBuffer>

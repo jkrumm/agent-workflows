@@ -99,7 +99,7 @@ const chunkLimits = (scope: AudioScope): ChunkLimits => ({
 const resolveLanguage = (scope: AudioScope, input: string): 'de' | 'en' =>
   detectLanguage(input) ?? scope.config.ttsDefaultLanguage
 
-/** Whether `model` runs the prep LLM (`AudioScope.prepModels`: `TTS_REPLICATE_PREP_MODELS`, id or prefix, or the prep routes). */
+/** Whether `model` runs the prep LLM (`AudioScope.prepModels`, id or prefix). */
 export const replicateWantsPrep = (scope: AudioScope, model: string): boolean =>
   listed(scope.prepModels('replicate'), model)
 

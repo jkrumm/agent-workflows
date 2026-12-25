@@ -20,16 +20,7 @@ import {
 } from './llm.ts'
 import type { PodcastHost } from './script.ts'
 import { EMPTY_DOSSIER, type EpisodeSummary } from './types.ts'
-
-/** The error a promise rejects with; fails the test when it resolves. */
-async function rejected(promise: Promise<unknown>): Promise<Error> {
-  const error = await promise.then(
-    () => undefined,
-    (e: unknown) => e,
-  )
-  if (!(error instanceof Error)) throw new Error('expected a rejection')
-  return error
-}
+import { caught } from '../../../test/support.ts'
 
 type ChatStep = ChatReply | Error | ((call: ChatCall) => ChatReply)
 
@@ -441,7 +432,7 @@ describe('decideEpisodeBrief', () => {
     const port = new FakePort([new ModelError('cancelled')])
     const llm = new Llm(port, { addUsage: () => {}, signal: abort.signal, progress: () => {} })
     abort.abort()
-    expect((await rejected(decideEpisodeBrief(llm, INPUT))).message).toContain('cancelled')
+    expect((await caught(decideEpisodeBrief(llm, INPUT))).message).toContain('cancelled')
   })
 })
 

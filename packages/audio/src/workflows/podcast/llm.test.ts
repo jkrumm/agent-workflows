@@ -20,16 +20,7 @@ import {
   writerBudget,
 } from './llm.ts'
 import { type PodcastRouteId, resolvePodcastRoute } from './routes.ts'
-
-/** The error a promise rejects with; fails the test when it resolves. */
-async function rejected(promise: Promise<unknown>): Promise<Error> {
-  const error = await promise.then(
-    () => undefined,
-    (e: unknown) => e,
-  )
-  if (!(error instanceof Error)) throw new Error('expected a rejection')
-  return error
-}
+import { caught } from '../../../test/support.ts'
 
 type Step<R> = R | Error | ((call: never) => R)
 
@@ -283,7 +274,7 @@ describe('runToolLoop', () => {
   test('throws when the retry is still empty', async () => {
     const empty = reply({ role: 'assistant', content: '' }, 'length')
     const port = new FakePort([], [empty, empty])
-    expect((await rejected(runToolLoop(llmFor(port).llm, params()))).message).toMatch(
+    expect((await caught(runToolLoop(llmFor(port).llm, params()))).message).toMatch(
       /returned empty content.*after retry with doubled budget/,
     )
   })
@@ -300,7 +291,7 @@ describe('runToolLoop', () => {
 
   test('a failed model call rejects the loop', async () => {
     const port = new FakePort([], [new ModelError('iu-openai request failed (500): boom')])
-    expect((await rejected(runToolLoop(llmFor(port).llm, params()))).message).toContain('request failed (500)')
+    expect((await caught(runToolLoop(llmFor(port).llm, params()))).message).toContain('request failed (500)')
   })
 
   describe('responses API', () => {
@@ -417,7 +408,7 @@ describe('Llm usage', () => {
     abort.abort()
     expect(
       (
-        await rejected(
+        await caught(
           llm.call({
             route: 'podcast.editorial',
             systemPrompt: 's',
@@ -471,7 +462,7 @@ describe('Llm balance fallback', () => {
   test('a second balance failure on the fallback is thrown, not looped', async () => {
     const balance = () => new ModelError('provider balance exhausted (402)', true)
     const port = new FakePort([], [balance(), balance()])
-    const error = await rejected(runToolLoop(llmFor(port, resolvePodcastRoute).llm, params()))
+    const error = await caught(runToolLoop(llmFor(port, resolvePodcastRoute).llm, params()))
     expect(error).toMatchObject({ balance: false })
     expect(error.message).toContain('fallback')
     expect(port.rounds).toHaveLength(2)
@@ -479,19 +470,19 @@ describe('Llm balance fallback', () => {
 
   test('other failures, and balance failures on a route without fallback, are thrown at once', async () => {
     const other = new FakePort([], [new ModelError('request failed (500)')])
-    expect((await rejected(runToolLoop(llmFor(other, resolvePodcastRoute).llm, params()))).message).toContain('500')
+    expect((await caught(runToolLoop(llmFor(other, resolvePodcastRoute).llm, params()))).message).toContain('500')
     expect(other.rounds).toHaveLength(1)
 
     // A route without a fallback (`route()` builds none): the balance failure stands.
     const noFallback = new FakePort([], [new ModelError('provider balance exhausted (402)', true)])
-    expect((await rejected(runToolLoop(llmFor(noFallback).llm, params()))).message).toContain('balance')
+    expect((await caught(runToolLoop(llmFor(noFallback).llm, params()))).message).toContain('balance')
     expect(noFallback.rounds).toHaveLength(1)
   })
 
   test('a fallback that fails for another reason: fallback_failed, cause is the fallback error, not balance', async () => {
     const boom = new ModelError('request failed (500)')
     const port = new FakePort([], [new ModelError('provider balance exhausted (402)', true, 'req-1'), boom])
-    const error = await rejected(runToolLoop(llmFor(port, resolvePodcastRoute).llm, params()))
+    const error = await caught(runToolLoop(llmFor(port, resolvePodcastRoute).llm, params()))
     expect(error).toBeInstanceOf(ModelError)
     const model = error as ModelError
     expect(model.balance).toBe(false)
@@ -516,7 +507,7 @@ describe('Llm balance fallback', () => {
         },
       ],
     )
-    const error = await rejected(runToolLoop(llmFor(port, resolvePodcastRoute, controller.signal).llm, params()))
+    const error = await caught(runToolLoop(llmFor(port, resolvePodcastRoute, controller.signal).llm, params()))
     expect(error).toBe(abort)
   })
 
@@ -676,7 +667,7 @@ describe('callAndParse', () => {
     let calls = 0
     expect(
       (
-        await rejected(
+        await caught(
           callAndParse(
             't',
             async () => {
@@ -698,7 +689,7 @@ describe('callAndParse', () => {
     let calls = 0
     expect(
       (
-        await rejected(
+        await caught(
           callAndParse(
             't',
             async () => {
@@ -754,7 +745,7 @@ describe('Llm and the gateway', () => {
     await llm.call({ route: 'podcast.write', systemPrompt: 's', userContent: 'u', maxCompletionTokens: 10, stage: 't' })
     expect(port.chats[0]?.wire).toBe('anthropic')
     const other = llmFor(port, route({ wire: 'opencode' })).llm
-    const error = await rejected(other.round('podcast.research', [{ role: 'user', content: 'go' }], [], 10))
+    const error = await caught(other.round('podcast.research', [{ role: 'user', content: 'go' }], [], 10))
     expect(error).toBeInstanceOf(ModelError)
     expect(error.message).toContain('opencode wire')
     expect(port.rounds).toHaveLength(0)

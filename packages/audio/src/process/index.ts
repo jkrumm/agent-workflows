@@ -9,15 +9,15 @@ import {
   type ProcessDefinition,
   type RunningHost,
 } from '@agent-workflows/host'
+import { doorCallerAuth } from '@agent-workflows/host/door-tokens'
 import type { Runtime } from '@agent-workflows/runtime'
 import type { Pool } from 'pg'
 import { installTracing } from '../run/index.ts'
 import type { AudioDeps } from '../scope.ts'
-import { doorCallerAuth } from './callers.ts'
 import type { AudioProcessConfig } from './config.ts'
 import { createDoor, type Door, type DoorHandlers, type Fetch, type LiveOptions } from './door.ts'
 
-export { type CallerAuth, readDoorTokens } from './callers.ts'
+export { type CallerAuth, readDoorTokens } from '@agent-workflows/host/door-tokens'
 export { type AudioProcessConfig, loadAudioProcessConfig } from './config.ts'
 export {
   type Door,

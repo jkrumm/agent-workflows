@@ -6,7 +6,7 @@ import { type NotifyConfig, notifyConfigFromEnv } from './notify.ts'
 
 // Production's deployment configuration, read once from the process env with audio-gateway's variable names and
 // defaults (`src/config.ts`), so a deploy env carries over unchanged. The ElevenLabs voice settings shared with the
-// door (`TTS_ELEVENLABS_STYLE`, `TTS_ELEVENLABS_SIMILARITY`) and the synth concurrency (`TTS_CONCURRENCY`) are the audio
+// door (`ttsElevenLabsStyle`, `ttsElevenLabsSimilarity`) and the synth concurrency (`ttsConcurrency`) are the audio
 // config's (`packages/audio/src/config.ts`). No model id lives here: the TTS model is a route of the audio table.
 
 export interface ProduceConfig {

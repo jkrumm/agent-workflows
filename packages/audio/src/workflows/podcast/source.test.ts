@@ -3,16 +3,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SOURCE_NOTE_MAX_CHARS, vaultSourceReader } from './source.ts'
-
-/** The error a promise rejects with; fails the test when it resolves. */
-async function rejected(promise: Promise<unknown>): Promise<Error> {
-  const error = await promise.then(
-    () => undefined,
-    (e: unknown) => e,
-  )
-  if (!(error instanceof Error)) throw new Error('expected a rejection')
-  return error
-}
+import { caught } from '../../../test/support.ts'
 
 const roots: string[] = []
 function temp(prefix: string): string {
@@ -68,33 +59,33 @@ describe('vaultSourceReader', () => {
 
   test('refuses a hidden directory, a hidden file and a nested hidden directory', async () => {
     for (const path of ['.obsidian/x.md', 'Areas/.hidden.md', 'foo/.hidden/x.md']) {
-      const error = await rejected(reader.read(path))
+      const error = await caught(reader.read(path))
       expect(error.message).toContain(path)
       expect(error.message).toContain('outside hidden directories')
     }
   })
 
   test('refuses a path that escapes the vault via ..', async () => {
-    const error = await rejected(reader.read('../outside.md'))
+    const error = await caught(reader.read('../outside.md'))
     expect(error.message).toContain('escapes the vault')
-    expect((await rejected(reader.read('Inbox/../../outside.md'))).message).toContain('escapes the vault')
+    expect((await caught(reader.read('Inbox/../../outside.md'))).message).toContain('escapes the vault')
   })
 
   test('refuses an absolute path', async () => {
-    const error = await rejected(reader.read(join(outside, 'secret.md')))
+    const error = await caught(reader.read(join(outside, 'secret.md')))
     expect(error.message).toContain('relative to the vault')
   })
 
   test('refuses a symlink inside the vault that points to a file outside it', async () => {
     symlinkSync(join(outside, 'secret.md'), join(vault, 'escape.md'))
-    const error = await rejected(reader.read('escape.md'))
+    const error = await caught(reader.read('escape.md'))
     expect(error.message).toContain('escapes the vault')
     expect(error.message).not.toContain('top secret')
   })
 
   test('refuses a symlinked directory that points outside the vault', async () => {
     symlinkSync(outside, join(vault, 'linked-dir'))
-    expect((await rejected(reader.read('linked-dir/secret.md'))).message).toContain('escapes the vault')
+    expect((await caught(reader.read('linked-dir/secret.md'))).message).toContain('escapes the vault')
   })
 
   test('refuses an in-vault symlink whose target is hidden or not markdown', async () => {
@@ -106,7 +97,7 @@ describe('vaultSourceReader', () => {
     symlinkSync(join(vault, 'notes.txt'), join(vault, 'Inbox', 'to-text.md'))
     symlinkSync(join(vault, '.obsidian'), join(vault, 'Inbox', 'to-dir'))
     for (const path of ['Inbox/to-git.md', 'Inbox/to-hidden.md', 'Inbox/to-text.md', 'Inbox/to-dir/x.md']) {
-      const error = await rejected(reader.read(path))
+      const error = await caught(reader.read(path))
       expect(error.message).toContain('outside hidden directories')
       expect(error.message).not.toContain('secret')
     }
@@ -126,7 +117,7 @@ describe('vaultSourceReader', () => {
     symlinkSync(join(siblings, 'dotfiles', '.git', 'config'), join(vault, 'Inbox', 'sibling-git.md'))
     symlinkSync(join(siblings, 'dotfiles', 'notes.txt'), join(vault, 'Inbox', 'sibling-text.md'))
     for (const path of ['Inbox/sibling-git.md', 'Inbox/sibling-text.md']) {
-      const error = await rejected(reader.read(path))
+      const error = await caught(reader.read(path))
       expect(error.message).toContain('outside hidden directories')
       expect(error.message).not.toContain('token')
     }
@@ -134,7 +125,7 @@ describe('vaultSourceReader', () => {
 
   test('refuses a symlinked note into a directory outside the vault’s parent', async () => {
     symlinkSync(join(outside, 'secret.md'), join(vault, 'Inbox', 'outside-note.md'))
-    expect((await rejected(reader.read('Inbox/outside-note.md'))).message).toContain('escapes the vault')
+    expect((await caught(reader.read('Inbox/outside-note.md'))).message).toContain('escapes the vault')
   })
 
   test('follows a symlink that stays inside the vault', async () => {
@@ -143,23 +134,23 @@ describe('vaultSourceReader', () => {
   })
 
   test('refuses a non-markdown file', async () => {
-    expect((await rejected(reader.read('x.txt'))).message).toContain('only markdown notes')
+    expect((await caught(reader.read('x.txt'))).message).toContain('only markdown notes')
   })
 
   test('a missing note is "not found"', async () => {
-    const error = await rejected(reader.read('Inbox/missing.md'))
+    const error = await caught(reader.read('Inbox/missing.md'))
     expect(error.message).toContain('Inbox/missing.md')
     expect(error.message).toContain('not found')
   })
 
   test('a directory named like a note is not a file', async () => {
     mkdirSync(join(vault, 'dir.md'))
-    expect((await rejected(reader.read('dir.md'))).message).toContain('not a file')
+    expect((await caught(reader.read('dir.md'))).message).toContain('not a file')
   })
 
   test('a note above the limit fails naming the path, it is not truncated', async () => {
     writeFileSync(join(vault, 'huge.md'), 'a'.repeat(SOURCE_NOTE_MAX_CHARS + 1))
-    const error = await rejected(reader.read('huge.md'))
+    const error = await caught(reader.read('huge.md'))
     expect(error.message).toContain('huge.md')
     expect(error.message).toContain(String(SOURCE_NOTE_MAX_CHARS))
     writeFileSync(join(vault, 'exact.md'), 'a'.repeat(SOURCE_NOTE_MAX_CHARS))
@@ -172,7 +163,7 @@ describe('vaultSourceReader', () => {
 
   test('a name that merely starts with dots inside a segment-free path is still a hidden-name refusal, not a read', async () => {
     // ".." prefix names start with "." and so count as hidden, like any dotfile.
-    expect((await rejected(reader.read('..outside-name.md'))).message).toContain('outside hidden directories')
+    expect((await caught(reader.read('..outside-name.md'))).message).toContain('outside hidden directories')
   })
 
   test('a composed path reads a decomposed file name and vice versa (NFC on the caller’s side)', async () => {

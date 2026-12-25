@@ -26,7 +26,7 @@ routing by path, `/health` and `/models` are the process's.
 
 | Field | Meaning |
 |-|-|
-| `config` | `audioConfig(env)`: the gateway from `AGW_GATEWAY_URL` (an http(s) origin) and `AGW_API_SECRET`; the Anthropic, OpenAI, Gemini and Replicate bases derive from the origin; tuning knobs under legacy's env names |
+| `config` | `audioConfig(env)`: the gateway from `AGW_GATEWAY_URL` (an http(s) origin) and `AGW_API_SECRET`; the Anthropic, OpenAI, Gemini and Replicate bases derive from the origin; `STT_PROMPT`, the one tuning knob read from the environment, the rest being `AUDIO_TUNING_DEFAULTS` |
 | `usage` | the usage port: `record(event)`, may be async or throw; never awaited, failures logged |
 | `clock?` | `{ now, sleep }`; tests pass an instant one |
 | `fetch?` | the upstream transport |
@@ -57,7 +57,7 @@ when that chunk ends.
 
 - **Gemini** (wire `iu-gemini`): the chat model is one raw `generateContent` call (deterministic cleanup, allowlisted
   inline tags kept, a caller `delivery` or string `style` from the shared vocabulary, anything else a 400); prep
-  models (`TTS_GEMINI_PREP_MODELS`, default the routes flagged `prep` among the scope's routes, `AudioScope.prepModels`) run the prep LLM first (per-chunk `delivery`,
+  models (the routes flagged `prep` among the scope's routes, `AudioScope.prepModels`) run the prep LLM first (per-chunk `delivery`,
   tag band, title). `response_format: pcm` streams `streamGenerateContent?alt=sse`: sample-aligned passthrough, the
   400 ms join, billed from duration × 25 tokens/s. The contract: a failure before the first byte is a normal HTTP
   error, one after it errors the body (a transfer error, never a clean EOF). Request shapes and traps: modelpick
@@ -65,17 +65,17 @@ when that chunk ends.
 - **Replicate / ElevenLabs** (wire `iu-replicate`): create, poll, fetch the `replicate.delivery` MP3 (no other host);
   a prediction is created once: a poll timeout (two 60 s windows) or poll error cancels it, a failed delivery is re-fetched, a 4xx is never retried;
   prep only for prep models or `summarize`; whole-file requests with long text on a prep-off model get the spoken
-  summary (`TTS_AUTO_SUMMARIZE_MIN_CHARS`); `previous_text`/`next_text` only where the route allows continuity.
+  summary (`ttsAutoSummarizeMinChars`); `previous_text`/`next_text` only where the route allows continuity.
 - **Transcriptions** (wire `iu-openai`, `/audio/transcriptions`): an upload over the byte or duration limit is compressed to 16 kHz mono mp3
   and, if still too big or too long, sliced at silence-snapped cuts (`-t` always passed) and transcribed
-  `STT_CHUNK_CONCURRENCY` wide; a part that hits a 404/5xx retries alone on its route's `fallback` (voxtral →
+  `sttChunkConcurrency` (4) wide; a part that hits a 404/5xx retries alone on its route's `fallback` (voxtral →
   `audio.stt.openai` → `audio.stt.openai-legacy`, i.e. the OpenAI transcribe model, then Whisper). verbose_json/srt/vtt
   are synthesized for json-only models and every joined transcript; Whisper's own rich formats pass through raw. An echoed `STT_PROMPT` is stripped.
-  A Voxtral request has a deadline, `STT_DEADLINE_MIN_SECONDS` (120) or a tenth of the audio's length, whichever is
+  A Voxtral request has a deadline, `sttDeadlineMinSeconds` (120) or a tenth of the audio's length, whichever is
   more: past it the call reads as a 504 of unknown cost, so the retry and the fallback run.
 
-Limits on `/v1/audio/speech`: `input` over `TTS_MAX_INPUT_CHARS` (4096) is a 400 unless the request is summarized, a body over 1 MiB a 413.
-`/v1/audio/transcriptions` holds at most `STT_MAX_CONCURRENT_REQUESTS` (2) uploads in memory at once; the rest queue.
+Limits on `/v1/audio/speech`: `input` over `ttsMaxInputChars` (4096) is a 400 unless the request is summarized, a body over 1 MiB a 413.
+`/v1/audio/transcriptions` holds at most `sttMaxConcurrentRequests` (2) uploads in memory at once; the rest queue.
 
 ## For the podcast's production stage
 
@@ -86,16 +86,14 @@ await synthReplicateChunk(scope, { routeId: 'audio.tts.elevenlabs-v3', text, voi
 ```
 
 Each call is priced and recorded on `scope` like a door call; `ReplicateSynthError` marks an ElevenLabs failure.
-`DELIVERY_STYLES`, `SPEECH_TAGS`, `endsOnQuestion`, `synthConcurrent` and `concatPcm` are exported for the stage.
 
 ## The gateway
 
 Every upstream call goes to the local inference gateway (`docs/gateway.md`), never to IU: `audioTransports(env)` reads
 `AGW_GATEWAY_URL` (an origin with no path, required) and `AGW_API_SECRET` (required, the gateway's caller `agw`) and
 derives `<origin>/anthropic`, `/openai/v1`, `/gemini/v1beta` and `/replicate/v1`. A message names the variable, never a
-value. `IU_API_KEY` and `IU_BASE_URL` are gone with no fallback. The rules are those of `gatewayConfig` in
-`packages/capabilities`, repeated here (`config.ts`, `gateway.ts`): from capabilities this package takes the vault lock
-alone, and its bases have no Gemini one.
+value. `IU_API_KEY` and `IU_BASE_URL` are gone with no fallback. The rules and the headers are
+`gatewayBases` and `gatewayHeaders` of `packages/capabilities`; it has no Gemini base, so `config.ts` derives that one.
 
 | Call | Headers |
 |-|-|
@@ -336,7 +334,7 @@ Hermes' stock OpenAI TTS and STT clients never call it.
 The process binds 127.0.0.1, so a caller is a process on this machine. It presents `Authorization: Bearer <token>`
 from the caller-token file `~/.agent-workflows/data/door-tokens` (`AGW_DOOR_CALLERS_FILE`), **shared with the host's image
 door** (`packages/host/README.md` §Image door; the MacBook studio app is the caller `studio`): one file, one parser
-(`packages/host/src/door-tokens.ts`, re-exported here by `src/process/tokens.ts`) and one rotation procedure, each process
+(`packages/host/src/door-tokens.ts`) and one rotation procedure, each process
 reading it once at start. `name=token` lines, a regular
 file of the user at mode 0600, names `[a-z][a-z0-9-]*`, tokens at least 32 characters and distinct. `make deploy`
 creates it with a `hermes` and a `studio` token if it is missing, adds a `studio` line to an existing file that has none, and never rewrites another line. The platform's API secret is
