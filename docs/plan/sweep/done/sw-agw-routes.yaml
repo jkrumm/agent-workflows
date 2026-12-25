@@ -1,7 +1,7 @@
 title: "The route table is written once and its test pins behaviour"
 kind: chore
 prio: 0
-after: [sw-agw-drop-workflows]
+after: [ sw-agw-drop-workflows ]
 paths:
   - packages/routes/src
   - packages/routes/README.md
@@ -10,6 +10,8 @@ paths:
   - packages/host/test/fixtures/registry
   - packages/host/README.md
   - docs/concept.md
+issue: 11472
+outcome: done
 facts:
   why: |-
     rates.ts imports all 21 route groups and registry.ts finds the same files again by a directory scan. index.test.ts types the table a second time, so each route edit is made three times.
