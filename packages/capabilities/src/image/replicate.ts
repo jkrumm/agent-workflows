@@ -4,6 +4,7 @@ import type { Ctx } from '../context.ts'
 import { fail } from '../errors.ts'
 import { gatewayConfig } from '../transports/config.ts'
 import { gatewayHeaders } from '../transports/headers.ts'
+import { Attempt, withRetries } from '../transports/http.ts'
 import { within } from '../web/deps.ts'
 import type { ResolvedImageDeps } from './deps.ts'
 import { readHeader } from './header.ts'
@@ -158,12 +159,19 @@ async function fetchDelivery(deps: ResolvedImageDeps, ctx: Ctx, done: Prediction
   if (!url) throw fail('UPSTREAM_ERROR', 'replicate prediction succeeded with no output URL', {})
   if (!isReplicateDeliveryUrl(url))
     throw fail('UPSTREAM_ERROR', 'replicate output URL is not a replicate.delivery URL', {})
-  // A redirect would leave the allowlisted host: it is an error, not something to follow.
-  const delivered = await deps.fetch(url, { redirect: 'manual', signal: within(ctx.signal, DELIVERY_TIMEOUT_MS) })
-  if (!delivered.ok) throw fail('UPSTREAM_ERROR', `replicate output could not be fetched (${delivered.status})`, {})
-  const bytes = await readBytes(delivered, maxDeliveryBytes)
-  if (!bytes) throw fail('UPSTREAM_ERROR', `replicate output is over ${maxDeliveryBytes} bytes`, {})
-  return bytes
+  // The output is paid for by now, so the free GET is repeated on a dropped connection or a 5xx.
+  return withRetries(deps.retry, ctx.signal, async () => {
+    // A redirect would leave the allowlisted host: it is an error, not something to follow.
+    const delivered = await deps.fetch(url, { redirect: 'manual', signal: within(ctx.signal, DELIVERY_TIMEOUT_MS) })
+    if (!delivered.ok) {
+      await delivered.body?.cancel()
+      const message = `replicate output could not be fetched (${delivered.status})`
+      throw new Attempt(message, delivered.status >= 500)
+    }
+    const bytes = await readBytes(delivered, maxDeliveryBytes)
+    if (!bytes) throw new Attempt(`replicate output is over ${maxDeliveryBytes} bytes`, false)
+    return bytes
+  })
 }
 
 /**

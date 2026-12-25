@@ -1,6 +1,6 @@
 import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createRegistry } from '@agent-workflows/capabilities'
 import { fakeTransports } from '@agent-workflows/testing/transports'
@@ -304,6 +304,35 @@ describe('image end to end', () => {
       expect(fake.seen).toHaveLength(1)
       const { rows } = await t2.pool.query(`select cost from "${t2.schema}".steps where run_id = $1`, [body.runId])
       expect(Number(rows[0].cost)).toBeCloseTo(0.0305, 8)
+    } finally {
+      await t2.close()
+    }
+  })
+
+  test('one file that cannot be written removes the others, the slower ones too', async () => {
+    handlers[GEN] = () => Response.json({ data: [{ b64_json: b64(pngFixture(8, 8)) }], usage })
+    let dir = ''
+    const oneBlocked: ImageCaller = {
+      call: (async (id: string, input: unknown, context: { attribution: { runId: string } }) => {
+        const out = await (registry as unknown as ImageCaller).call(id as never, input as never, context as never)
+        const [image] = (out as { images: { b64: string }[] }).images
+        dir = join(artifacts, 'image', context.attribution.runId)
+        // A directory where the second file belongs; the first is large, so its write ends after that one failed.
+        mkdirSync(join(dir, '2.png'), { recursive: true })
+        return { ...(out as object), images: [{ ...image, b64: 'A'.repeat(32_000_000) }, image] }
+      }) as unknown as ImageCaller['call'],
+    }
+    const t2 = await startTestHost({
+      prefix: 'imagepartial',
+      extra: createImageWorkflows({ registry: oneBlocked }, { artifacts: { root: artifacts } }),
+    })
+    try {
+      const { body } = await t2.json(
+        await t2.call('/workflows/image', { method: 'POST', body: { prompt: 'x' }, headers: { prefer: 'wait=30' } }),
+      )
+      expect(body.status).toBe('failed')
+      expect(JSON.stringify(body.error)).toContain('could not be written')
+      expect(readdirSync(dir)).toEqual(['2.png'])
     } finally {
       await t2.close()
     }

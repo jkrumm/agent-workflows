@@ -66,7 +66,15 @@ export function send<T>(options: SendOptions<T>): Promise<T> {
       const retryable = options.idempotent
         ? !(error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name))
         : isConnectRefused(error)
-      throw new Attempt(describe(error), retryable, undefined, undefined, true)
+      throw new Attempt(
+        describe(error),
+        retryable,
+        undefined,
+        undefined,
+        true,
+        undefined,
+        isConnectRefused(error) ? true : undefined,
+      )
     }
     if (!res.ok) {
       const failed = await failedImageResponse(res, options.wire)

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { iuOpenai } from './iu-openai.ts'
 import { Attempt, isConnectRefused, requestFailure, withRetries } from './http.ts'
 
 const refused = () => Object.assign(new Error('Unable to connect'), { code: 'ConnectionRefused' })
@@ -62,5 +63,26 @@ describe('a refused connection', () => {
     setTimeout(() => controller.abort(), 150)
     expect(await call).toMatchObject({ code: 'CANCELLED' })
     expect(Date.now() - started).toBeLessThan(3000)
+  })
+})
+
+describe('a stream with a bad chunk', () => {
+  test('its body is cancelled before the retry opens another', async () => {
+    const log: string[] = []
+    const chat = iuOpenai({
+      env: { AGW_API_SECRET: 'test-key', AGW_GATEWAY_URL: 'http://gateway.invalid' },
+      attempts: 2,
+      backoffMs: 0,
+      fetch: async () => {
+        log.push('fetch')
+        const body = new ReadableStream<Uint8Array>({
+          start: (controller) => controller.enqueue(new TextEncoder().encode('data: {not json\n')),
+          cancel: () => void log.push('cancel'),
+        })
+        return new Response(body)
+      },
+    })
+    await chat.complete({ model: 'gpt-6', prompt: 'x', maxOutputTokens: 10 }, never()).catch(() => undefined)
+    expect(log).toEqual(['fetch', 'cancel', 'fetch', 'cancel'])
   })
 })

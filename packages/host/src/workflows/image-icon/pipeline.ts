@@ -1,3 +1,4 @@
+import { CUTOUT_LIMITS } from '@agent-workflows/capabilities'
 import { WorkflowError } from '@agent-workflows/runtime'
 import sharp from 'sharp'
 import { optimize } from 'svgo'
@@ -35,14 +36,6 @@ const PADDING = {
 
 /** Cutout input is downscaled to this long edge first - the icons never need more resolution. */
 export const CUTOUT_INPUT_MAX_EDGE = 1536
-
-/** recraft's documented cutout input limits; a violation is a clear error instead of an upstream failure. */
-const CUTOUT_LIMITS = {
-  maxImageBytes: 5 * 1024 * 1024,
-  maxPixels: 16_000_000,
-  minEdge: 256,
-  maxEdge: 4096,
-} as const
 
 /** Caller bytes decode only up to this many pixels (sharp's own default is 268 MP); a larger image is `invalid_input`. */
 const SOURCE_MAX_PIXELS = 64_000_000

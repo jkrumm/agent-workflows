@@ -893,6 +893,7 @@ describe('review fixes', () => {
     handlers[PREDICT] = () => Response.json({ status: 'succeeded', output: DELIVERED })
     cdn[DELIVERED] = () => new Response('x', { headers: { 'content-length': String(65 * 1024 * 1024) } })
     expect((await failure('image.cutout', { file: subject() })).error.message).toContain('over 67108864 bytes')
+    expect(delivered).toHaveLength(1)
   })
 
   test('one bad image among n does not discard the valid, billed ones; it is reported', async () => {
@@ -961,6 +962,34 @@ describe('review fixes', () => {
     const { usage: after429 } = await call('image.cutout', { file: subject() })
     expect(fake.seen).toHaveLength(2)
     expect(after429).toHaveLength(1)
+  })
+
+  test('a refused connection is waited out past the attempts: a restarting gateway', async () => {
+    cdn[DELIVERED] = pngFixture(300, 280)
+    handlers[PREDICT] = () => Response.json({ status: 'succeeded', output: DELIVERED })
+    let sent = 0
+    const restarting = withFetch(async (url, init) => {
+      if (url === DELIVERED) return new Response(pngFixture(300, 280))
+      if (++sent <= 4) throw refused()
+      return fetch(url, init)
+    })
+    await restarting.call('image.cutout', { file: subject() })
+    expect(sent).toBe(5)
+    expect(fake.seen).toHaveLength(1)
+  })
+
+  test('a dropped or 5xx delivery is fetched again, and the billed call is recorded once', async () => {
+    let fetched = 0
+    cdn[DELIVERED] = () => {
+      fetched++
+      if (fetched === 1) throw new Error('socket hang up')
+      return fetched === 2 ? new Response('busy', { status: 503 }) : new Response(pngFixture(300, 280))
+    }
+    handlers[PREDICT] = () => Response.json({ status: 'succeeded', output: DELIVERED })
+    const { usage } = await call('image.cutout', { file: subject() })
+    expect(fetched).toBe(3)
+    expect(fake.seen).toHaveLength(1)
+    expect(usage).toHaveLength(1)
   })
 
   test('a create body that does not fit, or a status Replicate does not have, is not billed', async () => {

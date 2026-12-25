@@ -33,16 +33,22 @@ async function store(directory: () => string, images: ImageResult[], billed: str
   const written: string[] = []
   try {
     const dir = directory()
-    return await Promise.all(
+    // Every write settles before anything is removed, so none can land after the cleanup.
+    const settled = await Promise.allSettled(
       images.map(async (image, index) => {
         const path = join(dir, `${index + 1}.png`)
         const temp = `${path}.tmp`
+        written.push(temp)
         await Bun.write(temp, Buffer.from(image.b64, 'base64'))
         await rename(temp, path)
-        written.push(path, temp)
+        written.push(path)
         return { path, bytes: image.bytes, width: image.width, height: image.height, hasAlpha: image.hasAlpha }
       }),
     )
+    return settled.map((result) => {
+      if (result.status === 'rejected') throw result.reason
+      return result.value
+    })
   } catch (error) {
     await Promise.all(written.map((file) => rm(file, { force: true })))
     throw new WorkflowError(
