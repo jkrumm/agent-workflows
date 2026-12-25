@@ -1,6 +1,15 @@
 import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import { Pool } from 'pg'
@@ -161,6 +170,111 @@ describe('clones.txt', () => {
 
   test('the default bin is the pinned dependency', () => {
     expect(existsSync(DUPES_DEFAULTS.bin)).toBe(true)
+  })
+})
+
+describe('packages and nested AGENTS.md', () => {
+  const lockOf = (entries: Record<string, string>) =>
+    `{\n  "packages": {\n${Object.entries(entries)
+      .map(([key, spec]) => `    "${key}": ["${spec}", "", {}, "sha512-x"],`)
+      .join('\n')}\n  },\n}\n`
+  const install = (root: string, entry: string, name: string) => {
+    const dir = join(root, 'node_modules/.bun', entry, 'node_modules', name)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'package.json'), '{}\n')
+    return dir
+  }
+  const jobOf = async (cwd: string) => {
+    const out = await ready(service().prepare({ cwd }))
+    return { out, job: JSON.parse(readFileSync(join(out.jobDir, 'job.json'), 'utf8')) }
+  }
+  const project = (lock: Record<string, string>, imports: string[]) => {
+    const root = repo({ '.gitignore': 'node_modules\n', 'bun.lock': lockOf(lock), 'src/a.ts': lines(2) })
+    write(root, 'src/a.ts', imports.map((i) => `import '${i}'\n`).join(''))
+    return root
+  }
+
+  test('lists an imported package at its locked version, scoped and hashed store entries included', async () => {
+    const root = project({ left: 'left@1.0.0', '@s/right': '@s/right@2.0.0' }, [])
+    write(
+      root,
+      'src/a.ts',
+      "import type { L } from 'left/sub'\nexport * from '@s/right'\nimport x from './x'\nimport 'node:fs'\nArray.from('gone')\n",
+    )
+    const left = install(root, 'left@1.0.0', 'left')
+    const right = install(root, '@s+right@2.0.0+0a1b', '@s/right')
+    expect((await jobOf(root)).job.packages).toEqual([
+      { name: '@s/right', version: '2.0.0', dir: right },
+      { name: 'left', version: '1.0.0', dir: left },
+    ])
+  })
+
+  test('lists a dependency a changed package.json adds, not another added key', async () => {
+    const root = repo({
+      '.gitignore': 'node_modules\n',
+      'bun.lock': lockOf({ left: 'left@1.0.0', test: 'test@1.0.0' }),
+      'package.json': '{\n}\n',
+    })
+    write(
+      root,
+      'package.json',
+      '{\n  "scripts": {\n    "test": "x"\n  },\n  "dependencies": {\n    "left": "1.0.0"\n  }\n}\n',
+    )
+    install(root, 'left@1.0.0', 'left')
+    install(root, 'test@1.0.0', 'test')
+    expect((await jobOf(root)).job.packages).toMatchObject([{ name: 'left' }])
+  })
+
+  test('a workspace link, another version and a vendored tarball list nothing', async () => {
+    const root = project({ ws: 'ws@workspace:packages/ws', old: 'old@2.0.0', tar: 'tar@./vendor/tar-1.0.0.tgz' }, [
+      'ws',
+      'old',
+      'tar',
+    ])
+    write(root, 'packages/ws/package.json', '{}\n')
+    mkdirSync(join(root, 'node_modules'), { recursive: true })
+    symlinkSync('../packages/ws', join(root, 'node_modules/ws'))
+    install(root, 'old@1.0.0', 'old')
+    install(root, 'tar@1.0.0', 'tar')
+    expect((await jobOf(root)).job.packages).toEqual([])
+  })
+
+  test('a name locked in two versions gives both', async () => {
+    const root = project({ left: 'left@2.0.0', 'x/left': 'left@1.0.0' }, ['left'])
+    install(root, 'left@1.0.0', 'left')
+    install(root, 'left@2.0.0', 'left')
+    expect((await jobOf(root)).job.packages).toMatchObject([{ version: '1.0.0' }, { version: '2.0.0' }])
+  })
+
+  test('a linked worktree without an install reads the main checkout store', async () => {
+    const root = project({ left: 'left@1.0.0' }, [])
+    const dir = install(root, 'left@1.0.0', 'left')
+    const linked = join(realpathSync(tempDir('agw-rv4-linked-')), 'wt')
+    repos.push(linked)
+    git(root, 'worktree', 'add', '-q', linked)
+    write(linked, 'src/a.ts', "import 'left'\n")
+    expect((await jobOf(linked)).job.packages).toEqual([{ name: 'left', version: '1.0.0', dir }])
+  })
+
+  test('a missing store and an unreadable bun.lock give an empty list and a ready job', async () => {
+    const noStore = await jobOf(project({ left: 'left@1.0.0' }, ['left']))
+    expect(noStore.out.status).toBe('ready')
+    expect(noStore.job.packages).toEqual([])
+
+    const root = repo({ '.gitignore': 'node_modules\n', 'bun.lock/x': 'x\n', 'src/a.ts': lines(2) })
+    write(root, 'src/a.ts', "import 'left'\n")
+    install(root, 'left@1.0.0', 'left')
+    const unreadable = await jobOf(root)
+    expect(unreadable.out.status).toBe('ready')
+    expect(unreadable.job.packages).toEqual([])
+  })
+
+  test('names the AGENTS.md of each directory above a change, not the root one', async () => {
+    const root = repo({ 'AGENTS.md': '# r\n', 'a/AGENTS.md': '# a\n', 'a/b/AGENTS.md': '# b\n', 'a/b/c.md': 'x\n' })
+    write(root, 'a/b/c.md', 'y\n')
+    write(root, 'a/b/d.ts', 'export const d = 1\n')
+    const { out, job } = await jobOf(root)
+    expect(job.files.nestedAgentsMd).toEqual([join(out.worktree, 'a/AGENTS.md'), join(out.worktree, 'a/b/AGENTS.md')])
   })
 })
 

@@ -4,10 +4,11 @@ import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readdir, rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, sep } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { tail } from '../process.ts'
 import { removeClone, removeEscapingSymlinks, sweepStaleClones } from './clone.ts'
 import { cloneGroups } from './clones.ts'
+import { nestedAgentsMd, packagesFor } from './deps.ts'
 import { jobsRoot, type QuotaReading, type ReviewContext, type SweepFiles } from './context.ts'
 import { type Job, UNCOUNTED_REVIEWERS } from './ledger.ts'
 import { isAncestor, repoIdentity, type ResolvedScope, resolveRoot, resolveScope, threadId, tryGit } from './repo.ts'
@@ -272,7 +273,7 @@ async function writeJobDir(
   ctx: ReviewContext,
   job: {
     input: PrepareInputValue
-    at: { repo: string; jobId: string; jobDir: string; resolved: ResolvedScope }
+    at: { root: string; repo: string; jobId: string; jobDir: string; resolved: ResolvedScope }
     thread: string
     round: number
     diffBase: string
@@ -286,7 +287,7 @@ async function writeJobDir(
 ): Promise<void> {
   const { git, ledger } = ctx
   const { input, thread, files, deleted, worktree, diffBase } = job
-  const { repo, jobId, jobDir, resolved } = job.at
+  const { root, repo, jobId, jobDir, resolved } = job.at
   const { gitDir, base, head } = resolved
   const range = `${diffBase}..${head}`
   const paths = {
@@ -353,12 +354,22 @@ async function writeJobDir(
     reason: f.reason,
   }))
   writeFileSync(paths.prior, `${JSON.stringify(prior, null, 1)}\n`)
+  // The caller's checkout first, then the main one: a linked worktree may have no install of its own.
+  const common = await tryGit(git, root, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
+  const roots = common === null ? [root] : [root, dirname(common.trim())]
+  const changed = files.filter((path) => !skip.has(path))
+  const packages = await packagesFor({ roots, worktree, changed, diff })
+  const jobFiles = {
+    ...paths,
+    ...(clones === null ? {} : { clones: clonesPath }),
+    nestedAgentsMd: nestedAgentsMd({ worktree, changed: files }),
+  }
   writeFileSync(paths.reviewMd, job.reviewMd ?? 'This repository has no REVIEW.md at the base of the change.\n')
   writeFileSync(join(jobDir, PROMPT_FILE), `${job.prompt}\n`)
   const { tier, seat } = job.route
   writeFileSync(
     join(jobDir, 'job.json'),
-    `${JSON.stringify({ jobId, repo, thread, round: job.round, tier, seat, base, diffBase, head, worktree, files: { ...paths, ...(clones === null ? {} : { clones: clonesPath }) } }, null, 1)}\n`,
+    `${JSON.stringify({ jobId, repo, thread, round: job.round, tier, seat, base, diffBase, head, worktree, files: jobFiles, packages }, null, 1)}\n`,
   )
 }
 
