@@ -55,24 +55,25 @@ const CASES: { file: string; capability: string; inputs: Record<string, unknown>
   {
     file: 'capabilities/factory-screen.ts',
     capability: 'factory.screen',
-    inputs: [false, true].map((final) => ({
-      request: {
-        signal: {
-          id: 'signal_1',
-          source: 's',
-          kind: 'request',
-          origin: 'factory',
-          repo: null,
-          title: 't',
-          text: 't',
-          link: null,
-          receivedAt: '2026-01-01T00:00:00Z',
+    inputs: [
+      {
+        request: {
+          signal: {
+            id: 'signal_1',
+            source: 's',
+            kind: 'request',
+            origin: 'factory',
+            repo: null,
+            title: 't',
+            text: 't',
+            link: null,
+            receivedAt: '2026-01-01T00:00:00Z',
+          },
+          openIssues: [],
+          projects: [],
         },
-        openIssues: [],
-        projects: [],
-        final,
       },
-    })),
+    ],
   },
   {
     file: 'capabilities/factory-errand-needed.ts',

@@ -97,21 +97,15 @@ describe('factory-screen workflow', () => {
     })
   })
 
-  test('a last look (final) adds its rule and takes promote; a first look has no such rule', async () => {
-    answers(promote)
-    const { body } = await run({ ...input, final: true } as Request)
-    expect(body.output).toMatchObject({ verdict: 'promote' })
-    expect(systemOf(t.iu.requests.at(-1))).toContain('## This is the last look')
+  test('the rules say a leave is a lead’s, and what it does without a repo', async () => {
     await run()
-    expect(systemOf(t.iu.requests.at(-1))).not.toContain('This is the last look')
-  })
-
-  test('a last look never leaves: a leave answer is refused by the answer schema', async () => {
-    answers(leave)
-    const { body } = await run({ ...input, final: true } as Request)
-    expect(body.status).toBe('failed')
-    answers(leave)
-    expect((await run()).body.output).toMatchObject({ verdict: 'leave' })
+    const system = systemOf(t.iu.requests.at(-1)).replace(/\s+/g, ' ')
+    expect(system).not.toContain('When unsure, leave')
+    expect(system).not.toContain('the owner')
+    expect(system).toContain("A lead of the signal's repo looks into it")
+    expect(system).toContain('In doubt about a signal that names its repo')
+    expect(system).toContain('leave it for a lead and never dismiss it')
+    expect(system).toContain('When "Repo" is "(none)", a leave drops the signal')
   })
 
   test('a request without a signal is a 400', async () => {
