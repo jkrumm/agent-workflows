@@ -320,3 +320,31 @@ describe('splitWords keeps inline tags whole', () => {
     expect(out.map((c) => c.text).join(' ')).toBe(text)
   })
 })
+
+describe('detectLanguage — "am" after a time', () => {
+  test('stays German before a capitalised word', () => {
+    for (const s of [
+      'Treffen um 14:00 am Bahnhof.',
+      'Meeting um 14:00 am Mo, 28.12.',
+      'Meeting um 14:00 am Montagabend.',
+    ]) {
+      expect(detectLanguage(s)).toBe('de')
+    }
+  })
+  test('stays English before anything else', () => {
+    for (const s of ['See me at 3 am.', 'I am done.', 'Am I late?', 'i am here', 'See me at 3 AM.']) {
+      expect(detectLanguage(s)).toBe('en')
+    }
+  })
+})
+
+describe('normalizeForSpeech — a Sunday line', () => {
+  test('writes "So" out before a dotted time or degrees', () => {
+    expect(normalizeForSpeech('So, 14.30 Uhr', 'de')).toBe('Sonntag, 14.30 Uhr')
+    expect(normalizeForSpeech('So, 14.30–16.00 Uhr', 'de')).toBe('Sonntag, 14.30 bis 16.00 Uhr')
+    expect(normalizeForSpeech('So, 16–30 °C', 'de')).toBe('Sonntag, 16 bis 30 Grad')
+  })
+  test('leaves the word "so" alone', () => {
+    for (const s of ['So, 5 Minuten', 'So 5.9 Liter', 'So, 5.9 Liter']) expect(normalizeForSpeech(s, 'de')).toBe(s)
+  })
+})

@@ -25,9 +25,11 @@ const DE_MARKERS =
 const EN_MARKERS =
   /\b(the|and|or|but|is|are|were|been|of|with|from|this|that|these|those|it|its|you|your|i'm|i'll|we|they|he|she|will|would|can|could|should|does|did|not|yes|done|sure|thing|good|morning|meeting|moved|take|care|turn|down|weather|tomorrow|today)\b/i
 
-/** "am" as English: "I am", "am I", "3 am" — the last one stays German before a German weekday or a number. */
-const EN_AM =
-  /\bI am\b|\bam I\b|(?<=\d)\s*am\b(?!\s+(?:\d|(?:Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonnabend|Sonntag)\b))/gi
+/**
+ * "am" as English: "I am", "am I", "3 am" — the last one stays German before a number or a capitalised word ("14:00 am
+ * Bahnhof"). No `i` flag: it would let \p{Lu} match lower case.
+ */
+const EN_AM = /\b[Ii] [Aa][Mm]\b|\b[Aa][Mm] [Ii]\b|(?<=\d)\s*[Aa][Mm]\b(?!\s+(?:\d|\p{Lu}))/gu
 
 /**
  * Best-effort DE/EN detection for a single request. Umlauts or German
@@ -336,9 +338,11 @@ const EN_WEEKDAYS: Record<string, string> = {
 const DE_MONTH_CUE = /(?<!\p{L})(?:im|seit|ab|bis|anfang|mitte|ende)\s+$/iu
 const EN_MONTH_CUE = /(?<!\p{L})(?:in|since|until|early|mid|late)[\s-]+$/iu
 const DE_MONTH_WORD = [...Object.keys(DE_MONTHS), ...Object.values(DE_MONTHS), 'Mai'].join('|')
-/** What makes "So, …" Sunday rather than "so": a date ("27.", "28 Aug") or a time or range of hours. */
+/** A temperature as the °C rewrite leaves it. */
+const DEGREES = '\\d+(?:[.,]\\d+)?'
+/** What makes "So, …" Sunday rather than "so": a date ("27.", "28 Aug"), a time or range of hours, or degrees. */
 const SUNDAY_CUE = new RegExp(
-  `^,\\s*(?:\\d{1,2}\\.(?=[\\s,:;)]|$|\\d{1,2}\\.)|\\d{1,2}\\s+(?:${DE_MONTH_WORD})(?!\\p{L})|\\d{1,2}:\\d{2}|(?:\\d{1,2}\\s+bis\\s+)?\\d{1,2}\\s*Uhr\\b)`,
+  `^,\\s*(?:\\d{1,2}\\.(?=[\\s,:;)]|$|\\d{1,2}\\.)|\\d{1,2}\\s+(?:${DE_MONTH_WORD})(?!\\p{L})|\\d{1,2}:\\d{2}|(?:\\d{1,2}(?:\\.\\d{2})?\\s+bis\\s+)?\\d{1,2}(?:\\.\\d{2})?\\s*Uhr\\b|(?:${DEGREES}\\s+bis\\s+)?${DEGREES}\\s*Grad\\b)`,
   'iu',
 )
 
