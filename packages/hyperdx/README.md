@@ -48,7 +48,8 @@ The web tile counts no run that carries `agw.error.answer`. A research sweep gue
 
 The tiles read the run's status, not the span's, because a failure that is the answer is a failed run and no error
 span: a capability's `NOT_FOUND` or `NOT_RUNNING`, and a `web.fetch` or `web.read` of a page that is gone (404, 410) or
-turned the read away (every `blocked (<reason>)` but `no-text` and `unsupported-type`), or a refused vault write. Its spans carry
+turned the read away (every `blocked (<reason>)` but `no-text` and `unsupported-type`), a `web.youtube` video every player
+client calls private or removed, or a refused vault write. Its spans carry
 `agw.error.answer` and `agw.error.kind`, and no `error.type`, so the fleet's error-class query (in vps,
 another repo: `docs/observability.md`) counts breakages only. A `StatusCode = 'Error'` search does not list them.
 
