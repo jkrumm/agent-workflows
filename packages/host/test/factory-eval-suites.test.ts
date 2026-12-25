@@ -31,7 +31,7 @@ describe('the committed suites', () => {
       name: 'errand',
       module: factoryErrand,
       min: 20,
-      max: 30,
+      max: 40,
       input: FactoryErrandInput,
       reference: FactoryErrandReference,
     },

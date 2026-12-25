@@ -27,6 +27,9 @@ skills, Hermes, iris, Argo (overview, usage), usage-tracker (runtimes outside th
 
 ## The case file
 
+`factory-errand` also takes `want` (`verdict` or `words`) and the raiser's `card`, and then answers a card for the owner
+(`packages/host/src/workflows/factory-errand/README.md` §The card).
+
 Every factory judge (`factory-steward`, `-triage`, `-screen`, `-errand`, `-errand-needed`) takes one
 optional input, `case`: what the factory holds about the judgment beyond the request itself. One schema
 (`packages/capabilities/src/capabilities/factory-case.ts`), every part optional, every text untrusted data.

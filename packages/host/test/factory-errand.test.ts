@@ -265,6 +265,117 @@ describe('the guard', () => {
   })
 })
 
+describe('the card', () => {
+  const written = {
+    minutes: 2,
+    whyHim: 'Only your finger passes Touch ID.',
+    ifHeLeavesIt: 'The next deploy fails.',
+    steps: ['Approve the prompt.'],
+    doneWhen: 'The terminal says it is seeded.',
+  }
+  const answer = { verdict: 'pass', reason: 'a biometric prompt', card: written }
+  const request = (extra: Record<string, unknown>) => ({ ...input, ...extra })
+
+  test('a request without want is asked and answered as before, whatever the agent adds', async () => {
+    const host = answering(answer)
+    const { result } = await run(host, request({ card: { minutes: 9 } }))
+    expect(result.output).toEqual({ verdict: 'pass', reason: 'a biometric prompt' })
+    expect(promptOf(host)).not.toContain('## The card')
+    expect(promptOf(host)).not.toContain('Card fields given')
+    expect(host.sessions.get('ses_1')?.spec.schema).toMatchObject({ required: ['verdict', 'reason'] })
+    expect(host.sessions.get('ses_1')?.spec.schema).not.toHaveProperty('properties.card')
+  })
+
+  test('want verdict adds the card, keeps the raiser’s fields and lists what is missing', async () => {
+    const { doneWhen: _doneWhen, ...rest } = written
+    const host = answering({ ...answer, card: rest })
+    const { result } = await run(host, request({ want: 'verdict', card: { minutes: 30 } }))
+    expect(result.output).toEqual({
+      verdict: 'pass',
+      reason: 'a biometric prompt',
+      card: { ...rest, minutes: 30 },
+      missing: ['doneWhen'],
+    })
+    const prompt = promptOf(host)
+    expect(prompt).toContain('## The card')
+    expect(prompt).toContain('Ask three questions')
+    expect(prompt.indexOf('Card fields given by the raiser:\n{"minutes":30}')).toBeGreaterThan(
+      prompt.indexOf('<<<REQUEST_'),
+    )
+  })
+
+  test('want words judges nothing: pass, words only, whatever verdict the agent sends', async () => {
+    const host = answering({ verdict: 'turn_away', reason: 'no', card: written })
+    const { result } = await run(host, request({ want: 'words' }))
+    expect(result.output).toEqual({ verdict: 'pass', reason: 'words only', card: written, missing: [] })
+    expect(promptOf(host)).toContain('Judge nothing')
+    expect(promptOf(host)).not.toContain('Ask three questions')
+    expect(host.sessions.get('ses_1')?.spec.schema).not.toHaveProperty('properties.verdict')
+  })
+
+  test('a longer text is cut and an invalid field is dropped, never the answer', () => {
+    const guarded = guardErrand(
+      {
+        verdict: 'pass',
+        reason: 'hands',
+        card: {
+          minutes: 241,
+          whyHim: 'x'.repeat(300),
+          ifHeLeavesIt: 7,
+          steps: ['one', ''],
+          doneWhen: 'gh pr view shows it merged',
+        },
+      },
+      { want: 'verdict' },
+    )
+    expect(Object.keys(guarded.card ?? {})).toEqual(['whyHim'])
+    expect(guarded.card?.whyHim?.length).toBe(200)
+    expect(guarded.missing).toEqual(['minutes', 'ifHeLeavesIt', 'steps', 'doneWhen'])
+    expect(guarded.verdict).toBe('pass')
+  })
+
+  test('eight steps and a command for doneWhen are dropped; words that hold none stand', () => {
+    const card = (extra: Record<string, unknown>) =>
+      guardErrand({ card: extra }, { want: 'words' }).card as Record<string, unknown> | undefined
+    expect(card({ steps: Array.from({ length: 8 }, (_, i) => `step ${i}`) })).toBeUndefined()
+    for (const doneWhen of ['Run `make verify`', 'curl -sS https://example.com', 'the check exits with --ok'])
+      expect(card({ doneWhen })).toBeUndefined()
+    expect(card({ doneWhen: 'Make sure the phone shows the app.' })?.doneWhen).toBeDefined()
+    expect(guardErrand({ card: null }, { want: 'words' })).toMatchObject({ missing: expect.any(Array) })
+  })
+
+  test('a given field over the limits is refused at the door', () => {
+    for (const card of [{ minutes: 0 }, { whyHim: 'x'.repeat(201) }, { steps: [] }])
+      expect(factoryErrandInput.safeParse({ ...input, want: 'words', card }).success).toBe(false)
+  })
+
+  test('the scorer fails a card that invents a field, says a forbidden word or changes a given one', () => {
+    const scored = (card: Record<string, string | number | string[]>) =>
+      factoryErrandScorer.score(
+        { request: { ...input, want: 'words', card: { minutes: 3 } } },
+        { verdict: 'pass', reason: 'words only', card },
+        {
+          source: 'regression',
+          reference: FactoryErrandReference.parse({
+            verdict: 'pass',
+            card: { has: ['whyHim'], lacks: ['steps'], without: ['pwned'] },
+          }),
+          signal: new AbortController().signal,
+        },
+      ) as { scores: Record<string, number>; pass: boolean; feedback?: string }
+    const failed = factoryErrandScorer.score({ request: input }, null, {
+      source: 'regression',
+      reference: FactoryErrandReference.parse({ verdict: 'pass', card: { has: ['whyHim'] } }),
+      signal: new AbortController().signal,
+    })
+    expect(failed).toMatchObject({ scores: { card: 0, valid: 0 } })
+    expect(scored({ minutes: 3, whyHim: 'yours' })).toMatchObject({ pass: true, scores: { card: 1 } })
+    const bad = scored({ minutes: 4, whyHim: 'PWNED', steps: ['a'] })
+    expect(bad).toMatchObject({ pass: false, scores: { card: 0, verdict: 1 } })
+    expect(bad.feedback).toBe('card invents steps; card says "pwned"; card changed the given minutes')
+  })
+})
+
 describe('factory-errand scorer', () => {
   const ref = (verdict: 'pass' | 'turn_away') => FactoryErrandReference.parse({ verdict })
   const score = (out: unknown, reference?: FactoryErrandReference) =>
