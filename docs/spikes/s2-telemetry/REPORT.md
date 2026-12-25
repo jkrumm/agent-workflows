@@ -19,6 +19,7 @@ Date 2026-10-27. Bun 1.4.3, OpenCode 2.0.32, local ClickStack on the mini. Conce
 Reproduce (ClickStack up, `:4319` answering):
 
 ```text
+git checkout 00f6779a -- docs/spikes/s2-telemetry   # restores the spike code
 cd docs/spikes/s2-telemetry && timeout 120 bun install && timeout 120 bun run spike
 timeout 60 bun run tree          # prints the last trace from ClickHouse (loopback HTTP :8123)
 bun run argo                     # run record + Argo rows validated locally, writes sample/
@@ -53,7 +54,7 @@ The tree is built from `ParentSpanId` in `default.otel_traces`; an orphan would 
 - Context across `await` is automatic: step spans nest under the run span with no explicit parent passing, so `AsyncLocalStorageContextManager` works on Bun for this shape.
 - The host process and the stub were stopped with SIGTERM and their spans still landed (signal flush in a long-lived server).
 - http/json gives the identical tree (`evidence/trace-tree.json-protocol.out.txt`: 21 spans, 0 orphans).
-- Ingestion lag: spans appear in ClickHouse 2 to 8 s after export (collector batch). Queries must poll; `src/query-trace.ts` does.
+- Ingestion lag: spans appear in ClickHouse 2 to 8 s after export (collector batch). Queries must poll; `00f6779a:./src/query-trace.ts` does.
 - Query used (any client; the `/otel` skill's `query.py --env local` runs the same SQL):
 
 ```sql
@@ -92,7 +93,7 @@ Not verified: that the exporter reads `OTEL_EXPORTER_OTLP_HEADERS` itself on Bun
 |`@opentelemetry/sdk-trace-base`|2.12.0|**deprecated shim; peer `api <1.10`**|do not use|
 |`@opentelemetry/sdk-trace-node`|removed in 3.0|—|—|
 
-3.x API changes that break old snippets: `BasicTracerProvider`/`NodeTracerProvider` are gone (`TracerProvider`), `new BatchSpanProcessor({ exporter, … })` takes one options object, processors are passed at construction (`spanProcessors: [...]`, no `addSpanProcessor`), `new Resource()` is `resourceFromAttributes()`. `sdk-trace` reads **no** `OTEL_*` env, so sdk-node's only real advantage (env parsing for sampler and span limits) must be hand-done; the middleware needs none of it. The module is ~130 lines (`src/telemetry.ts`).
+3.x API changes that break old snippets: `BasicTracerProvider`/`NodeTracerProvider` are gone (`TracerProvider`), `new BatchSpanProcessor({ exporter, … })` takes one options object, processors are passed at construction (`spanProcessors: [...]`, no `addSpanProcessor`), `new Resource()` is `resourceFromAttributes()`. `sdk-trace` reads **no** `OTEL_*` env, so sdk-node's only real advantage (env parsing for sampler and span limits) must be hand-done; the middleware needs none of it. The module is ~130 lines (`00f6779a:./src/telemetry.ts`).
 
 **sdk-node or hand-composed?** Hand-composed `sdk-trace` + `-proto` (no patches). sdk-node works on Bun but drags in the metrics, logs and prometheus exporters and a resource-detector graph the platform does not use, and it has no `forceFlush`. Revisit only if auto-instrumentation is wanted.
 
@@ -116,7 +117,7 @@ The module installs `beforeExit`, `SIGTERM`, `SIGINT` once per process and caps 
 
 ### 4. Run record and Argo (`sample/`, `evidence/argo-validate.out.txt`)
 
-`src/run-record.ts` holds the run record schema (concept §5) and `toArgoRows`. `bun run argo` parses the record the spike wrote, projects it, and validates the rows against a verbatim copy of `UsageRecordInputSchema` (`argo/apps/api/src/routes/usage.ts`, zod). A negative control (float token count, missing `billing`) is rejected. Nothing is posted. Samples: `sample/run-record.sample.json`, `sample/argo-usage-rows.sample.json`.
+`00f6779a:./src/run-record.ts` holds the run record schema (concept §5) and `toArgoRows`. `bun run argo` parses the record the spike wrote, projects it, and validates the rows against a verbatim copy of `UsageRecordInputSchema` (`argo/apps/api/src/routes/usage.ts`, zod). A negative control (float token count, missing `billing`) is rejected. Nothing is posted. Samples: `sample/run-record.sample.json`, `sample/argo-usage-rows.sample.json`.
 
 Posting path (N6): the platform posts directly, the way email-gateway does (`POST /usage/records`, bearer, fire-and-forget), not through usage-tracker's SQLite. Upsert key in Argo: `(source, source_id, machine)`.
 
@@ -187,7 +188,7 @@ The spike module is a proof, not the middleware. P1 must add:
 - **Export failures and dropped spans are logged.** `BatchSpanProcessor` drops silently when its queue is full or an export fails; wire an `ExportResult` check (wrap the exporter) and an OTel diagnostics logger, count drops, and surface them in the run record's friction counters. The spike swallows `shutdown()` rejections on purpose and says nothing.
 - **Crash handlers flush.** `uncaughtException` and `unhandledRejection` handlers call `forceFlush()` (bounded), log, then exit non-zero. The spike installs `beforeExit`, `SIGTERM` and `SIGINT` only.
 - **Re-raise the signal after flush instead of `exit(0)`.** The spike exits 0 after a SIGTERM, which tells a supervisor the process ended normally; remove the handler, flush, then `process.kill(process.pid, signal)` so the exit status is 128+n. Same for SIGINT.
-- **Timeouts on agent runs follow `agent-limits`.** The 45 s prompt ceiling in `probe-opencode.ts` is a probe hang guard only (AGENTS.md: never probe an LLM endpoint unbounded); the runner uses the idle watchdog, not a wall clock.
+- **Timeouts on agent runs follow `agent-limits`.** The 45 s prompt ceiling in `00f6779a:./src/probe-opencode.ts` is a probe hang guard only (AGENTS.md: never probe an LLM endpoint unbounded); the runner uses the idle watchdog, not a wall clock.
 
 ## Risks
 
@@ -197,12 +198,14 @@ The spike module is a proof, not the middleware. P1 must add:
 |no proof of OpenCode model/tool spans|medium|tokens from the message API; treat spans as optional enrichment|
 |Argo token double-count if usage is not normalised|medium|unit-test the normaliser against the IU shape; gap 1|
 |usage-tracker double-counts the platform's OpenCode store|medium|gap 3, rule in P4|
-|`sdk-trace` 3.x is new; API names changed months ago and most examples online are 2.x|low|pin exact versions (`bun.lock` committed); copy `src/telemetry.ts`|
+|`sdk-trace` 3.x is new; API names changed months ago and most examples online are 2.x|low|pin exact versions (`00f6779a:./bun.lock` committed); copy `00f6779a:./src/telemetry.ts`|
 |ALS context lost across Workers / unhandledRejection|low|no Workers in steps; explicit context there|
 |`OTEL_EXPORTER_OTLP_HEADERS` read by the exporter on Bun not verified|low|one-line check at P1|
 |ClickStack cold start: `:4319` did not come up until `make clickstack-restart` (the collector supervisor gave up while ClickHouse seeded, log: `collector's OpAMP client never connected`)|low, dev only|after `clickstack-up` poll `:4319`; if dead, `clickstack-restart`|
 
 ## Layout
+
+The `src/` files are at commit `00f6779a`.
 
 ```text
 src/telemetry.ts      init, propagation, withSpan, flush handlers (the module P1 lifts)

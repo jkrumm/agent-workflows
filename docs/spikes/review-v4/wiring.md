@@ -28,7 +28,7 @@ prompt runs the same agent and pipes its reply to `submit`.
 
 ## Routing: the change sets the tier
 
-`route.py` is the spike; the build moves it into agw (`agw review route`). Rules in order, first match wins; a caller
+`00f6779a:./route.py` is the spike; the build moves it into agw (`agw review route`). Rules in order, first match wins; a caller
 may raise the tier (`--min`), never lower it:
 
 | Rule | Tier |

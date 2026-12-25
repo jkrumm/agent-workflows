@@ -39,7 +39,7 @@ No current alternative beats all three. `ts-rest` is dead (3.52.1, 2025-06-02, z
 
 ## Comparison
 
-All numbers from `bun run compare`, run on a loaded host (load average ~18 during the runs), so read timings as orders of magnitude.
+All numbers from `bun run compare` (code at commit `00f6779a`, see Reproduce), run on a loaded host (load average ~18 during the runs), so read timings as orders of magnitude.
 
 | | oRPC 1.16.1 | Elysia 1.4.30 | Hono 4.13.13 + zod-openapi 1.6.3 |
 |-|-|-|-|
@@ -106,7 +106,7 @@ Full documents: run `bun run compare`, they land in `out/*.openapi.json` (git-ig
 
 ## The CLI-generator finding
 
-`cli/agw-poc.ts` is the spike-7 runner, copied unmodified (536 lines). Each emitted document was fed to it; requests go
+`00f6779a:./cli/agw-poc.ts` is the spike-7 runner, copied unmodified (536 lines). Each emitted document was fed to it; requests go
 through each framework's fetch handler in-process (no sockets). Per framework: `research run | status | wait` all generated from `x-cli`,
 flags `question, depth, profile, source`, enum validation, `--depth huge` exits 2, quick run exits 0, a `deep` run with a tiny wait budget exits 10 with
 the exact hint `agw-poc research wait <runId>`, running that hint exits 0, unknown run exits 4.
@@ -146,7 +146,7 @@ for pre-stream errors none of them gives a status from inside a generator. Each 
 
 ## Toolchain
 
-Same 6 tests (3 frameworks x run + 404) under both runners; seeded defects in `lint-fixtures/bad.ts`.
+Same 6 tests (3 frameworks x run + 404) under both runners; seeded defects in `00f6779a:./lint-fixtures/bad.ts`.
 
 | Tool | Result |
 |-|-|
@@ -162,7 +162,7 @@ Same 6 tests (3 frameworks x run + 404) under both runners; seeded defects in `l
   (an open Bun issue shows a Vitest-API file failing under `bun test`), so write tests against `bun:test` from day one.
 - **Lint + format: Biome for the gate, oxlint for typed rules.** Both seeded defects (floating promise, async `forEach`) are caught by both. Biome's typed rules
   (`noFloatingPromises`, `noMisusedPromises`) are `nursery` and run on Biome's own inference engine, not `tsc`; oxlint's type-aware mode was declared stable on 2026-07-22 and runs on typescript-go, yet type-aware sits under "Features Not Subject to Semver".
-  On my first draft of `compare.ts`, oxlint `--type-aware` flagged 5 issues (`${Buffer}` in templates, a redundant `any` union) that Biome did not, with a different rule set enabled, so it is evidence, not a ranking.
+  On my first draft of `00f6779a:./src/compare.ts`, oxlint `--type-aware` flagged 5 issues (`${Buffer}` in templates, a redundant `any` union) that Biome did not, with a different rule set enabled, so it is evidence, not a ranking.
   `oxfmt` is beta; Biome's formatter is stable and covers JSON/CSS/Markdown/YAML.
 - **Typecheck: `typescript@7.0.2`.** `typescript@latest` is the native compiler since 2026-07-08; `@typescript/native-preview` is frozen at `7.0.0-dev.20260707.2`, do not install it. The prototype passed with no changes.
   TS 7 ships no programmatic API (7.1 beta, 2026-10-20, adds one): anything that imports `typescript` as a library needs the `@typescript/typescript6` alias. Biome and oxlint do not.
@@ -182,8 +182,9 @@ Same 6 tests (3 frameworks x run + 404) under both runners; seeded defects in `l
 ## Reproduce
 
 ```sh
+git checkout 00f6779a -- docs/spikes/s3-stack   # restores the spike code
 cd docs/spikes/s3-stack && bun install && timeout 300 bun run compare
 bun run typecheck && bun run lint && bun run lint:ox && bun run test && bun run test:vitest
 ```
 
-`src/shared.ts` holds the schemas, `x-cli` blocks and the fake engine; `src/{orpc,elysia,hono}.ts` hold only wiring; `src/compare.ts` emits the documents and prints every table above.
+`00f6779a:./src/shared.ts` holds the schemas, `x-cli` blocks and the fake engine; `00f6779a:./src/{orpc,elysia,hono}.ts` hold only wiring; `00f6779a:./src/compare.ts` emits the documents and prints every table above.

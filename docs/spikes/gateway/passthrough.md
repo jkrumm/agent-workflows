@@ -6,13 +6,13 @@ intact (1h TTL, streamed and non-streamed) and passes errors and rate-limit head
 text as a drained org, and the key's 1Password ref moved. Both are under "Contradictions" below.
 
 Run on 2026-11-01, Haiku only (`claude-haiku-5-5`, confirmed by `GET /v1/models` on the iu key), 28 of the 40 allowed
-upstream calls. Code and results: `docs/spikes/gateway/passthrough/`.
+upstream calls. Code: `00f6779a:./passthrough/`; results: `docs/spikes/gateway/passthrough/results/`.
 
 ## Checks
 
 | # | Check | Result | Numbers |
 |-|-|-|-|
-| 1 | inbound sha256 == upstream sha256 | **PASS** | 4/4 calls (2 streamed, 2 not): client == proxy inbound == proxy sent, 22,214 and 22,216 bytes. Wire-level proof against a local fake upstream (`selftest.ts`): the hash the upstream receives is the same |
+| 1 | inbound sha256 == upstream sha256 | **PASS** | 4/4 calls (2 streamed, 2 not): client == proxy inbound == proxy sent, 22,214 and 22,216 bytes. Wire-level proof against a local fake upstream (`00f6779a:./passthrough/selftest.ts`): the hash the upstream receives is the same |
 | 2 | second identical call reads the cache | **PASS** | non-streamed: call 1 wrote 7,680 tokens (all `ephemeral_1h`), call 2 read 7,680 and wrote 0. Streamed: 7,681 written, 7,681 read |
 | 3 | tee usage == raw response usage | **PASS** | 4/4 calls equal on `input_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, `output_tokens`, e.g. `{88, 0, 7681, 4}` |
 | 4 | TTFT within noise | **PASS** | proxy − direct median −12 ms, noise 72 ms (table below) |
@@ -38,7 +38,7 @@ first `content_block_delta` cannot be told apart here. A longer generation would
 
 ## Method
 
-- `proxy.ts`: `Bun.serve` on 127.0.0.1, an ephemeral port, POST `/anthropic/v1/messages`. The request body is read once
+- `00f6779a:./passthrough/proxy.ts`: `Bun.serve` on 127.0.0.1, an ephemeral port, POST `/anthropic/v1/messages`. The request body is read once
   as an `ArrayBuffer` and that buffer goes to `fetch`. The key is read at start with `secrets-run read` and held in
   memory only. Every inbound header is forwarded unchanged except `authorization`, `x-api-key`, `host`, `content-length`
   (dropped) and the hop-by-hop headers (`connection`, `keep-alive`, `transfer-encoding`, …; see below);
@@ -47,7 +47,7 @@ first `content_block_delta` cannot be told apart here. A longer generation would
 - The response is `new Response(teedBranch, {status, headers})`. The other branch is parsed: SSE `message_start`
   (input, cache-creation, cache-read tokens) and `message_delta` (output tokens); for a JSON body, `usage`. A body with a
   `content-encoding` is buffered and decoded for the parse only.
-- `replay.ts` builds a Claude-Code-shaped request: three `system` blocks (request ~22 KB, ~7.7k cached tokens; the last block carries
+- `00f6779a:./passthrough/replay.ts` builds a Claude-Code-shaped request: three `system` blocks (request ~22 KB, ~7.7k cached tokens; the last block carries
   `cache_control: {type: "ephemeral", ttl: "1h"}`), three tools (`Bash`, `Read`, `Edit`), `metadata.user_id`,
   `anthropic-version: 2023-06-01`, `anthropic-beta: interleaved-thinking-2025-05-14,fine-grained-tool-streaming-2025-05-14,extended-cache-ttl-2025-04-11`,
   `max_tokens: 32`. The first system block and the `user-agent` are neutral, not Claude Code's (finding 3: the credit org
@@ -55,10 +55,10 @@ first `content_block_delta` cannot be told apart here. A longer generation would
   The client sends a dummy `x-api-key` and `Authorization` to the proxy; a 200 proves the swap.
 - Each mode gets its own nonce in a system block, so call 1 writes the cache and call 2 reads it.
 - The client parses the raw response itself, independently of the tee, and compares.
-- `selftest.ts` (offline, free, runs first): the proxy against a local fake upstream checks the wire-level body hash, the
+- `00f6779a:./passthrough/selftest.ts` (offline, free, runs first): the proxy against a local fake upstream checks the wire-level body hash, the
   key swap, that `authorization` never arrives, that SSE is not buffered (first chunk at 1 ms of a 600 ms stream), the
   tee parse, and gzip passthrough.
-- Run: `cd docs/spikes/gateway/passthrough && timeout 600 bun run replay.ts`. Summary: `results/summary.txt`, `results/summary.json`.
+- Run: `git checkout 00f6779a -- docs/spikes/gateway/passthrough && cd docs/spikes/gateway/passthrough && timeout 600 bun run replay.ts`. Summary: `results/summary.txt`, `results/summary.json`.
   Raw proxy logs (with request ids) stay in `results/raw/`, which is gitignored.
 
 ## Findings that change the Wave 2 build
