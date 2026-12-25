@@ -10,7 +10,7 @@ import { defineWorkflow } from '@agent-workflows/runtime'
 import { z } from 'zod'
 import { freshSchema, inspector, PG_URL, until } from '@agent-workflows/testing/pg'
 import { audioRoutes, createSpeechHandler, createTranscriptionsHandler, loopbackUpstream } from '../src/index.ts'
-import { audioEvent, startFakeGateway, streamBody } from '@agent-workflows/testing/gateway'
+import { audioEvent, prepMessage, startFakeGateway, streamBody } from '@agent-workflows/testing/gateway'
 import { fakeMedia, instantClock, silentLog, testConfig } from './support.ts'
 import {
   type AudioWorkflowDeps,
@@ -459,6 +459,70 @@ describe('the audio process', () => {
       expect(done.output).toMatchObject({ calls: 1, complete: false, ended: 'client-gone' })
     } finally {
       await audio.shutdown()
+    }
+  }, 30_000)
+
+  test('a client that leaves after Gemini answered and before the first audio: the cost is unknown, not none', async () => {
+    const encoder = new TextEncoder()
+    // Gemini answers 200 and sends usage, never audio.
+    const silent = () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start: (c) => c.enqueue(encoder.encode('data: {"usageMetadata":{"promptTokenCount":4}}\n\n')),
+        }),
+        { headers: { 'content-type': 'text/event-stream' } },
+      )
+    const iu = startFakeGateway({
+      geminiStream: silent,
+      messages: () => prepMessage({ lang: 'de', chunks: [{ text: 'Hallo Welt.' }] }),
+    })
+    const logged: string[] = []
+    let hangUp = () => {}
+    const handlers = stubHandlers()
+    handlers.speech = (door) =>
+      createSpeechHandler({
+        config: testConfig(iu.url),
+        media: fakeMedia,
+        clock: instantClock,
+        log: { ...silentLog, error: (message) => logged.push(message) },
+        ...door,
+      })
+    const audio = await start(handlers, async (url, init) => {
+      const res = await iu.fetch(url, init)
+      // Once the handler holds the 200.
+      if (url.includes('streamGenerateContent')) setTimeout(() => hangUp(), 20)
+      return res
+    })
+    try {
+      // Without and with a preparing call recorded before the one cut off.
+      for (const summarize of [false, true]) {
+        const abort = new AbortController()
+        hangUp = () => abort.abort()
+        const pending = fetch(`${audio.url}/v1/audio/speech`, {
+          method: 'POST',
+          body: JSON.stringify({ input: 'Hallo Welt.', response_format: 'pcm', summarize }),
+          headers: { ...bearer(HERMES), 'x-audio-source': `cut-${summarize}` },
+          signal: abort.signal,
+        }).catch(() => undefined)
+        await pending
+        const done = await until(
+          async () => {
+            const {
+              rows: [row],
+            } = await sql.pool.query<{ id: string }>(
+              `SELECT id FROM "${db.schema}".runs WHERE input->>'source' = 'cut-${summarize}' AND status = 'done'`,
+            )
+            return row ? await sql.run(row.id) : undefined
+          },
+          `the cut run, summarize ${summarize}`,
+          15_000,
+        )
+        expect(done.output).toMatchObject({ calls: summarize ? 1 : 0, costUsd: null, ended: 'client-gone' })
+      }
+      expect(logged).not.toContain('gemini tts stream error')
+    } finally {
+      await audio.shutdown()
+      iu.stop()
     }
   }, 30_000)
 

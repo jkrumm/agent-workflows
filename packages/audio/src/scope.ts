@@ -215,6 +215,15 @@ export class AudioScope {
     return event
   }
 
+  /**
+   * A call the provider answered and the client cut off before anything could be measured: no event, but the summary
+   * counts it as unpriced, so the request's cost reads unknown, never free.
+   */
+  cutOff(): void {
+    this.meta.calls++
+    this.meta.unpricedCalls++
+  }
+
   /** The request's one summary event: totals over its calls, quantity of the serving route. */
   summary(input: SummaryInput): RequestEvent {
     const route = input.routeId ? this.deps.routes[input.routeId as AudioRouteId] : undefined

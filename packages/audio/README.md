@@ -371,7 +371,9 @@ The run observes, it never gates:
   failure rate over `agw.runs` counts real failures only. A verify request answered 5xx, and any 4xx of another purpose,
   still fails the run.
 - The client going away does not end the record: it aborts the handler's upstream calls (every handler gets a
-  `fetch` bound to `request.signal`), and a call billed on the way out is still recorded.
+  `fetch` bound to `request.signal`), and a call billed on the way out is still recorded. A pcm call Gemini answered and
+  the client cut off before its first audio records no event and no failure; the summary counts it unpriced, so the
+  run's cost is `null`, never 0.
 - A handler that cannot even be built is answered like one that threw: 500 `proxy_error`, with `agw-run-id`, and
   its record closes at once.
 - A start that fails (a bad purpose header, the journal down) is logged as `door request not recorded` with the run
