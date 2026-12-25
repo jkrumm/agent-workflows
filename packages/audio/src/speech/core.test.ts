@@ -119,6 +119,12 @@ describe('detectLanguage — "am"', () => {
       expect(detectLanguage(s)).toBe('en')
     }
   })
+  test('"am" after 00:xx is English without a German word', () => {
+    for (const s of ['The backup ran at 00:30 am.', 'The job starts at 00:15 am every day.']) {
+      expect(detectLanguage(s)).toBe('en')
+    }
+    expect(detectLanguage('Treffen um 00:15 am alten Bahnhof.')).toBe('de')
+  })
   test('German "am" stays German', () => {
     for (const s of ['Meeting am Montag.', 'Meeting um 14:00 am Montag.', 'Meeting um 14:00 am 27.']) {
       expect(detectLanguage(s)).toBe('de')

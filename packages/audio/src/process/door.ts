@@ -306,6 +306,14 @@ export function createDoor(options: DoorOptions): Door {
             costs.every((c): c is number => c !== null)
               ? costs.reduce((a, c) => a + c, 0)
               : null
+          // Unknown with every recorded cost known (a call cut off or lost unrecorded): the record reports it once, so
+          // the run reads unpriced and never known free.
+          if (costUsd === null && costs.every((c) => c !== null))
+            addUsage({
+              tokens: { input: 0, output: 0, cacheRead: 0, reasoning: 0 },
+              cost: null,
+              costSource: 'unknown',
+            })
           // The status the caller got, else the summary's (a stream that failed after its 200 records a 500 there).
           const answered = sink.answered?.status ?? null
           const status = answered !== null && answered >= 400 ? answered : (summary?.status ?? answered)
