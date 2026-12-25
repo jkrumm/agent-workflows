@@ -1,12 +1,12 @@
 import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
-import { chmodSync, existsSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { boot, lazyOpenCodeHost } from '../src/boot.ts'
 import { loadConfig } from '../src/config.ts'
 import { Pool } from 'pg'
 import { messageResponse, startFakeGateway } from '@agent-workflows/testing/gateway'
-import { freshSchema, PG_URL, rejection, SECRET, until } from './support.ts'
+import { captureLogger, freshSchema, PG_URL, rejection, SECRET, until } from './support.ts'
 
 const MAIN = new URL('../src/main.ts', import.meta.url).pathname
 
@@ -115,6 +115,30 @@ describe('lazyOpenCodeHost', () => {
     finish()
     expect(await step).toContain('closed')
     expect(calls.closed).toBe(1)
+  })
+
+  test('a warning of the server it builds reaches the logger it was given, not the console', async () => {
+    const stateDir = tempDir('agw-lazy-log-')
+    const log = captureLogger()
+    // a factory-reads port another listener holds: the server logs that it takes another, then no binary starts it
+    const taken = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('taken') })
+    try {
+      mkdirSync(join(stateDir, 'opencode'), { recursive: true })
+      writeFileSync(
+        join(stateDir, 'opencode', 'server.json'),
+        JSON.stringify({ port: 1, password: 'x', factoryPort: taken.port }),
+      )
+      const env = { PATH: '/nonexistent', FACTORY_READ_TOKEN: 'read-token' }
+      const host = lazyOpenCodeHost(env, () => undefined, { stateDir, logger: log })
+      await rejection(host.abort({}))
+      expect(log.lines.map((line) => line.message)).toContain(
+        'opencode factory reads port is not free; taking another on the next tick',
+      )
+      await host.close()
+    } finally {
+      await taken.stop(true)
+      rmSync(stateDir, { recursive: true, force: true })
+    }
   })
 
   test('a real server runs on the given state directory, never the real one', async () => {
