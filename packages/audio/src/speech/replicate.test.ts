@@ -229,7 +229,7 @@ describe.skipIf(!hasFfmpeg)('replicate lane', () => {
     const res = await speak(post({ model: FLASH, input: 'Hallo.' }))
     expect(res.status).toBe(502)
     expect(((await res.json()) as { error: { message: string } }).error.message).toContain('unreadable body')
-    expect(calls(deps.usage.events)[0]).toMatchObject({ status: 502, costSource: 'not-billed' })
+    expect(calls(deps.usage.events)[0]).toMatchObject({ status: 502, costUsd: null, costSource: 'unknown' })
   })
 
   test('the delivery fetch refuses a redirect off the allowlisted host', async () => {
@@ -408,6 +408,28 @@ describe.skipIf(!hasFfmpeg)('replicate lane', () => {
       expect(error).toBeInstanceOf(ReplicateSynthError)
       expect(error).toMatchObject({ status: 422, retryable: false })
       expect(creates()).toHaveLength(1)
+    })
+
+    test('a create whose connection drops after the server took it: one POST, one call of unknown cost', async () => {
+      let posts = 0
+      const server = Bun.listen({
+        hostname: '127.0.0.1',
+        port: 0,
+        socket: {
+          data(socket) {
+            posts++
+            socket.end()
+          },
+        },
+      })
+      const { deps } = setup()
+      const fetch = (_url: string, init?: RequestInit) => globalThis.fetch(`http://127.0.0.1:${server.port}/`, init)
+      const scope = createAudioScope({ ...deps, fetch }, { requestId: 'r', caller: 'podcast' })
+      const error = await caught(synthReplicateChunk(scope, params)).finally(() => server.stop(true))
+      expect(error).toBeInstanceOf(ReplicateSynthError)
+      expect(error).toMatchObject({ retryable: false, costUnknown: true })
+      expect(posts).toBe(1)
+      expect(calls(deps.usage.events).map((e) => [e.costUsd, e.costSource])).toEqual([[null, 'unknown']])
     })
 
     test('a 5xx from create stays retryable', async () => {

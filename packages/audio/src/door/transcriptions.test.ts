@@ -65,6 +65,19 @@ describe.skipIf(!hasFfmpeg)('transcriptions door', () => {
     expect(summary(deps.usage.events)).toMatchObject({ status: 500, model: GPT_TRANSCRIBE, requestedModel: '' })
   })
 
+  test('a body that is not multipart is a 400; a later throw records a 500 summary and stays thrown', async () => {
+    const { deps, transcribe } = setup(() => voxtralBody())
+    const res = await transcribe(new Request('http://door/v1/audio/transcriptions', { method: 'POST', body: '{}' }))
+    expect(res.status).toBe(400)
+    iu.on('transcriptions', () => new Response('ok'))
+    const broken = createTranscriptionsHandler({
+      ...deps,
+      fetch: () => Promise.reject(new Error('socket gone')),
+    })
+    expect((await broken(post(twoSeconds))).status).toBe(500)
+    expect(summary(deps.usage.events)).toMatchObject({ status: 500, errorText: 'socket gone' })
+  })
+
   test('the fallback chain: the OpenAI model falls back to Whisper; Whisper is terminal; a 4xx never falls back', async () => {
     const { transcribe } = setup((r) =>
       r.form?.get('model') === WHISPER ? Response.json({ text: 'ok' }) : new Response('down', { status: 404 }),

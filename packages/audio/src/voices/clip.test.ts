@@ -32,6 +32,10 @@ describe.skipIf(!hasFfmpeg)('cutClip', () => {
     expect(error.message).not.toContain('RIFF')
   })
 
+  test('a 1 s clip past the end holds no samples and is refused', async () => {
+    expect((await caught(cutClip(tone, 3, 1))).message).toContain(tone)
+  })
+
   test('an unreadable input is an error naming it', async () => {
     const missing = join(dir, 'missing.wav')
     expect((await caught(cutClip(missing, 0, 2))).message).toContain(missing)

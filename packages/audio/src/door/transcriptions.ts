@@ -65,7 +65,15 @@ export function createTranscriptionsHandler(deps: AudioDeps): (req: Request) => 
 
 async function dispatchTranscription(scope: AudioScope, req: Request): Promise<Response> {
   const requestStart = scope.deps.clock.now()
-  const form = await req.formData()
+  let form: FormData
+  try {
+    form = await req.formData()
+  } catch (error) {
+    if (req.signal.aborted) throw error
+    const message = 'the body is not multipart/form-data'
+    scope.log.warn('stt request rejected', { caller: scope.caller, error: errorMessage(error) })
+    return Response.json({ error: { message, type: 'invalid_request_error' } }, { status: 400 })
+  }
   const requestedModel = String(form.get('model') ?? '')
   const resolved = resolveSttRoute(scope, requestedModel)
   if (resolved.overridden) {
@@ -80,10 +88,14 @@ async function dispatchTranscription(scope: AudioScope, req: Request): Promise<R
   const upload = form.get('file')
   const file = upload instanceof File ? upload : null
 
-  const finish = (
-    response: Response,
-    opts: { routeId: string; status: number; audioSeconds?: number | null; errorText?: string | null },
-  ): Response => {
+  let routeId = resolved.routeId
+
+  const summarize = (opts: {
+    routeId: string
+    status: number
+    audioSeconds?: number | null
+    errorText?: string | null
+  }): void => {
     scope.summary({
       endpoint: 'transcription-request',
       routeId: opts.routeId,
@@ -112,168 +124,180 @@ async function dispatchTranscription(scope: AudioScope, req: Request): Promise<R
         audioSeconds: opts.audioSeconds ?? null,
       })
     }
+  }
+  const finish = (response: Response, opts: Parameters<typeof summarize>[0]): Response => {
+    summarize(opts)
     return response
   }
 
-  // Fit the upload before the first attempt. A rejected one is a 413; a broken ffmpeg falls back to the original.
-  let parts: File[] = []
-  let partSeconds: number[] = []
-  let totalSeconds: number | null = null
-  if (file) {
-    try {
-      const prepared = await prepareSttInput(scope, file)
-      parts = prepared.parts
-      partSeconds = prepared.partSeconds
-      totalSeconds = prepared.totalSeconds
-    } catch (error) {
-      if (error instanceof SttChunkLimitError || error instanceof SttChunkTooLargeError) {
-        scope.log.warn('stt upload rejected', { caller: scope.caller, error: error.message })
-        return finish(
-          Response.json({ error: { message: error.message, type: 'invalid_request_error' } }, { status: 413 }),
-          { routeId: resolved.routeId, status: 413, errorText: error.message },
-        )
+  const transcribe = async (): Promise<Response> => {
+    // Fit the upload before the first attempt. A rejected one is a 413; a broken ffmpeg falls back to the original.
+    let parts: File[] = []
+    let partSeconds: number[] = []
+    let totalSeconds: number | null = null
+    if (file) {
+      try {
+        const prepared = await prepareSttInput(scope, file)
+        parts = prepared.parts
+        partSeconds = prepared.partSeconds
+        totalSeconds = prepared.totalSeconds
+      } catch (error) {
+        if (error instanceof SttChunkLimitError || error instanceof SttChunkTooLargeError) {
+          scope.log.warn('stt upload rejected', { caller: scope.caller, error: error.message })
+          return finish(
+            Response.json({ error: { message: error.message, type: 'invalid_request_error' } }, { status: 413 }),
+            { routeId: resolved.routeId, status: 413, errorText: error.message },
+          )
+        }
+        scope.log.error('stt input preparation failed; sending the original upload unchanged', {
+          caller: scope.caller,
+          error: errorMessage(error),
+        })
+        parts = [file]
       }
-      scope.log.error('stt input preparation failed; sending the original upload unchanged', {
-        caller: scope.caller,
-        error: errorMessage(error),
-      })
-      parts = [file]
     }
-  }
-  scope.meta.chunks = Math.max(1, parts.length)
+    scope.meta.chunks = Math.max(1, parts.length)
 
-  const build = (routeId: string, part: File | undefined, forceJson = false): FormData => {
-    const route = scope.route(routeId)
-    const synth = forceJson || (route.synthesizeEnvelope === true && RICH_FORMATS.has(clientFormat))
-    const upstream = new FormData()
-    for (const [key, value] of form.entries()) {
-      if (key === 'model' || key === 'response_format' || key === 'timestamp_granularities[]') continue
-      if (key === 'file' && part) continue
-      upstream.append(key, value)
+    const build = (routeId: string, part: File | undefined, forceJson = false): FormData => {
+      const route = scope.route(routeId)
+      const synth = forceJson || (route.synthesizeEnvelope === true && RICH_FORMATS.has(clientFormat))
+      const upstream = new FormData()
+      for (const [key, value] of form.entries()) {
+        if (key === 'model' || key === 'response_format' || key === 'timestamp_granularities[]') continue
+        if (key === 'file' && part) continue
+        upstream.append(key, value)
+      }
+      if (part) upstream.append('file', part)
+      upstream.append('model', route.model)
+      upstream.append('response_format', synth ? 'json' : clientFormat)
+      // `language` is a hard lock; `prompt` a softer bias.
+      const { config } = scope
+      if (!form.has('language') && config.sttLanguage) upstream.append('language', config.sttLanguage)
+      if (!form.has('prompt') && config.sttPrompt) upstream.append('prompt', config.sttPrompt)
+      // `context_bias` is Voxtral-only: injected for it, never forwarded to others (unknown field upstream).
+      if (route.contextBias) {
+        if (!form.has('context_bias') && config.sttContextBias) upstream.append('context_bias', config.sttContextBias)
+      } else {
+        upstream.delete('context_bias')
+      }
+      return upstream
     }
-    if (part) upstream.append('file', part)
-    upstream.append('model', route.model)
-    upstream.append('response_format', synth ? 'json' : clientFormat)
-    // `language` is a hard lock; `prompt` a softer bias.
-    const { config } = scope
-    if (!form.has('language') && config.sttLanguage) upstream.append('language', config.sttLanguage)
-    if (!form.has('prompt') && config.sttPrompt) upstream.append('prompt', config.sttPrompt)
-    // `context_bias` is Voxtral-only: injected for it, never forwarded to others (unknown field upstream).
-    if (route.contextBias) {
-      if (!form.has('context_bias') && config.sttContextBias) upstream.append('context_bias', config.sttContextBias)
+
+    const attemptSingle = async (routeId: string): Promise<AttemptResult> => {
+      const reply = await postTranscription(scope, build(routeId, parts[0]))
+      if (!isOk(reply.status)) {
+        record(scope, routeId, reply, null)
+        return { ...reply, text: '', language: null }
+      }
+      const read = readReply(scope, routeId, reply, totalSeconds)
+      if ('failure' in read) {
+        // Billed and recorded already: a fallback would bill the same audio again, so this ends here.
+        return {
+          status: 502,
+          body: JSON.stringify(read.failure),
+          contentType: 'application/json',
+          text: '',
+          language: null,
+          final: true,
+        }
+      }
+      return { ...reply, text: read.text, language: read.language }
+    }
+
+    let result: AttemptResult
+    const joined = parts.length > 1
+    if (joined) {
+      const fallbackRouteId = scope.route(routeId).sttFallback ?? null
+      try {
+        const { text, usedFallback } = await transcribeParts(scope, {
+          parts,
+          routeId,
+          fallbackRouteId,
+          isModelUnavailable,
+          buildUpstream: (id, part) => build(id, part, true),
+          partSeconds: (i) => partSeconds[i] ?? null,
+        })
+        // Report the model that served: the fallback if any part needed it.
+        if (usedFallback && fallbackRouteId) routeId = fallbackRouteId
+        result = { status: 200, body: JSON.stringify({ text }), contentType: 'application/json', text, language: null }
+      } catch (error) {
+        if (!(error instanceof PartFailure)) throw error
+        result = { status: error.status, body: error.body, contentType: error.contentType, text: '', language: null }
+      }
     } else {
-      upstream.delete('context_bias')
-    }
-    return upstream
-  }
-
-  const attemptSingle = async (routeId: string): Promise<AttemptResult> => {
-    const reply = await postTranscription(scope, build(routeId, parts[0]))
-    if (!isOk(reply.status)) {
-      record(scope, routeId, reply, null)
-      return { ...reply, text: '', language: null }
-    }
-    const read = readReply(scope, routeId, reply, totalSeconds)
-    if ('failure' in read) {
-      // Billed and recorded already: a fallback would bill the same audio again, so this ends here.
-      return {
-        status: 502,
-        body: JSON.stringify(read.failure),
-        contentType: 'application/json',
-        text: '',
-        language: null,
-        final: true,
+      result = await attemptSingle(routeId)
+      const fallback = scope.route(routeId).sttFallback
+      if (!isOk(result.status) && !result.final && isModelUnavailable(result.status) && fallback) {
+        scope.log.warn('stt upstream unavailable; retrying on fallback', {
+          model: scope.route(routeId).model,
+          fallback: scope.route(fallback).model,
+          status: result.status,
+          caller: scope.caller,
+        })
+        routeId = fallback
+        result = await attemptSingle(routeId)
       }
     }
-    return { ...reply, text: read.text, language: read.language }
-  }
 
-  let routeId = resolved.routeId
-  let result: AttemptResult
-  const joined = parts.length > 1
-  if (joined) {
-    const fallbackRouteId = scope.route(routeId).sttFallback ?? null
-    try {
-      const { text, usedFallback } = await transcribeParts(scope, {
-        parts,
-        routeId,
-        fallbackRouteId,
-        isModelUnavailable,
-        buildUpstream: (id, part) => build(id, part, true),
-        partSeconds: (i) => partSeconds[i] ?? null,
-      })
-      // Report the model that served: the fallback if any part needed it.
-      if (usedFallback && fallbackRouteId) routeId = fallbackRouteId
-      result = { status: 200, body: JSON.stringify({ text }), contentType: 'application/json', text, language: null }
-    } catch (error) {
-      if (!(error instanceof PartFailure)) throw error
-      result = { status: error.status, body: error.body, contentType: error.contentType, text: '', language: null }
-    }
-  } else {
-    result = await attemptSingle(routeId)
-    const fallback = scope.route(routeId).sttFallback
-    if (!isOk(result.status) && !result.final && isModelUnavailable(result.status) && fallback) {
-      scope.log.warn('stt upstream unavailable; retrying on fallback', {
-        model: scope.route(routeId).model,
-        fallback: scope.route(fallback).model,
-        status: result.status,
-        caller: scope.caller,
-      })
-      routeId = fallback
-      result = await attemptSingle(routeId)
-    }
-  }
-
-  const route = scope.route(routeId)
-  const { status, body, contentType } = result
-  if (!isOk(status)) {
-    const errorText = body.slice(0, 500)
-    scope.log.error('stt upstream error', { model: route.model, status, caller: scope.caller, error: errorText })
-    // An empty body (IU's 25 MiB-oversize 500) would otherwise reach the client as a message-less error.
-    if (body.trim() === '') {
-      const message = `upstream ${route.model} returned ${status} with an empty body`
-      return finish(Response.json({ error: { message, type: 'upstream_error' } }, { status }), {
+    const route = scope.route(routeId)
+    const { status, body, contentType } = result
+    if (!isOk(status)) {
+      const errorText = body.slice(0, 500)
+      scope.log.error('stt upstream error', { model: route.model, status, caller: scope.caller, error: errorText })
+      // An empty body (IU's 25 MiB-oversize 500) would otherwise reach the client as a message-less error.
+      if (body.trim() === '') {
+        const message = `upstream ${route.model} returned ${status} with an empty body`
+        return finish(Response.json({ error: { message, type: 'upstream_error' } }, { status }), {
+          routeId,
+          status,
+          errorText: message,
+        })
+      }
+      return finish(new Response(body, { status, headers: { 'content-type': contentType } }), {
         routeId,
         status,
-        errorText: message,
+        errorText,
       })
     }
-    return finish(new Response(body, { status, headers: { 'content-type': contentType } }), {
-      routeId,
-      status,
-      errorText,
-    })
-  }
 
-  // A collapsed chunk can echo the prompt verbatim. Stripped from the text we build responses from; Whisper's raw rich
-  // bodies below stay untouched (stripping inside SRT/VTT framing would corrupt the cues).
-  const text = stripPromptEcho(result.text, scope.config.sttPrompt)
-  if (text !== result.text)
-    scope.log.warn('stt transcript echoed the prompt verbatim; stripped', { caller: scope.caller })
-  const detectedLang = language ?? result.language ?? (scope.config.sttLanguage || null)
+    // A collapsed chunk can echo the prompt verbatim. Stripped from the text we build responses from; Whisper's raw rich
+    // bodies below stay untouched (stripping inside SRT/VTT framing would corrupt the cues).
+    const text = stripPromptEcho(result.text, scope.config.sttPrompt)
+    if (text !== result.text)
+      scope.log.warn('stt transcript echoed the prompt verbatim; stripped', { caller: scope.caller })
+    const detectedLang = language ?? result.language ?? (scope.config.sttLanguage || null)
 
-  // A joined transcript has no real segment timing: a rich format is always synthesized there.
-  const synthesize = RICH_FORMATS.has(clientFormat) && (joined || route.synthesizeEnvelope === true)
-  if (synthesize && file) {
-    // The duration prepareSttInput already measured; a probe only when preparation fell back to the raw upload.
-    const duration = totalSeconds && totalSeconds > 0 ? totalSeconds : await scope.deps.media.duration(file)
-    const done = { routeId, status, audioSeconds: duration }
-    if (clientFormat === 'verbose_json') return finish(Response.json(verboseJson(text, duration, detectedLang)), done)
-    if (clientFormat === 'srt') {
-      return finish(
-        new Response(srt(text, duration), { headers: { 'content-type': 'text/plain; charset=utf-8' } }),
-        done,
-      )
+    // A joined transcript has no real segment timing: a rich format is always synthesized there.
+    const synthesize = RICH_FORMATS.has(clientFormat) && (joined || route.synthesizeEnvelope === true)
+    if (synthesize && file) {
+      // The duration prepareSttInput already measured; a probe only when preparation fell back to the raw upload.
+      const duration = totalSeconds && totalSeconds > 0 ? totalSeconds : await scope.deps.media.duration(file)
+      const done = { routeId, status, audioSeconds: duration }
+      if (clientFormat === 'verbose_json') return finish(Response.json(verboseJson(text, duration, detectedLang)), done)
+      if (clientFormat === 'srt') {
+        return finish(
+          new Response(srt(text, duration), { headers: { 'content-type': 'text/plain; charset=utf-8' } }),
+          done,
+        )
+      }
+      return finish(new Response(vtt(text, duration), { headers: { 'content-type': 'text/vtt; charset=utf-8' } }), done)
     }
-    return finish(new Response(vtt(text, duration), { headers: { 'content-type': 'text/vtt; charset=utf-8' } }), done)
+
+    const done = { routeId, status, audioSeconds: totalSeconds }
+    if (clientFormat === 'json') return finish(Response.json({ text }), done)
+    // Our joined `{ text }` and Voxtral's JSON-whatever-you-ask are not the plain text a `text` client expects.
+    if (joined || (clientFormat === 'text' && contentType.includes('application/json'))) {
+      return finish(new Response(text, { headers: { 'content-type': 'text/plain; charset=utf-8' } }), done)
+    }
+    // Whisper's native rich formats and plain text: the raw body, deliberately untouched.
+    return finish(new Response(body, { status, headers: { 'content-type': contentType } }), done)
   }
 
-  const done = { routeId, status, audioSeconds: totalSeconds }
-  if (clientFormat === 'json') return finish(Response.json({ text }), done)
-  // Our joined `{ text }` and Voxtral's JSON-whatever-you-ask are not the plain text a `text` client expects.
-  if (joined || (clientFormat === 'text' && contentType.includes('application/json'))) {
-    return finish(new Response(text, { headers: { 'content-type': 'text/plain; charset=utf-8' } }), done)
+  try {
+    return await transcribe()
+  } catch (error) {
+    // Calls may have been billed already: the request is recorded before the handler answers its 500.
+    if (!req.signal.aborted) summarize({ routeId, status: 500, errorText: errorMessage(error).slice(0, 500) })
+    throw error
   }
-  // Whisper's native rich formats and plain text: the raw body, deliberately untouched.
-  return finish(new Response(body, { status, headers: { 'content-type': contentType } }), done)
 }

@@ -42,7 +42,8 @@ export async function cutClip(path: string, atSec: number, lenSec: number, signa
   // ffmpeg's pipe WAV carries placeholder sizes and a LIST chunk: keep the samples, write the canonical header.
   const pcm = stripWavHeader(new Uint8Array(stdout))
   const seconds = pcm.byteLength / BYTES_PER_SEC
-  if (seconds < lenSec - 1)
+  // A 1 s clip has no slack: past the end it is empty, which the tolerance alone would let through.
+  if (seconds === 0 || seconds < lenSec - 1)
     throw new Error(`cutting a clip from ${path}: ${seconds.toFixed(1)} s of audio at ${atSec} s, ${lenSec} s asked`)
   return new Uint8Array(pcmToWav(pcm, SAMPLE_RATE))
 }

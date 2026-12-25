@@ -325,6 +325,18 @@ describe('pcm streaming', () => {
     expect((await deps.usage.settledSummary()).errorText).toContain('unparseable')
   })
 
+  test('an error or unreadable event before the first audio records one failed call', async () => {
+    for (const event of [`data: ${JSON.stringify({ error: { message: 'quota' } })}\n\n`, 'data: {"cand\n\n']) {
+      const { deps, speak } = setup({ geminiStream: () => streamBody(event) })
+      const res = await speak(post({ model: LITE, input: 'Hallo.', response_format: 'pcm' }))
+      expect(res.status).toBe(500)
+      expect(calls(deps.usage.events)).toHaveLength(1)
+      expect(calls(deps.usage.events)[0]).toMatchObject({ status: 502, costSource: 'not-billed' })
+      expect(calls(deps.usage.events)[0]?.errorText).toMatch(/quota|unparseable/)
+      iu.stop()
+    }
+  })
+
   test('a stream with no audio events fails before the first byte', async () => {
     const { speak } = setup({
       geminiStream: () => streamBody(`data: ${JSON.stringify({ usageMetadata: { candidatesTokenCount: 1 } })}\n\n`),

@@ -14,14 +14,7 @@ import {
   startRun,
   type Upgraded,
 } from '@agent-workflows/host'
-import {
-  type Attribution,
-  defineWorkflow,
-  type Logger,
-  type Runtime,
-  type Usage,
-  WorkflowError,
-} from '@agent-workflows/runtime'
+import { type Attribution, defineWorkflow, type Logger, type Runtime, WorkflowError } from '@agent-workflows/runtime'
 import type { WebSocketHandler } from 'bun'
 import { z } from 'zod'
 import { createLiveDoor } from '../live/door.ts'
@@ -32,6 +25,7 @@ import type { LiveUpstream } from '../live/upstream.ts'
 import type { LiveLimits } from '../live/wire.ts'
 import type { AudioRoute } from '../routes.ts'
 import { inStep } from '../run/index.ts'
+import { callUsage } from '../step-usage.ts'
 import type { CallerAuth } from './callers.ts'
 import { raceAbort } from './race-abort.ts'
 
@@ -53,6 +47,9 @@ export interface DoorEvent {
   inputTokens?: number | null
   outputTokens?: number | null
   cachedTokens?: number | null
+  audioSeconds?: number | null
+  latencyMs: number
+  errorText?: string | null
   requestedModel?: string
 }
 
@@ -242,22 +239,6 @@ function attributionOf(endpoint: DoorEndpoint, request: Request, runId: string, 
   }
 }
 
-function usageOf(event: DoorEvent): Usage {
-  const unpriced = event.costSource === 'unknown' || event.costUsd === null
-  return {
-    model: event.model,
-    tokens: {
-      input: event.inputTokens ?? 0,
-      output: event.outputTokens ?? 0,
-      cacheRead: event.cachedTokens ?? 0,
-      reasoning: 0,
-    },
-    // A failed attempt is not billed: priced at 0 by the route's rate, never left unpriced.
-    cost: unpriced ? null : event.costUsd,
-    costSource: unpriced ? 'unknown' : event.costSource === 'provider' ? 'provider' : 'rate',
-  }
-}
-
 export interface Door {
   /** The door workflows (speech, transcriptions, and live when configured): registered with the runtime, never an API route or a CLI command. */
   workflows: HostWorkflow[]
@@ -312,9 +293,10 @@ export function createDoor(options: DoorOptions): Door {
           if (!sink) throw new Error('the request was served by a process that has stopped; its usage is lost')
           await raceAbort(sink.settled, signal)
           sink.close()
-          for (const call of sink.calls) addUsage(usageOf(call))
+          const markFailed = sink.ended !== 'client-gone'
+          for (const call of sink.calls) addUsage(callUsage(call, { markFailed }))
           const summary = sink.request
-          const costs = sink.calls.map((call) => usageOf(call).cost ?? null)
+          const costs = sink.calls.map((call) => callUsage(call).cost ?? null)
           // A request is priced only when every call is: a partial sum would read as the whole cost.
           // No call at all is known free: 0. A call that threw or was aborted without the lane recording it may have
           // been billed: unknown.

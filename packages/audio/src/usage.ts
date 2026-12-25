@@ -23,6 +23,8 @@ export interface Measure {
   inputChars?: number | null
   /** USD the provider reported (IU's `usage.cost`); wins over the rate. */
   providerCostUsd?: number | null
+  /** The call may have been billed and nothing says whether it was: no cost, whatever the status. */
+  costUnknown?: boolean
 }
 
 interface EventBase {
@@ -100,13 +102,14 @@ export function unitsOf(route: AudioRoute): Units | null {
 
 /**
  * The one pricing function: the route table's price (`packages/routes` `priceCall`: per 1k characters, per minute,
- * audio-token split) or token rate (`costFromUsage`), fed this call's measure. A failed call is `not-billed` at 0. The
+ * audio-token split) or token rate (`costFromUsage`), fed this call's measure. A failed call is `not-billed` at 0 unless `costUnknown`. The
  * provider's own `usage.cost` wins where it sends one. A missing quantity is `unknown`, never 0; a token call that
  * reports only one side counts the other as 0 (a stream reports no output tokens, only its duration does).
  */
 export function priceCall(route: AudioRoute | undefined, status: number, m: Measure): Priced {
   const units = route ? unitsOf(route) : null
   const priceVerified = route && (route.price || route.rate) ? route.priceVerified === true : null
+  if (m.costUnknown) return { units, quantity: null, costUsd: null, costSource: 'unknown', priceVerified }
   if (status < 200 || status >= 300)
     return { units, quantity: null, costUsd: 0, costSource: 'not-billed', priceVerified }
   const n = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : null)

@@ -1,4 +1,4 @@
-import { gatewayMediaHeaders, rawFetch, throttleDelay } from '../http.ts'
+import { errorMessage, gatewayMediaHeaders, rawFetch, throttleDelay } from '../http.ts'
 import { type AudioOutputFormat, type ChunkAudio, concatPcm, SAMPLE_RATE_DEFAULT, silencePcm } from '../media/audio.ts'
 import type { AudioScope } from '../scope.ts'
 import {
@@ -438,6 +438,12 @@ async function* streamChunkPcm(
       }
       if (done) break
     }
+  } catch (error) {
+    // Before the first audio nothing else records this call. A cancel is not a failure.
+    if (!yielded && !signal.aborted && !scope.signal?.aborted) {
+      fail(errorMessage(error).slice(0, 500), errorMessage(error))
+    }
+    throw error
   } finally {
     reader.cancel().catch(() => {})
   }

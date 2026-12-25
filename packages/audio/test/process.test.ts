@@ -52,6 +52,7 @@ const config = () =>
 
 const call = (deps: DoorHandlerDeps, req: Request, extra: Partial<DoorEvent> = {}): DoorEvent => ({
   kind: 'call',
+  latencyMs: 1,
   requestId: deps.requestId(req),
   caller: req.headers.get('x-audio-source') ?? deps.caller(req) ?? 'unknown',
   routeId: 'tts.gemini',
