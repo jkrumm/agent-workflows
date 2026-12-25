@@ -537,6 +537,18 @@ describe('synthesizeUnit: replicate lane', () => {
     expect(scope.meta.retries).toBe(0)
   })
 
+  test("a create answered with the gateway's own 502 is not bought again: one POST, unknown cost", async () => {
+    const cut = { type: 'error', error: { type: 'api_error', message: 'upstream unreachable' } }
+    iu = startFakeGateway({ ...handlers(), replicateCreate: () => Response.json(cut, { status: 502 }) })
+    const deps = testDeps(iu)
+    const scope = createAudioScope(deps, { requestId: 'job-1', caller: 'podcast' })
+    const turns = turnsForSynthesis([{ title: 'S', turns: [{ speaker: 'A', text: 'Hallo.' }] }], HOSTS, 'de')
+    const error = await caught(synthesizeUnit(scope, lane, turns, { turnIndexes: [0] }))
+    expect(error).toMatchObject({ retryable: false })
+    expect(predictionInputs()).toHaveLength(1)
+    expect(calls(deps.usage.events).map((e) => [e.costUsd, e.costSource])).toEqual([[null, 'unknown']])
+  })
+
   test('a poll answering 502 is not retried with a new prediction; the prediction is cancelled', async () => {
     iu = startFakeGateway({
       ...handlers(),

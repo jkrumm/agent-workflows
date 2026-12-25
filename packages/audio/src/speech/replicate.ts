@@ -1,4 +1,4 @@
-import { errorMessage, gatewayMediaHeaders, rawFetch } from '../http.ts'
+import { errorMessage, gatewayMediaHeaders, isRefused, type RawResponse, rawFetch } from '../http.ts'
 import { type AudioOutputFormat, type ChunkAudio, concatPcm, SAMPLE_RATE_DEFAULT } from '../media/audio.ts'
 import { awaitPrediction } from '../run/index.ts'
 import type { AudioScope } from '../scope.ts'
@@ -144,16 +144,19 @@ interface ReplicatePrediction {
 /**
  * Any Replicate-side synth failure (create, poll, failed status, delivery): a 502, never a 500. `retryable` says whether
  * a second prediction could help: false for a deterministic 4xx, a prediction that timed out (it was cancelled) and a
- * delivery failure after a succeeded one (already billed).
+ * delivery failure after a succeeded one (already billed). `costUnknown`: the create may have reached the vendor and no
+ * answer says what became of it, so it may be billed: recorded without a cost, never sent again.
  */
 export class ReplicateSynthError extends Error {
   readonly status?: number
   readonly retryable: boolean
+  readonly costUnknown: boolean
 
-  constructor(message: string, opts: { status?: number; retryable?: boolean } = {}) {
+  constructor(message: string, opts: { status?: number; retryable?: boolean; costUnknown?: boolean } = {}) {
     super(message)
     this.status = opts.status
-    this.retryable = opts.retryable ?? true
+    this.costUnknown = opts.costUnknown ?? false
+    this.retryable = !this.costUnknown && (opts.retryable ?? true)
   }
 }
 
@@ -167,32 +170,62 @@ const httpError = (what: string, status: number, body: string): ReplicateSynthEr
     retryable: transientStatus(status),
   })
 
+/** The gateway's own answer when its connection to the vendor broke (`gateway/src/proxy.ts`): the create may be there. */
+function isGatewayCut({ status, body }: RawResponse): boolean {
+  const message = status === 502 ? 'upstream unreachable' : status === 504 ? 'upstream cut' : null
+  if (message === null) return false
+  try {
+    return (JSON.parse(body) as { error?: { message?: unknown } } | null)?.error?.message === message
+  } catch {
+    return false
+  }
+}
+
 async function createPrediction(
   scope: AudioScope,
   model: string,
   input: Record<string, unknown>,
 ): Promise<ReplicatePrediction> {
   const [owner, name] = model.split('/')
-  const res = await rawFetch(scope, `${scope.config.transports.replicateBase}/models/${owner}/${name}/predictions`, {
-    method: 'POST',
-    headers: gatewayMediaHeaders(scope, { 'content-type': 'application/json', Prefer: 'wait' }),
-    body: JSON.stringify({ input }),
-  })
+  let res: RawResponse
+  try {
+    res = await rawFetch(
+      scope,
+      `${scope.config.transports.replicateBase}/models/${owner}/${name}/predictions`,
+      {
+        method: 'POST',
+        headers: gatewayMediaHeaders(scope, { 'content-type': 'application/json', Prefer: 'wait' }),
+        body: JSON.stringify({ input }),
+      },
+      3,
+      undefined,
+      isRefused,
+    )
+  } catch (error) {
+    // A cancel stays a cancel, and a refused connection sent nothing.
+    if (scope.signal?.aborted || (error instanceof Error && error.name === 'AbortError') || isRefused(error))
+      throw error
+    throw new ReplicateSynthError(`Replicate create failed: ${errorMessage(error)}`, { costUnknown: true })
+  }
   if (res.status < 200 || res.status >= 300) {
+    const failed = `Replicate create failed: HTTP ${res.status} ${res.body.slice(0, 300)}`
+    if (isGatewayCut(res)) throw new ReplicateSynthError(failed, { status: res.status, costUnknown: true })
     throw httpError('Replicate create failed', res.status, res.body)
   }
   return parsePrediction(res.body, 'create')
 }
 
 /** A prediction body; anything unreadable is a Replicate-side failure (502), never a 500. */
-function parsePrediction(body: string, stage: string): ReplicatePrediction {
+function parsePrediction(body: string, stage: 'create' | 'poll'): ReplicatePrediction {
   try {
     const pred = JSON.parse(body) as ReplicatePrediction | null
     if (pred && typeof pred.status === 'string') return pred
   } catch {
     // below
   }
-  throw new ReplicateSynthError(`Replicate ${stage} answered an unreadable body: ${body.slice(0, 200)}`)
+  throw new ReplicateSynthError(`Replicate ${stage} answered an unreadable body: ${body.slice(0, 200)}`, {
+    costUnknown: stage === 'create',
+  })
 }
 
 /** One poll; null while the prediction is still running. */
@@ -377,9 +410,10 @@ export interface ReplicateChunkResult {
 
 /**
  * One chunk (or one podcast turn) on ElevenLabs, decoded to PCM. One usage event per prediction: a failed prediction is
- * a not-billed 502; once it succeeded its characters are billed, even when the delivery fetch or the decode fails
- * afterwards (the event then carries the error, status 200; the delivery is re-fetched, never the prediction). A
- * prediction still running at the poll deadline is polled once more, then cancelled. Failures rethrow. The podcast's production stage calls this per turn.
+ * a not-billed 502, or one of unknown cost when its create was cut off; once it succeeded its characters are billed,
+ * even when the delivery fetch or the decode fails afterwards (the event then carries the error, status 200; the
+ * delivery is re-fetched, never the prediction). A prediction still running at the poll deadline is polled once more,
+ * then cancelled. Failures rethrow. The podcast's production stage calls this per turn.
  */
 export async function synthReplicateChunk(
   scope: AudioScope,
@@ -400,7 +434,8 @@ export async function synthReplicateChunk(
     ...(continuity && params.nextText && { next_text: params.nextText }),
   }
   const start = scope.deps.clock.now()
-  const record = (status: number, extra: { audioSeconds?: number; bytesOut?: number; errorText?: string } = {}) =>
+  type Outcome = { audioSeconds?: number; bytesOut?: number; errorText?: string; costUnknown?: boolean }
+  const record = (status: number, extra: Outcome = {}) =>
     scope.call({
       endpoint: 'speech',
       routeId: params.routeId,
@@ -414,7 +449,7 @@ export async function synthReplicateChunk(
   const fail = (status: number, error: unknown): never => {
     const errorText = errorMessage(error).slice(0, 500)
     scope.log.error('replicate tts synth error', { model: route.model, status, error: errorText })
-    record(status, { errorText })
+    record(status, { errorText, costUnknown: error instanceof ReplicateSynthError && error.costUnknown })
     throw error
   }
 

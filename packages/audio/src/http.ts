@@ -131,9 +131,17 @@ export async function throttleDelay(res: Response, attempt: number): Promise<num
  */
 const isAbort = (error: unknown): boolean => error instanceof Error && error.name === 'AbortError'
 
+/** A refused connection is the one transport failure that proves the request never left. */
+export const isRefused = (error: unknown): boolean => {
+  const code = (error as { code?: unknown } | null)?.code
+  return code === 'ConnectionRefused' || code === 'ECONNREFUSED'
+}
+
 /**
  * fetch with backoff on 503/429 (honouring the server's hint) and on transport failures (a reset or a socket closed
  * mid-body is as transient as a 503). The last attempt's error propagates; an abort is never retried.
+ * `repeatable` says which transport failures may be sent again (default: all). A create that bills passes
+ * `isRefused`: any other failure may have reached the vendor.
  *
  * `final` sees a 503/429 reply before it is retried: when it says so, the reply is returned at once. A 503 whose body
  * names an exhausted balance is not transient, and sending it again three times would only delay the fallback.
@@ -144,6 +152,7 @@ export async function rawFetch(
   init: RequestInit,
   attempts = 3,
   final?: (reply: RawResponse) => boolean,
+  repeatable: (error: unknown) => boolean = () => true,
 ): Promise<RawResponse> {
   const { fetch, clock } = scope.deps
   for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -165,7 +174,7 @@ export async function rawFetch(
       }
       return { status: res.status, body: await res.text(), ...requestIdOf(res) }
     } catch (error) {
-      if (attempt >= attempts || init.signal?.aborted || isAbort(error)) throw error
+      if (attempt >= attempts || init.signal?.aborted || isAbort(error) || !repeatable(error)) throw error
       scope.retried()
       await clock.sleep(1000 * attempt)
     }
