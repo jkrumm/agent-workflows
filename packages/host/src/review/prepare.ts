@@ -13,6 +13,7 @@ import { type Job, UNCOUNTED_REVIEWERS } from './ledger.ts'
 import { isAncestor, repoIdentity, type ResolvedScope, resolveRoot, resolveScope, threadId, tryGit } from './repo.ts'
 import { routeRange, type Seat, type Tier } from './route.ts'
 import type { PrepareInputValue, PrepareOutputValue } from './schema.ts'
+import { deleteTrashed, discardDir, trashRoot } from './trash.ts'
 
 /** The cap is for a fix loop: submitted rounds in a row that ended with an open important finding. */
 export const MAX_ROUNDS = 3
@@ -87,7 +88,14 @@ const DISK: SweepFiles = {
 /** Per jobs root, for this process. */
 const sweeps = new Map<string, { at: number; running: boolean }>()
 
-/** Best effort: job trees after 24 h, whole job dirs after 14 days, stale review clones. */
+/** What a restart left in the trash: queued behind this process's own deletions, not waited for. */
+async function sweepTrash(ctx: ReviewContext, files: SweepFiles): Promise<void> {
+  const trash = trashRoot(ctx.stateDir)
+  if (!existsSync(trash)) return
+  for (const entry of await files.readdir(trash)) deleteTrashed(ctx.clonePorts, join(trash, entry.name))
+}
+
+/** Best effort: the trash, job trees after 24 h, whole job dirs after 14 days, stale review clones. */
 async function sweepJobs(ctx: ReviewContext): Promise<void> {
   const files = ctx.sweepFiles ?? DISK
   const root = jobsRoot(ctx)
@@ -96,6 +104,11 @@ async function sweepJobs(ctx: ReviewContext): Promise<void> {
     sweepStaleClones(ctx.clonePorts)
   } catch {
     // next sweep
+  }
+  try {
+    await sweepTrash(ctx, files)
+  } catch (error) {
+    console.warn(`[agw-review] the trash was not swept: ${error instanceof Error ? error.message : String(error)}`)
   }
   for (const entry of await files.readdir(root)) {
     if (!entry.isDirectory()) continue
@@ -130,7 +143,7 @@ function startSweep(ctx: ReviewContext): void {
 /** The job's checkout: under the job dir, or the review clone of a pr/branch (under the clone root). */
 export function removeWorktree(ctx: ReviewContext, jobDir: string, worktree: string): void {
   try {
-    if (worktree.startsWith(`${jobDir}${sep}`)) rmSync(worktree, { recursive: true, force: true })
+    if (worktree.startsWith(`${jobDir}${sep}`)) discardDir(ctx.clonePorts, worktree)
     else removeClone(ctx.clonePorts, worktree)
   } catch {
     // the sweep takes it

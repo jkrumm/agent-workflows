@@ -50,7 +50,7 @@ share it. Thread: `sha256(repo \0 key)[:12]`, key `--thread` (or the 12-hex id o
 of base..head unless a snapshot), `history.txt` (15 commits on the touched paths before base), `prior.json` (≤ 20 ledger
 findings of this thread on the touched paths, newest first, with the disposition as `state`; another thread's findings are never in it), `REVIEW.md`
 (from base, or a note that there is none), `clones.txt` (only when the tree at head has `.fallowrc.json` or `.fallowrc.jsonc` and there is something to list: at most 10 groups of places holding the same code that the diff touches, from the `fallow` pinned in this package, `dupes --diff-stdin`, 10 s limit; test, fixtures, generated and `*.tokens.css` places are dropped, then groups left with one place; a failed or slow run logs a line and writes no file; `job.json` names it as `files.clones`; a hint, never a gate), `tree/` (a `clone --shared --no-checkout`, detached at head, escaping
-symlinks removed). The tree goes on submit. A prepare starts a sweep of trees older than 24 h and job dirs older than 14 days, at most once an hour per process and without waiting for it; a prepared job over 23 h old is not handed back.
+symlinks removed). The tree goes on submit and cancel, as a pr/branch clone does: it is renamed into `<stateDir>/review-trash/` and deleted from there behind the answer, one deletion at a time (`trash.ts`). A prepare starts a sweep of what lies in that trash (a restart's leftovers), trees older than 24 h and job dirs older than 14 days, at most once an hour per process and without waiting for it; a prepared job over 23 h old is not handed back.
 
 ## The ledger (migrations 0017, 0018, 0019, 0023)
 
