@@ -1,7 +1,7 @@
 title: "Fetched pages keep code indentation, and a failed leg says why"
 kind: bug
 prio: 10
-after: [sw-agw-x-thread]
+after: [ sw-agw-x-thread ]
 paths:
   - packages/capabilities/src/web/text.ts
   - packages/capabilities/src/web/stackexchange.ts
@@ -12,6 +12,8 @@ paths:
   - packages/capabilities/src/web/web.test.ts
   - packages/capabilities/README.md
   - packages/testing/README.md
+issue: 11305
+outcome: done
 facts:
   why: |-
     A page read by the plain, Wayback or Stack Exchange leg loses the indentation inside <pre>, so Python, YAML and Makefile code arrives broken for the agent that reads it. Three legs also hide their real failure.
