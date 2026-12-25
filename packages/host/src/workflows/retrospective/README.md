@@ -66,7 +66,7 @@ run record of who changed what; the cost is a journal row per command.
 | Seen by **two independent runs in two different ISO weeks** (`ACTIVATE_AFTER_WEEKS`) | `proposed` → **`active`**, automatically; read back from the agent's next run. The same run again (a resumed step) or a second run in the same week changes nothing |
 | A proposed fact a retrospective made and nothing saw again for **4 weeks** (`RETIRE_AFTER_WEEKS`) | **`retired`** |
 | A **retired** fact (a rejected one) | Never proposed again; the add returns the retired row. A human brings it back with `agw learnings add` (source `manual`) |
-| A human's `agw learnings add` | Exact-text match only (as before); a human's proposal never ages out |
+| A human's `agw learnings add` | Exact-text match only (as before); a human's proposal never ages out, also when a run proposed the same text first (the row's source becomes `manual`) |
 
 `agw learnings tidy` applies the rule to what is on file: proposed rows worded alike fold into the oldest (sources, weeks and
 evidence kept, the duplicates deleted), facts in two weeks by two runs activate, stale ones retire. The weekly retrospective

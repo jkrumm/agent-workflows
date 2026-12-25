@@ -250,10 +250,12 @@ export function pgLearningsStore(pool: Pick<Pool, 'query'>, schema: string): Lea
         return { learning: toLearning(await byId(existing.id)), created: false, outcome: 'known' } // revived by a concurrent add
       }
       if (!manual) return seen(existing, learning, at) // lost a race with another run's insert of the same text
+      if (existing.status !== 'proposed') return { learning: toLearning(existing), created: false, outcome: 'known' }
+      // A human who proposes what a run proposed first owns it: it no longer ages out.
+      await pool.query(`update ${table} set source = 'manual' where id = $1 and status = 'proposed'`, [existing.id])
       // An explicit activation of a fact only proposed so far is honoured.
-      if (status === 'active' && existing.status === 'proposed')
-        return { learning: await activate(existing.id), created: false, outcome: 'known' }
-      return { learning: toLearning(existing), created: false, outcome: 'known' }
+      if (status === 'active') return { learning: await activate(existing.id), created: false, outcome: 'known' }
+      return { learning: toLearning(await byId(existing.id)), created: false, outcome: 'known' }
     },
     async retire(id) {
       const { rows } = await pool.query<Row>(
