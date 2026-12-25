@@ -58,6 +58,8 @@ export interface AudioTuning {
   sttMaxChunks: number
   /** Output quality collapses past ~240 s on the 4o transcribe model; also Whisper's ~230 s timeout. */
   sttMaxChunkSeconds: number
+  /** The least a Voxtral request is waited for; a longer part gets a tenth of its own length. */
+  sttDeadlineMinSeconds: number
   sttSilenceNoiseDb: number
   sttSilenceMinSec: number
   sttSilenceWindowSec: number
@@ -103,6 +105,7 @@ export const AUDIO_TUNING_DEFAULTS: Readonly<Omit<AudioTuning, 'ttsGeminiPrepMod
     sttCompressBitrateKbps: 32,
     sttMaxChunks: 32,
     sttMaxChunkSeconds: 240,
+    sttDeadlineMinSeconds: 120,
     sttSilenceNoiseDb: -30,
     sttSilenceMinSec: 0.2,
     sttSilenceWindowSec: 90,
@@ -199,6 +202,7 @@ export function audioConfig(env: Env): AudioConfig {
     sttCompressBitrateKbps: num('STT_COMPRESS_BITRATE_KBPS', d.sttCompressBitrateKbps),
     sttMaxChunks: num('STT_MAX_CHUNKS', d.sttMaxChunks),
     sttMaxChunkSeconds: num('STT_MAX_CHUNK_SECONDS', d.sttMaxChunkSeconds),
+    sttDeadlineMinSeconds: num('STT_DEADLINE_MIN_SECONDS', d.sttDeadlineMinSeconds),
     sttSilenceNoiseDb: num('STT_SILENCE_NOISE_DB', d.sttSilenceNoiseDb),
     sttSilenceMinSec: num('STT_SILENCE_MIN_SEC', d.sttSilenceMinSec),
     sttSilenceWindowSec: num('STT_SILENCE_WINDOW_SEC', d.sttSilenceWindowSec),

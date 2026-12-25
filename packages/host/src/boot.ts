@@ -95,6 +95,8 @@ const STATIC_CEILINGS = {
   'telemetry-review': { cost: 2 },
   podcast: PODCAST_CAPS,
 }
+/** A little above the longest recording a door has to take, 65 minutes. */
+const DOOR_WALL_FLOOR_MS = 70 * 60 * 1000
 /**
  * Floors of the learned caps per workflow. `factory-steward` became an agent after single calls of a few seconds (106 s at
  * most on 2026-11-27), and ten times their p95 would stop it for working: it is never judged below the static default,
@@ -106,6 +108,9 @@ const RUNAWAY_FLOORS = {
   // Its quiet runs open no model session; their history must never lower the cap below a real run.
   'telemetry-review': { cost: 2 },
   podcast: PODCAST_CAPS,
+  // One request each, as long as its audio: short uploads must not teach a cap that cuts a long one.
+  'door.transcriptions': { wallMs: DOOR_WALL_FLOOR_MS },
+  'door.speech': { wallMs: DOOR_WALL_FLOOR_MS },
 }
 /** The host's runaway rule, with the ceilings and floors above. */
 export const hostRunawayCap = (options: Pick<RunawayCapOptions, 'connectionString' | 'schema' | 'logger'>) =>

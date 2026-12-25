@@ -184,7 +184,10 @@ async function dispatchTranscription(scope: AudioScope, req: Request): Promise<R
     }
 
     const attemptSingle = async (routeId: string): Promise<AttemptResult> => {
-      const reply = await postTranscription(scope, build(routeId, parts[0]))
+      const reply = await postTranscription(scope, build(routeId, parts[0]), {
+        routeId,
+        seconds: partSeconds[0] ?? totalSeconds,
+      })
       if (!isOk(reply.status)) {
         record(scope, routeId, reply, null)
         return { ...reply, text: '', language: null }
@@ -296,8 +299,9 @@ async function dispatchTranscription(scope: AudioScope, req: Request): Promise<R
   try {
     return await transcribe()
   } catch (error) {
-    // Calls may have been billed already: the request is recorded before the handler answers its 500.
-    if (!req.signal.aborted) summarize({ routeId, status: 500, errorText: errorMessage(error).slice(0, 500) })
+    // Calls may have been billed already: the request is recorded before the handler answers its 500, and also when
+    // the client left, so a cut call reads unpriced and never free.
+    summarize({ routeId, status: 500, errorText: errorMessage(error).slice(0, 500) })
     throw error
   }
 }

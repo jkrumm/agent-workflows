@@ -71,6 +71,8 @@ when that chunk ends.
   `STT_CHUNK_CONCURRENCY` wide; a part that hits a 404/5xx retries alone on its route's `fallback` (voxtral →
   `audio.stt.openai` → `audio.stt.openai-legacy`, i.e. the OpenAI transcribe model, then Whisper). verbose_json/srt/vtt
   are synthesized for json-only models and every joined transcript; Whisper's own rich formats pass through raw. An echoed `STT_PROMPT` is stripped.
+  A Voxtral request has a deadline, `STT_DEADLINE_MIN_SECONDS` (120) or a tenth of the audio's length, whichever is
+  more: past it the call reads as a 504 of unknown cost, so the retry and the fallback run.
 
 Limits on `/v1/audio/speech`: `input` over `TTS_MAX_INPUT_CHARS` (4096) is a 400 unless the request is summarized, a body over 1 MiB a 413.
 `/v1/audio/transcriptions` holds at most `STT_MAX_CONCURRENT_REQUESTS` (2) uploads in memory at once; the rest queue.
@@ -228,7 +230,7 @@ the silence nearest each mark. Chunks and retries run one request at a time. Eve
 is one priced usage event, a failed one included, and each failed call is also a `usage.records` row of its own with
 `outcome` `error` (middleware README §Usage outbox). A chunk is retried once on a network error, 429, 404, 5xx or a
 looping reply (below); any other failure, or the second one, sends that chunk to the OpenAI route (`audio.stt.openai`,
-through the door's part splitting), which gives one segment spanning the chunk: `Unknown` on the app track, the owner on the mic track. A chunk whose bytes
+through the door's part splitting), which gives one segment per 240 s part: `Unknown` on the app track, the owner on the mic track. The turns never join such a segment to its neighbour within a track. A chunk whose bytes
 plus references exceed the upload limit goes straight there. A chunk that fails there too fails the step.
 
 **Looping replies.** Voxtral can fall into repeating one word for the rest of a request, with times past the end of the

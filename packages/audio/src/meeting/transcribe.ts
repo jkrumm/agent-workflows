@@ -3,6 +3,7 @@ import {
   PartFailure,
   postTranscription,
   record,
+  recordNoReply,
   transcribeParts,
   type UpstreamReply,
 } from '../transcriptions/dispatch.ts'
@@ -41,6 +42,8 @@ export type TrackSegment = {
   start: number
   end: number
   text: string
+  /** The whole text of one fallback part, not one utterance: never joined to a neighbour within its track. */
+  fallback?: boolean
 }
 
 export type ChunkReport = {
@@ -149,19 +152,22 @@ function cutLoops(segments: readonly VoxtralSegment[], chunkSeconds: number | nu
 }
 
 /**
- * One HTTP request, recorded as one usage event whatever came back (a network error as a call that was not billed).
+ * One HTTP request, recorded as one usage event whatever came back (a network error as a call that was not billed, one
+ * cut off at the deadline or in its body as one of unknown cost).
  * A 2xx whose body does not parse is recorded first, then counts as a failed attempt that is not retried. A 2xx that
  * looped (`cutLoops`) is billed, recorded as failed and worth one more try.
  */
 async function attempt(scope: AudioScope, form: FormData, chunkSeconds: number | null): Promise<Attempt> {
   let reply: UpstreamReply
   try {
-    reply = await postTranscription(scope, form)
+    reply = await postTranscription(scope, form, {
+      routeId: MEETING_STT_ROUTE,
+      seconds: chunkSeconds,
+      recordsFailures: true,
+    })
   } catch (error) {
     if (isAbort(scope, error)) throw error
-    const message = error instanceof Error ? error.message : String(error)
-    const none = { status: 0, body: '', contentType: '', latencyMs: 0 }
-    record(scope, MEETING_STT_ROUTE, none, null, null, chunkSeconds, message)
+    recordNoReply(scope, MEETING_STT_ROUTE, error, chunkSeconds)
     return { ok: false, retryable: true }
   }
   if (reply.status < 200 || reply.status >= 300) {
@@ -183,12 +189,15 @@ async function attempt(scope: AudioScope, form: FormData, chunkSeconds: number |
   }
 }
 
-/** The text of `chunk` from the OpenAI route, through the door's own part splitting (its model refuses a long upload). */
-async function fallbackText(scope: AudioScope, chunk: File): Promise<string> {
+/**
+ * The text of `chunk` from the OpenAI route, through the door's own part splitting (its model refuses a long upload):
+ * one entry per part, its times counted from the chunk's start.
+ */
+async function fallbackParts(scope: AudioScope, chunk: File, seconds: number) {
   const prepared = await prepareSttInput(scope, chunk)
   const { config } = scope
   try {
-    const { text } = await transcribeParts(scope, {
+    const { texts } = await transcribeParts(scope, {
       parts: prepared.parts,
       routeId: FALLBACK_ROUTE,
       fallbackRouteId: null,
@@ -204,7 +213,13 @@ async function fallbackText(scope: AudioScope, chunk: File): Promise<string> {
       partSeconds: (index) => prepared.partSeconds[index] ?? null,
       recordNoReply: true,
     })
-    return text
+    let offset = 0
+    return texts.map((text, i) => {
+      const start = Math.min(offset, seconds)
+      offset += prepared.partSeconds[i] ?? 0
+      // The last part runs to the chunk's end: its cut overshoots it.
+      return { text: text.trim(), start, end: i === texts.length - 1 ? seconds : Math.min(offset, seconds) }
+    })
   } catch (error) {
     if (error instanceof PartFailure)
       throw new Error(`the OpenAI fallback failed: ${error.status} ${error.body.slice(0, 200)}`, { cause: error })
@@ -238,7 +253,7 @@ async function cutPoints(scope: AudioScope, compressed: Uint8Array, total: numbe
  * Transcribes one track on `audio.stt.voxtral-small`, one request at a time, in order. Each request is one priced usage
  * event. A chunk is retried once on a network error, 429, 404, 5xx or a looping reply. When no attempt succeeds, the
  * fullest looping reply is used without its loop; without one, the chunk goes to the OpenAI route, which returns one
- * segment spanning the chunk (the owner's label, or `Unknown` on a diarized track). A chunk that fails there too throws.
+ * segment per 240 s part (the owner's label, or `Unknown` on a diarized track). A chunk that fails there too throws.
  *
  * Diarized labels: a `speaker_id` that is not `speaker_<n>` is an enrolled name and is kept; each distinct (chunk,
  * `speaker_<n>`) pair becomes `Speaker <k>`, `k` counting from 1 in order of first appearance across the chunks. The
@@ -337,9 +352,13 @@ export async function transcribeTrack(scope: AudioScope, options: TranscribeTrac
       }
     } else {
       scope.log.warn('meeting chunk takes the fallback route', { chunk: index, attempts, caller: scope.caller })
-      const text = (await fallbackText(scope, file)).trim()
+      const parts = await fallbackParts(scope, file, end - start)
       options.onProgress?.()
-      if (text !== '') found.push({ speaker: options.diarize ? UNKNOWN_SPEAKER : options.label, start, end, text })
+      const speaker = options.diarize ? UNKNOWN_SPEAKER : options.label
+      for (const part of parts) {
+        if (part.text === '') continue
+        found.push({ speaker, start: start + part.start, end: start + part.end, text: part.text, fallback: true })
+      }
     }
     segments.push(...found)
     chunks.push({

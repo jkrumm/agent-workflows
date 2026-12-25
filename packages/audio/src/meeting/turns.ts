@@ -11,6 +11,8 @@ export interface MeetingSegment {
   start: number
   end: number
   text: string
+  /** A fallback part's whole text (`TrackSegment.fallback`): left apart, so another speaker's words fall between parts. */
+  fallback?: boolean
 }
 
 export interface MeetingTurn {
@@ -83,7 +85,8 @@ function joinWithinTracks(segments: readonly MeetingSegment[]): MeetingSegment[]
   const joined: MeetingSegment[] = []
   for (const segment of [...segments].sort(byStart)) {
     const previous = open.get(segment.track)
-    if (previous && previous.speaker === segment.speaker && segment.start - previous.end < JOIN_GAP_SEC) {
+    const apart = previous?.fallback || segment.fallback
+    if (previous && !apart && previous.speaker === segment.speaker && segment.start - previous.end < JOIN_GAP_SEC) {
       previous.end = Math.max(previous.end, segment.end)
       previous.text = joinTexts([previous.text, segment.text])
       continue

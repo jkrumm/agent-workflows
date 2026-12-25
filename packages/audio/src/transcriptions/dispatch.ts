@@ -1,4 +1,4 @@
-import { gatewayMediaHeaders } from '../http.ts'
+import { errorMessage, gatewayMediaHeaders, isAbort } from '../http.ts'
 import type { AudioScope } from '../scope.ts'
 import { synthConcurrent } from '../speech/core.ts'
 import { measureFromOpenAiUsage } from '../usage.ts'
@@ -61,23 +61,74 @@ export interface UpstreamReply {
   body: string
   contentType: string
   latencyMs: number
+  /** Cut off by us: the provider may have billed it, so it is recorded with no cost. */
+  costUnknown?: boolean
 }
 
-/** One `POST /audio/transcriptions`. */
-export async function postTranscription(scope: AudioScope, form: FormData): Promise<UpstreamReply> {
+/** A 2xx whose body never arrived whole: the call may be billed. */
+export class ReplyLost extends Error {}
+
+export interface PostOptions {
+  routeId: string
+  /** The audio's length, which stretches the deadline; null when unknown. */
+  seconds: number | null
+  /** The caller records a call that threw; otherwise one that may be billed counts as unpriced. */
+  recordsFailures?: boolean
+}
+
+/**
+ * One `POST /audio/transcriptions`. A Voxtral request (`contextBias`) has a deadline, since the provider can hang for
+ * minutes and then answer 500: past it, the reply is a made-up 504 of unknown cost, so retry and fallback run as they
+ * do for any outage.
+ */
+export async function postTranscription(
+  scope: AudioScope,
+  form: FormData,
+  { routeId, seconds, recordsFailures }: PostOptions,
+): Promise<UpstreamReply> {
   const start = scope.deps.clock.now()
-  const res = await scope.deps.fetch(`${scope.config.transports.openaiBase}/audio/transcriptions`, {
-    method: 'POST',
-    headers: gatewayMediaHeaders(scope),
-    body: form,
-  })
-  const body = await res.text()
-  return {
-    status: res.status,
-    body,
-    contentType: res.headers.get('content-type') ?? '',
-    latencyMs: scope.deps.clock.now() - start,
+  const waitSeconds = Math.max(scope.config.sttDeadlineMinSeconds, (seconds ?? 0) / 10)
+  const deadline = scope.route(routeId).contextBias ? new AbortController() : null
+  const timer = deadline ? setTimeout(() => deadline.abort(), waitSeconds * 1000) : undefined
+  let answered = false
+  try {
+    const res = await scope.deps.fetch(`${scope.config.transports.openaiBase}/audio/transcriptions`, {
+      method: 'POST',
+      headers: gatewayMediaHeaders(scope),
+      body: form,
+      ...(deadline && { signal: deadline.signal }),
+    })
+    answered = res.ok
+    const body = await res.text()
+    return {
+      status: res.status,
+      body,
+      contentType: res.headers.get('content-type') ?? '',
+      latencyMs: scope.deps.clock.now() - start,
+    }
+  } catch (error) {
+    if (deadline?.signal.aborted && !scope.signal?.aborted) {
+      const message = `no answer within ${Math.round(waitSeconds)} s`
+      return {
+        status: 504,
+        body: JSON.stringify({ error: { message, type: 'upstream_error' } }),
+        contentType: 'application/json',
+        latencyMs: scope.deps.clock.now() - start,
+        costUnknown: true,
+      }
+    }
+    const aborted = scope.signal?.aborted === true || isAbort(error)
+    if (!recordsFailures && (aborted || answered)) scope.cutOff()
+    throw answered && !aborted ? new ReplyLost(errorMessage(error), { cause: error }) : error
+  } finally {
+    clearTimeout(timer)
   }
+}
+
+/** Records a call that threw as a failed one: not billed, unless its answer had already started. */
+export function recordNoReply(scope: AudioScope, routeId: string, error: unknown, cutSeconds: number | null): void {
+  const none = { status: 0, body: '', contentType: '', latencyMs: 0, costUnknown: error instanceof ReplyLost }
+  record(scope, routeId, none, null, null, cutSeconds, errorMessage(error))
 }
 
 export interface TranscribePartsOptions {
@@ -106,20 +157,21 @@ export interface TranscribePartsOptions {
 export async function transcribeParts(
   scope: AudioScope,
   opts: TranscribePartsOptions,
-): Promise<{ text: string; usedFallback: boolean }> {
+): Promise<{ text: string; texts: string[]; usedFallback: boolean }> {
   let usedFallback = false
   const texts = await synthConcurrent(scope.config.sttChunkConcurrency, opts.parts, async (part, index) => {
     let routeId = opts.routeId
     const seconds = opts.partSeconds?.(index) ?? null
     const send = async (): Promise<UpstreamReply> => {
       try {
-        return await postTranscription(scope, opts.buildUpstream(routeId, part))
+        return await postTranscription(scope, opts.buildUpstream(routeId, part), {
+          routeId,
+          seconds,
+          ...(opts.recordNoReply && { recordsFailures: true }),
+        })
       } catch (error) {
-        const aborted = scope.signal?.aborted === true || (error instanceof Error && error.name === 'AbortError')
-        if (opts.recordNoReply && !aborted) {
-          const none = { status: 0, body: '', contentType: '', latencyMs: 0 }
-          record(scope, routeId, none, null, null, seconds, error instanceof Error ? error.message : String(error))
-        }
+        const aborted = scope.signal?.aborted === true || isAbort(error)
+        if (opts.recordNoReply && !aborted) recordNoReply(scope, routeId, error, seconds)
         throw error
       }
     }
@@ -145,7 +197,7 @@ export async function transcribeParts(
     if ('failure' in read) throw new PartFailure(502, JSON.stringify(read.failure), 'application/json')
     return read.text
   })
-  return { text: texts.join(' '), usedFallback }
+  return { text: texts.join(' '), texts, usedFallback }
 }
 
 /**
@@ -170,6 +222,7 @@ export function record(
     status: reply.status,
     latencyMs: reply.latencyMs,
     ...measure,
+    ...(reply.costUnknown && { costUnknown: true }),
     // A probe that failed reports 0: that is no measurement, never a free call.
     audioSeconds: positive(probedSeconds) ?? positive(measure.audioSeconds) ?? positive(cutSeconds),
     errorText: errorText ?? (ok ? null : reply.body.slice(0, 500)),
