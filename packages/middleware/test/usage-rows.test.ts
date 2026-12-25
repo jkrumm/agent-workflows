@@ -469,6 +469,14 @@ describe('usage rows: failed calls', () => {
     const rows = usageRowsForStep(step({ cost: 0, byModel: { [STT]: usage(0), [TEXT]: usage(0) } }), opts)
     expect(rows.map((r) => [r.model, r.outcome])).toEqual([[STT, 'error']])
   })
+
+  test('with no model row, the error row of an unpriced call has no cost rather than a free one', () => {
+    const only = (cost: number | null): ModelUsage => ({ ...usage(0), cost, unpricedCalls: cost === null ? 1 : 0 })
+    const rows = (cost: number | null) =>
+      usageRowsForStep(step({ tokens: none, cost, byModel: { [STT]: only(cost) } }), opts)
+    expect(rows(null).map((r) => [r.outcome, r.cost_reported_usd])).toEqual([['error', null]])
+    expect(rows(0).map((r) => [r.outcome, r.cost_reported_usd])).toEqual([['error', 0]])
+  })
 })
 
 describe('usage sessions', () => {

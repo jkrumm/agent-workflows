@@ -184,7 +184,7 @@ describe('store', () => {
 
     test('a human’s proposal a run has sighted once is still proposed 10 weeks on', async () => {
       const agent = 'rule-manual-seen'
-      await store.add({ agent, fact: FACT, source: 'manual' })
+      await store.add({ agent, fact: FACT, source: 'manual', at: W44 })
       await store.add({ agent, fact: FACT, source: 'run-a', at: W44 })
       const report = await store.tidy({ now: new Date(W44.getTime() + 10 * 7 * 86_400_000), agent })
       expect(report.retired).toEqual([])
