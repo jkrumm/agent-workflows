@@ -11,6 +11,8 @@ paths:
   - packages/audio/src/scope.ts
   - packages/audio/src/usage.ts
   - packages/audio/src/voices/clip.ts
+issue: 10604
+outcome: done
 facts:
   why: |-
     A dropped connection after a Replicate create reached the vendor sends the create again, and both can be billed while one is recorded. Several failures leave no call event at all, so spend and errors are missing from the record.
