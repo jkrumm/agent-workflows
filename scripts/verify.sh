@@ -94,7 +94,7 @@ psql_err=$(mktemp "${TMPDIR:-/tmp}/agw-verify.XXXXXX") || fail "cannot create a 
 agw_err=$(mktemp "${TMPDIR:-/tmp}/agw-verify.XXXXXX") || fail "cannot create a temp file"
 # one EXIT trap for every temp file (a later `trap … EXIT` would replace it)
 cleanup() {
-  rm -f "$psql_err" "$agw_err" "${door_body:-}" "${gw_head:-}" "${gw_resp:-}"
+  rm -f "$psql_err" "$agw_err" "${door_body:-}" "${door_headers:-}" "${live_body:-}" "${live_headers:-}" "${gw_head:-}" "${gw_resp:-}"
 }
 trap cleanup EXIT
 # One journal query; the SQL goes on stdin (psql interpolates :'var' there, not in -c), extra args are -v bindings.
@@ -239,7 +239,9 @@ ok "live door: 401 without a token, a loopback session created and closed (run $
 quarantined_sql="select (select count(*) from \"$SCHEMA\".steps where argo_error is not null and argo_synced_at is null),
   coalesce((select string_agg(run_id, ', ' order by finished_at) from (select run_id, finished_at from \"$SCHEMA\".steps
     where argo_error is not null and argo_synced_at is null order by finished_at nulls last limit 3) q), '')"
-IFS='|' read -r quarantined oldest_runs <<< "$(journal "$quarantined_sql")" || exit 1
+quarantined_row=$(journal "$quarantined_sql") || exit 1
+IFS='|' read -r quarantined oldest_runs <<< "$quarantined_row"
+[[ "$quarantined" == <-> ]] || fail "the quarantine count is not a number: '$quarantined_row'"
 if (( quarantined > 0 )); then
   print "verify: WARN: $quarantined usage step(s) quarantined in $SCHEMA.steps (argo_error set, never exported); oldest runs: $oldest_runs; recovery: packages/middleware/README.md, 'Requeue'"
 else
