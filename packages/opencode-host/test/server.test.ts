@@ -1,6 +1,16 @@
 import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { CLAUDE_MODELS, claudeRate, effortsOf, opencodeModels, resolveRoute } from '@agent-workflows/routes'
 import type { AgentWaitOptions } from '@agent-workflows/runtime'
@@ -75,10 +85,29 @@ async function failure(promise: Promise<unknown>): Promise<string> {
   return outcome.message
 }
 
+/**
+ * A port for a state dir's first server, below every ephemeral range (Linux 32768, macOS 49152). The supervisor's own
+ * pick is an ephemeral one, free only until something else is handed it: another worker's `port: 0` or outgoing
+ * connection took it before the child bound, and the first boot exited (CI, 2026-12-25). Later servers of the same dir
+ * keep the persisted port.
+ */
+function quietPort(): number {
+  for (;;) {
+    const port = 20_000 + Math.floor(Math.random() * 10_000)
+    try {
+      Bun.listen({ hostname: '127.0.0.1', port, socket: { data() {} } }).stop(true)
+      return port
+    } catch {
+      // taken: draw another
+    }
+  }
+}
+
 function server(stateDir: string, over: Partial<ServerOptions> = {}) {
   const warnings: string[] = []
   const s = new OpenCodeServer({
     stateDir,
+    ...(existsSync(join(stateDir, 'opencode/server.json')) ? {} : { port: quietPort() }),
     command: BIN,
     env: ENV,
     config: { test: true },
@@ -90,6 +119,14 @@ function server(stateDir: string, over: Partial<ServerOptions> = {}) {
     logger: { warn: (m) => warnings.push(m), error: (m) => warnings.push(m) },
     ...over,
   })
+  // The scratch dir is gone after the test: a failed boot carries the child's own words with it.
+  const start = s.start.bind(s)
+  s.start = () =>
+    start().catch((err: Error) => {
+      const log = join(stateDir, 'opencode/server.log')
+      if (existsSync(log)) err.message += `\nserver.log:\n${readFileSync(log, 'utf8').slice(-2_000)}`
+      throw err
+    })
   servers.push(s)
   return { s, warnings }
 }
