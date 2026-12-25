@@ -5,6 +5,8 @@ paths:
   - "packages/host/src/boot.ts"
   - "packages/opencode-host/src/host.ts"
   - "packages/host/test/main.test.ts"
+issue: 11569
+outcome: done
 after: [sw-err-agw-web-warnings, sw-agw-opencode-host]
 facts:
   why: |-
