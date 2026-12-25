@@ -216,8 +216,8 @@ export class AudioScope {
   }
 
   /**
-   * A call the provider answered and that was cut off before anything could be measured: no event, but the summary
-   * counts it as unpriced, so the request's cost reads unknown, never free.
+   * A call cut off before anything could be measured, answered or not: no event, but the summary counts it as
+   * unpriced, so the request's cost reads unknown, never free.
    */
   cutOff(): void {
     this.meta.calls++
