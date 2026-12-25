@@ -152,8 +152,10 @@ describe('claudeAccountCli (a real script)', () => {
     async () => {
       const run = script('env | sort | cut -d= -f1', { AGW_API_SECRET: 'host-secret' })
       const out = await run(['x']).then((r) => r?.stdout.split('\n'))
+      // the shell adds PWD, SHLVL and _; anything else is the parent's, from the env option or from process.env
+      const allowed = ['PATH', 'HOME', 'TMPDIR', 'LANG', 'PWD', 'SHLVL', '_', '']
       expect(out).toContain('PATH')
-      expect(out).not.toContain('AGW_API_SECRET')
+      expect(out?.filter((name) => !allowed.includes(name))).toEqual([])
     },
     REAL_SCRIPT_TIMEOUT_MS,
   )

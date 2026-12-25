@@ -7,7 +7,7 @@ the ledger. **No LLM call anywhere in this module.** Design: `docs/spikes/review
 scope checks in `scope.ts`.
 
 Public surface: `createReviewService(ports)` → `prepare | submit | dispose | status | route | covered | stats`, and
-`reviewOperations(service)` → the host operations (`boot.ts` merges them into `reads`). Ports: `pool` (its own, max 2),
+`reviewOperations(service, logger)` → the host operations (`boot.ts` merges them into `reads`). Ports: `pool` (its own, max 2),
 `schema`, `stateDir`, `git` (`route.ts` `gitRunner`), `quota?` (the fleet's quota reader in the host), `now?`, `env?`.
 A `ReviewError` (unknown job, abandoned, files mismatch, bad state, bad cwd or ref) answers 400 with its message, so the
 CLI exits non-zero naming it.
