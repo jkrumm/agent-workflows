@@ -313,16 +313,17 @@ async function alertFor(
   notify: { config: { url: string; token: string } | null; fetch: typeof fetch; dryRun: boolean; signal: AbortSignal },
 ): Promise<{ alert: AlertReason | null; notified: RecordRow['notified']; state: WatchState }> {
   const decision = decide(entry, g.state, best?.totalEur ?? null)
-  const after = stateAfter({
+  const run = {
     ceilingEur: entry.ceilingEur,
     previous: g.state,
     decision,
     best,
     failedSources: g.errors.map((e) => e.source),
-  })
+  }
+  const after = stateAfter(run)
   if (!decision.alert || !best) return { alert: null, notified: null, state: after }
   const { reason, baselineEur } = decision.alert
-  const undelivered = { ...decision.undelivered, cheapestSource: best.source }
+  const undelivered = stateAfter({ ...run, delivered: false })
   if (notify.dryRun) return { alert: reason, notified: notify.config ? null : 'off', state: after }
   if (!notify.config) return { alert: reason, notified: 'off', state: undelivered }
   const ok = await send(notify.config, noticeFor(entry, best, reason, baselineEur), notify.fetch, notify.signal)

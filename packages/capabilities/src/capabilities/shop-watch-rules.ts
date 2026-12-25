@@ -140,9 +140,10 @@ export interface Decision {
 }
 
 /**
- * The state after a run. A failed read of the source that gave the last cheapest offer says nothing about that price: when
- * the other sources show none, or only prices above the ceiling or above the price last told, and no message is due, the
- * ceiling state, the told price and the source stay as they were.
+ * The state after a run. A failed read of the source that gave the last cheapest offer says nothing about that price: the
+ * ceiling state, the told price and the source stay as they were when the other sources show only prices above the price
+ * last told (with or without a message due), or, with no message due, none or only prices above the ceiling. A message
+ * that was not delivered (`delivered: false`) leaves the state armed.
  */
 export function stateAfter(args: {
   ceilingEur: number
@@ -150,19 +151,20 @@ export function stateAfter(args: {
   decision: Decision
   best: WatchCandidate | null
   failedSources: string[]
+  delivered?: boolean
 }): WatchState {
-  const { ceilingEur, previous, decision, best, failedSources } = args
+  const { ceilingEur, previous, decision, best, failedSources, delivered = true } = args
   const source = previous.cheapestSource
   const lowest = best?.totalEur ?? null
-  if (
-    !decision.alert &&
-    source !== undefined &&
-    failedSources.includes(source) &&
-    (lowest === null || lowest > ceilingEur || lowest > (previous.lastAlertedEur ?? Infinity))
-  )
+  const unread = source !== undefined && failedSources.includes(source)
+  const aboveTold = unread && lowest !== null && lowest > (previous.lastAlertedEur ?? Infinity)
+  if (!delivered && decision.alert)
+    return { ...decision.undelivered, cheapestSource: aboveTold ? source : (best?.source ?? source) }
+  if (aboveTold || (unread && !decision.alert && (lowest === null || lowest > ceilingEur)))
     return {
       ...decision.next,
-      underCeiling: previous.underCeiling,
+      // A ceiling message just sent counts, or every further run without that source would send it again.
+      underCeiling: previous.underCeiling || decision.next.underCeiling,
       lastAlertedEur: previous.lastAlertedEur,
       cheapestSource: source,
     }

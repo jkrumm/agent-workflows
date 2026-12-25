@@ -202,9 +202,13 @@ describe('what the watch keeps between runs', () => {
     url: 'u',
   })
   /** Runs `[source, price, failed sources]` through the rules as the watch does, delivering every message. */
-  const run = (runs: [best: ['idealo' | 'geizhals', number] | null, failed?: string[]][], entryUsed = e) => {
+  const run = (
+    runs: [best: ['idealo' | 'geizhals', number] | null, failed?: string[]][],
+    entryUsed = e,
+    undeliveredRun?: number,
+  ) => {
     let state = emptyState()
-    return runs.map(([best, failed = []]) => {
+    return runs.map(([best, failed = []], i) => {
       const c = best ? candidate(...best) : null
       const decision = decide(entryUsed, state, c?.totalEur ?? null)
       state = stateAfter({
@@ -213,6 +217,7 @@ describe('what the watch keeps between runs', () => {
         decision,
         best: c,
         failedSources: failed,
+        delivered: i !== undeliveredRun,
       })
       return decision.alert?.reason ?? null
     })
@@ -260,6 +265,24 @@ describe('what the watch keeps between runs', () => {
       null,
       'drop',
     ])
+  })
+
+  test("an unchanged price is not told again after another shop's drop while its shop failed", () => {
+    const at850 = entry({ ceilingEur: 850 })
+    const failing = [800, 800, 740].map((p): Parameters<typeof run>[0][number] => [['geizhals', p], ['idealo']])
+    const runs: Parameters<typeof run>[0] = [[['idealo', 700]], ...failing, [['idealo', 700]]]
+    expect(run(runs, at850)).toEqual(['ceiling', null, null, 'drop', null])
+    expect(run([...runs, [['idealo', 660]]], at850).at(-1)).toBe('drop')
+    // The 740 message not delivered: the source is kept too, so the next run without idealo sends it again.
+    const retried = [[['idealo', 700]], ...failing, failing.at(-1)!, [['idealo', 700]]] as Parameters<typeof run>[0]
+    expect(run(retried, at850, 3)).toEqual(['ceiling', null, null, 'drop', 'drop', null])
+  })
+
+  test('a ceiling message sent while the first shop fails is sent once', () => {
+    const at850 = entry({ ceilingEur: 850 })
+    // 700 told, then nobody offers it (re-arms the ceiling), then idealo fails while geizhals gives 800.
+    const failing: Parameters<typeof run>[0][number] = [['geizhals', 800], ['idealo']]
+    expect(run([[['idealo', 700]], [null], failing, failing], at850)).toEqual(['ceiling', null, 'ceiling', null])
   })
 
   test('a drop from another source while the first one fails is one message, not two', () => {
