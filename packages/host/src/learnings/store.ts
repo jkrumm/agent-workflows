@@ -76,7 +76,8 @@ export interface LearningsStore {
   /** The facts an agent's next run reads back: the {@link MAX_ACTIVE_FACTS} most recently activated, oldest activation first. */
   activeFor(agent: string): Promise<Learning[]>
   /**
-   * The rule applied to what is on file: proposed facts worded alike fold into one row (sightings and evidence kept),
+   * The rule applied to what is on file: proposed facts worded alike fold into one row (sightings and evidence kept; a human's
+   * row is the one that stays),
    * a proposed fact seen in {@link ACTIVATE_AFTER_WEEKS} weeks by independent runs is activated, one a retrospective
    * proposed and nothing saw again for {@link RETIRE_AFTER_WEEKS} weeks is retired. A human's proposal never ages out.
    */
@@ -270,10 +271,11 @@ export function pgLearningsStore(pool: Pick<Pool, 'query'>, schema: string): Lea
       const report: TidyReport = { merged: 0, activated: [], retired: [] }
       const { rows } = await pool.query<Row>(
         `select ${COLUMNS} from ${table} where status in ('proposed', 'active') and ($1::text is null or agent = $1)
-          order by agent, id`,
+          order by agent, (status <> 'active' and source <> 'manual'), id`,
         [agent],
       )
-      // Oldest first; a proposed row folds into the active or older proposed row it is worded like.
+      // Active and human rows come first, then a run's proposals, each oldest first: a proposed row folds into an earlier
+      // row it is worded like, so a human's proposal is never folded into a run's (which would age out with it).
       const byAgent = new Map<string, Row[]>()
       for (const row of rows) byAgent.set(row.agent, [...(byAgent.get(row.agent) ?? []), row])
       for (const live of byAgent.values()) {
