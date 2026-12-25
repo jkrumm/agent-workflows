@@ -1,0 +1,67 @@
+{
+  "code": 200,
+  "status": {
+    "type": "status",
+    "url": "https://x.com/example_author/status/1900000000000000001",
+    "id": "1900000000000000001",
+    "text": "Opening post of the example thread, with a quote under it.",
+    "author": {
+      "screen_name": "example_author"
+    },
+    "created_at": "Wed Dec 23 18:00:00 +0000 2026",
+    "is_note_tweet": false,
+    "quote": {
+      "url": "https://x.com/example_other/status/1900000000000000009",
+      "id": "1900000000000000009",
+      "text": "Quoted words that the thread builds on.",
+      "author": {
+        "screen_name": "example_other"
+      },
+      "created_at": "Tue Dec 22 09:00:00 +0000 2026"
+    }
+  },
+  "thread": [
+    {
+      "type": "status",
+      "url": "https://x.com/example_author/status/1900000000000000001",
+      "id": "1900000000000000001",
+      "text": "Opening post of the example thread, with a quote under it.",
+      "author": {
+        "screen_name": "example_author"
+      },
+      "created_at": "Wed Dec 23 18:00:00 +0000 2026",
+      "is_note_tweet": false,
+      "quote": {
+        "url": "https://x.com/example_other/status/1900000000000000009",
+        "id": "1900000000000000009",
+        "text": "Quoted words that the thread builds on.",
+        "author": {
+          "screen_name": "example_other"
+        },
+        "created_at": "Tue Dec 22 09:00:00 +0000 2026"
+      }
+    },
+    {
+      "type": "status",
+      "url": "https://x.com/example_author/status/1900000000000000002",
+      "id": "1900000000000000002",
+      "text": "Second post, first half. Point 1.01 explains one step of the argument in plain words, with nothing cut from it. Point 1.02 explains one step of the argument in plain words, with nothing cut from it. Point 1.03 explains one step of the argument in plain words, with nothing cut from it. Point 1.04 explains one step of the argument in plain words, with nothing cut from it. Point 1.05 explains one step of the argument in plain words, with nothing cut from it. Point 1.06 explains one step of the argument in plain words, with nothing cut from it. Point 1.07 explains one step of the argument in plain words, with nothing cut from it. Point 1.08 explains one step of the argument in plain words, with nothing cut from it. Point 1.09 explains one step of the argument in plain words, with nothing cut from it. Point 1.10 explains one step of the argument in plain words, with nothing cut from it. Point 1.11 explains one step of the argument in plain words, with nothing cut from it. Point 1.12 explains one step of the argument in plain words, with nothing cut from it. Point 1.13 explains one step of the argument in plain words, with nothing cut from it. Point 1.14 explains one step of the argument in plain words, with nothing cut from it. END OF POST 1.",
+      "author": {
+        "screen_name": "example_author"
+      },
+      "created_at": "Wed Dec 23 18:00:00 +0000 2026",
+      "is_note_tweet": true
+    },
+    {
+      "type": "status",
+      "url": "https://x.com/example_author/status/1900000000000000003",
+      "id": "1900000000000000003",
+      "text": "Third post. Point 2.01 explains one step of the argument in plain words, with nothing cut from it. Point 2.02 explains one step of the argument in plain words, with nothing cut from it. Point 2.03 explains one step of the argument in plain words, with nothing cut from it. Point 2.04 explains one step of the argument in plain words, with nothing cut from it. Point 2.05 explains one step of the argument in plain words, with nothing cut from it. Point 2.06 explains one step of the argument in plain words, with nothing cut from it. Point 2.07 explains one step of the argument in plain words, with nothing cut from it. Point 2.08 explains one step of the argument in plain words, with nothing cut from it. Point 2.09 explains one step of the argument in plain words, with nothing cut from it. Point 2.10 explains one step of the argument in plain words, with nothing cut from it. Point 2.11 explains one step of the argument in plain words, with nothing cut from it. Point 2.12 explains one step of the argument in plain words, with nothing cut from it. Point 2.13 explains one step of the argument in plain words, with nothing cut from it. Point 2.14 explains one step of the argument in plain words, with nothing cut from it. Point 2.15 explains one step of the argument in plain words, with nothing cut from it. Point 2.16 explains one step of the argument in plain words, with nothing cut from it. Point 2.17 explains one step of the argument in plain words, with nothing cut from it. Point 2.18 explains one step of the argument in plain words, with nothing cut from it. Point 2.19 explains one step of the argument in plain words, with nothing cut from it. Point 2.20 explains one step of the argument in plain words, with nothing cut from it. Point 2.21 explains one step of the argument in plain words, with nothing cut from it. Point 2.22 explains one step of the argument in plain words, with nothing cut from it. END OF POST 2.",
+      "author": {
+        "screen_name": "example_author"
+      },
+      "created_at": "Wed Dec 23 18:00:00 +0000 2026",
+      "is_note_tweet": true
+    }
+  ]
+}

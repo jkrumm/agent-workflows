@@ -12,6 +12,7 @@ import { TAVILY_USD_PER_CREDIT } from './search.ts'
 import { assertPublicUrl, HostUnresolved, publicOnlyPolicy } from './ssrf.ts'
 import { alternateUrls, cleanUrl, incompleteReason, isLoginWall, productIdNotice } from './pages.ts'
 import { readStackExchange, StackExchangeQuota, stackExchangeQuestion } from './stackexchange.ts'
+import { readXStatus, xStatusId } from './xstatus.ts'
 import { cut, parseHtml } from './text.ts'
 import { archiveNotice, findSnapshot, snapshotMiss } from './wayback.ts'
 
@@ -33,7 +34,7 @@ export const fetchInput = z.object({
     .boolean()
     .default(true)
     .describe(
-      "Print each link's address behind its text as ` <url>`, once per address, so a list page gives the URLs of its items. Pass false for the bare text, which fits more prose into maxChars. A PDF, a Stack Exchange answer and a Tavily Extract read carry no addresses",
+      "Print each link's address behind its text as ` <url>`, once per address, so a list page gives the URLs of its items. Pass false for the bare text, which fits more prose into maxChars. A PDF, a Stack Exchange answer, an x.com status and a Tavily Extract read carry no addresses",
     ),
   render: z
     .boolean()
@@ -51,6 +52,7 @@ export const fetchInput = z.object({
 
 /** The reads of the chain, in the order they ran. An alternate is the same page under another spelling of its URL. */
 const LEG_NAMES = [
+  'fxtwitter-api',
   'direct',
   'browser',
   'alternate-direct',
@@ -60,10 +62,18 @@ const LEG_NAMES = [
   'tavily-extract',
 ] as const
 /**
- * The leg whose text is the answer. `stackexchange-api` is a Stack Exchange question read as data from the site's API,
- * `wayback` an archived copy from the Internet Archive; both run only after a wall stopped the reads before them.
+ * The leg whose text is the answer. `fxtwitter-api` is an x.com status read as data from the FixTweet API, before any page
+ * read; `stackexchange-api` a Stack Exchange question read as data from the site's API, `wayback` an archived copy from the
+ * Internet Archive. The last two run only after a wall stopped the reads before them.
  */
-export const VIA_NAMES = ['direct', 'browser', 'stackexchange-api', 'wayback', 'tavily-extract'] as const
+export const VIA_NAMES = [
+  'fxtwitter-api',
+  'direct',
+  'browser',
+  'stackexchange-api',
+  'wayback',
+  'tavily-extract',
+] as const
 const LEG_OUTCOMES = ['ok', 'incomplete', 'blocked', 'challenge', 'missing', 'timeout', 'failed'] as const
 
 const legSchema = z.object({
@@ -712,9 +722,10 @@ export const createFetch = (deps: ResolvedWebDeps) => {
       const cutAt = { maxChars, links }
       const key = ReadCache.key(url)
       const startedAt = Date.now()
-      // A rendered read is not answered by a plain read of the same page: that is what it was asked to get past.
+      // A rendered read is not answered by a plain read or an API copy of the same page: that is what it was asked
+      // to get past.
       const cached = fresh ? undefined : cache.get(key)
-      const hit = cached && render && cached.via === 'direct' ? undefined : cached
+      const hit = cached && render && (cached.via === 'direct' || cached.via === 'fxtwitter-api') ? undefined : cached
       if (hit) {
         ctx.addUsage(webUsage('cache', 0))
         return shape(url, hit.read, hit.via, cutAt, { cached: true, at: hit.at }, { legs: [], startedAt })
@@ -722,16 +733,21 @@ export const createFetch = (deps: ResolvedWebDeps) => {
       // A host that turned the last read away at a wall is not read again for the wall interval: no browser settle, no
       // paid read. `fresh` asks for a read of its own, and a pass of it clears the verdict.
       const host = hostOf(url)
+      // The FixTweet leg of an x.com status: a rendered or assisted read goes to the page itself. The leg is not the host's
+      // read, so a remembered wall does not stop it; the page's reads behind it stay stopped (see `lead`).
+      const statusId = render || humanAssist ? undefined : xStatusId(url)
       const wall = fresh || humanAssist || !host ? undefined : walls.recall(host)
-      if (wall) {
-        const minutes = Math.max(1, Math.round((Date.now() - wall.at) / 60_000))
-        const again = `${nextStep(wall.reason, undefined, [])}; fresh reads the host again`
-        throw fail(
+      /** The refusal of a host whose last read ended at a wall, while the wall interval runs. */
+      const knownWall = (held: { reason: BlockReason; at: number }, legs: Leg[]) => {
+        const minutes = Math.max(1, Math.round((Date.now() - held.at) / 60_000))
+        const again = `${nextStep(held.reason, undefined, [])}; fresh reads the host again`
+        return fail(
           'UPSTREAM_ERROR',
-          `web.fetch: blocked (${wall.reason}) · known wall: ${host} turned a read away ${minutes} min ago and none has passed since (remembered for ${WALL_INTERVAL_MS / 60_000} min) · ${again}`,
-          { legs: [], wallMs: Date.now() - startedAt },
+          `web.fetch: blocked (${held.reason}) · known wall: ${host} turned a read away ${minutes} min ago and none has passed since (remembered for ${WALL_INTERVAL_MS / 60_000} min) · ${again}`,
+          { legs, wallMs: Date.now() - startedAt },
         )
       }
+      if (wall && statusId === undefined) throw knownWall(wall, [])
       // An assisted read can wait on the owner and ends differently: it never shares a flight with one that does not.
       const flightKey = `${render ? 'render' : 'plain'}${humanAssist ? '+assist' : ''} ${key}`
       // Parallel callers of one page share the read already under way: it paid, they did not read.
@@ -949,6 +965,25 @@ export const createFetch = (deps: ResolvedWebDeps) => {
           }
           return browseOnce(target, true)
         }
+        // An x.com status is read as data from the FixTweet API first: the whole thread, long posts in full, no browser. A
+        // miss goes on to the page; behind a remembered wall the page is not read.
+        if (statusId !== undefined) {
+          tried.push('fxtwitter-api')
+          const began = Date.now()
+          const result = await readXStatus(deps, statusId, ctx.signal).catch((error) => {
+            if (ctx.signal.aborted) throw fail('CANCELLED', 'cancelled')
+            throw error
+          })
+          ctx.addUsage(webUsage('fxtwitter-api', 0))
+          if (result.ok) {
+            timeline('fxtwitter-api', began, 'ok')
+            return done({ finalUrl: result.finalUrl, title: result.title, text: result.text }, 'fxtwitter-api')
+          }
+          timeline('fxtwitter-api', began, result.outcome)
+          failures.push(result.message)
+          if (wall) throw knownWall(wall, legs)
+        }
+
         // A rendered read goes to the browser first (the plain client would only return the empty shell) and falls back
         // to the plain read when the browser gives nothing.
         if (!rendered) {
