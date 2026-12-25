@@ -13,7 +13,7 @@
 #
 # Every platform process (concept §8) is a LaunchAgent of its own, all from the same release: the host and the audio
 # process are stopped, started and awaited (each /health at the sha) together, and rolled back together. A previous
-# release without a process's plist template (it predates the process) rolls that process back to booted out.
+# release carries a plist template for each process: a rollback re-renders every one of them.
 #
 # The gateway (docs/gateway.md) is the third LaunchAgent, but it does not run from a release: its entry is bundled into
 # one file and installed to ~/.agent-workflows/gateway/<build> (gateway.js, launch-gateway.sh, .env.gateway.tpl, the plist
@@ -44,7 +44,7 @@
 # release's copy once (pinned to the same sha), so the orchestration that runs matches the code being deployed.
 
 set -u
-zmodload zsh/datetime  # EPOCHREALTIME: the gap probe and the stamps
+zmodload zsh/datetime zsh/stat  # EPOCHREALTIME: the gap probe and the stamps; zstat: the lock's age
 
 # The processes, in start order. Each: a LaunchAgent label, a port, `deploy/<label>.plist.template` and its logs.
 # RELEASE_PROCESSES run from the release; PROCESSES is what this deploy stops, starts and awaits: those two, plus the
@@ -175,12 +175,13 @@ release_deploy() { probe_stop; rm -rf "$LOCK"; }
 # The switch (the first bootout until the release is healthy or rolled back) ignores HUP, INT, TERM and PIPE: a dropped
 # ssh, a SIGTERM or a dead `tee` would otherwise end the script between a bootout and its bootstrap, and the processes
 # would stay unloaded until somebody deploys again. A switch that fails rolls back first, then the signals are trapped.
+# PIPE stays ignored for the rest of the run: a dead stdout makes log fail quietly, and a default PIPE would end the deploy
+# at its next print, after the release is healthy and before current, deployed-sha and the env file are written.
 switch_signals_ignored() { trap '' HUP INT TERM PIPE; }
 switch_signals_trapped() {
   trap 'release_deploy; exit 129' HUP
   trap 'release_deploy; exit 130' INT
   trap 'release_deploy; exit 143' TERM
-  trap - PIPE
 }
 switch_failed() {  # $1 failed sha, $2 previous sha, $3 unload wait, $4 live sha
   roll_back "$1" "$2" "$3" "$4"
@@ -700,9 +701,10 @@ main() {
   mkdir -p "$DATA_DIR" "$RELEASES" "$GATEWAY_ROOT" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs" "$BIN_DIR"
   if ! mkdir "$LOCK" 2>/dev/null; then
     local holder; holder=$(cat "$LOCK/pid" 2>/dev/null)
+    local -a lock_stat
     if [[ -n "$holder" ]]; then
       if kill -0 "$holder" 2>/dev/null; then die "another deploy is running (pid $holder)"; fi
-    elif [[ -n "$(find "$LOCK" -maxdepth 0 -mmin -1)" ]]; then
+    elif zstat -A lock_stat +mtime -- "$LOCK" && (( EPOCHSECONDS - lock_stat[1] < 60 )); then
       die "another deploy is taking $LOCK (no pid yet)"  # a lock younger than a minute without its pid is held
     fi
     rm -rf "$LOCK"; mkdir "$LOCK" || die "cannot take $LOCK"

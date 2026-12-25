@@ -896,6 +896,31 @@ describeZsh('deploy.sh: the switch ignores signals, and a lock without its pid i
     expect(t.data('deployed-sha')).toBe(NEW)
   })
 
+  test('a reader that goes away at the first unload does not stop the switch', () => {
+    const t = liveThenNew('v1', 'v2')
+    // The deploy's stdout is a pipe whose reader exits once the host is stopped: the next print fails (no SIGPIPE
+    // death, the switch ignores it), and the deploy goes on to bootstrap both processes.
+    const pipeline = `{ ${ZSH} ${join(ROOT, 'scripts', 'deploy.sh')}; echo $? > "$HOME/deploy-rc"; } | sh -c 'while IFS= read -r line; do case "$line" in *"host stopped"*) exec 0<&-; break ;; esac; done'`
+    Bun.spawnSync(['/bin/sh', '-c', pipeline], {
+      env: {
+        PATH: process.env.PATH ?? '',
+        HOME: t.home,
+        AGW_DEPLOY_SHA: NEW,
+        AGW_DEPLOY_REEXEC: '1',
+        HEALTH_WAIT_SECS: '3',
+        PROBE_INTERVAL_S: '1',
+      },
+    })
+    expect(readFileSync(join(t.home, 'deploy-rc'), 'utf8').trim()).toBe('0')
+    const bootstrapped = t
+      .launchctlLog()
+      .split('\n')
+      .filter((line) => line.startsWith('bootstrap '))
+    expect(bootstrapped.some((line) => line.endsWith(t.plist(HOST)))).toBe(true)
+    expect(bootstrapped.some((line) => line.endsWith(t.plist(AUDIO)))).toBe(true)
+    expect(t.data('deployed-sha')).toBe(NEW)
+  })
+
   test('a lock with no pid holds the deploy for a minute, then is taken', () => {
     const t = liveThenNew('v1', 'v2')
     const lock = join(t.aw, 'data', 'deploy.lock')
