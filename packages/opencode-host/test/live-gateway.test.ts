@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { BALANCE_MARKER, isBalanceFailure } from '@agent-workflows/routes'
 import type { AgentResult, Attribution, Json } from '@agent-workflows/runtime'
 import { isClaudeCodeShaped } from '../../gateway/src/pools/request.ts'
-import { createClient, type Message, OpenCodeHost, OpenCodeServer } from '../src/index.ts'
+import type { Message } from '../src/client.ts'
+import { createClient, OpenCodeHost, OpenCodeServer } from '../src/index.ts'
 
 // What the pinned OpenCode build really puts on the wire, end to end through this host: the real binary, the real
 // config and plugin, a loopback server standing in for the gateway. No LLM is called and the token is a dummy; the

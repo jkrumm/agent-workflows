@@ -8,7 +8,7 @@ import { createClient, type OpenCodeHandle, OpenCodeHost, OpenCodeServer } from 
 import { attributionOf } from './attribution.ts'
 
 // The real pinned `opencode` on the cheapest opencode-wire route, one session, well under $0.05. Run with:
-//   AGW_LIVE=1 secrets-run run --env-file=.env.tpl -- timeout 600 bun test packages/opencode-host
+//   AGW_LIVE=1 secrets-run run --env-file=.env.tpl -- timeout 600 bun test packages/opencode-host/test/live.test.ts
 // open → prompt → SIGKILL the server mid-turn → the supervisor restarts it → wait re-attaches and finishes, with the
 // one prompt the step sent. The location's AGENTS.md and skill must reach the model; the user's own skills
 // (`~/.claude/skills`, `~/.agents/skills`) and the shell tool (denied by default) must not.

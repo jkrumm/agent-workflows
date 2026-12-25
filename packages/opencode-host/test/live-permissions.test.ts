@@ -2,15 +2,9 @@ import { tempDir } from '@agent-workflows/testing/tmp'
 import { expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import {
-  type AgentDefinition,
-  type PermissionRule,
-  createClient,
-  type OpenCodeHandle,
-  OpenCodeHost,
-  OpenCodeServer,
-  sessionPermissions,
-} from '../src/index.ts'
+import type { PermissionRule } from '../src/client.ts'
+import { sessionPermissions } from '../src/host.ts'
+import { type AgentDefinition, createClient, type OpenCodeHandle, OpenCodeHost, OpenCodeServer } from '../src/index.ts'
 import { attributionOf } from './attribution.ts'
 
 // Measures, on the real pinned `opencode` on the cheapest route, what the deny-by-default session policy

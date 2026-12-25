@@ -180,8 +180,9 @@ turn's tokens; the gateway's usage rows do.
   binary) is restarted, logged; a server that is not the recorded child is never signalled.
 - **Pid trust.** The only pid the supervisor signals or adopts is the child it spawned, recorded in `server.json`
   right after the spawn. A recorded child that is alive (its `ps` command line is `serve … --port <port>`) but does
-  not answer is terminated before a new spawn. A boot counts only when `/api/info` answers with that child's pid while the child is alive; liveness
-  checks the same. A server on the port whose pid is not the recorded one is neither adopted nor signalled: `start()`
+  not answer is asked as often as the liveness loop asks (`failuresBeforeRestart` probes, `livenessIntervalMs` apart: a
+  busy server keeps its turns), then terminated before a new spawn. A boot counts only when `/api/info` answers with
+  that child's pid while the child is alive; liveness checks the same. A server on the port whose pid is not the recorded one is neither adopted nor signalled: `start()`
   fails naming the file. An HTTP answer alone is never a reason to signal a process.
 - **`server.json`** that does not parse fails `start()` with its path ("remove it to start a fresh server"),
   never a boot loop.
@@ -407,8 +408,9 @@ OpenCode reads `AGENTS.md` and skills when it boots a location (§Measured), whi
 | cut off | neither, for `cutoffGraceMs` (3 s) | append one synthetic note ("the turn was cut off, continue"), id keyed by the last message, so it is sent once per cut-off point |
 | unprompted | no prompt in messages or inbox, not running, for the same grace | throw: wait before prompt |
 
-A connection refused, a timeout or a 5xx is transient: the wait keeps polling and reports no progress, so a server
-that never comes back ends by the idle timeout. Swallowed failures (a resume post, a shell size read) are logged with
+A connection refused, a timeout, an answer that breaks off inside its body or a 5xx is transient: the wait keeps polling
+and reports no progress, so a server that never comes back ends by the idle timeout. The last read of a finished answer
+is asked again the same way, 20 times at most. Swallowed failures (a resume post, a shell size read) are logged with
 the session id and error class. A 404 for the session or another 4xx fails the step.
 
 **Why a synthetic note, not the prompt again.** After a SIGKILL mid-turn the store holds the user message and an
@@ -427,19 +429,20 @@ reach back to a known message triggers a full walk again. The final usage read w
 `followUp(handle, { runId, stepId, key, attempt })` returns a handle for a new turn in the same session (the step's
 fallback session when it moved there): `turn: <key>#<attempt>`, no request sent. `prompt` on it sends a user input
 with a deterministic id (from the session and the turn) and `metadata.agw = { kind: 'followup', turn }`, after
-reading the session first, so a re-send is a no-op. `wait` on it is the first-turn loop counted from the turn's own
-input: done is an idle after the turn's last input, a cut-off turn gets the same synthetic resume note, and the
-answer, tools and usage are those after the turn's input only. A follow-up never falls back on provider balance
-(the session already ran on its route). A retried continue step asks for the next `attempt`, so it never re-reads
-the failed turn.
+reading the session first, so a re-send is a no-op. `wait` is one loop for both kinds of turn, and `promptIndex` finds
+the input a turn starts at: done is an idle after the turn's last input, a cut-off turn gets the same synthetic resume
+note, and the state, answer, tools and usage are those from the turn's input on. A follow-up never falls back on
+provider balance (the session already ran on its route). A retried continue step asks for the next `attempt`, so it
+never re-reads the failed turn.
 
 ## Repeat-tool nudge and friction counters
 
 While a session runs, every poll counts the tool parts after the prompt by **tool name + canonical JSON of the
 input** (keys sorted recursively, so `{a,b}` and `{b,a}` are one call). A part whose input is not known yet
-(`pending`) is not counted. When one key reaches its **3rd, 5th or 8th** call the host appends ONE synthetic note
-(`metadata.agw.kind: nudge`, the same `/synthetic` route as the resume note): "you called this tool with identical
-input N times; change approach or answer." Never an abort, never a turn cap.
+(`pending`) is not counted. A follow-up turn nudges only for calls it made itself, but counts them from the session's
+first prompt, as the note's id and the counters do. When one key reaches its **3rd, 5th or 8th** call the host appends
+ONE synthetic note (`metadata.agw.kind: nudge`, the same `/synthetic` route as the resume note): "you called this tool
+with identical input N times; change approach or answer." Never an abort, never a turn cap.
 
 **Measured on 2.0.32 (2026-10-28, `test/live-nudge.test.ts`, check route, two runs; the test passes on 2.6.3 on `gpt-6.1-terra`):** a synthetic input posted while
 a turn runs is read **in that turn**, at its next step boundary: the note lands after the last assistant message that
@@ -582,7 +585,7 @@ second failure fails the step with the compaction error. A route without a fallb
 logs `opencode compaction failed; the route has no fallback`; in every failing case the failed turn's usage rides on the
 error (`test/host.test.ts`). An error that mentions compaction in words none of the four markers matches (a reworded
 message after an OpenCode bump) fails the step as before and logs `unrecognised compaction failure` once, with the text.
-**Known limits.** A follow-up turn (`waitTurn`, `ctx.continue`) gets no fallback: its session already ran on its route, so
+**Known limits.** A follow-up turn (`ctx.continue`) gets no fallback: its session already ran on its route, so
 a compaction failure there fails the step. The restart **swaps the model of the step**, which matters for an armed step:
 the fallback session runs on the route's fallback (or the arm's `fallback` patch), not on the model the arm measures. The
 fallback session is attributed with `routeFallback: unknown`, the marker a provider-balance refusal uses; the gateway
@@ -695,8 +698,8 @@ the host and as a spawned `opencode` stand-in (`@agent-workflows/testing/opencod
 | File | Covers |
 |-|-|
 | `sandbox.test.ts` | macOS only (skipped on CI's Linux): each shell agent of `agents/` through the installed wrapper and its grant (what fails and what works, §Shell sandbox); the factory reads port's verbs and token (everywhere) |
-| `host.test.ts` | a turn's output and usage; structured output: the schema in the location's result plugin, `AGENTS.md` and permissions, the handle's marker, the value returned, a follow-up turn and a continue with another output refused, a fenced-JSON text answer and a rejected call failing `invalid_output`, a wrapped root and a keyless call, refusals at open (no schema, the conversion's reason, unresolvable refs), a handle without the marker, the fallback session's rule; prompt idempotency (twice, and across a restart); open idempotency per key, the retry generation, a retry re-attaching a still-running session; a failed turn; an outcome-less idle; cost 0 priced by rate, unpriced without one; permissions; a pending prompt is running, a missing one fails after the grace; incremental reads; a wait surviving a kill and restart with one resume and no second prompt; a finished session read, not resumed; the provider-balance fallback (one reopen, re-attach without a second prompt, no fallback after a turn that ran, none for other failures or with `fallback: null`, abort reaching it); abort twice; tool events per wait; shell output as progress; warm, evict, hash directories and pruning |
-| `server.test.ts` | the env allow-list (no provider key, no API secret), `gatewayFromEnv`, `installPlugin`, the server's own HOME and the file-watcher flag; a wedged server SIGTERMed, SIGKILLed and restarted on the same port; a crash restarted; adoption by the next process; drift restart; a foreign pid neither adopted nor signalled; corrupt `server.json`; a version mismatch restarted; shim resolution; a wait in flight across a liveness kill; the config |
+| `host.test.ts` | a turn's output and usage; structured output: the schema in the location's result plugin, `AGENTS.md` and permissions, the handle's marker, the value returned, a follow-up turn and a continue with another output refused, a fenced-JSON text answer and a rejected call failing `invalid_output`, a wrapped root and a keyless call, refusals at open (no schema, the conversion's reason, unresolvable refs), a handle without the marker, the fallback session's rule; prompt idempotency (twice, and across a restart); open idempotency per key, the retry generation, a retry re-attaching a still-running session; a failed turn; an outcome-less idle; cost 0 priced by rate, unpriced without one; permissions; a pending prompt is running, a missing one fails after the grace; incremental reads; a wait surviving a kill and restart with one resume and no second prompt; a finished session read, not resumed; an answer cut inside its body asked again; the provider-balance fallback (one reopen, re-attach without a second prompt, no fallback after a turn that ran, none for other failures or with `fallback: null`, abort reaching it); abort twice; tool events per wait; shell output as progress; warm, evict, hash directories and pruning |
+| `server.test.ts` | the env allow-list (no provider key, no API secret), `gatewayFromEnv`, `installPlugin`, the server's own HOME and the file-watcher flag; a wedged server SIGTERMed, SIGKILLed and restarted on the same port; a crash restarted; adoption by the next process, of a busy server too; drift restart; a foreign pid neither adopted nor signalled; corrupt `server.json`; a version mismatch restarted; shim resolution; a wait in flight across a liveness kill; the config |
 | `locations.test.ts` | compile, hash directories, the hash, ancestor leaks, path escapes, pruning, the temp sweep; the warm cache under concurrency: single-flight, failed warm, failed evict, shrink re-check, use during evict, reset, changed content |
 | `live-permissions.test.ts` | `AGW_LIVE=1`: the deny-by-default policy: the tool list per opt-in, refused calls, an opted-in `webfetch`, Code Mode's empty catalog |
 | `plugin.test.ts` | the attribution plugin against a fake session store: parity with `gatewayHeaders`, the value filter, the walk to the root and its cache, the loud failures |
@@ -707,5 +710,5 @@ the host and as a spawned `opencode` stand-in (`@agent-workflows/testing/opencod
 | `live-structured.test.ts` | `AGW_LIVE=1`: a JSON step on Haiku: a planted invalid `submit_result` call rejected by OpenCode, the valid one's input as the output, a follow-up turn's result |
 | `live.test.ts` | `AGW_LIVE=1`: the real binary, SIGKILL mid-turn, restart, re-attach, one prompt; AGENTS.md and a skill reach the model, the user's skills and the shell tool do not; a non-shell agent's read, glob, grep and write outside its location are refused; tokens and cost |
 
-Live: `make live-opencode` (`AGW_LIVE=1 secrets-run run --env-file=.env.tpl -- timeout 600 bun test --bail=1 packages/opencode-host` in one test slot: a red environment, such as a spent credit pool, otherwise waits out each test's 300 s bound; never run it without `--bail=1` and `timeout`)
+Live: `make live-opencode` (`AGW_LIVE=1 secrets-run run --env-file=.env.tpl -- timeout 600 bun test --bail=1 packages/opencode-host/test/live` in one test slot: a red environment, such as a spent credit pool, otherwise waits out each test's 300 s bound; never run it without `--bail=1` and `timeout`)
 (about $0.002). The env needs `AGW_GATEWAY_URL` and `AGW_GATEWAY_TOOL_TOKEN`: the sessions run through the gateway.

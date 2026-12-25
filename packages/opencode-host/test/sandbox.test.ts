@@ -12,16 +12,15 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { type FactoryReads, startFactoryReads } from '../src/factory-reads.ts'
 import {
-  type FactoryReads,
   grantShell,
   installShell,
   SANDBOX_KINDS,
   type SandboxKind,
   sandboxTmp,
-  startFactoryReads,
   TOOL_GATE_FILE,
-} from '../src/index.ts'
+} from '../src/sandbox.ts'
 
 // Each shell agent of `agents/` through the server's real shell: the installed wrapper, the session's grant, macOS's
 // sandbox-exec. Everything it tries to harm is a scratch file or a process of this test. Linux (CI) has no sandbox-exec.

@@ -3,14 +3,9 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentWaitOptions } from '@agent-workflows/runtime'
-import {
-  type AgentDefinition,
-  createClient,
-  type Message,
-  type OpenCodeHandle,
-  OpenCodeHost,
-  OpenCodeHttpError,
-} from '../src/index.ts'
+import { createClient, type Message, OpenCodeHttpError } from '../src/client.ts'
+import { type OpenCodeHandle, OpenCodeHost } from '../src/host.ts'
+import type { AgentDefinition } from '../src/locations.ts'
 import {
   canonicalInput,
   finalText,
@@ -432,6 +427,53 @@ describe('the repeat-tool nudge in a live wait', () => {
     t.fake.release(sessionId)
     await again
     expect((await second.stepFriction(STEP)).sessions).toMatchObject([{ repeatToolCalls: 5, nudges: 2 }])
+  })
+
+  test('a follow-up turn is nudged for its own calls, counted over the session', async () => {
+    const t = setup()
+    const { handle, sessionId } = await held(t)
+    const waiting = t.host.wait(handle, t.waitOptions())
+    const read = (path: string) => t.fake.addTool(sessionId, { name: 'read', input: { path } })
+    for (const path of ['a', 'a', 'a', 'b', 'b', 'b']) read(path)
+    await settle(t)
+    expect(await nudges(t, sessionId)).toHaveLength(2) // a and b, each at 3
+    t.fake.release(sessionId)
+    await waiting
+
+    const next = await t.host.followUp(handle, {
+      runId: 'run-1',
+      stepId: 'reask',
+      key: 'run-1:reask',
+      attempt: 1,
+      attribution: attributionOf('run-1', 'reask'),
+    })
+    await t.host.prompt(next, '[hold] again')
+    const tools: string[] = []
+    const again = t.host.wait(
+      next,
+      t.waitOptions({
+        onTool: async (event) => {
+          if (event.phase === 'post') tools.push(event.tool)
+        },
+      }),
+    )
+    read('a') // the 4th call: its note for 3 is there already
+    await settle(t)
+    expect(await nudges(t, sessionId)).toHaveLength(2)
+    read('a')
+    await settle(t)
+    const notes = await nudges(t, sessionId)
+    expect(notes).toHaveLength(3)
+    expect(notes[2]?.text).toContain('identical input 5 times')
+    for (let call = 0; call < 3; call++) t.fake.addTool(sessionId, { name: 'grep', input: { pattern: 'x' } })
+    await settle(t)
+    expect((await nudges(t, sessionId)).at(-1)?.text).toContain('"grep" tool with identical input 3 times')
+    t.fake.release(sessionId)
+    const result = await again
+    expect(result.output).toBe('held answer')
+    expect(tools).toEqual(['read', 'read', 'grep', 'grep', 'grep']) // none of the turn before
+    // The turn's one priced message, not the first turn's too.
+    expect([result.usage ?? []].flat().map((u) => u.tokens.output)).toEqual([6])
   })
 
   test('a nudge the server refuses never aborts the turn, and is not retried every poll', async () => {

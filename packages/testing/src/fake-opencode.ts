@@ -6,7 +6,7 @@
 //
 // The model is scripted by the prompt text: `[slow:<ms>]` turn length, `[tool:<name>]` one tool call first,
 // `[shell:<ms>]` a running shell tool that only prints, `[json]` a fenced JSON answer, `[fail]` a failed turn,
-// `[hold]` the first turn stays open until the test calls `release` (tool parts are added by `addTool`),
+// `[hold]` a turn that a user message starts stays open until the test calls `release` (tool parts are added by `addTool`),
 // `[free]` an answer reported at cost 0, `[long]` an answer whose prompt is 150K input tokens (a call above the
 // long-prompt tier), `[balance]` a turn IU refuses for provider balance unless the session runs on
 // the Responses provider (the fallback), `[balance-all]` the same refusal on every provider. `[compaction]` a turn that
@@ -89,6 +89,7 @@ export function startFake(options: FakeOptions) {
   let hung = false
   let failSessionGet = false
   let failPatch = false
+  let cutMessages: (url: string) => boolean = () => false
   const failInterrupt = new Set<string>()
   const turnMs = options.defaultTurnMs ?? 50
 
@@ -96,6 +97,25 @@ export function startFake(options: FakeOptions) {
   const id = (prefix: string) => `${prefix}_fake${String(++state.seq).padStart(8, '0')}`
   const now = () => Date.now()
   const json = (body: unknown, status = 200) => Response.json(body, { status })
+  /** A 200 whose connection goes away in the middle of the body. */
+  const cutShort = (body: unknown) => {
+    const text = JSON.stringify(body)
+    let sent = false
+    return new Response(
+      new ReadableStream({
+        async pull(controller) {
+          if (sent) {
+            await Bun.sleep(5) // the first half is on the wire before the connection goes
+            controller.error() // without an error: Bun prints one with its stack
+            return
+          }
+          sent = true
+          controller.enqueue(new TextEncoder().encode(text.slice(0, text.length / 2)))
+        },
+      }),
+      { headers: { 'content-type': 'application/json' } },
+    )
+  }
   const notFound = (sessionID: string) =>
     json({ _tag: 'SessionNotFoundError', sessionID, message: `Session not found: ${sessionID}` }, 404)
 
@@ -160,7 +180,7 @@ export function startFake(options: FakeOptions) {
     save()
     const tokens = { input: 10, output: 5, reasoning: 1, cache: { read: 100, write: 20 } }
 
-    if (/\[hold\]/.test(prompt) && !s.messages.some((m) => m.type === 'assistant' && m !== reply)) {
+    if (/\[hold\]/.test(prompt) && last.type === 'user') {
       held.set(s.id, reply)
       return
     }
@@ -380,7 +400,8 @@ export function startFake(options: FakeOptions) {
         const list = order === 'asc' ? s.messages : [...s.messages].reverse()
         const start = cursor ? (JSON.parse(atob(cursor)) as { at: number }).at : 0
         const data = list.slice(start, start + limit)
-        return json({ data, cursor: { next: btoa(JSON.stringify({ at: start + data.length, order })) } })
+        const page = { data, cursor: { next: btoa(JSON.stringify({ at: start + data.length, order })) } }
+        return cutMessages(req.url) ? cutShort(page) : json(page)
       }
       if (tail === '/inbox') return json({ data: s.inbox.map((i) => ({ id: i.id })) })
       if (tail === '/prompt' || tail === '/synthetic') {
@@ -485,6 +506,10 @@ export function startFake(options: FakeOptions) {
     /** `GET /api/session/:id` answers 500 while set. */
     failSessionLookups(on: boolean) {
       failSessionGet = on
+    },
+    /** A message page whose URL matches breaks off in the middle of its body. */
+    cutMessagePages(match: (url: string) => boolean) {
+      cutMessages = match
     },
     /** `PATCH /api/session/:id` answers 500 while set. */
     failSessionPatches(on: boolean) {
