@@ -7,6 +7,8 @@ paths:
   - packages/audio/src/workflows/podcast-produce/brain-note.ts
   - packages/host/src/learnings/store.ts
   - packages/host/test/learnings.test.ts
+issue: 10616
+outcome: done
 facts:
   why: |-
     A page whose name holds *, ? or [ is handed to git as a pattern, so a write also commits other changed pages without their gates and pushes them. The podcast note takes the shared vault lock without an owner, so another writer takes it after 60 s and the note's release deletes that writer's lock.
