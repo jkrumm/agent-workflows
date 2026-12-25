@@ -5,6 +5,8 @@ paths:
   - packages/capabilities/src/capabilities/shop-watch-rules.ts
   - packages/capabilities/src/capabilities/shop-watch.test.ts
   - docs/shop.md
+issue: 11214
+outcome: done
 facts:
   why: |-
     Three sequences the rule still gets wrong after e40c9683b (row sw-ship-agw-told-price). Ceiling 850, drop 5 %, idealo fails where geizhals is named.
