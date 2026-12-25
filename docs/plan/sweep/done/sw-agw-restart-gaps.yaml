@@ -1,7 +1,7 @@
 title: "A research run keeps its tools and its costs through a deploy"
 kind: bug
 prio: 10
-after: [sw-agw-runtime, sw-agw-sandbox]
+after: [ sw-agw-runtime, sw-agw-sandbox ]
 paths:
   - agents/research/plugins/agw-tools.ts
   - agents/brain/plugins/agw-tools.ts
@@ -12,6 +12,8 @@ paths:
   - packages/runtime/src/journal.ts
   - packages/runtime/test/recovery.test.ts
   - packages/host/test/research.test.ts
+issue: 11480
+outcome: done
 facts:
   why: |-
     The OpenCode server and the agent's session live on through a deploy of the host, but the tool grant is closed. The call in flight is aborted, later ones are refused until the new host has taken the run, and the report can lack the pages. What the tool calls had cost before the deploy is kept in memory only.
