@@ -1,7 +1,8 @@
 // scripts/launch-gateway.sh, run by the real zsh from a build directory in a fake HOME. secrets-run is a stand-in over a
 // refs table; `bun` is a shim that runs real bun for `-e` (the URL encoding) and dumps the environment for the final
 // `exec bun gateway.js`. What is asserted: the template's key wins over a planted iu.env (the Athena team key), the label
-// is `personal`, an unresolved or empty ref refuses with 78 naming the ref and never a value, and the composite values are
+// is `personal`, an unresolved ref ends the start as secrets-run does, an empty one refuses with 78, each
+// named and never a value, and the composite values are
 // built while the raw password is dropped. The span endpoint is the host agent's loopback receiver, which takes no key.
 import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterEach, expect, test } from 'bun:test'
@@ -21,21 +22,25 @@ afterEach(() => {
 const SECRETS_RUN = `#!/bin/bash
 refs="$HOME/refs"
 lookup() { awk -F'\\t' -v r="$1" '$1 == r { print $2; f = 1 } END { exit !f }' "$refs"; }
-resolve() { # prints KEY=value lines for the resolvable lines of the template
+resolve() { # prints KEY=value lines; an unknown ref is named and fails, as in the real command
+  local missing=0
   while IFS='=' read -r key value; do
     case "$key" in ""|"#"*) continue ;; esac
     case "$value" in
-      op://*) v=$(lookup "$value") || continue; printf '%s=%s\\n' "$key" "$v" ;;
+      op://*) v=$(lookup "$value") || { echo "cache is missing: $key → $value" >&2; missing=1; continue; }; printf '%s=%s\\n' "$key" "$v" ;;
       *) printf '%s=%s\\n' "$key" "$value" ;;
     esac
   done < "$tpl"
+  return $missing
 }
 cmd="$1"; shift
+echo "$cmd" >> "$HOME/secrets-verbs"
 case "$cmd" in
   read) lookup "$1" ;;
   export) tpl="\${1#--env-file=}"; resolve | while IFS= read -r l; do printf 'export %s\\n' "$l"; done ;;
   run) tpl="\${1#--env-file=}"; shift 2
-       while IFS= read -r l; do export "\${l%%=*}=\${l#*=}"; done < <(resolve)
+       out=$(resolve) || exit 1
+       while IFS= read -r l; do export "\${l%%=*}=\${l#*=}"; done <<< "$out"
        exec "$@" ;;
 esac
 `
@@ -95,7 +100,8 @@ function run(options: { refs?: Record<string, string>; iuEnv?: string } = {}) {
   } catch {
     // never reached the hand-off
   }
-  return { code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString(), env, build, home }
+  const verbs = readFileSync(join(home, 'secrets-verbs'), 'utf8').trim().split('\n')
+  return { verbs, code: proc.exitCode, out: proc.stdout.toString(), err: proc.stderr.toString(), env, build, home }
 }
 
 describeZsh('launch-gateway.sh', () => {
@@ -113,6 +119,7 @@ describeZsh('launch-gateway.sh', () => {
   test('hands off to `bun gateway.js` with the template values, IU_KEY_ID=personal and the composites built', () => {
     const r = run()
     expect(r.code).toBe(0)
+    expect(r.verbs).toEqual(['run'])
     expect(readFileSync(join(r.home, 'gateway-argv.txt'), 'utf8').trim()).toBe('gateway.js')
     expect(r.env.get('IU_API_KEY')).toBe('personal-key-VALUE')
     expect(r.env.get('IU_BASE_URL')).toBe('https://iu.example.com')
@@ -140,13 +147,12 @@ describeZsh('launch-gateway.sh', () => {
     expect(r.err).not.toContain('iu.env')
   })
 
-  test('an unresolved ref refuses with 78, naming the ref and key, never a value', () => {
+  test('an unresolved ref ends non-zero, naming the ref and key, never a value, and nothing starts', () => {
     const refs = { ...REFS }
     delete refs['op://common/anthropic/API_KEY']
     const r = run({ refs })
-    expect(r.code).toBe(78)
-    expect(r.err).toContain('refs of .env.gateway.tpl resolved; refusing to start')
-    expect(r.err).toContain('unresolved: IU_API_KEY (op://common/anthropic/API_KEY)')
+    expect(r.code).not.toBe(0)
+    expect(r.err).toContain('IU_API_KEY → op://common/anthropic/API_KEY')
     expect(r.err).not.toContain('VALUE')
     expect(r.env.size).toBe(0)
   })

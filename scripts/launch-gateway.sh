@@ -1,8 +1,8 @@
 #!/bin/zsh
 # The inference gateway's launcher: the ProgramArguments of com.jkrumm.agent-workflows-gateway. It runs from a build
 # directory (~/.agent-workflows/gateway/<build>: gateway.js, this script, .env.gateway.tpl), never from a release.
-# Fail-closed exactly like launch.sh: exit 78 unless every ref in .env.gateway.tpl resolves through `secrets-run` (the
-# offline cache) to a non-empty value; refs are named, values never printed.
+# Fail-closed exactly like launch.sh: `secrets-run` (the offline cache) starts nothing unless every ref in
+# .env.gateway.tpl resolves, and an empty value ends with 78; refs are named, values never printed.
 #
 # It reads only .env.gateway.tpl. It never reads ~/.config/agw/iu.env or athena-iu.env: iu.env on the mini
 # sets the Athena team key, which belongs to Athena Teamchat only; the gateway holds the personal key (IU_KEY_ID=personal).
@@ -16,17 +16,6 @@ cd "$DIR" || { print -u2 "agent-workflows-gateway: cannot cd to $DIR"; exit 78; 
 
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
-# `timeout` is a Homebrew coreutils binary (macOS ships none); a missing one must not read as an unrelated error.
-TIMEOUT_BIN=""
-if command -v timeout >/dev/null 2>&1; then
-  TIMEOUT_BIN="timeout"
-elif command -v gtimeout >/dev/null 2>&1; then
-  TIMEOUT_BIN="gtimeout"
-else
-  print -u2 "agent-workflows-gateway: neither 'timeout' nor 'gtimeout' on PATH (brew install coreutils)"
-  exit 78
-fi
-
 SECRETS_RUN="$HOME/.local/bin/secrets-run"
 TPL="$DIR/.env.gateway.tpl"
 
@@ -34,21 +23,9 @@ TPL="$DIR/.env.gateway.tpl"
 [[ -f "$TPL" ]]         || { print -u2 "agent-workflows-gateway: $TPL missing"; exit 78; }
 command -v bun >/dev/null 2>&1 || { print -u2 "agent-workflows-gateway: bun not on PATH"; exit 78; }
 
-# Every ref must resolve BEFORE the hand-off: an unresolved ref would otherwise reach the process as nothing at all.
-RENDERED=$("$TIMEOUT_BIN" 20 "$SECRETS_RUN" export --env-file="$TPL" 2>/dev/null | /usr/bin/grep -c '^export ')
-WANT=$(/usr/bin/grep -hoE '^[A-Za-z_][A-Za-z0-9_]*=' "$TPL" | /usr/bin/sort -u | /usr/bin/wc -l | /usr/bin/tr -d ' ')
-if [[ -z "$RENDERED" || "$RENDERED" -lt "$WANT" ]]; then
-  print -u2 "agent-workflows-gateway: only ${RENDERED:-0}/$WANT refs of .env.gateway.tpl resolved; refusing to start."
-  # Name the refs that do not resolve (the ref, never a value). Failure path only: one read per ref.
-  /usr/bin/grep -hoE '^[A-Za-z_][A-Za-z0-9_]*=op://[^[:space:]]+' "$TPL" | while IFS='=' read -r key ref; do
-    "$TIMEOUT_BIN" 20 "$SECRETS_RUN" read "$ref" >/dev/null 2>&1 || print -u2 "  unresolved: $key ($ref)"
-  done
-  print -u2 "  Seed the missing refs (add to dotfiles-private/headless.refs, then \`make secrets-seed\` on the MacBook) and retry."
-  exit 78
-fi
-
-# A ref can resolve to an empty value; that is as unusable as a missing one. Checked inside the child, where the values
-# exist: the key is named, the value never printed. Keys come from the template, so `eval` sees only names.
+# secrets-run starts nothing and names the refs when one is missing (exit 1). A ref can still resolve to an empty value,
+# which is as unusable as a missing one. Checked inside the child, where the values exist: the key is named, the value
+# never printed. Keys come from the template, so `eval` sees only names.
 KEYS=( ${(f)"$(/usr/bin/grep -hoE '^[A-Za-z_][A-Za-z0-9_]*=' "$TPL" | /usr/bin/tr -d =)"} )
 
 # secrets-run resolves whole-value refs only, so the composite values are built after it, inside its child: the usage
