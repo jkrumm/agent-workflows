@@ -19,7 +19,8 @@ facts:
        a. Extend UNREADABLE with the finding file's homes that belong to his own services: .hermes, and below .local/state apple-developer, home-av and home-hub.
        b. Work services are never named: this repo is public, and their names would tell where their tokens lie. Deny them, and every later service, by two regex rules in the profile (escape the home path as gitBelow does), for a direct child of a state directory only:
           <home>/.local/state/[^/]+/(m365|auth)(/|$)
-          <home>/.local/state/[^/]+/([^/.]*-(refresh|token|session|password|pepper|vault)[^/.]*(\.json)?|[^/]+\.env[^/]*)$
+          <home>/.local/state/[^/]+/([-a-zA-Z0-9_]*-(refresh|token|session|password|pepper|vault)[-a-zA-Z0-9_]*(\.json)?|[^/]+\.env[^/]*)$
+          Keep the positive class: in a sandbox profile [^/.] matches a dot too (measured), so it would close job records and lock files.
           On the mini they hit every token, key and env file the finding file names below a work service, those it misses, and modelpick's gateway.env, and no job record. Compare with `find ~/.local/state -mindepth 2 -maxdepth 2` (names only, open none).
     2. The tool gate still writes its key to a second path for a cutover of 2026-10-29 that nothing reads: write gate.json only, and delete the old path's test and README paragraph.
   acceptance: |-
