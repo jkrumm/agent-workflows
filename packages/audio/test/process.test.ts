@@ -173,6 +173,22 @@ describe('the audio process', () => {
     }
   })
 
+  test('it leaves the closing hooks of a run no process serves to the host', async () => {
+    const audio = await start(stubHandlers())
+    try {
+      const runId = crypto.randomUUID()
+      await sql.pool.query(
+        `insert into "${db.schema}".runs (id, workflow, root_id, status, purpose, input, input_hash, lock_key, version_started, finished_at, updated_at)
+         values ($1, 'gone.workflow', $1, 'failed', 'test', '{}', 'h', 1, 'v1', now() - interval '1 hour', now() - interval '1 hour')`,
+        [runId],
+      )
+      await Bun.sleep(2_500) // past a recovery tick (2 s)
+      expect(await sql.run(runId)).toMatchObject({ post_hooks_at: null, post_hooks_attempts: 0 })
+    } finally {
+      await audio.shutdown()
+    }
+  })
+
   test('the door: 401 without a caller token, the legacy 400 on a bad body, one run per request with its cost', async () => {
     const handlers = stubHandlers()
     const audio = await start(handlers)

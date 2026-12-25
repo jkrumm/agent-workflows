@@ -311,7 +311,8 @@ one process down, its running run (mid-step), its pending run and its run with a
 exactly as they were by the other one's recovery passes (no claim, no drive, no hook), and the restarted process
 finishes all three. The usage outbox claims its rows (`for update skip locked`, a claim token), so processes flushing one
 journal post each row once (middleware `outbox.test.ts`, two flushers racing). The friction job and the retrospective
-run in the host only.
+run in the host only, and so does the delivery of post hooks for runs of a workflow no process serves
+(`redeliverUnserved`): its friction hook would start an OpenCode server here and look for the sessions in audio's state dir.
 
 ### Env
 

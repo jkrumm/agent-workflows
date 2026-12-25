@@ -80,9 +80,7 @@ const result = await runtime.wait(runId)
 - **Cancel** (`runtime.cancel(runId)`, any process): pending runs end `cancelled` at once; a running run gets
   `cancel_requested_at`, and the process holding its lease (or the next one to claim an orphan) aborts the step's
   signal, calls `host.abort` on every running agent session of the tree (`host.abort` must be idempotent), ends
-  the run and its children `cancelled` and calls `runPost`. **Steer** (`runtime.steer(runId, stepId, text)`) is
-  journaled in `signals` and delivered to the running agent step via `host.steer(handle, text, { signalId })`, where `signalId` is the journaled row's id. Delivery is at least once (a crash between the send and the delivery mark sends it again), so a host that can dedupes on `signalId`; the argument is optional, so a host that ignores it still works.
-
+  the run and its children `cancelled` and calls `runPost`.
 ## Continue a run
 
 `runtime.retry(runId)`: a **failed or cancelled** top-level run of a workflow that declares `retryable: true` goes on
@@ -190,8 +188,8 @@ defineWorkflow({ id: 'research.report', scorer: draftScorer, async run(ctx, inpu
   `where` (`for share` on the root row; a write to the root row itself checks `lease_token` in its own `where`,
   since two writers holding `for share` on the row they both update deadlock), and a lost lease connection aborts
   the run at once. Lease connections set `idle_session_timeout=0` and a TCP keepalive delay. Exempt, on purpose:
-  the delivery markers `post_hooks_at` and `signals.delivered_at` (idempotent; a stale write only causes one more
-  at-least-once delivery) and the cancel and steer requests, which any process may make.
+  the delivery marker `post_hooks_at` (idempotent; a stale write only causes one more at-least-once delivery) and the
+  cancel request, which any process may make.
 - **Infra vs workflow errors:** a journal or lease failure leaves the run `running` and retries it with backoff;
   only step-body errors mark `failed`.
 - **Poison runs:** `runs.drives` counts a start and every takeover of a run whose holder died without releasing its
@@ -205,7 +203,9 @@ defineWorkflow({ id: 'research.report', scorer: draftScorer, async run(ctx, inpu
   requested, with its unfinished descendants and running steps. Agent sessions it left are not aborted (no host knows
   the workflow). A runtime with a `processName` rewrites its row in `process_workflows` on every sweep, so a process
   that is down keeps its runs waiting and a workflow its new version dropped is released. Unnamed runtimes register
-  nothing: others see their workflows only through `foreign`.
+  nothing: others see their workflows only through `foreign`. Their `runPost` is delivered only by a runtime with
+  `redeliverUnserved` (default off), after the same grace period and with the same retries, for every ended run of such
+  a workflow however it ended. One process of a journal sets it: the host.
 - **Re-attach order:** open the session, journal the handle, prompt, journal `prompted`. On resume a prompted
   handle waits, an unprompted one prompts, none opens a new session. The prompt is sent before `prompted` is
   journaled, so a crash between the two re-sends it on resume: exactly-once delivery relies on

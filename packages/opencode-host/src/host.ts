@@ -50,7 +50,6 @@ import {
   sessionCounters,
   sessionIdFor,
   sessionState,
-  steerId,
   submittedResult,
   type ToolPart,
   toolParts,
@@ -789,23 +788,6 @@ export class OpenCodeHost implements AgentHost {
     } finally {
       release?.()
     }
-  }
-
-  /**
-   * Appends a user message (`delivery: steer`); history is never rewritten. Keyed by the runtime's signal id, so a
-   * re-delivered steer is a no-op and two identical steers stay two.
-   */
-  async steer(handle: Json, text: string, options: { signalId?: string } = {}): Promise<void> {
-    const h = asHandle(handle)
-    const headers = this.headers(h.runId, h.stepId)
-    // The journal holds the step's first handle: once the step moved to its fallback session, that one is steered.
-    const fallback = fallbackSessionId(h.sessionId)
-    const sessionId = !h.fallback && (await this.client.getSession(fallback, headers)) ? fallback : h.sessionId
-    await this.client.prompt(
-      sessionId,
-      { id: steerId(sessionId, options.signalId), text, delivery: 'steer', metadata: { agw: { kind: 'steer' } } },
-      headers,
-    )
   }
 
   /** Interrupts the running turn. Idempotent: an idle session answers `interrupted: false`, a gone one 404. */

@@ -2,7 +2,7 @@
 // registers any more ends instead of staying `running` forever.
 import { afterAll, describe, expect, test } from 'bun:test'
 import { z } from 'zod'
-import { defineWorkflow } from '../src/index.ts'
+import { defineWorkflow, type Middleware } from '../src/index.ts'
 import { freshSchema, inspector, testRuntime, until } from '@agent-workflows/testing/pg'
 
 const db = freshSchema('recov')
@@ -201,6 +201,88 @@ describe('runs of an unregistered workflow (F6)', () => {
       expect(end).toMatchObject({ status: 'failed', error: { kind: 'infra' } })
     } finally {
       await sweeper.close()
+    }
+  })
+
+  test('only a runtime with redeliverUnserved delivers their hooks, retried after a failure; served ones wait', async () => {
+    const swept = gated('recov.hooks-swept')
+    const ended = gated('recov.hooks-ended')
+    const served = gated('recov.hooks-served')
+    ended.state.release()
+    served.state.release()
+    const failing: Middleware = {
+      name: 'down',
+      runPost: () => {
+        throw new Error('post hook down')
+      },
+    }
+    const owner = testRuntime({
+      schema: db.schema,
+      workflows: [swept.workflow, ended.workflow, served.workflow],
+      middleware: [failing],
+      maxPostHookAttempts: 1000,
+    })
+    await owner.open()
+    const start = async (wf: typeof swept) => (await owner.start(wf.workflow, {}, { purpose: 'test' })).runId
+    const [sweptRun, endedRun, servedRun] = [await start(swept), await start(ended), await start(served)]
+    await until(() => swept.state.entered === 1, 'in the step')
+    for (const id of [endedRun, servedRun]) expect((await owner.wait(id, { pollMs: 20 })).status).toBe('done')
+    await owner.close()
+    // Another process serves `served` and is down.
+    const down = testRuntime({
+      schema: db.schema,
+      workflows: [served.workflow],
+      processName: 'recov-down',
+      middleware: [failing],
+      maxPostHookAttempts: 1000,
+    })
+    await down.open()
+    await until(async () => {
+      const { rowCount } = await sql.pool.query(
+        `select 1 from "${db.schema}".process_workflows where process = 'recov-down'`,
+      )
+      return rowCount
+    }, 'the serving process registered')
+    await down.close()
+
+    const seen: string[] = []
+    const spy: Middleware = {
+      name: 'spy',
+      runPost: (args) => {
+        const first = !seen.includes(args.runId)
+        seen.push(args.runId)
+        if (first) throw new Error('first delivery fails')
+      },
+    }
+    const options = { schema: db.schema, workflows: [], middleware: [spy], unknownWorkflowGraceMs: 300 }
+    const plain = testRuntime(options)
+    await plain.open()
+    expect((await plain.wait(sweptRun, { pollMs: 20 })).status).toBe('failed')
+    await Bun.sleep(700) // past the grace period and several recovery ticks
+    await plain.close()
+    expect(seen).toEqual([])
+
+    const { rows: before } = await sql.pool.query(
+      `select id, post_hooks_attempts as n from "${db.schema}".runs where id = any($1)`,
+      [[sweptRun, endedRun]],
+    )
+    const attempts = new Map(before.map((r) => [r.id, r.n]))
+    const host = testRuntime({ ...options, redeliverUnserved: true })
+    await host.open()
+    try {
+      for (const id of [sweptRun, endedRun]) {
+        await until(async () => (await sql.run(id))?.post_hooks_at, 'the redelivered hooks')
+        expect(seen.filter((s) => s === id)).toHaveLength(2)
+        expect(await sql.run(id)).toMatchObject({
+          post_hooks_attempts: attempts.get(id) + 1,
+          post_hooks_failed_at: null,
+        })
+      }
+      await Bun.sleep(300)
+      expect(seen).not.toContain(servedRun)
+      expect((await sql.run(servedRun))?.post_hooks_at).toBeNull()
+    } finally {
+      await host.close()
     }
   })
 })

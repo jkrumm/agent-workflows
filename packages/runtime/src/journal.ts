@@ -161,14 +161,13 @@ const HELD_KEYS = `select (l.classid::int8 << 32) | l.objid::int8 as k from pg_l
  * All SQL of the runtime. Every query error becomes an `InfraError`, so the caller can tell a broken journal
  * from a failing step body.
  *
- * Not fenced, on purpose: `postHooksDone` and `steerDelivered` (idempotent delivery markers; a stale writer can
- * only cause one more at-least-once delivery), `cancel` and `addSteer` (requests from any process, applied by the
- * lease holder) and `takeLease` (called with the advisory lock held; it is what moves the fence).
+ * Not fenced, on purpose: `postHooksDone` (an idempotent delivery marker; a stale writer can only cause one more
+ * at-least-once delivery), `cancel` (a request from any process, applied by the lease holder) and `takeLease` (called
+ * with the advisory lock held; it is what moves the fence).
  */
 export class Journal {
   private readonly runs: string
   private readonly steps: string
-  private readonly signals: string
 
   constructor(
     readonly pool: Pool,
@@ -176,7 +175,6 @@ export class Journal {
   ) {
     this.runs = `"${schema}".runs`
     this.steps = `"${schema}".steps`
-    this.signals = `"${schema}".signals`
   }
 
   /** The advisory lock key of a top-level run (children share their root's). */
@@ -313,6 +311,15 @@ export class Journal {
   }
 
   /**
+   * The root run `r` belongs to a workflow outside `known` and outside every named process's registration, and nobody
+   * touched it for `graceMs`. One definition for the sweep and the redelivery of what it (or anything else) ended.
+   */
+  private unserved(known: string, graceMs: string): string {
+    return `not (r.workflow = any(${known})) and r.updated_at < now() - ${graceMs} * interval '1 millisecond'
+           and not exists (select 1 from "${this.schema}".process_workflows p where r.workflow = any(p.workflows))`
+  }
+
+  /**
    * Ends unfinished drivable runs of a workflow outside `known` and outside every named process's registration (no
    * process serves it any more: renamed or removed by a deploy) whose lease is free and that nobody touched for
    * `graceMs`, with their unfinished descendants and running steps: `cancelled` when a cancel was requested, else
@@ -323,10 +330,8 @@ export class Journal {
       `with recursive held as (${HELD_KEYS}),
        tree as (
          select id, cancel_requested_at is not null as cancelled from ${this.runs} r
-         where ${DRIVABLE} and status in ('pending', 'running') and not (workflow = any($1))
-           and updated_at < now() - $2 * interval '1 millisecond'
+         where ${DRIVABLE} and status in ('pending', 'running') and ${this.unserved('$1', '$2')}
            and not exists (select 1 from held where held.k = r.lock_key)
-           and not exists (select 1 from "${this.schema}".process_workflows p where r.workflow = any(p.workflows))
          union all
          select c.id, tree.cancelled from ${this.runs} c join tree on c.parent_id = tree.id
          where c.status in ('pending', 'running')
@@ -426,16 +431,24 @@ export class Journal {
     return { attempts: rows[0]?.attempts ?? 0, gaveUp: rows[0]?.gave_up ?? false }
   }
 
-  /** Ended runs (of trees rooted in `workflows`) whose runPost was never confirmed and whose root nobody holds. */
-  async postHooksPending(workflows: string[], limit: number): Promise<RunRow[]> {
+  /**
+   * Ended runs whose runPost was never confirmed and whose root nobody holds: of trees rooted in `workflows` and,
+   * given `unserved`, also of trees whose root no process serves (the sweep's predicate, so its grace period too).
+   */
+  async postHooksPending(
+    workflows: string[],
+    limit: number,
+    unserved: { known: string[]; graceMs: number } | null,
+  ): Promise<RunRow[]> {
     const { rows } = await this.query<RunRow>(
       `with held as (${HELD_KEYS})
        select ${RUN_COLUMNS} from ${this.runs} where id in (
          select c.id from ${this.runs} c join ${this.runs} r on r.id = c.root_id
-         where c.post_hooks_at is null and c.status in ('done', 'failed', 'cancelled') and r.workflow = any($1)
+         where c.post_hooks_at is null and c.status in ('done', 'failed', 'cancelled')
+           and (r.workflow = any($1)${unserved ? ` or (${this.unserved('$3', '$4')})` : ''})
            and not exists (select 1 from held where held.k = r.lock_key)
          order by c.finished_at limit $2)`,
-      [workflows, limit],
+      [workflows, limit, ...(unserved ? [unserved.known, unserved.graceMs] : [])],
     )
     return rows
   }
@@ -617,30 +630,6 @@ export class Journal {
       [id, fence.rootId, fence.token],
     )
     return rows
-  }
-
-  /** Journals a steer for a running agent step; false when the step is not a running agent step. */
-  async addSteer(runId: string, stepId: string, text: string): Promise<boolean> {
-    const res = await this.query(
-      `insert into ${this.signals} (run_id, step_id, kind, payload)
-       select $1, $2, 'steer', $3 where exists (
-         select 1 from ${this.steps} where run_id = $1 and step_id = $2 and kind = 'agent' and status = 'running')`,
-      [runId, stepId, JSON.stringify({ text })],
-    )
-    return res.rowCount === 1
-  }
-
-  async pendingSteers(runIds: string[]): Promise<{ id: string; run_id: string; step_id: string; text: string }[]> {
-    const { rows } = await this.query<{ id: string; run_id: string; step_id: string; text: string }>(
-      `select id::text, run_id, step_id, payload->>'text' as text from ${this.signals}
-       where run_id = any($1) and delivered_at is null and kind = 'steer' order by id`,
-      [runIds],
-    )
-    return rows
-  }
-
-  async steerDelivered(id: string) {
-    await this.query(`update ${this.signals} set delivered_at = now() where id = $1::bigint`, [id])
   }
 
   /** An inline gate's verdict onto the run under `scores.gates[stepId]`; a re-run of the step writes the same key. */

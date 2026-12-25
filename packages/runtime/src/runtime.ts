@@ -73,7 +73,7 @@ export type RuntimeOptions = {
   journalPoolSize?: number
   /** Recovery tick: claims pending and orphaned runs whose lease is free. Default 2000 ms. */
   recoveryIntervalMs?: number
-  /** Cancel and steer delivery tick for runs driven here. Default 500 ms. */
+  /** Cancel delivery tick for runs driven here. Default 500 ms. */
   watchIntervalMs?: number
   /** First backoff after an infra failure of a run, doubled per failure up to 60 s. Default 1000 ms. */
   infraBackoffMs?: number
@@ -89,6 +89,12 @@ export type RuntimeOptions = {
    * (`infra`), or `cancelled` when a cancel was requested. Default 10 min.
    */
   unknownWorkflowGraceMs?: number
+  /**
+   * Also deliver `runPost` for ended runs of a workflow no process serves (as above, after the same grace period),
+   * however they ended: without it their usage is never booked. Exactly one process of a journal sets it, one whose
+   * hooks can read any run's sessions. Default false.
+   */
+  redeliverUnserved?: boolean
   /**
    * This process's name on a shared journal. It records its `workflows` under the name on every sweep, replacing what
    * its previous version served, so another process knows them: a process that is down keeps its row and its runs
@@ -166,17 +172,14 @@ export class Runtime {
   private readonly host: AgentHost | null
   /** Top-level runs this process is claiming or driving. */
   private readonly claiming = new Set<string>()
-  /** Every run (top-level and child) with a live scope here, for cancel and steer delivery. */
+  /** Every run (top-level and child) with a live scope here, for cancel delivery. */
   private readonly scopes = new Map<string, RunScope>()
-  /** Agent steps waiting on the host, by step key, for steer delivery. */
-  private readonly agents = new Map<string, Json>()
   private readonly backoff = new Map<string, Backoff>()
   private readonly drives = new Set<Promise<void>>()
   private recoveryTimer: ReturnType<typeof setTimeout> | undefined
   private lastUnknownSweepAt = 0
   private watchTimer: ReturnType<typeof setTimeout> | undefined
   private recoveryDelay: number
-  private steerQueue: Promise<void> = Promise.resolve()
   /** The tick currently running, awaited by `close()` before the pools end. */
   private ticks = new Set<Promise<void>>()
   private readonly scopeHost: ScopeHost
@@ -238,10 +241,6 @@ export class Runtime {
       liveCheckMs: options.liveCheckMs === undefined ? 30_000 : options.liveCheckMs,
       stepLive: (args) => this.stepLive(args),
       runChild: (parent, childId, workflow, input) => this.runChild(parent, childId, workflow, input),
-      trackAgent: (key, handle) => this.agents.set(key, handle),
-      untrackAgent: (key, handle) => {
-        if (this.agents.get(key) === handle) this.agents.delete(key)
-      },
       logError: (message, meta) => this.logger.error(message, meta),
       judge: options.judge ?? null,
     }
@@ -442,13 +441,6 @@ export class Runtime {
     return changed.length > 0
   }
 
-  /** Journals a steer for a running agent step; the process driving it forwards it to the host. */
-  async steer(runId: string, stepId: string, text: string): Promise<void> {
-    const ok = await this.journal.addSteer(runId, stepId, text)
-    if (!ok) throw new Error(`steer: step "${stepId}" of run ${runId} is not a running agent step`)
-    if (this.scopes.has(runId)) await this.deliverSteers([runId])
-  }
-
   /**
    * Scores an ended run after the fact (concept §6: regression, drift) with its workflow's scorer, and records the
    * verdict on the run (`scores.final`). A failed run is scored with output `null` (a miss); a cancelled or unfinished
@@ -593,15 +585,22 @@ export class Runtime {
 
   /** Ends runs nobody can drive any more (their workflow is gone), at most once per sweep interval. */
   private async endUnknownWorkflowRuns() {
-    const graceMs = this.options.unknownWorkflowGraceMs ?? 600_000
+    const graceMs = this.unknownGraceMs()
     const now = Date.now()
     if (now - this.lastUnknownSweepAt < Math.min(30_000, graceMs)) return
     this.lastUnknownSweepAt = now
     if (this.options.processName)
       await this.journal.registerProcess(this.options.processName, [...this.registry.keys()])
-    const known = [...this.registry.keys(), ...this.foreign.keys()]
-    const ended = await this.journal.endUnknownWorkflowRuns(known, graceMs)
+    const ended = await this.journal.endUnknownWorkflowRuns(this.knownWorkflows(), graceMs)
     if (ended.length > 0) this.logger.warn('ended runs of unregistered workflows', { runIds: ended })
+  }
+
+  private unknownGraceMs(): number {
+    return this.options.unknownWorkflowGraceMs ?? 600_000
+  }
+
+  private knownWorkflows(): string[] {
+    return [...this.registry.keys(), ...this.foreign.keys()]
   }
 
   private async claimFree() {
@@ -639,7 +638,7 @@ export class Runtime {
       await Promise.allSettled(this.drives)
       await Bun.sleep(5)
     }
-    await Promise.allSettled([...this.ticks, this.steerQueue])
+    await Promise.allSettled(this.ticks)
     await this.leases.close()
     await this.pool.end()
   }
@@ -888,11 +887,14 @@ export class Runtime {
 
   /**
    * At-least-once `runPost`: ended runs whose hooks were never confirmed (a kill between the terminal write and
-   * the hooks, or runs a cancel ended while pending). The root's lease proves no live driver is still running
-   * the hooks.
+   * the hooks, or runs a cancel ended while pending), with `redeliverUnserved` also those no process serves. The root's
+   * lease proves no live driver is still running the hooks.
    */
   private async redeliverPostHooks() {
-    const rows = await this.journal.postHooksPending([...this.registry.keys()], 50)
+    const unserved = this.options.redeliverUnserved
+      ? { known: this.knownWorkflows(), graceMs: this.unknownGraceMs() }
+      : null
+    const rows = await this.journal.postHooksPending([...this.registry.keys()], 50, unserved)
     for (const row of rows) {
       if (this.closing) return
       if (this.claiming.has(row.root_id)) continue
@@ -1113,36 +1115,12 @@ export class Runtime {
     }, this.options.watchIntervalMs ?? 500)
   }
 
-  /** Cancels requested from any process reach the runs driven here; steers reach their agent sessions. */
+  /** Cancels requested from any process reach the runs driven here. */
   private async watch() {
     const ids = [...this.scopes.keys()]
     if (ids.length === 0) return
     for (const id of await this.journal.cancelRequestedAmong(ids)) {
       this.scopes.get(id)?.controller.abort(new Cancelled(id))
-    }
-    await this.deliverSteers(ids)
-  }
-
-  /** Serialized, so the watch tick and a direct `steer()` never send the same row twice. */
-  private deliverSteers(runIds: string[]): Promise<void> {
-    const next = this.steerQueue.then(() => this.sendSteers(runIds))
-    this.steerQueue = next.catch(() => {})
-    return next
-  }
-
-  private async sendSteers(runIds: string[]) {
-    const host = this.host
-    if (!host) return
-    for (const steer of await this.journal.pendingSteers(runIds)) {
-      const handle = this.agents.get(`${steer.run_id}:${steer.step_id}`)
-      if (handle === undefined) continue // not waiting on the host yet; the next tick retries
-      try {
-        await host.steer(handle, steer.text, { signalId: steer.id })
-      } catch (err) {
-        this.logger.warn('steer delivery failed; retried next tick', { runId: steer.run_id, error: errorMessage(err) })
-        continue
-      }
-      await this.journal.steerDelivered(steer.id)
     }
   }
 }

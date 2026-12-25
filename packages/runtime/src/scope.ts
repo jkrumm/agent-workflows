@@ -66,9 +66,6 @@ export type ScopeHost = {
   /** `{ refused }` when a `stepLive` hook threw (the step then fails), else null. */
   stepLive(args: StepLiveArgs): Promise<Refusal | null>
   runChild(parent: RunScope, childId: string, workflow: AnyWorkflow, input: unknown): Promise<Json | null>
-  trackAgent(key: string, handle: Json): void
-  /** Only removes the entry when it is still this attempt's handle. */
-  untrackAgent(key: string, handle: Json): void
   logError(message: string, meta: Record<string, unknown>): void
   /** The capability caller a scorer gets as `judge` (only with `judgeInline` on the inline gate); null: none. */
   judge: JudgeCaller | null
@@ -580,7 +577,6 @@ export class RunScope {
         }
         const current: AgentHandleState = state
         this.handles.set(stepId, current.handle)
-        this.rt.trackAgent(scope.key, current.handle)
         if (!current.prompted) {
           await this.j(() => journal.assertLease(this.fence)) // never spend a prompt for a run another process took
           checkpoint()
@@ -629,7 +625,6 @@ export class RunScope {
         throw err
       } finally {
         scope.signal.removeEventListener('abort', abortSession)
-        if (handle !== null) this.rt.untrackAgent(scope.key, handle)
       }
     }) as Promise<z.output<S>>
   }

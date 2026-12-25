@@ -11,12 +11,10 @@ import {
 
 /** One fake session; the script drives it like a model would. */
 export class FakeSession {
-  readonly steers: string[] = []
   prompted = false
   aborted = false
   private readonly abortController = new AbortController()
   private waiter: AgentWaitOptions | null = null
-  private steerListeners: ((text: string) => void)[] = []
   private markAttached!: () => void
   /** Resolves once a step has attached its waiter (first `wait`); `tool`/`progress` before that reach no hook. */
   readonly attached = new Promise<void>((resolve) => {
@@ -59,11 +57,6 @@ export class FakeSession {
     await this.waiter?.onTool({ phase: 'post', callId, tool, input, output })
   }
 
-  /** Resolves with the next steer text. */
-  nextSteer(): Promise<string> {
-    return new Promise((resolve) => this.steerListeners.push(resolve))
-  }
-
   /** Sleeps `ms`, sending a progress event every `everyMs` (if given); rejects on abort. */
   async sleep(ms: number, everyMs?: number) {
     const until = Date.now() + ms
@@ -78,12 +71,6 @@ export class FakeSession {
     if (options) this.markAttached()
   }
 
-  receiveSteer(text: string) {
-    this.steers.push(text)
-    const listeners = this.steerListeners.splice(0)
-    for (const listener of listeners) listener(text)
-  }
-
   abort() {
     this.aborted = true
     this.abortController.abort(new Error(`session ${this.id} aborted`))
@@ -95,7 +82,6 @@ export type FakeScript = (session: FakeSession) => Promise<AgentResult>
 export type FakeHostEvent =
   | { op: 'open'; sessionId: string }
   | { op: 'prompt'; sessionId: string; outcome: 'sent' | 'noop' }
-  | { op: 'steer'; sessionId: string; text: string; signalId?: string }
   | { op: 'abort'; sessionId: string }
   | { op: 'followUp'; sessionId: string; turnId: string; attempt: number }
 
@@ -141,12 +127,6 @@ export class FakeAgentHost implements AgentHost {
     } finally {
       session.attach(null)
     }
-  }
-
-  async steer(handle: Json, text: string, options?: { signalId?: string }): Promise<void> {
-    const session = this.session(handle)
-    this.events.push({ op: 'steer', sessionId: session.id, text, signalId: options?.signalId })
-    session.receiveSteer(text)
   }
 
   async abort(handle: Json): Promise<void> {
