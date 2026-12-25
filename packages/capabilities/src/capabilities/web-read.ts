@@ -92,7 +92,7 @@ const SYSTEM =
   'Reply with the extract only: no preamble, no commentary about the task. Reply in the language of the page.'
 
 /**
- * `web.fetch` plus one cheap model pass: the page read through the same chain (direct, the real browser, Tavily Extract) and
+ * `web.fetch` plus one cheap model pass: the page read through the same chain (the FixTweet API for an x.com status, direct, the real browser, Tavily Extract) and
  * the same cache, then reduced to what the reader asked for, or to its substantive content when there is no question.
  * What a plain `WebFetch` does, on a fetch that is not turned away by bot walls.
  */
