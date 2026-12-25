@@ -103,11 +103,20 @@ function quietPort(): number {
   }
 }
 
+/** Whether an earlier server of this dir persisted its port; a test's seeded or corrupt `server.json` holds none. */
+function hasPort(stateDir: string): boolean {
+  try {
+    return typeof JSON.parse(readFileSync(join(stateDir, 'opencode/server.json'), 'utf8')).port === 'number'
+  } catch {
+    return false
+  }
+}
+
 function server(stateDir: string, over: Partial<ServerOptions> = {}) {
   const warnings: string[] = []
   const s = new OpenCodeServer({
     stateDir,
-    ...(existsSync(join(stateDir, 'opencode/server.json')) ? {} : { port: quietPort() }),
+    ...(hasPort(stateDir) ? {} : { port: quietPort() }),
     command: BIN,
     env: ENV,
     config: { test: true },
