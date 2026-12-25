@@ -1,7 +1,7 @@
 title: "The docs agents act on match the code (pages other rows change first)"
 kind: docs
 prio: 0
-after: ["sw-hist-review-submit", "sw-agw-runtime", "sw-agw-shop-watch", "sw-agw-deploy-script", "sw-agw-spikes"]
+after: ["sw-agw-docs-true", "sw-hist-review-submit", "sw-agw-runtime", "sw-agw-shop-watch", "sw-agw-deploy-script", "sw-agw-spikes"]
 paths:
   - "AGENTS.md"
   - "docs/concept.md"
@@ -23,7 +23,7 @@ facts:
   acceptance: |-
     - The ship names how many corrections went in, and each one left out with its reason in a few words.
     - Every path, command and make target in a changed line exists: checked by looking, not from the correction.
-    - make check passes, and with it the link, size and drift checks of the docs.
+    - `git grep -nE 'spikes/review-v[34]|spikes/gateway/REPORT\.md' -- ':!docs/plan'` finds only the git-history mention in docs/concept.md (red today). No check in this repo looks for dead links. make check passes.
     - Outside documentation only comments, generated pages and their sources change.
   decided: |-
     Corrections and deletions only, no new page and no new wording where a sentence is right: the sweep's.

@@ -13,14 +13,14 @@ facts:
   why: |-
     Refusals that a lead answers by sending the same thing again. In 7 days, sample times five: about 60 ships with an empty --idea or --not-met or a value that starts with a dash, about 45 lands stopped by a network or 5xx answer of GitHub, and raises of a step done by hand (a battery, a permission) that has no command to give. A stopped land also sends the lead to check the gh account.
   what: |-
-    apps/cli/src/operation.ts:349 (extensionFields); apps/cli/src/run.ts:533-545 (strict parseArgs); apps/cli/src/land.ts: Shell.run 319, pullRequest 890, defaultBranchNotRed, merge 3125; apps/server/src/domains/errands/errand.ts:64.
+    apps/cli/src/operation.ts:349 (extensionFields: --met, --not-met only; --idea and --decided are plain fields, fieldValue); apps/cli/src/run.ts:533-545 (strict parseArgs); apps/cli/src/land.ts: Shell.run 319, pullRequest 890, defaultBranchNotRed, merge 3125; apps/server/src/domains/errands/errand.ts:64.
   change: |-
     1. An empty --not-met, --idea or --decided is left out; an empty --met is still refused.
     2. A string flag followed by a value that starts with a dash takes it, unless that word is itself a flag of the verb.
-    3. The read-only gh calls of a land (pr view, pr checks, run list, run view, repo view, api GET) are tried twice more with the pauses of the fetch when the answer reads dial tcp, i/o timeout, operation timed out, TLS handshake, HTTP 5xx or "Something went wrong". merge gets one retry, only after mergedAnyway() said no. If it persists, the next step reads "factory land again".
+    3. The read-only gh calls of a land (pr view, pr checks, run list, run view, repo view, api GET) are tried twice more with the pauses of the fetch when the answer reads dial tcp, i/o timeout, operation timed out, TLS handshake, HTTP 5xx or "Something went wrong". The CI wait keeps its single reads: it polls again itself, and land-push-rules.test.ts pins that. merge gets one retry on the same answers, only after mergedAnyway() said no. If it persists, the next step reads "factory land again".
     4. --need hands --host any needs no --cmd; the refusal for the rest names that form.
   acceptance: |-
-    One test per point; for 3 a fake gh that fails once with "dial tcp" lands, one that fails with 401 is refused at once; for 4 domain.test.ts allows hands with any and still refuses secret with any. make check-fast passes.
+    One test per point; for 3 a fake gh whose first pr view fails once with "dial tcp" lands (refused today; the fake's `blip` fails inside the CI wait and lands already), one that fails with 401 is refused at once; for 4 domain.test.ts allows hands with any and still refuses secret with any. make check-fast passes.
   decided: |-
     The sweep's, each point confirmed by a second reader on 2026-12-24; re-check each line before acting. A point whose line no longer reads as described is dropped and named in the ship.
     Point 4 narrows the choice of 40401800f (2026-12-19).
