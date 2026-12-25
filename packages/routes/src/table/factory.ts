@@ -16,7 +16,7 @@ const routes = {
   // (docs/evals/2026-12-08-factory-triage-case-file.md): EASY passed 22 of 22, HARD 22 of 22; EASY costs about $0.0004 a call
   // against $0.005 on HARD, so the judge is back on EASY.
   'factory.triage': { wire: 'anthropic', ...EASY.call },
-  // Software-factory's Judge screening of held signals: promote, dismiss or leave (on a last look promote or dismiss).
+  // Software-factory's Judge screening of held signals: promote, dismiss or leave.
   // 2 calls a week. Eval: `factory-screen`, 14 cases.
   'factory.screen': { wire: 'anthropic', ...HARD.call },
   // Software-factory's screening of an Errand (a lead's "I need the owner's hands") before the owner is paged: pass or

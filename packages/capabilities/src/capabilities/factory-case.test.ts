@@ -337,7 +337,6 @@ describe('the instructions go to system on the Messages wire', () => {
     duplicateOf: null,
     recommendation: 'Ask the reporter.',
   }
-  const DISMISS = { verdict: 'dismiss', reason: 'a probe', repo: null, duplicateOf: null, recommendation: null }
   const NEEDED = { verdict: 'needed', reason: 'nothing shows it is done' }
 
   const NEW = { amend: null, after: [], kind: null, size: null, reason: 'new' }
@@ -380,12 +379,6 @@ describe('the instructions go to system on the Messages wire', () => {
     expect(user).toContain('Signal title: Export broken')
     expect(user).not.toContain('You screen held signals')
     expect(user).not.toContain('{"verdict": "promote"')
-  })
-
-  test('factory.screen: a last look puts its rule in the system block too', async () => {
-    const body = await sentBody('factory.screen', { ...judges[2]!.request, final: true }, DISMISS)
-    expect(body.system[0]?.text).toContain('## This is the last look')
-    expect(String(body.messages[0]?.content)).not.toContain('This is the last look')
   })
 
   test('factory.errandneeded: the rules are the one system block; the user message has the routing, the fence and the evidence, never the rules', async () => {

@@ -137,7 +137,6 @@ const DRIVEN: Partial<Record<RouteId, () => Promise<unknown>>> = {
         }),
     }).call('web.read', { url: 'https://shop.example.com/page', ask: 'What is the price?' }, noop),
   'digest.items': () => registry().call('digest.items', { items: [{ id: '1', kind: 'heading', text: 'x' }] }, noop),
-  // An ordinary screen's system is 1,889 characters, under the minimum; the last look adds the rule that crosses it.
   'factory.screen': () =>
     registry().call(
       'factory.screen',
@@ -156,7 +155,6 @@ const DRIVEN: Partial<Record<RouteId, () => Promise<unknown>>> = {
           },
           openIssues: [],
           projects: [],
-          final: true,
         },
       },
       noop,
