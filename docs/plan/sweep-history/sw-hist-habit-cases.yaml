@@ -11,16 +11,16 @@ paths:
   - rules/writing-for-agents.md
 facts:
   why: |-
-    Until now a rule, skill or brief changed on opinion. 25 cases built from real failures of 7 days told the texts apart in three minutes: one rewrite was right, two proposed sentences were needless, and one proposed hook became a line of text.
+    Until now a rule, skill or brief changed on opinion. Cases built from real failures of 7 days told the texts apart in minutes.
   what: |-
-    New folder evals/habits: the cases, the replay script and the scorer. Source: ~/.local/state/plan/sweep/out/history/evals/habits (cases.jsonl, run.js, and the scoring rules in score.md). One line in rules/writing-for-agents.md.
+    New folder evals/habits: the cases, the replay script and the scorer. Source: ~/.local/state/plan/sweep/out/history/evals/habits (cases.jsonl, run.js, score.md, run-1.json to run-5.json). One line in rules/writing-for-agents.md.
   change: |-
-    1. cases.jsonl in the format of `agw eval` ({id, input, reference}); input names the texts by their path in this repo, not a copy.
-    2. run.js: a Workflow script that puts the texts and the situation into a tool-less agent, with arm, model and repeats as parameters.
-    3. score.ts: reads the script's result file and prints passes per case and arm.
-    4. The rule: a change to a text a case names is replayed in that session, today's text against the new one, three times each; the result stands in the commit.
+    1. cases.jsonl in the format of `agw eval` ({id, input, reference}); input names the texts by their path in this repo, not a copy; only lead-contract.md is STANDING_ORDERS in software-factory apps/server/src/domains/leads/brief.ts. Leave out wait-issue (void), reply-missing and reply-refused (they reward typing the reply, which the review skill forbids).
+    2. run.js: the Workflow script that puts texts and situation into a tool-less agent. It reads no files: `score.ts build` takes arm, model and repeats and writes a filled copy outside the repo, like run-2.js there.
+    3. score.ts: reads one or more result files and prints passes per case and arm.
+    4. The rule, replacing words of that file (7,993 of 8,000 bytes used): a change to a text a case names is replayed in that session, today's text against the new one, three times each; the result stands in the commit.
   acceptance: |-
-    score.ts on the two stored runs gives the table of docs/evals/2026-12-25-agent-habits.md in agent-workflows. The cases name no host, person or private repo (this repo is public). make context-load stays within its budgets; make check passes.
+    score.ts on the five stored runs together gives the table "today and final" of docs/evals/2026-12-25-agent-habits.md in agent-workflows (arms `now` and `final`). The cases name no host, person or private repo (this repo is public). make context-load stays within its budgets; make check passes.
   decided: |-
     The sweep's: replays run on the subscription inside a session, never through `claude -p` or a paid call. Not part of make check: a model answer is no gate.
   not: |-
