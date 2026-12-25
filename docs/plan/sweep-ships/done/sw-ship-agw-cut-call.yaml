@@ -1,10 +1,12 @@
 title: "A speech call the client cut off after the answer began has an unknown cost, not none"
 kind: bug
 prio: 35
-after: [sw-ship-agw-german-time]
+after: [ sw-ship-agw-german-time ]
 paths:
   - packages/audio/src/speech/gemini.ts
   - packages/audio/src/process/door.ts
+issue: 11123
+outcome: done
 facts:
   why: |-
     Since 37b41c315 (row sw-ship-agw-audio-records) a hang-up after Gemini answered 200 and before the first audio records no failed call, as wanted. But nothing tells the door that a call was made: the run says calls 0 and cost 0, which door.ts defines as known to be free, while the call may have been billed. A second reader confirmed it by walking the code. Re-check each line before acting.
