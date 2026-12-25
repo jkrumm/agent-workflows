@@ -302,7 +302,7 @@ function workflowOperation(w: Workflow) {
 }
 
 /** How long a `run wait` is held before `lostWaits` cuts it: long enough that the time left is visibly shorter. */
-export const LOST_HOLD_MS = 1200
+const LOST_HOLD_MS = 1200
 
 /** The shared Postgres journal, as two fakes see it: every process answers for every run. */
 export type RunStore = Map<string, Run>
