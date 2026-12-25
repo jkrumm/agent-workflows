@@ -1,7 +1,7 @@
 title: "One stray path no longer throws a finished review away"
 kind: bug
 prio: 30
-after: [sw-agw-covered, sw-agw-review-leftovers, sw-hist-review-text]
+after: [ sw-agw-covered, sw-agw-review-leftovers, sw-hist-review-text ]
 paths:
   - packages/host/src/review/submit.ts
   - packages/host/src/review/index.ts
@@ -10,6 +10,8 @@ paths:
   - docs/review-v4.md
   - packages/host/src/review/README.md
   - AGENTS.md
+issue: 11515
+outcome: done
 facts:
   why: |-
     submit refuses a reply whose files list holds one path that is not in stat.txt, and a second reviewer reads the whole change again: about 17 of 30 second attempts in 7 days, 0.32 M weighted tokens each. The extras seen are a leading slash, a path without its package prefix, "stat.txt" itself, a stray word.
