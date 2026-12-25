@@ -24,21 +24,13 @@ The host serves the plain table as `agw routes` (`GET /routes`, unjournaled): pe
 
 ## Table
 
-`src/table/<group>.ts`, one file per workflow or capability group (`review.ts`, `check.ts`, `cheap.ts`, ...), each
-default-exporting its entries; `src/table/_shared.ts` holds the rates and fallbacks several groups use
-(the rates, the tiers `FAST`/`EASY`/`HARD`/`DECIDE`, the cross-lab seats; §Tiers). `src/rates.ts` imports and lists
-every group by file name; that list is the one place a group is registered (`rates.test.ts` fails for a file of
-`src/table/` missing from it). `buildRoutes` turns the list into `DEFAULT_ROUTES`, validated and deeply frozen, once per
-process: an invalid id or entry, or a route id a second group declares, fails the import, naming the group.
+A route group is registered in one place, the list in `src/rates.ts`, and `RouteId` and the route table come from that list. To add or change a route, edit its workflow or capability group in `src/table/<group>.ts`, which default-exports its entries. A new group also goes into the list by file name, or `rates.test.ts` fails. Rates, tiers and cross-lab seats that several groups use live in `src/table/_shared.ts` (§Tiers).
 
-Route ids are typed: `RouteId` is the union of the listed groups' keys, so a typo in a caller is a compile error. A group
-is one object ending in `satisfies Record<string, RouteEntry>` (a type annotation would widen `RouteId` to `string`, and
-`guard.test.ts` fails then). `guard.test.ts` also holds every group to `export default routes` and to importing only
-`../schema.ts` and `./_shared.ts`. It also checks that
-every route literal in a route position under `packages/*/src` (`route:`, `routeId:`, `resolve(…)`,
-`resolveRoute(…)`, `*_ROUTE[: RouteId] = …`) is a route the table serves: that covers call-time routes such as a step's untyped
-`options.route`. The host also checks at
-boot that every agent a workflow lists runs on a route the table has (`packages/host/README.md` §Adding a workflow).
+End a group in `satisfies Record<string, RouteEntry>` and `export default routes`, and import only `../schema.ts` and `./_shared.ts`. `guard.test.ts` enforces this. A type annotation would widen `RouteId` to `string`, while `satisfies` keeps a caller's typo a compile error.
+
+`buildRoutes` turns the list into `DEFAULT_ROUTES` once per process. An invalid id or entry, or a route id declared by two groups, fails the import and names the group.
+
+`guard.test.ts` also checks that route literals under `packages/*/src`, including a step's untyped `options.route`, name a route the table serves. At boot, the host checks that every agent a workflow lists runs on a route in the table (`packages/host/README.md` §Adding a workflow).
 
 A new workflow's routes are a new group file, plus its import and line in `src/rates.ts`:
 
