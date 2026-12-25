@@ -3,6 +3,9 @@ kind: feature
 prio: 5
 paths:
   - "packages/host/src/review/prepare.ts"
+  - "packages/host/src/review/context.ts"
+  - "packages/host/src/review/index.ts"
+  - "packages/host/package.json"
   - "packages/host/src/review/README.md"
   - "packages/host/test/review-v4.test.ts"
 after:
@@ -13,10 +16,10 @@ facts:
   what: |-
     packages/host/src/review/prepare.ts (the job directory), its README and test. fallow dupes takes a diff on stdin and lists only groups that a changed line touches.
   change: |-
-    fallow becomes an exact dependency of packages/host (packages/host/package.json and bun.lock are part of this row), because the launchd process has no fnm path. Never call it by name: resolve its bin from that dependency and run it with process.execPath. The bin path is a port of the review context (context.ts) that the tests point at the stub, instead of a stub on the PATH; one test checks that the default path exists. When the reviewed worktree has a .fallowrc file, prepare pipes the diff of the range into fallow dupes --diff-stdin --format json --no-fragments, with a limit of 10 s, and writes at most ten groups (paths and lines, tests, fixtures and generated files left out) to clones.txt in the job directory, named in job.json. A failure, a timeout or no group writes no file and never fails a prepare. The process must not block the event loop.
+    fallow becomes an exact dependency of packages/host (packages/host/package.json and bun.lock are part of this row), because the launchd process has no fnm path. Never call it by name: resolve its bin from that dependency and run it with process.execPath. The bin path and the time limit are a port of the review context (context.ts, passed through createReviewService in index.ts) that the tests point at the stub, instead of a stub on the PATH; one test checks that the default path exists. When the reviewed worktree has a .fallowrc file, prepare pipes the diff of the range into fallow dupes --diff-stdin --format json --no-fragments, with a limit of 10 s, and writes at most ten groups (paths and lines) to clones.txt in the job directory, named in job.json. Before the cut to ten, drop each place in a test (TEST of route.ts), a fixtures or generated directory or a *.tokens.css file, then each group with fewer than two places left. A failure, a timeout or no group writes no file and never fails a prepare. The process must not block the event loop.
   acceptance: |-
-    - Tests with a stub on the PATH: a group that touches the diff is listed, a failing and a hanging fallow leave prepare as it is today.
-    - One real review of a repo with the config: the file names a real copy, quoted. p50 of prepare before and after over a day; more than 1 s slower turns it off again.
+    - Tests with the port set to a stub script: a group is listed, one with a single place outside tests is not, a failing and a hanging stub leave no clones.txt and prepare answers ready.
+    - One real review of a repo with the config: the file names a real copy, quoted. On the branch, time prepare ten times on one argo range with and without the fallow call: a p50 more than 1 s slower is not shipped.
     - make check-fast passes.
   evidence: |-
     The rate of wrong hits is the second reader's, from today's clone groups of ten repos. That prepare can add a file without a schema change was not checked.

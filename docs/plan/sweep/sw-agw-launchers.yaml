@@ -15,11 +15,12 @@ facts:
   what: |-
     scripts/launch.sh:27-37 (timeout lookup) and :45-57 (count check), scripts/launch-gateway.sh:19-29 and :37-49; packages/host/test/launch-gateway.test.ts:24-40 (the fake drops unresolved references in silence) and :145-155; the sentences in packages/host/README.md:30, 33, 268, 278, docs/gotchas.md:6 and packages/middleware/src/usage.ts:344 and packages/middleware/README.md:254-255 (both middleware files are part of this row).
   change: |-
-    Delete the count check and the timeout lookup it needed. Keep the check for an empty value and its KEYS line, and the door-token block. The fake of the test fails on an unresolved reference as the real command does, and the test asserts that the process does not start. Correct the sentences that promise exit 78 for a missing reference.
+    Delete the count check and the timeout lookup it needed. Keep the check for an empty value and its KEYS line, and the door-token block. The fake of the test fails on an unresolved reference as the real command does, and the test asserts that the process does not start. Correct the sentences that promise exit 78 for a missing reference (it is 1 now, secrets-run's own), also in packages/capabilities/README.md:435 and in the comments of both launchers.
   acceptance: |-
-    - A template with one unknown reference: the launcher ends non-zero and names it (test).
+    - The test's fake records its verbs: a good start calls secrets-run once, with run (red today: export, then run). `rg "TIMEOUT_BIN|RENDERED" scripts/launch.sh scripts/launch-gateway.sh` finds nothing.
+    - A template with one unknown reference: the launcher still ends non-zero, names it and starts nothing (test; a guard, green today too).
     - An empty value still ends with 78 and names the key.
-    - make check-fast passes; about 45 lines fewer. Seconds from launchctl start to the first log line, before and after, in the ship.
+    - make check-fast passes; about 45 lines fewer. The ship gives the gateway's gap of its own deploy beside the last ones in ~/.agent-workflows/data/deploy-gaps.log; no restart by hand to measure.
   evidence: |-
     Every copy was read by a hunter and a second reader on 2026-12-25; nothing was run. Re-check each line before acting and leave out what no longer holds.
   decided: |-
