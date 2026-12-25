@@ -16,7 +16,7 @@ facts:
   change: |-
     One helper renames the directory to <stateDir>/review-trash/<a new id> and deletes it from there with fs.promises.rm, not awaited, one deletion at a time. removeWorktree and removeClone use it, so submit.ts and index.ts stay as they are. The hourly sweep of sw-agw-review-prepare also deletes what lies in review-trash, which covers a restart in the middle. When the rename fails, delete as today. An error is logged and never fails a submit or a cancel.
   acceptance: |-
-    - Tests: with a removal that hangs (a port of the review context) submit answers and the old path is gone, red today; the same for cancel; an entry left in review-trash is gone after the next sweep; removeClone still refuses a path outside its root; a link inside the tree is removed and its target stays.
+    - Tests: with a sweepFiles.remove that hangs submit answers, the old path is gone and that port got a path under review-trash (red today: rmSync, port unused); the same for cancel; an entry left in review-trash is gone after the next sweep; removeClone still refuses a path outside its root; a link inside the tree is removed and its target stays.
     - make check-fast passes.
     - The ship names the query for the week after: POST /review/submit in ClickStack, 351 of 4,433 over 1 s before, under 20 expected.
   decided: |-

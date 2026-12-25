@@ -22,11 +22,11 @@ facts:
     Read at 57d86d24. One reader checked every checkable statement against the code, a second one tried to prove each page right; what is here is what it confirmed (25 December 2026).
     The corrections, each with file, lines, the text that stands, what holds, the proof and the new text: ~/.local/state/plan/sweep/out/rest/corrections/sw-agw-docs-true.json on the mini. Passages per page: docs/gateway.md 9, docs/factory-input.md 8, docs/gotchas.md 3, docs/evals/README.md 3, docs/audio-door.md 2, agents/telemetry-review/AGENTS.md 1, docs/audits/2026-11-17-maturity-round-two.md 1, docs/review-v2.md 1, docs/review-v3.md 1, docs/evals/2026-11-21-factory-ask-context.md 1, docs/evals/2026-11-11-factory-ask-judge.md 1, docs/evals/2026-11-16-steward-wording.md 1, docs/evals/2026-11-16-factory-decision-suites.md 1.
   change: |-
-    In the root of the worktree run bun ~/.local/state/plan/sweep/out/rest/apply.ts sw-agw-docs-true. It puts in the plain replacements (20 when it was written) and prints the others with their proof; those are yours to work in. Read the whole diff against the sentence before and after each change. Where the code has moved since, write what holds now. A generated page is corrected in its source and then generated again, never by hand. When a page is deleted, change every pointer the correction names.
+    In the root of the worktree run bun ~/.local/state/plan/sweep/out/rest/apply.ts sw-agw-docs-true. It puts in the plain replacements (20 when it was written) and prints the others with their proof; those are yours to work in. Read the whole diff against the sentence before and after each change. Where the code has moved since, write what holds now. A generated page is corrected in its source and then generated again, never by hand. When a page is deleted, change every pointer the correction names. In docs/gateway.md do not name the factory's plan judge: sw-agw-drop-workflows deletes it.
   acceptance: |-
     - The ship names how many corrections went in, and each one left out with its reason in a few words.
     - Every path, command and make target in a changed line exists: checked by looking, not from the correction.
-    - make check passes, and with it the link, size and drift checks of the docs.
+    - `git grep -nE 'review-v[23]\.md|factory-ask-(context|judge)\.md|steward-wording\.md' -- ':!docs/plan' ':!docs/spikes'` finds only the git-history mention in docs/concept.md (red today). No check in this repo looks for dead links. make check passes.
     - Outside documentation only comments, generated pages and their sources change.
   decided: |-
     Corrections and deletions only, no new page and no new wording where a sentence is right: the sweep's.
