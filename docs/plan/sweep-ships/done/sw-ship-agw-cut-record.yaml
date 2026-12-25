@@ -9,6 +9,8 @@ paths:
   - packages/audio/src/speech/core.ts
   - packages/audio/src/speech/core.test.ts
   - packages/audio/README.md
+issue: 11173
+outcome: done
 facts:
   why: |-
     1. 954f2a226 (row sw-ship-agw-cut-call) sets costUsd to null in the output of a call whose client left before the first audio. The run record still says cost 0 with no unpriced call, which means known free: the door reports usage only for recorded calls. The README now says the opposite.
