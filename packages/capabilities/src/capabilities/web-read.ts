@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { complete, type LlmDeps } from '../llm/model-call.ts'
+import { complete, contentFailure, type LlmDeps } from '../llm/model-call.ts'
 import { defineCapability } from '../procedure.ts'
 import { type createFetch, fetchInput, VIA_NAMES } from '../web/fetch.ts'
 
@@ -14,7 +14,7 @@ const readInput = z.object({
     .max(2_000)
     .optional()
     .describe(
-      'What the reader wants from the page. Without it the extract is the whole substantive content, cleaned of page furniture',
+      'What the reader wants from the page, answered by a model pass. Without it a page under 30,000 characters or of 80,000 and more is returned as read, and one in between is reduced to its substantive content, cleaned of page furniture',
     ),
   maxChars: z
     .int()
@@ -52,11 +52,33 @@ const readOutput = z.object({
     ),
   sourceChars: z.number().int().describe('Characters of page text the extract was made from'),
   truncated: z.boolean().describe('The page was longer than maxChars (or the read cap): the extract covers a prefix'),
-  condensed: z.boolean().describe('False when the page was short and is returned as read, with no model pass'),
+  condensed: z
+    .boolean()
+    .describe(
+      'False when the page is returned as read, with no model pass: a short page, or no ask and a page under 30,000 characters or of 80,000 and more',
+    ),
+  extractCut: z
+    .boolean()
+    .optional()
+    .describe(
+      'Set when the model pass hit its output ceiling: the extract stops early, whatever the page holds past that point is missing',
+    ),
 })
 
 /** A page this short is returned as read: a model pass would cost more than the page. */
 const SHORT_PAGE_CHARS = 2_500
+/** Without a question, a page under this is returned as read: a model pass only retypes it (80 to 86 % of it comes back). */
+const NO_ASK_AS_READ_CHARS = 30_000
+/**
+ * Without a question, a text this long is returned as read too: retyping it runs into the output ceiling. Measured on
+ * what the model would get, after the `maxChars` cut.
+ */
+const TOO_LONG_TO_RETYPE_CHARS = 80_000
+
+const TOO_LONG_NOTICE =
+  '[agw: this page is too long to condense without a question and is returned as read; pass --ask "<question>" to get only what you need]'
+const CUT_NOTICE =
+  '[agw: CUT EXTRACT, it hit the output limit and stops before the end; pass --ask "<question>" for a shorter answer, or a lower --max-chars]'
 
 const SYSTEM =
   'You extract from a web page for a reader who cannot see it. Keep every fact, number, price, name, specification, date, ' +
@@ -78,7 +100,7 @@ export const createWebRead = (deps: LlmDeps, fetchPage: ReturnType<typeof create
   defineCapability({
     id: 'web.read',
     summary:
-      'Read a web page and extract what you ask for (or its cleaned content) with a cheap model; the fetch chain reads bot-walled pages and PDFs',
+      'Read a web page: what you ask for, extracted with a cheap model, or without a question its content; the fetch chain reads bot-walled pages and PDFs',
     input: readInput,
     output: readOutput,
     cli: { positional: ['url'], defaultFormat: 'plain', plainField: 'extract' },
@@ -95,20 +117,34 @@ export const createWebRead = (deps: LlmDeps, fetchPage: ReturnType<typeof create
         sourceChars: page.text.length,
         truncated: page.truncated,
       }
-      if (page.text.length < SHORT_PAGE_CHARS) return { ...base, extract: page.text, condensed: false }
+      const chars = page.text.length
+      if (chars < SHORT_PAGE_CHARS || (!ask && chars < NO_ASK_AS_READ_CHARS)) {
+        return { ...base, extract: page.text, condensed: false }
+      }
+      if (!ask && chars >= TOO_LONG_TO_RETYPE_CHARS) {
+        return { ...base, extract: `${TOO_LONG_NOTICE}\n\n${page.text}`, condensed: false }
+      }
       const request = ask
         ? `Request: ${ask}`
         : "Request: the page's substantive content, complete, with only the page furniture removed."
       // The page leads and ends the cached prefix; the request follows it, so a second question on the same page reads the
       // first one's cache.
       const document = `<page url="${page.finalUrl}"${page.title ? ` title="${page.title.replaceAll('"', "'")}"` : ''}>\n${page.text}\n</page>`
-      const { text } = await complete(deps, {
+      const completion = await complete(deps, {
         routeId: 'cheap.extract',
         system: SYSTEM,
         prompt: `${document}\n\n${request}`,
         cacheBreaks: [document.length],
         ctx,
+        raw: true,
       })
-      return { ...base, extract: text.trim(), condensed: true }
+      const text = completion.text.trim()
+      // A stop at the ceiling keeps what came; every other unusable answer, an empty one included, stays an error.
+      if (completion.stop === 'length' && text) {
+        return { ...base, extract: `${CUT_NOTICE}\n\n${text}`, condensed: true, extractCut: true }
+      }
+      const failure = contentFailure(completion.route, completion)
+      if (failure) throw failure
+      return { ...base, extract: text, condensed: true }
     },
   })

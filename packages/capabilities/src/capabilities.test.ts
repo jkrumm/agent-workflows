@@ -341,7 +341,8 @@ describe('web.read', () => {
     resolve: async () => ['93.184.216.34'],
     fetch: async (url: string) => {
       reads.push(url)
-      const body = url.includes('short') ? SHORT : LONG
+      const sized = /chars-(\d+)/.exec(url)
+      const body = sized ? `<p>${'x'.repeat(Number(sized[1]))}</p>` : url.includes('short') ? SHORT : LONG
       return new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8' } })
     },
   }
@@ -397,7 +398,7 @@ describe('web.read', () => {
   test('a gateway 429 on the model pass is an UPSTREAM_ERROR that carries its status in the run error', async () => {
     iu.on('messages', () => new Response('{"error":{"message":"rate limited"}}', { status: 429 }))
     const error = await reader()
-      .call('web.read', { url: 'https://shop.example.com/long' }, { addUsage: () => {} })
+      .call('web.read', { url: 'https://shop.example.com/long', ask: 'Was kostet die E4?' }, { addUsage: () => {} })
       .catch((e: unknown) => e)
     expect(error).toMatchObject({ code: 'UPSTREAM_ERROR', status: 502, data: { status: 429 } })
     expect((error as Error).message).toContain('(429)')
@@ -440,6 +441,45 @@ describe('web.read', () => {
     )
     expect(out).toMatchObject({ extract: 'Nur ein Satz.', via: 'browser' })
     expect(asks).toEqual(['manuals.example.com'])
+  })
+
+  const readPage = (path: string, extra: Record<string, unknown> = {}) =>
+    reader().call(
+      'web.read',
+      { url: `https://shop.example.com/${path}`, maxChars: 200_000, ...extra },
+      { addUsage: () => {} },
+    ) as Promise<{ extract: string; condensed: boolean; extractCut?: boolean }>
+
+  test('without ask a 20,000-character page is returned as read; the same page with ask calls the model', async () => {
+    iu.requests.length = 0
+    iu.on('messages', () => messageResponse('Nichts.', { input_tokens: 9, output_tokens: 1 }))
+    const asRead = await readPage('chars-20000')
+    expect(asRead).toMatchObject({ extract: 'x'.repeat(20_000), condensed: false })
+    expect(iu.requests).toHaveLength(0)
+    expect(await readPage('chars-20000', { ask: 'Preis?' })).toMatchObject({ condensed: true })
+    expect(iu.requests).toHaveLength(1)
+  })
+
+  test('without ask a page too long to retype calls no model and says so', async () => {
+    iu.requests.length = 0
+    const out = await readPage('chars-90000')
+    expect(out.condensed).toBe(false)
+    expect(out.extract).toStartWith('[agw: ')
+    expect(out.extract.split('\n')[0]).toContain('--ask')
+    expect(out.extract).toEndWith('x'.repeat(90_000))
+    expect(iu.requests).toHaveLength(0)
+  })
+
+  test('an extract that stops at the output ceiling is returned marked as cut; an empty one stays an error', async () => {
+    iu.on('messages', () => messageResponse('Die E4 kostet', { input_tokens: 9, output_tokens: 9 }, 'max_tokens'))
+    const out = await readPage('long', { ask: 'Preis?' })
+    expect(out).toMatchObject({ condensed: true, extractCut: true })
+    expect(out.extract.split('\n')[0]).toMatch(/CUT.*--ask.*--max-chars/)
+    expect(out.extract).toEndWith('Die E4 kostet')
+    iu.on('messages', () => messageResponse('', { input_tokens: 9, output_tokens: 9 }, 'max_tokens'))
+    expect(await readPage('long', { ask: 'Preis?' }).catch((e: unknown) => e)).toMatchObject({
+      code: 'OUTPUT_TRUNCATED',
+    })
   })
 
   test('a short page is returned as read, with no model call', async () => {

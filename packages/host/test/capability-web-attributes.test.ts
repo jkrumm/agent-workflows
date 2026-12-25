@@ -30,6 +30,15 @@ const webFetch = defineCapability({
   },
 })
 
+/** A `web.read`: its output names the leg and the cache, and no legs. */
+const webRead = defineCapability({
+  id: 'web.read',
+  summary: 'fake',
+  input: z.object({ url: z.string() }),
+  output: z.object({ via: z.enum(['direct', 'browser']), cached: z.boolean(), extractCut: z.boolean().optional() }),
+  handler: () => ({ via: 'browser' as const, cached: true, extractCut: true }),
+})
+
 const other = defineCapability({
   id: 'web.search',
   summary: 'fake',
@@ -115,6 +124,20 @@ describe('cap.web.fetch span attributes', () => {
     expect(seen.filter((s) => 'agw.error.answer' in s.attributes).map((s) => s.attributes)).toEqual(
       answer ? [{ 'agw.error.answer': true }] : [],
     )
+  })
+
+  test('a web.read carries the host, leg, cache flag and a cut extract, and nothing of the path', async () => {
+    const { seen } = await runCap('web.read', { url: 'https://shop.example.com/a/b?token=SECRET' }, webRead)
+    expect(seen.map((s) => s.attributes)).toEqual([
+      {
+        'agw.web.host': 'shop.example.com',
+        'agw.web.leg': 'browser',
+        'agw.web.cached': true,
+        'agw.web.extract_cut': true,
+        'agw.web.blocked': undefined,
+      },
+    ])
+    expect(JSON.stringify(seen)).not.toMatch(/SECRET|\/a\/b/)
   })
 
   test('another capability is left alone', async () => {

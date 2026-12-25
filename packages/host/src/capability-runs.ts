@@ -81,13 +81,23 @@ export function journaledError(text: string): ORPCError<string, unknown> | null 
 /** Puts attributes on a run's span (the platform's telemetry `annotateRun`). */
 export type AnnotateRun = (runId: string, attributes: Record<string, string | boolean | undefined>) => void
 
-/** The span attributes of a `web.fetch` call: its host (never the path or query), the leg that answered, whether the cache did, why a page refused. */
+/**
+ * The span attributes of a `web.fetch` or `web.read` call: its host (never the path or query), the leg that answered,
+ * whether the cache did, why a page refused, and whether a read's extract was cut. `web.read`'s output names `via` and
+ * `cached` but no legs, so `fetchFacts` alone reads only its host.
+ */
 function fetchAttributes(url: unknown, outcome: Parameters<typeof fetchFacts>[1]) {
   const facts = fetchFacts(url, outcome)
+  const { via, cached, extractCut } = (outcome.ok ? outcome.result : {}) as {
+    via?: string
+    cached?: boolean
+    extractCut?: boolean
+  }
   return {
     'agw.web.host': facts.host,
-    'agw.web.leg': facts.via,
-    'agw.web.cached': facts.cached,
+    'agw.web.leg': facts.via ?? via,
+    'agw.web.cached': facts.cached ?? cached,
+    'agw.web.extract_cut': extractCut,
     'agw.web.blocked': facts.blocked,
   }
 }
@@ -141,17 +151,18 @@ export function createCapabilityWorkflows(
       input: capability.input,
       output: capability.output,
       async run(ctx, input) {
-        const url = capability.id === 'web.fetch' ? (input as { url?: unknown }).url : undefined
+        const reads = capability.id === 'web.fetch' || capability.id === 'web.read'
+        const url = reads ? (input as { url?: unknown }).url : undefined
         return ctx.step('call', async ({ callContext }) => {
           try {
             const result = (await capability.call(input, callContext)) as Json
-            if (capability.id === 'web.fetch') annotate?.(ctx.runId, fetchAttributes(url, { ok: true, result }))
+            if (reads) annotate?.(ctx.runId, fetchAttributes(url, { ok: true, result }))
             if (capability.id === 'hdx.query') annotate?.(ctx.runId, hdxAttributes(input, { ok: true, result }))
             return result
           } catch (error) {
             if (!(error instanceof CapabilityCallError)) throw error
             if (isAnswer(capability.id, error)) annotate?.(ctx.runId, { [ERROR_ANSWER]: true })
-            if (capability.id === 'web.fetch') {
+            if (reads) {
               annotate?.(
                 ctx.runId,
                 fetchAttributes(url, { ok: false, error: error.message, ...(error.data ? { data: error.data } : {}) }),
