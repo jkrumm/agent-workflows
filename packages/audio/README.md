@@ -230,7 +230,7 @@ the silence nearest each mark. Chunks and retries run one request at a time. Eve
 is one priced usage event, a failed one included, and each failed call is also a `usage.records` row of its own with
 `outcome` `error` (middleware README §Usage outbox). A chunk is retried once on a network error, 429, 404, 5xx or a
 looping reply (below); any other failure, or the second one, sends that chunk to the OpenAI route (`audio.stt.openai`,
-through the door's part splitting), which gives one segment per 240 s part: `Unknown` on the app track, the owner on the mic track. The turns never join such a segment to its neighbour within a track. A chunk whose bytes
+through the door's part splitting), which gives one segment per 240 s part: `Unknown` on the app track, the owner on the mic track. Such a segment is not joined to its neighbour within a track, so another speaker's words inside one part keep the parts' turns apart. A chunk whose bytes
 plus references exceed the upload limit goes straight there. A chunk that fails there too fails the step.
 
 **Looping replies.** Voxtral can fall into repeating one word for the rest of a request, with times past the end of the

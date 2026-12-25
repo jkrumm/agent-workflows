@@ -166,8 +166,8 @@ async function attempt(scope: AudioScope, form: FormData, chunkSeconds: number |
       recordsFailures: true,
     })
   } catch (error) {
-    if (isAbort(scope, error)) throw error
     recordNoReply(scope, MEETING_STT_ROUTE, error, chunkSeconds)
+    if (isAbort(scope, error)) throw error
     return { ok: false, retryable: true }
   }
   if (reply.status < 200 || reply.status >= 300) {

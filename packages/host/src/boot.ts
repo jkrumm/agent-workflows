@@ -95,7 +95,7 @@ const STATIC_CEILINGS = {
   'telemetry-review': { cost: 2 },
   podcast: PODCAST_CAPS,
 }
-/** A little above the longest recording a door has to take, 65 minutes. */
+/** A little above the longest recording seen, 65 minutes. */
 const DOOR_WALL_FLOOR_MS = 70 * 60 * 1000
 /**
  * Floors of the learned caps per workflow. `factory-steward` became an agent after single calls of a few seconds (106 s at
