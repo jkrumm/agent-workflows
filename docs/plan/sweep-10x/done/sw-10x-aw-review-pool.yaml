@@ -2,7 +2,7 @@ title: "A review reuses the last checkout of its repository instead of writing e
 kind: chore
 prio: 5
 seat: { tier: opus, effort: medium, why: "Seat: opus because a wrong tree would let a reviewer judge another change" }
-after: [sw-10x-aw-review-trash, sw-agw-review-clones, sw-hist-review-submit, "brain:ecc-rev-job"]
+after: [ sw-10x-aw-review-trash, sw-agw-review-clones, sw-hist-review-submit, "brain:ecc-rev-job" ]
 paths:
   - packages/host/src/review/prepare.ts
   - packages/host/src/review/clone.ts
@@ -10,6 +10,8 @@ paths:
   - packages/host/src/review/index.ts
   - packages/host/src/review/README.md
   - packages/host/test/review-v4.test.ts
+issue: 11558
+outcome: done
 facts:
   why: |-
     Each prepare clones the repository and writes every tracked file; about 80 s later all of it is deleted. In the 7 days to 25 December three repositories wrote and deleted 10.4 million files (130 GB by file size), though two reviewed heads in a row differ in about 20 files. The step takes 5,980 s a week, half of all prepare time; for basalt-ui 4.2 s a review at the median.
