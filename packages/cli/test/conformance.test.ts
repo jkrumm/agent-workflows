@@ -1224,6 +1224,42 @@ describe('agw across platform processes (AGW_PROCESSES)', () => {
     }
   })
 
+  describe('a release that changes the run operations', () => {
+    /** Both contracts cached from before the release, and one finished run. */
+    const released = async () => {
+      const b = box()
+      expect((await agw(b, ['schema', '--refresh'])).code).toBe(0)
+      const runId = String((await agw(b, ['audio', 'speak', 'before'])).json().runId)
+      host.changeRunOutput()
+      audio.changeRunOutput()
+      return { b, runId }
+    }
+    const cachedSha = (b: Sandbox, url: string) =>
+      JSON.parse(readFileSync(cacheFile(b, url), 'utf8')).info['x-contract-sha'] as string
+
+    for (const verb of ['wait', 'status']) {
+      test(`run ${verb} after a 412 fetches the other contract before it calls the two a conflict`, async () => {
+        const { b, runId } = await released()
+        const r = await agw(b, ['run', verb, runId])
+        expect(r.code).toBe(0)
+        expect(r.json()).toMatchObject({ runId, status: 'done' })
+        expect(cachedSha(b, host.url)).toBe(host.sha())
+        expect(cachedSha(b, audio.url)).toBe(audio.sha())
+      })
+
+      test(`run ${verb} from caches of two releases fetches the older one and runs`, async () => {
+        const { b, runId } = await released()
+        // A host command meets the 412 and refreshes the host's cache only.
+        expect((await agw(b, ['llm', 'title', 'Mixed'])).code).toBe(0)
+        expect(cachedSha(b, audio.url)).not.toBe(audio.sha())
+        const r = await agw(b, ['run', verb, runId])
+        expect(r.code).toBe(0)
+        expect(r.json()).toMatchObject({ runId, status: 'done' })
+        expect(cachedSha(b, audio.url)).toBe(audio.sha())
+      })
+    }
+  })
+
   test('run operations that drifted between processes are a conflict, not silently merged', async () => {
     const drifted = await startFakeHost({
       runs,
@@ -1237,6 +1273,7 @@ describe('agw across platform processes (AGW_PROCESSES)', () => {
       const r = await agw(b, ['run', 'status', crypto.randomUUID()])
       expect(r.code).toBe(EXIT.contract_mismatch)
       expect(r.error?.message).toBe("'run status' is declared by more than one process: host, drifted")
+      expect(r.error?.hint).toStartWith('agw schema --refresh')
     } finally {
       await drifted.stop()
     }

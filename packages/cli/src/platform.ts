@@ -153,7 +153,10 @@ export class Platform {
     return new AgwError(
       'contract_mismatch',
       `'${keyOf(command)}' is declared by more than one process: ${names.join(', ')}`,
-      { hint: `${BIN} schema lists every process with its operations`, details: { processes: names } },
+      {
+        hint: `${BIN} schema --refresh fetches every contract again; ${BIN} schema lists every process's operations`,
+        details: { processes: names },
+      },
     )
   }
 

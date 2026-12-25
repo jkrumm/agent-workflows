@@ -342,6 +342,8 @@ export interface FakeHost {
   removeWorkflow: (id: string) => void
   /** Changes the served sha without changing any command. */
   bumpVersion: () => void
+  /** A release that changes the run operations: every run answers with one more field. */
+  changeRunOutput: () => void
   /** Serves `body` as /openapi.json instead of the document (undefined restores it). */
   serveDocument: (body: unknown) => void
   /** Delays every `GET /runs/{runId}` by this many ms. */
@@ -365,6 +367,7 @@ export async function startFakeHost(options: FakeHostOptions = {}): Promise<Fake
   const runs: RunStore = options.runs ?? new Map()
   const requests: Recorded[] = []
   let version = 1
+  let runFields: Json = {}
   let override: unknown
   let statusDelayMs = 0
   let runIntercept: Parameters<FakeHost['interceptRuns']>[0]
@@ -413,7 +416,10 @@ export async function startFakeHost(options: FakeHostOptions = {}): Promise<Fake
       info: { title: 'agent-workflows host', version: `0.0.${version}` },
       paths,
       components: {
-        schemas: { RunState: runStateSchema, Tags: { type: 'object', additionalProperties: { type: 'string' } } },
+        schemas: {
+          RunState: { ...runStateSchema, properties: { ...runStateSchema.properties, ...runFields } },
+          Tags: { type: 'object', additionalProperties: { type: 'string' } },
+        },
         parameters: {
           RunId: { name: 'runId', in: 'path', required: true, schema: options.runIdSchema ?? { type: 'string' } },
         },
@@ -582,6 +588,10 @@ export async function startFakeHost(options: FakeHostOptions = {}): Promise<Fake
     },
     bumpVersion: () => {
       version++
+      rebuild()
+    },
+    changeRunOutput: () => {
+      runFields = { ...runFields, [`added${Object.keys(runFields).length}`]: { type: 'string' } }
       rebuild()
     },
     serveDocument: (body) => {

@@ -158,7 +158,7 @@ class Runner {
     if (this.groupHelp(argv)) return EXIT.ok
     let call: Call
     try {
-      call = await this.prepareFresh(argv)
+      call = await this.unconflicted(argv, await this.prepareFresh(argv))
     } catch (error) {
       // A group the cache did not know yet: prepareFresh refreshed it.
       if (error instanceof AgwError && this.groupHelp(argv)) return EXIT.ok
@@ -288,6 +288,16 @@ class Runner {
   }
 
   /**
+   * A conflict may only be two caches of different releases, and a command that fails on it sends nothing that could
+   * answer 412: fetch every contract once and parse again, so only a conflict that still stands is one.
+   */
+  private async unconflicted(argv: string[], call: Call): Promise<Call> {
+    if (!this.platform.conflict(call.command)) return call
+    await this.freshen()
+    return this.prepare(argv)
+  }
+
+  /**
    * One refresh per process: a deploy changes every contract, so a shared run command can meet a second stale one after
    * the first is refreshed. Only a process that answered 412 is fetched, and the same one stale twice is the error.
    */
@@ -300,7 +310,7 @@ class Runner {
     await this.platform.refreshProcess(stale.host)
     let call: Call
     try {
-      call = await this.prepare(argv)
+      call = await this.unconflicted(argv, await this.prepare(argv))
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error)
       throw new AgwError('contract_mismatch', `${mismatch.message}; on the host's contract: ${why}`, {
