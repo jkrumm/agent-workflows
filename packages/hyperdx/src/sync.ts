@@ -249,24 +249,34 @@ export async function exportDefinitions(hdx: Hdx, dir: string, dashboardName: st
     return nameRefs(tile, sources, connections)
   })
   const { id: _i, createdAt: _c, updatedAt: _u, team: _t, teamId: _ti, ...dashboard } = dash
-  await mkdir(join(dir, 'alerts'), { recursive: true })
-  await writeFile(join(dir, 'dashboard.json'), `${JSON.stringify(sorted({ ...dashboard, tiles }), null, 2)}\n`)
-
-  const out: string[] = ['dashboard.json']
-  for (const file of await readdir(join(dir, 'alerts'))) {
-    if (file.endsWith('.json')) await rm(join(dir, 'alerts', file))
-  }
+  // Every file is built before one is touched: a read that fails leaves the old export as it was.
+  const files = new Map<string, unknown>()
   for (const alert of data(await hdx.get('/alerts'))) {
     if (alert.dashboardId !== dash.id || !(Array.isArray(alert.tags) && alert.tags.includes(tag))) continue
+    const name = str(alert.name, 'an alert name')
     const def: Obj = {}
     for (const [key, v] of Object.entries(alert)) if (!ALERT_SERVER_KEYS.has(key)) def[key] = v
     def.dashboard = dashboardName
-    def.tile = tileNames.get(str(alert.tileId, 'an alert tile id')) ?? ''
+    const tile = tileNames.get(str(alert.tileId, 'an alert tile id'))
+    if (tile === undefined)
+      throw new Error(`alert "${name}": dashboard "${dashboardName}" has no tile "${String(alert.tileId)}"`)
+    def.tile = tile
     def.channels = (Array.isArray(alert.channels) ? alert.channels : []).filter(isObj).map((c) => {
       const { webhookId, ...channel } = c
-      return { ...channel, webhook: webhooks.get(str(webhookId, 'a webhook id')) ?? '' }
+      const webhook = webhooks.get(str(webhookId, 'a webhook id'))
+      if (webhook === undefined) throw new Error(`alert "${name}": unknown webhook id "${String(webhookId)}"`)
+      return { ...channel, webhook }
     })
-    const file = alertFileName(str(alert.name, 'an alert name'))
+    files.set(alertFileName(name), def)
+  }
+
+  await mkdir(join(dir, 'alerts'), { recursive: true })
+  await writeFile(join(dir, 'dashboard.json'), `${JSON.stringify(sorted({ ...dashboard, tiles }), null, 2)}\n`)
+  for (const file of await readdir(join(dir, 'alerts'))) {
+    if (file.endsWith('.json')) await rm(join(dir, 'alerts', file))
+  }
+  const out: string[] = ['dashboard.json']
+  for (const [file, def] of files) {
     await writeFile(join(dir, 'alerts', file), `${JSON.stringify(sorted(def), null, 2)}\n`)
     out.push(`alerts/${file}`)
   }

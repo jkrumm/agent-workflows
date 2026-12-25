@@ -59,6 +59,24 @@ const CLIENTS = [
 
 const VIDEO_ID = /^[\w-]{11}$/
 
+/** A reason, in the player's German (`hl: 'de'`), saying the video is private or removed. */
+const GONE = /^[A-Z]+: [A-Z_]+: .*(\bprivat(es)?\b|entfernt|gelöscht|gekündigt)/i
+
+/**
+ * Whether a failed `web.youtube` is the video's own answer: every client said it is private or removed. The reason
+ * decides, never the status: `LOGIN_REQUIRED` is also the bot wall.
+ */
+export function videoGone(message: string): boolean {
+  const prefix = 'web.youtube: '
+  return (
+    message.startsWith(prefix) &&
+    message
+      .slice(prefix.length)
+      .split(' · ')
+      .every((part) => GONE.test(part))
+  )
+}
+
 /** The video id of any YouTube URL form, or of a bare id. */
 export function videoIdOf(raw: string): string | undefined {
   const text = raw.trim()

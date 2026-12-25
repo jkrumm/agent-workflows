@@ -7,6 +7,8 @@ backup: `definitions/` is the backup and the only way to rebuild them.
 make hyperdx-apply ARGS=--dry-run   # validate the dashboard, print the plan, write nothing
 make hyperdx-apply                  # upsert dashboard and alerts by name (prod)
 make hyperdx-export                 # write the live dashboard and its agw-tagged alerts back (capture a UI edit)
+                                    # reads everything first: a failed read, or an alert on an unknown tile or webhook,
+                                    # stops it and leaves the old files
 agw hdx link <dashboardId> --last 24h   # open it; `agw hdx rest /dashboards` has the id
 ```
 

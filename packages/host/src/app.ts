@@ -185,10 +185,16 @@ export function createHost(options: HostOptions): Host {
   }
   const handler = new OpenAPIHandler(router as never, {
     interceptors: [
-      onError((error) => {
+      onError((error, options) => {
+        // `router as never` leaves the options untyped.
+        const { request } = options as unknown as { request: { method: string; url: URL } }
         const cause = (error as { cause?: unknown }).cause ?? error
         if ((error as { status?: number }).status === 500 || !(error as { status?: number }).status) {
-          logger.error('request failed', { error: cause instanceof Error ? cause.message : String(cause) })
+          logger.error('request failed', {
+            method: request.method,
+            route: routeOf(request.method, request.url.pathname),
+            error: cause instanceof Error ? cause.message : String(cause),
+          })
         }
       }),
     ],
@@ -315,7 +321,11 @@ export function createHost(options: HostOptions): Host {
       if (!response) return notFoundResponse()
       return applyResponse(response, context.response)
     } catch (error) {
-      logger.error('request failed', { error: error instanceof Error ? error.message : String(error) })
+      logger.error('request failed', {
+        method: request.method,
+        route: routeOf(request.method, pathname),
+        error: error instanceof Error ? error.message : String(error),
+      })
       return errorResponse(error)
     }
   }

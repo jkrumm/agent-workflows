@@ -255,6 +255,7 @@ export {
   hostOf,
   type Leg,
   sourceRefused,
+  videoGone,
   TAVILY_USD_PER_CREDIT,
   type WebDeps,
 } from './web/index.ts'

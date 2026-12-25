@@ -1251,7 +1251,7 @@ describe('covered', () => {
 
     const upstream = commit(root, { 'src/upstream.ts': lines(2) }, 'unrelated')
     const squash = commit(root, { 'src/a.ts': edited }, 'squash')
-    const measured: Record<string, string | number>[] = []
+    const measured: Record<string, string | number | boolean>[] = []
     const out = await listening.covered({ cwd: root, range: `${upstream}..${squash}` }, (a) => void measured.push(a))
     expect(out.commits.map((c) => [c.sha, c.coveredBy])).toEqual([[squash, job]])
 
