@@ -442,9 +442,10 @@ async function* streamChunkPcm(
       if (done) break
     }
   } catch (error) {
-    // Before the first audio nothing else records this call. A cancel is not a failure.
-    if (!yielded && !signal.aborted && !scope.signal?.aborted && !clientSignal?.aborted) {
-      fail(errorMessage(error).slice(0, 500), errorMessage(error))
+    // Before the first audio nothing else records this call. A cancel is not a failure, but the call may be billed.
+    if (!yielded) {
+      if (signal.aborted || clientSignal?.aborted) scope.cutOff()
+      else if (!scope.signal?.aborted) fail(errorMessage(error).slice(0, 500), errorMessage(error))
     }
     throw error
   } finally {

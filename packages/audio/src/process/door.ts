@@ -299,9 +299,11 @@ export function createDoor(options: DoorOptions): Door {
           const costs = sink.calls.map((call) => callUsage(call).cost ?? null)
           // A request is priced only when every call is: a partial sum would read as the whole cost.
           // No call at all is known free: 0. A call that threw or was aborted without the lane recording it may have
-          // been billed: unknown.
+          // been billed: unknown, as is what the summary itself calls unknown (a call it counts with no event).
           const costUsd =
-            sink.lost <= sink.calls.length && costs.every((c): c is number => c !== null)
+            summary?.costSource !== 'unknown' &&
+            sink.lost <= sink.calls.length &&
+            costs.every((c): c is number => c !== null)
               ? costs.reduce((a, c) => a + c, 0)
               : null
           // The status the caller got, else the summary's (a stream that failed after its 200 records a 500 there).
