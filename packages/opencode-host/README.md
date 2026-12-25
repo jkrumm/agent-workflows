@@ -711,4 +711,4 @@ the host and as a spawned `opencode` stand-in (`@agent-workflows/testing/opencod
 | `live.test.ts` | `AGW_LIVE=1`: the real binary, SIGKILL mid-turn, restart, re-attach, one prompt; AGENTS.md and a skill reach the model, the user's skills and the shell tool do not; a non-shell agent's read, glob, grep and write outside its location are refused; tokens and cost |
 
 Live: `make live-opencode` (`AGW_LIVE=1 secrets-run run --env-file=.env.tpl -- timeout 600 bun test --bail=1 packages/opencode-host/test/live` in one test slot: a red environment, such as a spent credit pool, otherwise waits out each test's 300 s bound; never run it without `--bail=1` and `timeout`)
-(about $0.002). The env needs `AGW_GATEWAY_URL` and `AGW_GATEWAY_TOOL_TOKEN`: the sessions run through the gateway.
+(about $0.002). The env needs `AGW_GATEWAY_URL` and `AGW_GATEWAY_TOOL_TOKEN`: the sessions run through the gateway. An unset token is read from the `agw-opencode` line of the door-tokens file (`scripts/with-door-token.sh`); without that line the target stops before any test.
