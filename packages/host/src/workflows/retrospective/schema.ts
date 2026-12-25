@@ -50,7 +50,7 @@ export const RETRO_INPUT = z
       .describe(
         'Eval only: analyze these runs instead of sampling the journal; stores no learning and files no signal',
       ),
-    workflow: z.string().min(1).describe('The workflow to look back on (one that runs agents), e.g. review'),
+    workflow: z.string().min(1).describe('The workflow to look back on (one that runs agents), e.g. research'),
     window: z.number().int().min(1).max(90).default(DEFAULT_WINDOW_DAYS).describe('Days back from now'),
     sample: z
       .number()

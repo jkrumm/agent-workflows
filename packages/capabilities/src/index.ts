@@ -223,5 +223,6 @@ export {
 } from './web/index.ts'
 // The address guard and its ports, for a host read that connects out itself (the Errand screen's `url_status`).
 export { resolveWebDeps } from './web/deps.ts'
+export { BrowserFailure } from './web/browser.ts'
 export { assertPublicUrl } from './web/ssrf.ts'
 export { AGENT_SAFE_HDX, CLI_ONLY_HDX } from './hdx/allowlist.ts'
