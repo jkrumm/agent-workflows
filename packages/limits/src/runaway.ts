@@ -168,7 +168,8 @@ export function runawayCap(options: RunawayCapOptions): RunawayCap {
    * The latest `window` done runs are picked first, then joined: tree spend over the runs that are their own root
    * (`id = root_id`: top-level runs and eval case runs; fan-out children by `root_id`), summed from the step rows,
    * never `runs.cost` (a run's record already includes its descendants'), step counts over all runs of the workflow.
-   * Wants an index on `runs (workflow, finished_at desc) where status = 'done'` (runtime follow-up).
+   * `top` walks the index `runs_workflow_done_root` (migration 0026), which holds every column it reads; `own` walks
+   * `runs_workflow_done`.
    */
   async function readHistory(workflowId: string): Promise<Caps> {
     const { rows } = await query<{
