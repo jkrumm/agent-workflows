@@ -30,4 +30,4 @@ facts:
     The sweep's: home HDD/inbox/agent-history (docs/storage.md keeps the top level fixed), outside HDD/backups, so nothing goes to B2; one copy, because it can be missed. No pruning: the mini's key cannot delete there, and a year is under 1 % of the disk.
     Work repos stay out: whether their transcripts may be kept is the owner's.
   not: |-
-    cleanupPeriodDays and the factory's 5 GiB cap stay. The one-off copy in ~/.local/state/transcript-archive holds sessions Claude Code has deleted since: the first run unpacks it as a further input (same exclusion, slim and redaction), and it goes only once those packs are read back.
+    cleanupPeriodDays and the factory's 5 GiB cap stay. The one-off copy in ~/.local/state/transcript-archive holds sessions Claude Code has deleted since: the first run unpacks it as a further input (same exclusion, slim and redaction; a session still on disk is taken live). Never delete it: it alone holds old work-repo sessions that the packs leave out, so removing it is the owner's; say so in the ship note.
