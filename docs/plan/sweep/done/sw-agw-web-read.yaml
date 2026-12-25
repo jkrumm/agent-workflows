@@ -6,6 +6,8 @@ paths:
   - packages/host/src/capability-runs.ts
   - packages/capabilities/src/capabilities.test.ts
   - packages/host/test/capability-web-attributes.test.ts
+issue: 10618
+outcome: done
 facts:
   why: |-
     Without --ask, a page of 2,500 characters or more is retyped by the cheap model, which returns 80 to 86 percent of it. In 7 days 381 such runs on pages under 30,000 characters took 5,399 s and about 1.39 USD (p50 10 to 28 s). 11 more ran 90 s into the 32,000-token ceiling and failed, though the page had been read.
