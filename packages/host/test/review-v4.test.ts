@@ -105,7 +105,8 @@ describe('repo identity', () => {
 
 describe('clones.txt', () => {
   const at = (file: string) => ({ file, start_line: 1, end_line: 9 })
-  const report = (...groups: string[][]) => JSON.stringify({ clone_groups: groups.map((g) => ({ instances: g.map(at) })) })
+  const report = (...groups: string[][]) =>
+    JSON.stringify({ clone_groups: groups.map((g) => ({ instances: g.map(at) })) })
 
   /** A stand-in for fallow: `body` is its script, run as the real bin is, with this Bun. */
   const prepared = async (body: string, options: { config?: boolean; timeoutMs?: number } = {}) => {
