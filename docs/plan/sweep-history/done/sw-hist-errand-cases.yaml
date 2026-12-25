@@ -4,6 +4,8 @@ prio: 0
 paths:
   - packages/host/src/workflows/factory-errand/eval/cases.jsonl
   - packages/capabilities/src/capabilities/factory-errand.ts
+issue: 10768
+outcome: done
 facts:
   why: |-
     In 7 days the owner sent 18 Errands back. For two kinds the lead then did the step alone: a storage bucket key that an admin credential creates, and a CI runner registration. The screen had passed both, and they waited hours for him.
