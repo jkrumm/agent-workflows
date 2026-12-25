@@ -19,6 +19,7 @@ import {
   decide,
   emptyState,
   qualifyingOffer,
+  stateAfter,
   type WatchEntry,
   type WatchState,
   watchEntrySchema,
@@ -187,7 +188,70 @@ async function watchRig(options: { ntfyStatus?: number[]; env?: Record<string, s
       .split('\n')
       .filter(Boolean)
       .map((line) => JSON.parse(line))
-  return { ...r, dir, sent, records }
+  return { ...r, pages, dir, sent, records }
+}
+
+describe('what the watch keeps between runs', () => {
+  const e = entry()
+  const candidate = (source: 'idealo' | 'geizhals', totalEur: number) => ({
+    source,
+    shop: null,
+    rating: null,
+    ratingCount: null,
+    totalEur,
+    url: 'u',
+  })
+  /** Runs `[source, price, failed sources]` through the rules as the watch does, delivering every message. */
+  const run = (runs: [best: ['idealo' | 'geizhals', number] | null, failed?: string[]][], entryUsed = e) => {
+    let state = emptyState()
+    return runs.map(([best, failed = []]) => {
+      const c = best ? candidate(...best) : null
+      const decision = decide(entryUsed, state, c?.totalEur ?? null)
+      state = stateAfter({
+        ceilingEur: entryUsed.ceilingEur,
+        previous: state,
+        decision,
+        best: c,
+        failedSources: failed,
+      })
+      return decision.alert?.reason ?? null
+    })
+  }
+  const messages = (reasons: (string | null)[]) => reasons.filter(Boolean).length
+
+  test('a price that rises a little after a message is not a new low', () => {
+    const prices = [1209.61, 1209.61, 1209.61, 1134.47, 1139]
+    expect(messages(run(prices.map((p) => [['idealo', p]])))).toBe(1)
+    expect(messages(run([700, 700, 700, 590, 595].map((p) => [['idealo', p]])))).toBe(1)
+  })
+
+  test('a failed read of the source that gave the price does not repeat the ceiling message', () => {
+    // The other sources answer "not listed" (no error, no offer), or another one answers above the ceiling.
+    expect(messages(run([[['idealo', 590]], [null, ['idealo']], [['idealo', 590]]]))).toBe(1)
+    expect(messages(run([[['idealo', 590]], [['geizhals', 700], ['idealo']], [['idealo', 590]]]))).toBe(1)
+    // A clean run without an offer, or a failure of a source that did not give the price, still resets.
+    expect(messages(run([[['idealo', 590]], [null], [['idealo', 590]]]))).toBe(2)
+    expect(messages(run([[['idealo', 590]], [null, ['geizhals']], [['idealo', 590]]]))).toBe(2)
+  })
+
+  test('a drop from another source while the first one fails is one message, not two', () => {
+    const before: Parameters<typeof run>[0] = [1209.61, 1209.61, 1209.61, 1134.47].map((p) => [['idealo', p]])
+    const failing: Parameters<typeof run>[0] = [
+      [['geizhals', 1050], ['idealo']],
+      [['geizhals', 1050], ['idealo']],
+    ]
+    expect(run([...before, ...failing])).toEqual([null, null, null, 'drop', 'drop', null])
+  })
+})
+
+/** A watch of `products` in its own directory, with the given stored page URLs and no ntfy refusals. */
+function listRig(products: { mpn: string; shops?: string[] }[], rigOptions: Parameters<typeof rig>[0] = {}) {
+  const dir = tempDir('shop-watch-list-')
+  writeFileSync(
+    join(dir, 'watch.json'),
+    JSON.stringify({ products: products.map((p) => ({ label: p.mpn, ceilingEur: 600, shops: [], ...p })) }),
+  )
+  return { ...rig({ env: NTFY, ...rigOptions, watch: { dir, ...rigOptions.watch } }), dir }
 }
 
 describe('shop.watch', () => {
@@ -322,5 +386,50 @@ describe('shop.watch', () => {
     expect(error.message).toContain('blocked (bot-protection)')
     expect(r.records().length).toBe(3)
     expect(r.records()[0].errors.length).toBeGreaterThan(0)
+  })
+
+  test('a run that stops after a message has kept it: the next run does not send it again', async () => {
+    const stop = new AbortController()
+    const sent: string[] = []
+    const notifyFetch = (async (_url: string, init: RequestInit) => {
+      sent.push(String(init.body))
+      stop.abort()
+      return new Response('')
+    }) as unknown as typeof fetch
+    const r = await watchRig()
+    const stopped = rig({ pages: r.pages, env: NTFY, watch: { dir: r.dir, notifyFetch } })
+    await failure(stopped.watch.call({}, { ...stopped.options, signal: stop.signal }))
+    expect(sent).toHaveLength(1)
+    const next = await r.watch.call({}, r.options)
+    expect(next.sent).toBe(0)
+    expect(next.rows[0]).toMatchObject({ alert: null })
+  })
+
+  test('a product nobody offers is a read with 0 offers and no error, on geizhals and alternate', async () => {
+    const geizhals = 'https://geizhals.de/corsair-vengeance-rgb-rs-grau-udimm-64gb-kit-cmg64gx5m2d6000z40-a3873021.html'
+    const alternate = 'https://www.alternate.de/Corsair/DIMM/html/product/1900210'
+    const unavailable = await fixture('alternate-product-unavailable')
+    const r = listRig([{ mpn: 'CMG64GX5M2D6000Z40', shops: ['alternate'] }], {
+      pages: { [geizhals]: { html: await fixture('geizhals-product-no-offers') } },
+      directFetch: async () => new Response(unavailable, { status: 200 }),
+    })
+    const stored = { pageUrls: { geizhals, alternate }, underCeiling: false, lastAlertedEur: null, recent: [] }
+    writeFileSync(join(r.dir, 'state.json'), JSON.stringify({ CMG64GX5M2D6000Z40: stored }))
+    const [row] = (await r.watch.call({}, r.options)).rows
+    expect(row!.offers).toEqual({ geizhals: 0, alternate: 0 })
+    // idealo has no fake page here: the one error.
+    expect(row!.errors.map((x) => x.source)).toEqual(['idealo'])
+  })
+
+  test('a page without offers still has to name the part number asked', async () => {
+    const geizhals = 'https://geizhals.de/corsair-vengeance-rgb-rs-grau-udimm-64gb-kit-cmg64gx5m2d6000z40-a3873021.html'
+    const r = listRig([{ mpn: 'OTHER-PART' }], {
+      pages: { [geizhals]: { html: await fixture('geizhals-product-no-offers') } },
+    })
+    const stored = { pageUrls: { geizhals }, underCeiling: false, lastAlertedEur: null, recent: [] }
+    writeFileSync(join(r.dir, 'state.json'), JSON.stringify({ 'OTHER-PART': stored }))
+    await failure(r.watch.call({}, r.options))
+    const row = JSON.parse(readFileSync(join(r.dir, 'record.jsonl'), 'utf8'))
+    expect(row.errors.map((x: { source: string }) => x.source)).toContain('geizhals')
   })
 })

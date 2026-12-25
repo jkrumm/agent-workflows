@@ -657,6 +657,29 @@ interface GeizhalsVariant {
   offers?: { offerCount?: number }
 }
 
+/** A product nobody offers carries no JSON-LD: the header still names it and its part number. */
+function geizhalsWithoutOffers(html: string, id: string, url: string): ProductPage | null {
+  if (!html.includes(`id="gh-chart-${id}"`) || !html.includes('id="pricerange-no-offers"')) return null
+  const header = (tag: string, name: string) =>
+    textOf(html.match(new RegExp(`<${tag} class="variant__header__${name}">([\\s\\S]*?)</${tag}>`))?.[1] ?? '')
+  const name = header('h1', 'headline')
+  if (!name) return null
+  return {
+    product: {
+      source: 'geizhals',
+      id,
+      url,
+      name,
+      mpn: header('div', 'mpn-showroom') || null,
+      gtin: null,
+      memory: parseMemory(name),
+      offerCount: 0,
+      dataTime: null,
+    },
+    offers: [],
+  }
+}
+
 /** A geizhals product page: the product (from its JSON-LD variant) and the offers listed on it. */
 export function parseGeizhalsProduct(html: string, finalUrl: string): ProductPage {
   const url = bare(finalUrl)
@@ -672,7 +695,11 @@ export function parseGeizhalsProduct(html: string, finalUrl: string): ProductPag
       // another script block
     }
   }
-  if (!variant?.name) throw new Error('unrecognized geizhals product page layout (no product data)')
+  if (!variant?.name) {
+    const empty = geizhalsWithoutOffers(html, id, url)
+    if (empty) return empty
+    throw new Error('unrecognized geizhals product page layout (no product data)')
+  }
   const starts = [...html.matchAll(/<div class="offer offer--[^"]*" id="offer-index-\d+"/g)].map((m) => m.index)
   const parsed = starts.map((start) => geizhalsOffer(html.slice(start, elementEnd(html, start, 'div'))))
   const times = parsed.map((o) => o.time).filter((t): t is string => t !== null)
