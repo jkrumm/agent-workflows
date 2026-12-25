@@ -26,6 +26,8 @@ export interface ReviewContext {
   /** Absent: `fs.promises`. */
   sweepFiles?: SweepFiles
   quota?: (account: string) => Promise<QuotaReading | null>
+  /** The clone finder behind clones.txt: its script, run with this process's Bun, and its time limit. */
+  dupes: { bin: string; timeoutMs: number }
   now: () => Date
   env: Record<string, string | undefined>
 }
