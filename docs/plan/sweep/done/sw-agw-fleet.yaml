@@ -1,12 +1,14 @@
 title: "agw agents names the repo and starts four processes less"
 kind: bug
 prio: 10
-after: [sw-agw-review-leftovers]
+after: [ sw-agw-review-leftovers ]
 paths:
   - packages/host/src/fleet
   - packages/host/test/fleet-factory.test.ts
   - packages/host/test/fleet-quota.test.ts
   - packages/host/test/fleet-agents.test.ts
+issue: 11513
+outcome: done
 facts:
   why: |-
     agw agents is the most frequent call of the host: 57,297 in 7 days. It names each project by an opaque terminal space id instead of the repo, and starts four `claude-account pick` processes whose result nobody reads.
