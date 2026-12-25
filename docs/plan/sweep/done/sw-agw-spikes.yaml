@@ -3,6 +3,8 @@ kind: chore
 prio: 0
 paths:
   - docs/spikes
+issue: 10635
+outcome: done
 facts:
   why: |-
     docs/spikes holds 65 code files (5,977 lines) with their own lockfiles. Every tool excludes them and nothing runs them, yet searches and readers meet them.
