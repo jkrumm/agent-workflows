@@ -1,7 +1,7 @@
 title: "A failing browser, search or model route of agw shows in the record, not only on the console"
 kind: bug
 prio: 10
-after: [sw-agw-runtime, sw-agw-agent-steps]
+after: [ sw-agw-runtime, sw-agw-agent-steps ]
 paths:
   - "packages/host/src/boot.ts"
   - "packages/capabilities/src/web/deps.ts"
@@ -9,6 +9,8 @@ paths:
   - "packages/capabilities/src/capabilities/index.ts"
   - "packages/capabilities/src/hdx/index.ts"
   - "packages/host/src/workflows/retrospective/schema.ts"
+issue: 11557
+outcome: done
 facts:
   why: |-
     In the host's console log stand 136 "the browser fallback failed", 13 "sonar failed" and 3,286 "provider balance exhausted; falling back", without a time. None of them is in ClickStack: a week in which every call moved to the paid fallback was visible to nobody.
