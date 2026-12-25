@@ -13,6 +13,8 @@ paths:
   - packages/capabilities/src/capabilities/shop-offers.ts
   - packages/capabilities/src/capabilities/shop-offers.test.ts
   - packages/capabilities/src/capabilities/shop-direct.test.ts
+issue: 10614
+outcome: done
 facts:
   why: |-
     The watch sent "new low" for 1134.47 and again for 1139 on the next run. A failed read forgets that the ceiling message was sent, and a stop in the middle of a run loses the state after messages went out, so they are sent again.
