@@ -12,7 +12,7 @@ facts:
   change: |-
     Add the two cases with placeholder names, reference turn_away. Before any prompt change, send each new case's {errand, issue} three times to the released screen (`AGW_PURPOSE=eval agw factory-errand`, JSON on stdin): `agw eval run` reads the cases of the released build and never sees cases on a branch. Only if an answer is the verdict pass, add one clause: a storage key an admin credential can create and a CI runner registration are a CLI's work.
   acceptance: |-
-    The ship gives the verdicts of the two new cases before the change, and the result per case of `agw eval run factory-errand --yes` before the merge (the released cases) and after the deploy (with the new ones): no case that passed before fails after. make check-fast passes.
+    The ship gives the verdicts of the two new cases before the change, and the result per case of `agw eval run factory-errand --yes` before the merge (the released cases) and after the deploy (with the new ones): no case that passed before fails after, and after the deploy the two new cases answer turn_away. make check-fast passes.
   decided: |-
     The sweep's, each point confirmed by a second reader on 2026-12-24; re-check each line before acting. A point whose line no longer reads as described is dropped and named in the ship.
     If all six answers today are turn_away, the two cases alone are the change.
