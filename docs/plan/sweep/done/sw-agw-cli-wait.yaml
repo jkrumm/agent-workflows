@@ -8,6 +8,8 @@ paths:
   - packages/cli/test/restart.test.ts
   - packages/cli/test/fake-host.ts
   - packages/cli/README.md
+issue: 10813
+outcome: done
 facts:
   why: |-
     A deploy cuts every request the host holds open. A start command asks again, because it carries a key. `agw run wait` and `agw review covered` carry none and end with a network error, so a land that waits for its review check fails, and Hermes and the research skill lose the answer of a run that is still going. The host's own comment says that the CLI resumes.
