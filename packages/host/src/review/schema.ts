@@ -199,7 +199,9 @@ export const PrepareOutput = z.object({
   note: z
     .string()
     .optional()
-    .describe('What prepare did to the scope that the caller did not ask for (a merge-base diff)'),
+    .describe(
+      'What the caller did not ask for and should know: a scope prepare changed (a merge-base diff), a REVIEW.md frontmatter ignored as malformed (its globs are off)',
+    ),
   thread: z.string(),
   round: z.number().int(),
   tier: TIER.optional(),

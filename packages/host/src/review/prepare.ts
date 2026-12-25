@@ -1,21 +1,13 @@
 // `agw review prepare`: thread and round from the ledger, the route, the quota reading and the deep cap, a throwaway worktree
 // at the head and the job dir the reviewer agent reads (`README.md` §The job dir).
 import { createHash, randomBytes } from 'node:crypto'
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { readdir, rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, sep } from 'node:path'
 import { tail } from '../process.ts'
 import { removeClone, removeEscapingSymlinks, sweepStaleClones } from './clone.ts'
-import { jobsRoot, type QuotaReading, type ReviewContext } from './context.ts'
+import { jobsRoot, type QuotaReading, type ReviewContext, type SweepFiles } from './context.ts'
 import { type Job, UNCOUNTED_REVIEWERS } from './ledger.ts'
 import { isAncestor, repoIdentity, type ResolvedScope, resolveRoot, resolveScope, threadId, tryGit } from './repo.ts'
 import { routeRange, type Seat, type Tier } from './route.ts'
@@ -32,6 +24,9 @@ const PROMPT_FILE = 'prompt.txt'
 const HISTORY_COMMITS = 15
 const STALE_TREE_MS = 24 * 3_600_000
 const STALE_JOB_MS = 14 * 24 * 3_600_000
+/** A job this old is not handed back: the sweep may take its tree while the reviewer reads it. */
+const REUSE_MS = STALE_TREE_MS - 3_600_000
+const SWEEP_EVERY_MS = 3_600_000
 const CLONE_TIMEOUT_MS = 120_000
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
 
@@ -82,27 +77,53 @@ async function readQuota(ctx: ReviewContext, account: string | null): Promise<Qu
 
 const utcMidnight = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
 
+const DISK: SweepFiles = {
+  readdir: (dir) => readdir(dir, { withFileTypes: true }),
+  stat: (path) => stat(path),
+  remove: (path) => rm(path, { recursive: true, force: true }),
+}
+
+/** Per jobs root, for this process. */
+const sweeps = new Map<string, { at: number; running: boolean }>()
+
 /** Best effort: job trees after 24 h, whole job dirs after 14 days, stale review clones. */
-function sweepJobs(ctx: ReviewContext): void {
+async function sweepJobs(ctx: ReviewContext): Promise<void> {
+  const files = ctx.sweepFiles ?? DISK
   const root = jobsRoot(ctx)
   const now = ctx.now().getTime()
   try {
     sweepStaleClones(ctx.clonePorts)
   } catch {
-    // next prepare
+    // next sweep
   }
-  if (!existsSync(root)) return
-  for (const entry of readdirSync(root, { withFileTypes: true })) {
+  for (const entry of await files.readdir(root)) {
     if (!entry.isDirectory()) continue
     const dir = join(root, entry.name)
     try {
-      const age = now - statSync(dir).mtimeMs
-      if (age >= STALE_JOB_MS) rmSync(dir, { recursive: true, force: true })
-      else if (age >= STALE_TREE_MS) rmSync(join(dir, 'tree'), { recursive: true, force: true })
+      const age = now - (await files.stat(dir)).mtimeMs
+      if (age >= STALE_JOB_MS) await files.remove(dir)
+      else if (age >= STALE_TREE_MS) await files.remove(join(dir, 'tree'))
     } catch {
-      // another prepare's sweep won the race
+      // gone meanwhile (a submit, another process) or unreadable: next sweep
     }
   }
+}
+
+/** Starts a sweep at most once an hour and one at a time; a prepare never waits for it and never fails on it. */
+function startSweep(ctx: ReviewContext): void {
+  const root = jobsRoot(ctx)
+  const now = ctx.now().getTime()
+  const last = sweeps.get(root)
+  if (last && (last.running || now - last.at < SWEEP_EVERY_MS)) return
+  const sweep = { at: now, running: true }
+  sweeps.set(root, sweep)
+  void sweepJobs(ctx)
+    .catch(() => {
+      // no jobs root yet, or unreadable: next sweep
+    })
+    .finally(() => {
+      sweep.running = false
+    })
 }
 
 /** The job's checkout: under the job dir, or the review clone of a pr/branch (under the clone root). */
@@ -129,7 +150,7 @@ export async function prepare(ctx: ReviewContext, input: PrepareInputValue): Pro
   const root = await resolveRoot(ctx.git, input.cwd)
   const repo = await repoIdentity(ctx.git, root)
   const jobId = newJobId()
-  sweepJobs(ctx)
+  startSweep(ctx)
   const resolved = await resolveScope(ctx, root, input, `review-v4:${jobId}`)
   mkdirSync(jobsRoot(ctx), { recursive: true })
   const jobDir = join(realpathSync(jobsRoot(ctx)), jobId)
@@ -199,14 +220,30 @@ function summaryOf(job: {
 const promptLine = (job: { jobDir: string; worktree: string; tier: Tier; round: number }) =>
   `job=${job.jobDir} worktree=${job.worktree} tier=${job.tier} round=${job.round}`
 
-/** A prepared job a repeat prepare may hand back: its dir and tree are still on disk. */
-function reusable(job: Job, account: string | null, context: string): boolean {
+/** Age of a job dir; infinite when the running sweep has just removed it. */
+function jobAge(dir: string, now: number): number {
+  try {
+    return now - statSync(dir).mtimeMs
+  } catch {
+    return Infinity
+  }
+}
+
+/** A prepared job a repeat prepare may hand back: its dir and tree are still on disk and no sweep is due on them. */
+function reusable(job: Job, account: string | null, context: string, now: number): boolean {
   return (
     job.account === account &&
     job.intent === context &&
     existsSync(join(job.jobDir, PROMPT_FILE)) &&
-    existsSync(job.worktree)
+    existsSync(job.worktree) &&
+    jobAge(job.jobDir, now) < REUSE_MS
   )
+}
+
+/** The `note` of an answer: what the scope resolved to and a REVIEW.md that routing had to ignore. */
+const noteOf = (...parts: (string | undefined)[]): { note?: string } => {
+  const note = parts.filter(Boolean).join('; ')
+  return note ? { note } : {}
 }
 
 const scopeOf = (input: PrepareInputValue) =>
@@ -357,14 +394,15 @@ async function prepareResolved(
     configAt: base,
     threadDeep,
   })
-  const { config, changes, warning: _warning, ...route } = decision
+  const { config, changes, warning, ...route } = decision
+  const note = noteOf(resolved.note, warning)
   const decided = { tier: route.tier, seat: route.seat, rule: route.rule, decidedBy: route.decidedBy, diffBase }
-  if (route.tier === 'none') return { status: 'skipped', ...common, ...decided }
+  if (route.tier === 'none') return { status: 'skipped', ...note, ...common, ...decided }
 
   const headTree = (await git(gitDir, ['rev-parse', `${head}^{tree}`])).trim()
   // The same request again (the agent lost the prompt and prepared once more): the prepared job comes back, nothing is abandoned.
   const same = await ledger.preparedMatch({ repo, root, thread, headTree, diffBase, tier: route.tier })
-  if (same && reusable(same, account, input.context ?? '')) {
+  if (same && reusable(same, account, input.context ?? '', ctx.now().getTime())) {
     const changeList = Array.isArray(same.route.changes)
       ? (same.route.changes as { added: number; removed: number }[])
       : []
@@ -375,7 +413,7 @@ async function prepareResolved(
       promptFile: join(same.jobDir, PROMPT_FILE),
       prompt: promptLine(same),
       reused: true,
-      ...(resolved.note ? { note: resolved.note } : {}),
+      ...note,
       thread,
       round: same.round,
       base: same.base,
@@ -395,7 +433,8 @@ async function prepareResolved(
 
   const limits = await checkLimits(ctx, { account, tier: route.tier, rule: route.rule, thread })
   const { quota } = limits
-  if (limits.reason) return { status: 'held', reason: limits.reason, ...common, ...decided, ceiling: quota.ceiling }
+  if (limits.reason)
+    return { status: 'held', reason: limits.reason, ...note, ...common, ...decided, ceiling: quota.ceiling }
 
   const files = changes.map((c) => c.path)
   const reviewMd = await tryGit(git, gitDir, ['show', `${base}:REVIEW.md`])
@@ -408,7 +447,7 @@ async function prepareResolved(
     summary: summaryOf({ tier: route.tier, round, rule: route.rule, changes }),
     promptFile: join(jobDir, PROMPT_FILE),
     prompt,
-    ...(resolved.note ? { note: resolved.note } : {}),
+    ...note,
   }
 
   await writeJobDir(ctx, {

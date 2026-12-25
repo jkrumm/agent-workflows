@@ -3,7 +3,7 @@
 import type { Annotate } from '../operations.ts'
 import { createExec } from '../process.ts'
 import { parseSince, SINCE_HINT } from '../since.ts'
-import type { ReviewContext, QuotaReading } from './context.ts'
+import type { ReviewContext, QuotaReading, SweepFiles } from './context.ts'
 import { covered } from './covered.ts'
 import { findingRecord, type ReviewPool, reviewLedger } from './ledger.ts'
 import { prepare, removeWorktree } from './prepare.ts'
@@ -35,7 +35,7 @@ import type { z } from 'zod'
 
 export { reviewOperations } from './operations.ts'
 export { ReviewError } from './schema.ts'
-export type { QuotaReading } from './context.ts'
+export type { QuotaReading, SweepFiles } from './context.ts'
 
 export interface ReviewServicePorts {
   pool: ReviewPool
@@ -43,6 +43,8 @@ export interface ReviewServicePorts {
   /** Job dirs live under `<stateDir>/review-jobs/`, pr/branch clones under `<stateDir>/review-clones/`. */
   stateDir: string
   git: GitRunner
+  /** Replaces the file calls of the job sweep (tests). */
+  sweepFiles?: SweepFiles
   /** The account's Max quota in percent; absent or null: the ceiling is `unknown`. Recorded on the job, never a hold. */
   quota?: (account: string) => Promise<QuotaReading | null>
   now?: () => Date
@@ -80,6 +82,7 @@ export function createReviewService(ports: ReviewServicePorts): ReviewService {
     exec,
     clonePorts: { exec, env, stateDir: ports.stateDir, now: () => now().getTime() },
     stateDir: ports.stateDir,
+    sweepFiles: ports.sweepFiles,
     quota: ports.quota,
     now,
     env,
