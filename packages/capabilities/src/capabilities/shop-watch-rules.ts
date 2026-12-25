@@ -141,8 +141,8 @@ export interface Decision {
 
 /**
  * The state after a run. A failed read of the source that gave the last cheapest offer says nothing about that price: when
- * the other sources show none, or only dearer ones than the ceiling, and no message is due, the ceiling state, the alerted
- * price and the source stay as they were.
+ * the other sources show none, or only prices above the ceiling or above the price last told, and no message is due, the
+ * ceiling state, the told price and the source stay as they were.
  */
 export function stateAfter(args: {
   ceilingEur: number
@@ -158,7 +158,7 @@ export function stateAfter(args: {
     !decision.alert &&
     source !== undefined &&
     failedSources.includes(source) &&
-    (lowest === null || lowest > ceilingEur)
+    (lowest === null || lowest > ceilingEur || lowest > (previous.lastAlertedEur ?? Infinity))
   )
     return {
       ...decision.next,

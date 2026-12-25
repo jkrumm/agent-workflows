@@ -234,6 +234,34 @@ describe('what the watch keeps between runs', () => {
     expect(messages(run([[['idealo', 590]], [null, ['geizhals']], [['idealo', 590]]]))).toBe(2)
   })
 
+  test('a failed read of the cheapest shop does not repeat a price told when another shop answers above it', () => {
+    const at850 = entry({ ceilingEur: 850 })
+    // 700 told at the ceiling; idealo fails while geizhals gives 800; idealo's 700 again is the same price: silent.
+    expect(run([[['idealo', 700]], [['geizhals', 800], ['idealo']], [['idealo', 700]]], at850)).toEqual([
+      'ceiling',
+      null,
+      null,
+    ])
+    // The same with two failed runs at 740: one message in all.
+    expect(
+      messages(
+        run(
+          [[['idealo', 700]], [['geizhals', 740], ['idealo']], [['geizhals', 740], ['idealo']], [['idealo', 700]]],
+          at850,
+        ),
+      ),
+    ).toBe(1)
+  })
+
+  test('a real drop below the price told is still sent after a failed read of the cheapest shop', () => {
+    const at850 = entry({ ceilingEur: 850 })
+    expect(run([[['idealo', 700]], [['geizhals', 800], ['idealo']], [['idealo', 650]]], at850)).toEqual([
+      'ceiling',
+      null,
+      'drop',
+    ])
+  })
+
   test('a drop from another source while the first one fails is one message, not two', () => {
     const before: Parameters<typeof run>[0] = [1209.61, 1209.61, 1209.61, 1134.47].map((p) => [['idealo', p]])
     const failing: Parameters<typeof run>[0] = [
