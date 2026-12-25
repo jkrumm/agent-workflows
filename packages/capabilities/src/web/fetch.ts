@@ -714,7 +714,7 @@ export const createFetch = (deps: ResolvedWebDeps) => {
   return defineCapability({
     id: 'web.fetch',
     summary:
-      'Fetch a public web page as text: direct read first, Tavily Extract when the page is blocked, thin or not text',
+      'Fetch a public web page as text: the FixTweet API first for an x.com or twitter.com status, else direct read first, Tavily Extract when the page is blocked, thin or not text',
     input: fetchInput,
     output: fetchOutput,
     cli: { positional: ['url'], defaultFormat: 'json' },
