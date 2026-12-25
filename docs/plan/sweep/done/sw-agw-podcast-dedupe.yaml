@@ -1,7 +1,7 @@
 title: "The podcast room uses one speech vocabulary and one reply parser"
 kind: chore
 prio: 0
-after: [sw-agw-podcast-text, sw-agw-audio-cancel]
+after: [ sw-agw-podcast-text, sw-agw-audio-cancel ]
 seat:
   tier: opus
   effort: medium
@@ -11,6 +11,8 @@ paths:
   - packages/audio/src/workflows/podcast-produce/synth.ts
   - packages/audio/src/workflows/podcast-produce/synth.test.ts
   - packages/audio/src/speech/core.ts
+issue: 11287
+outcome: done
 facts:
   why: |-
     The writer and the synth each have their own list of speech tags and delivery styles. A style added to one is accepted by the writer and dropped by the synth. The room also has two parsers for the same model reply, and options and loaders that nothing sets or calls.
