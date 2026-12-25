@@ -1,12 +1,14 @@
 title: "The agw CLI keeps every value of a repeated list flag"
 kind: bug
 prio: 10
-after: [sw-agw-cli-wait]
+after: [ sw-agw-cli-wait ]
 paths:
   - packages/cli/src
   - packages/cli/test
   - packages/cli/package.json
   - packages/cli/README.md
+issue: 10630
+outcome: done
 facts:
   why: |-
     --images a --images b silently sends only b, for every list flag. A full disk or a read-only cache makes a command fail although its contract was fetched. One test sleeps 20 s in a worker.
