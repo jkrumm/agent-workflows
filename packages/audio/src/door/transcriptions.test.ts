@@ -5,6 +5,7 @@ import { audioRoutes } from '../routes.ts'
 
 const ROUTES = audioRoutes()
 import { type FakeGateway, type RecordedRequest, startFakeGateway } from '@agent-workflows/testing/gateway'
+import { halfBody } from '../../test/half-body.ts'
 import { fakeMedia, hasFfmpeg, testDeps, toneFile } from '../../test/support.ts'
 import type { CallEvent, RequestEvent, UsageEvent } from '../usage.ts'
 import { createTranscriptionsHandler } from './transcriptions.ts'
@@ -339,6 +340,59 @@ describe.skipIf(!hasFfmpeg)('transcriptions door', () => {
       expect(Math.abs(((await res.json()) as { duration: number }).duration - 2)).toBeLessThan(0.2)
       expect(probes).toBe(1)
     })
+  })
+})
+
+/** Calls that may be billed and were cut: they read unpriced, never free. No ffmpeg: an in-process media port. */
+describe('a cut transcription', () => {
+  const clip = new Uint8Array(1024)
+  /** A 480 s upload: two parts of 240 s. */
+  const twoParts: MediaPort = {
+    ...fakeMedia,
+    duration: async () => 480,
+    compressForStt: async () => new Uint8Array(100).buffer,
+    slice: async () => new Uint8Array(10).buffer,
+    detectSilence: async () => [],
+  }
+  const never = () => new Promise<Response>(() => {})
+
+  test('a Voxtral request that never answers ends at its deadline, unpriced, and the fallback runs', async () => {
+    const { deps, transcribe } = setup((r) => (r.form?.get('model') === VOXTRAL ? never() : voxtralBody('ok')), {
+      media: fakeMedia,
+      config: { sttDeadlineMinSeconds: 0.05 },
+    })
+    const res = await transcribe(post(clip))
+    expect(await res.json()).toEqual({ text: 'ok' })
+    expect(calls(deps.usage.events).map((c) => [c.status, c.costSource])).toEqual([
+      [504, 'unknown'],
+      [200, 'rate'],
+    ])
+    expect(summary(deps.usage.events)).toMatchObject({ costUsd: null, unpricedCalls: 1 })
+  })
+
+  test('a 200 with half a body reads unpriced', async () => {
+    const { deps } = setup(() => voxtralBody(), { media: fakeMedia })
+    const transcribe = createTranscriptionsHandler({ ...deps, fetch: halfBody })
+    expect((await transcribe(post(clip))).status).toBe(500)
+    expect(summary(deps.usage.events)).toMatchObject({ costUsd: null, unpricedCalls: 1 })
+  })
+
+  test('a client that leaves with one of two parts unanswered records an unpriced request', async () => {
+    const abort = new AbortController()
+    const { deps } = setup(
+      (r) => {
+        if (!fileName(r).includes('part2')) return voxtralBody('one')
+        setTimeout(() => abort.abort(), 50)
+        return never()
+      },
+      { media: twoParts },
+    )
+    const bound = createTranscriptionsHandler({
+      ...deps,
+      fetch: (url, init) => iu.fetch(url, { ...init, signal: abort.signal }),
+    })
+    await bound(new Request(post(clip), { signal: abort.signal }))
+    expect(summary(deps.usage.events)).toMatchObject({ costUsd: null, unpricedCalls: 1 })
   })
 })
 

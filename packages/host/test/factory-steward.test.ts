@@ -193,6 +193,23 @@ describe('the runaway cap', () => {
       }
     })
 
+  for (const id of ['door.transcriptions', 'door.speech'])
+    test(`${id}: short requests do not stop one of ten minutes`, async () => {
+      // A learned cap of about 477 s, as production had.
+      await seedRuns(
+        sql.pool,
+        db.schema,
+        id,
+        Array.from({ length: 200 }, () => ({ cost: 0.01, tokens: 3000, wallMs: 47_700, steps: 1 })),
+      )
+      const judged = hostRunawayCap({ logger: silentLogger(), connectionString: PG_URL, schema: db.schema })
+      try {
+        expect((await judged.caps(id)).values.wallMs).toBeGreaterThan(65 * 60 * 1000)
+      } finally {
+        await judged.close()
+      }
+    })
+
   test('podcast: a long series runs under the static caps and under a history of short episodes', async () => {
     // 6 parts of 60 minutes, at the rates measured per minute of audio: no cost cap, and room in the other three.
     const series = { tokens: 360 * 175_000, wallMs: 360 * 2.4 * 60_000, steps: 6 * 45 }

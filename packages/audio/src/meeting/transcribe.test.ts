@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { type FakeGateway, startFakeGateway } from '@agent-workflows/testing/gateway'
+import { halfBody } from '../../test/half-body.ts'
 import { caught, fakeMedia, testDeps } from '../../test/support.ts'
 import type { MediaPort } from '../media/audio.ts'
 import { audioRoutes } from '../routes.ts'
 import { createAudioScope } from '../scope.ts'
 import type { CallEvent } from '../usage.ts'
 import { MEETING_STT_ROUTE, transcribeTrack } from './transcribe.ts'
+import { mergeTurns } from './turns.ts'
 
 const TRACK = new Uint8Array(1000)
 const VOXTRAL = audioRoutes()[MEETING_STT_ROUTE].model
@@ -162,7 +164,7 @@ describe('transcribeTrack', () => {
     expect(calls().map((c) => c.status)).toEqual([503, 200, 200, 200])
   })
 
-  test('a failed second attempt takes the OpenAI route: one Unknown segment spanning the chunk', async () => {
+  test('a failed second attempt takes the OpenAI route: one Unknown segment per part', async () => {
     const { scope, calls } = setup((req) =>
       req.form?.get('model') === VOXTRAL
         ? new Response('down', { status: 500 })
@@ -177,7 +179,13 @@ describe('transcribeTrack', () => {
     })
     expect(done.chunks.every((c) => c.attempts === 2 && c.fallback)).toBe(true)
     expect(done.segments).toHaveLength(3)
-    expect(done.segments[0]).toEqual({ speaker: 'Unknown', start: 0, end: 7000 / 3, text: 'fallback text' })
+    expect(done.segments[0]).toEqual({
+      speaker: 'Unknown',
+      start: 0,
+      end: 7000 / 3,
+      text: 'fallback text',
+      fallback: true,
+    })
     // per chunk: two Voxtral calls (not billed) and one OpenAI call
     expect(calls().filter((c) => c.routeId === MEETING_STT_ROUTE)).toHaveLength(6)
     expect(calls().filter((c) => c.routeId === 'audio.stt.openai')).toHaveLength(3)
@@ -255,6 +263,62 @@ describe('transcribeTrack', () => {
     expect(calls()[0]).toMatchObject({ status: 503, costUsd: 0, routeId: MEETING_STT_ROUTE })
     expect(Math.round(calls()[0]?.audioSeconds ?? 0)).toBe(600)
     expect(calls()[0]?.errorText).toBe('boom')
+  })
+
+  test('a request that never answers ends at its deadline, unpriced, and the fallback keeps one segment per part', async () => {
+    gw = startFakeGateway({
+      transcriptions: (req) =>
+        req.form?.get('model') === VOXTRAL ? new Promise<Response>(() => {}) : Response.json({ text: 'part' }),
+    })
+    // One 2 s chunk, which the fallback's preparation cuts into two parts of 240 s.
+    const port: MediaPort = {
+      ...media([], 2),
+      // The track is 2 s; the chunk the fallback gets, and its compressed form, read as 480 s.
+      duration: async (data) => (data instanceof Uint8Array && data.byteLength === 1000 ? 2 : 480),
+      compressForStt: async (input) => new Uint8Array(input === TRACK ? 1000 : 100).buffer,
+      detectSilence: async () => [],
+    }
+    const deps = testDeps(gw, { media: port, config: { sttDeadlineMinSeconds: 0.05 } })
+    const scope = createAudioScope(deps, { requestId: 'req', caller: 'meeting' })
+    const done = await transcribeTrack(scope, { file: TRACK, name: 'app', diarize: true, references: [], label: 'Me' })
+    const calls = deps.usage.events.filter((e): e is CallEvent => e.kind === 'call')
+    const cut = calls.filter((c) => c.routeId === MEETING_STT_ROUTE)
+    expect(cut.map((c) => [c.status, c.costUsd, c.costSource])).toEqual([
+      [504, null, 'unknown'],
+      [504, null, 'unknown'],
+    ])
+    expect(done.chunks[0]).toMatchObject({ attempts: 2, fallback: true, segments: 2 })
+    expect(done.segments.map((x) => [x.start, x.end, x.fallback])).toEqual([
+      [0, 2, true],
+      [2, 2, true],
+    ])
+  })
+
+  test("another speaker inside one fallback part leaves the parts' turns apart", () => {
+    const part = (start: number, text: string) => ({
+      track: 'app' as const,
+      speaker: 'Unknown',
+      start,
+      end: start + 240,
+      text,
+      fallback: true,
+    })
+    const other = { track: 'mic' as const, speaker: 'Me', start: 100, end: 105, text: 'mine' }
+    expect(mergeTurns([part(0, 'one'), part(240, 'two'), other]).map((t) => t.text)).toEqual(['one', 'mine', 'two'])
+  })
+
+  test('a 200 whose body breaks off is recorded with unknown cost', async () => {
+    gw = startFakeGateway({ transcriptions: () => reply([s('ok', 0, 1)]) })
+    const deps = testDeps(gw, { media: short() })
+    let sent = 0
+    const fetch = deps.fetch
+    const scope = createAudioScope(
+      { ...deps, fetch: (url, init) => (sent++ === 0 ? halfBody() : fetch!(url, init)) },
+      { requestId: 'req', caller: 'meeting' },
+    )
+    const calls = () => deps.usage.events.filter((e): e is CallEvent => e.kind === 'call')
+    await transcribeTrack(scope, { file: TRACK, name: 'mic', diarize: false, references: [], label: 'Me' })
+    expect(calls()[0]).toMatchObject({ status: 0, costUsd: null, costSource: 'unknown' })
   })
 
   test('every HTTP call is one usage event at the per-minute price, from the reply duration', async () => {
