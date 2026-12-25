@@ -39,6 +39,7 @@ export interface ShopPace {
 
 const defaultSleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve()
     const done = () => {
       clearTimeout(timer)
       signal.removeEventListener('abort', done)
@@ -337,7 +338,8 @@ export function createShopFetch(web: ResolvedWebDeps, pace: ShopPace = {}, budge
     },
     /**
      * The parsed page at `url`: from this process's cache inside `ttlMs`, else one paced read. `parse` throws on a
-     * layout it does not know, which is an `UPSTREAM_ERROR` here (the page changed, or it was not the page asked for).
+     * layout it does not know, which is an `UPSTREAM_ERROR` here (the page changed, or it was not the page asked for);
+     * its `NOT_FOUND` passes through.
      * Only a successful parse is cached, so a wall or an odd page is never served back.
      */
     page<T>(
@@ -357,10 +359,15 @@ export function createShopFetch(web: ResolvedWebDeps, pace: ShopPace = {}, budge
         // A call queued behind one that read the same page finds it cached now.
         const queued = hit()
         if (queued) return queued
+        // Cancelled while waiting for its turn: nothing is sent, so nothing counts against the daily cap.
+        if (ctx.signal.aborted) throw fail('CANCELLED', 'cancelled')
         const host = new URL(key).hostname
         const until = blockedUntil.get(host) ?? 0
         if (now() < until)
-          throw blocked('cooldown', `${host} turned this process away ${Math.ceil((until - now()) / 60_000)} min ago`)
+          throw blocked(
+            'cooldown',
+            `${host} turned this process away; refused for another ${Math.ceil((until - now()) / 60_000)} min`,
+          )
         await budget?.take(host)
         await pause(ctx.signal)
         let response: Fetched
@@ -375,6 +382,8 @@ export function createShopFetch(web: ResolvedWebDeps, pace: ShopPace = {}, budge
         try {
           value = args.parse(response.html, response.finalUrl)
         } catch (error) {
+          // The page answered that the product is not there: that is the parser's finding, not a layout it does not know.
+          if (errorCode(error) === 'NOT_FOUND') throw error
           throw fail(
             'UPSTREAM_ERROR',
             `shop.fetch: ${args.label}: ${error instanceof Error ? error.message : String(error)}`,

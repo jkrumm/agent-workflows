@@ -118,6 +118,8 @@ export interface WatchState {
   lastAlertedEur: number | null
   /** The lowest qualifying totals of the last runs that found one, newest last, at most three. */
   recent: number[]
+  /** The source of the last cheapest qualifying offer: while it fails, the run says nothing about its price. */
+  cheapestSource?: string
 }
 
 export const emptyState = (): WatchState => ({
@@ -137,6 +139,36 @@ export interface Decision {
   undelivered: WatchState
 }
 
+/**
+ * The state after a run. A failed read of the source that gave the last cheapest offer says nothing about that price: when
+ * the other sources show none, or only dearer ones than the ceiling, and no message is due, the ceiling state, the alerted
+ * price and the source stay as they were.
+ */
+export function stateAfter(args: {
+  ceilingEur: number
+  previous: WatchState
+  decision: Decision
+  best: WatchCandidate | null
+  failedSources: string[]
+}): WatchState {
+  const { ceilingEur, previous, decision, best, failedSources } = args
+  const source = previous.cheapestSource
+  const lowest = best?.totalEur ?? null
+  if (
+    !decision.alert &&
+    source !== undefined &&
+    failedSources.includes(source) &&
+    (lowest === null || lowest > ceilingEur)
+  )
+    return {
+      ...decision.next,
+      underCeiling: previous.underCeiling,
+      lastAlertedEur: previous.lastAlertedEur,
+      cheapestSource: source,
+    }
+  return { ...decision.next, cheapestSource: best?.source ?? source }
+}
+
 const median = (values: number[]) => {
   const sorted = [...values].sort((a, b) => a - b)
   const mid = Math.floor(sorted.length / 2)
@@ -147,7 +179,7 @@ const median = (values: number[]) => {
  * A message on a change of state only:
  * - the lowest qualifying total goes from above the ceiling (or none) to at or under it, or
  * - it falls `dropPercent` below the price last alerted, or, when the price has risen above that alert since, below the
- *   median of the previous runs' lowest totals (`state.recent`).
+ *   median of the lowest totals of the runs since the last message (`state.recent`, at most three).
  * A run that finds the same price, or one that is not under any of these, sends nothing.
  */
 export function decide(entry: WatchEntry, state: WatchState, lowestEur: number | null): Decision {
@@ -175,7 +207,8 @@ export function decide(entry: WatchEntry, state: WatchState, lowestEur: number |
   }
   return {
     alert,
-    next: alert ? { ...base, lastAlertedEur: lowestEur } : base,
+    // A message starts the median anew: a price that rises a little afterwards is not "low" against the older runs.
+    next: alert ? { ...base, lastAlertedEur: lowestEur, recent: [lowestEur] } : base,
     // Not delivered: the ceiling transition and the baseline stay as they were, so the next run alerts again.
     undelivered: alert ? { ...state, recent: base.recent } : base,
   }

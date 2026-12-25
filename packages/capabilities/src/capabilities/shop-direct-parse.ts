@@ -6,6 +6,7 @@ import {
   type SearchPage,
   type DirectShop,
 } from './shop-offers-parse.ts'
+import { fail } from '../errors.ts'
 import { attr, decode, elementEnd, textOf } from './shop-parse.ts'
 
 // The parsers of the tech shops' own pages (Alternate, Caseking, Mindfactory): pure functions from the HTML string of a
@@ -195,6 +196,9 @@ export function parseAlternateSearch(html: string, finalUrl: string): SearchPage
 export function parseAlternateProduct(html: string, finalUrl: string): ProductPage {
   const id = alternateProductId(finalUrl)
   const found = jsonLdProduct(html)
+  // A withdrawn article answers 200 with this headline and no product data.
+  if (id && !found && /<h1>\s*Der Artikel ist zur Zeit leider nicht verfügbar/.test(html))
+    throw fail('NOT_FOUND', 'alternate no longer offers this article')
   if (!id || !found) throw new Error('unrecognized alternate product page')
   const { product: p, offer } = found
   const name = decode(asText(p.name) ?? '')

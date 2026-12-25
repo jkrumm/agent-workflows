@@ -1,0 +1,7 @@
+<!doctype html><html lang="de"><body>
+<h1 class="variant__header__headline">Corsair Vengeance RGB RS grau UDIMM 64GB Kit, DDR5-6000, CL40-50-50-96 </h1>
+<div class="variant__header__mpn-showroom">CMG64GX5M2D6000Z40 </div>
+<div class="variant-dropdown-item__offercount">Derzeit keine Angebote</div>
+<div class="variant__header__pricehistory">
+<div class="gh-chart" id="gh-chart-3873021" data-preset="small"><div><div class="gh-chart__text">Preisentwicklung</div><div id="pricerange-no-offers" class="mt-1">Derzeit keine Angebote</div></div></div></div></div>
+</body></html>

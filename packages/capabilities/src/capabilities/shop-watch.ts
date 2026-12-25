@@ -21,6 +21,7 @@ import {
   cheapest,
   decide,
   emptyState,
+  stateAfter,
   qualifyingOffer,
   type WatchEntry,
   type WatchState,
@@ -174,6 +175,7 @@ const stateFileSchema = z.record(
       underCeiling: z.boolean(),
       lastAlertedEur: z.number().nullable(),
       recent: z.array(z.number()),
+      cheapestSource: z.string().optional(),
     })
     .transform(({ idealoUrl, geizhalsUrl, pageUrls, ...rest }) => ({
       ...rest,
@@ -311,14 +313,22 @@ async function alertFor(
   notify: { config: { url: string; token: string } | null; fetch: typeof fetch; dryRun: boolean; signal: AbortSignal },
 ): Promise<{ alert: AlertReason | null; notified: RecordRow['notified']; state: WatchState }> {
   const decision = decide(entry, g.state, best?.totalEur ?? null)
-  if (!decision.alert || !best) return { alert: null, notified: null, state: decision.next }
+  const after = stateAfter({
+    ceilingEur: entry.ceilingEur,
+    previous: g.state,
+    decision,
+    best,
+    failedSources: g.errors.map((e) => e.source),
+  })
+  if (!decision.alert || !best) return { alert: null, notified: null, state: after }
   const { reason, baselineEur } = decision.alert
-  if (notify.dryRun) return { alert: reason, notified: notify.config ? null : 'off', state: decision.next }
-  if (!notify.config) return { alert: reason, notified: 'off', state: decision.undelivered }
+  const undelivered = { ...decision.undelivered, cheapestSource: best.source }
+  if (notify.dryRun) return { alert: reason, notified: notify.config ? null : 'off', state: after }
+  if (!notify.config) return { alert: reason, notified: 'off', state: undelivered }
   const ok = await send(notify.config, noticeFor(entry, best, reason, baselineEur), notify.fetch, notify.signal)
   return ok
-    ? { alert: reason, notified: 'sent', state: decision.next }
-    : { alert: reason, notified: 'failed', state: decision.undelivered }
+    ? { alert: reason, notified: 'sent', state: after }
+    : { alert: reason, notified: 'failed', state: undelivered }
 }
 
 /** One row of the record: what the run found for one product and what became of the message. */
@@ -500,6 +510,8 @@ export const createShopWatch = (shop: ShopFetch, web: ResolvedWebDeps, now: () =
         const best = cheapest(g.candidates)
         const { alert, notified, state } = await alertFor(entry, g, best, notify)
         states[key] = state
+        // Kept at once: a run that stops later must not send this message again.
+        if (notified === 'sent') await writeAtomically(join(dir, 'state.json'), states)
         reads += g.reads
         failures.push(...g.failures)
         rows.push(recordRow(new Date(now()).toISOString(), entry, g, best, { alert, notified }))
@@ -512,6 +524,7 @@ export const createShopWatch = (shop: ShopFetch, web: ResolvedWebDeps, now: () =
         const run = await runFeed(shop, feed, feedState, notify, new Date(now()).toISOString(), ctx)
         feedRows.push(run.row)
         if (run.seen !== undefined) nextFeeds[feed.label] = { seen: run.seen }
+        if (run.row.notified === 'sent') await writeAtomically(join(dir, 'feeds.json'), nextFeeds)
         if (run.read) reads++
         else failures.push(run.failure)
       }
