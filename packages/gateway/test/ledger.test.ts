@@ -120,15 +120,12 @@ describe('ledger', () => {
   })
 
   test('stats and prune search an index, never the whole table', () => {
-    const sql: string[] = []
-    const original = Database.prototype.query
-    const spy = spyOn(Database.prototype, 'query').mockImplementation(function (this: Database, text: string) {
-      sql.push(text)
-      return original.call(this, text)
-    } as typeof original)
+    const spy = spyOn(Database.prototype, 'query')
+    let sql: string[]
     try {
       ledger.stats()
       ledger.prune()
+      sql = spy.mock.calls.map(([text]) => text)
     } finally {
       spy.mockRestore()
     }
@@ -136,7 +133,7 @@ describe('ledger', () => {
     expect(sql).toHaveLength(6)
     const db = new Database(join(dir.path, 'ledger.sqlite'))
     for (const text of sql) {
-      const params = text.includes('$before') ? { $before: 0 } : {}
+      const params: Record<string, number> = text.includes('$before') ? { $before: 0 } : {}
       const plan = db.query<{ detail: string }, [Record<string, number>]>(`explain query plan ${text}`).all(params)
       expect(plan.map((step) => step.detail).join()).toMatch(
         /USING (COVERING )?INDEX (records|picks)_(outbox|quarantined|synced)/,
