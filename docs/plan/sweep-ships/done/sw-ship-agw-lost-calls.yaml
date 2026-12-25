@@ -5,6 +5,8 @@ paths:
   - packages/audio/src/http.ts
   - packages/audio/src/speech/gemini.ts
   - packages/audio/src/process/process.test.ts
+issue: 11250
+outcome: done
 facts:
   why: |-
     9b924a057 (row sw-ship-agw-cut-record) marks a call as unpriced when it is cut after its 200. When the client leaves before the headers, only the door's comparison of lost with recorded calls can tell, and one recorded call hides one lost one. With a preparing call, a later batch of an mp3 or a Replicate create, the run reads as fully priced or free although the provider may bill. A whole file spends most of its time before the headers.
