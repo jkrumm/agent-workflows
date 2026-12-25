@@ -19,6 +19,7 @@ facts:
     1. A run that is marked as an answer keeps its server span out of the error status. The 502 and the status attribute stay.
     2. app.ts:190,316: "request failed" carries method and route template.
     3. sync.ts:250-272: the export reads the alerts and builds every file before it removes one, and an unknown tile or webhook is an error with the alert's name.
+    4. isAnswer() (capability-runs.ts:125) also counts a private or removed YouTube video, and an hdx call to a ClickStack that is not running (503). By record 123 of 152 web 502s in 9 days were such answers.
   acceptance: |-
     Tests: a gone page leaves the span without error, a thrown handler does not; a failed alert read leaves the old files. The ship names the query for errors by route a day after the deploy.
   decided: |-

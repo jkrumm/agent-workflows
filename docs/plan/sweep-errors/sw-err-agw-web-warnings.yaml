@@ -1,0 +1,24 @@
+title: "A failing browser, search or model route of agw shows in the record, not only on the console"
+kind: bug
+prio: 10
+after: [sw-agw-runtime, sw-agw-agent-steps]
+paths:
+  - "packages/host/src/boot.ts"
+  - "packages/capabilities/src/web/deps.ts"
+  - "packages/capabilities/src/capabilities/index.ts"
+  - "packages/capabilities/src/hdx/index.ts"
+  - "packages/host/src/workflows/retrospective/schema.ts"
+facts:
+  why: |-
+    In the host's console log stand 136 "the browser fallback failed", 13 "sonar failed" and 3,286 "provider balance exhausted; falling back", without a time. None of them is in ClickStack: a week in which every call moved to the paid fallback was visible to nobody.
+  what: |-
+    Record, second reader's verdict and what must be respected: ~/.local/state/plan/sweep/out/errors/groups/agw-web.json (local to the mini). Re-check every line before acting and leave out what no longer holds. Entries 4 and 2, and agw-jobs.json entry 6.
+    packages/host/src/boot.ts:396 builds the capabilities without deps, so web/deps.ts:61 and model-call.ts:150 warn through console.warn, not through the logger that boot.ts:376 ships. packages/capabilities/src/hdx/index.ts:43-47; packages/host/src/workflows/retrospective/schema.ts:53.
+  change: |-
+    Build the capabilities after the logger exists and pass its warn into the web and model deps. A balance fallback warns once per route and hour with a count, not once per call. hdx rest refuses a path that starts with /api/ (400, naming the short form): today it is doubled and comes back as an upstream 502 (3 times). The example in the retrospective help names research: "review" is always refused.
+  acceptance: |-
+    Tests: a failed browser fallback and a balance fallback reach the shipped logger; 100 balance fallbacks give one warning with the count; /api/v2/alerts is refused before anything is sent. A day after the deploy ClickStack holds service agw with "browser fallback failed" (0 today against 136 local lines). make check-fast passes.
+  decided: |-
+    The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
+  not: |-
+    Never the path or query of a URL in a record. The fallback order itself.

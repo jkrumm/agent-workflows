@@ -1,0 +1,23 @@
+title: "A hung transcription ends in time, and the run cap no longer cuts a long upload"
+kind: bug
+prio: 20
+after: [sw-agw-audio-cancel, sw-agw-audio-billing, sw-agw-runtime]
+paths:
+  - "packages/audio/src/meeting/transcribe.ts"
+  - "packages/audio/src/transcriptions/dispatch.ts"
+  - "packages/audio/src/door/transcriptions.ts"
+  - "packages/host/src/boot.ts"
+  - "packages/limits/README.md"
+facts:
+  why: |-
+    Eight requests to the speech provider hung for 230 s and then answered 500 (12 to 18 December): 31 minutes of waiting, and in three meetings the fallback gave one segment of up to 10 minutes without a speaker. On the 18th two such parts pushed one door run over its learned time cap: the run reads as failed and has no cost, while about 17 paid calls went on and the client was answered.
+  what: |-
+    Record, second reader's verdict and what must be respected: ~/.local/state/plan/sweep/out/errors/groups/agw-gateway.json (local to the mini). Re-check every line before acting and leave out what no longer holds. Entries 0 and 1. packages/audio/src/meeting/transcribe.ts (attempt, fallbackText), transcriptions/dispatch.ts (postTranscription), door/transcriptions.ts; packages/host/src/boot.ts:103-112 (RUNAWAY_FLOORS), packages/limits/README.md.
+  change: |-
+    Give each request to the speech provider a deadline of 120 s or a tenth of the audio's length, whichever is more. In a meeting it counts as a failure to try again; at the door it becomes a made-up 504, so the fallback per part still runs. The fallback returns one segment per 240 s part, with its offset. Add door.transcriptions and door.speech to the floors of the run cap, a little above the longest recording (65 minutes).
+  acceptance: |-
+    Tests: a request that never answers ends at its deadline in both paths and the fallback text has one segment per part; a door run of 10 minutes is not refused by a learned cap of 477 s. Query: agw-gateway spans POST /openai/v1/audio/transcriptions over 200 s, 8 in 14 days today (the longest good call took 94 s). make check-fast passes.
+  decided: |-
+    The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
+  not: |-
+    The limit of 32 parts, about 2 h 8 min (four refusals on 15 December): raising it costs money per upload and is the owner's.

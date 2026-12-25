@@ -9,12 +9,14 @@ paths:
 facts:
   why: |-
     Without --ask, a page of 2,500 characters or more is retyped by the cheap model, which returns 80 to 86 percent of it. In 7 days 381 such runs on pages under 30,000 characters took 5,399 s and about 1.39 USD (p50 10 to 28 s). 11 more ran 90 s into the 32,000-token ceiling and failed, though the page had been read.
+    By record (24 December): 16 runs hit that ceiling in two days, all without --ask and 13 with --max-chars 200000, and 12 later reads fetched and paid the same pages again.
   what: |-
     packages/capabilities/src/capabilities/web-read.ts; packages/host/src/capability-runs.ts for the span; their tests.
   change: |-
     1. With no ask and page.text.length under 30,000: return the text with condensed: false (web-read.ts, beside SHORT_PAGE_CHARS). Correct the descriptions of ask and condensed.
     2. When the extract stops at the output ceiling, return the partial text, visibly marked as cut, with a line that names --ask and --max-chars. Only for a length stop with text: an empty answer and every other failure stay an error. truncated keeps meaning that the page was cut (agw prints "--max-chars reads more" off it): mark the cut extract with an output field of its own, and put that field on the span so the event stays countable.
     3. capability-runs.ts:84-93 writes agw.web.* only for web.fetch, so the dashboard tile for web.read is always empty: write agw.web.host, agw.web.leg (from via; the tile filters and groups by it), agw.web.cached and agw.web.blocked for web.read too. fetchAttributes as it is would give the host alone: fetchFacts reads via only beside legs and wallMs, which web.read's output lacks.
+    4. The 30,000-character limit of point 1 does not reach those runs: with no ask, a page too large to retype (80,000 characters or more, the sweep's figure) is returned as read too, cut at maxChars, without a model call.
   acceptance: |-
     Tests: a 20,000-character page without ask calls no model; the same with ask does; a length stop gives a marked partial; a web.read span carries agw.web.host and agw.web.leg. The ship names the p50 of POST /web/read before and after, or "not measured yet".
   decided: |-

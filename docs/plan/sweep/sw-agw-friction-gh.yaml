@@ -7,6 +7,7 @@ paths:
 facts:
   why: |-
     Every gh issue create of the friction job fails with "Resource not accessible by personal access token (createIssue)": 6 errors on 2026-12-10, 2 on 12-23, 3 on 12-24. gh inherits the host's public read-only GITHUB_TOKEN, meant for web.package, and prefers it to its stored login.
+    By record the breaches of podcast (10 December) and research (66 of 149 user runs in a week with 5 or more tool errors) never became Issues; the last one filed is of 30 October.
   what: |-
     packages/host/src/friction/gh.ts:21 and its test.
   change: |-

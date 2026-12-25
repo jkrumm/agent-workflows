@@ -13,6 +13,7 @@ paths:
 facts:
   why: |-
     The small model sends maxResults as "8". OpenCode refuses the call before it runs and the model sends it again: about 10 percent of research's spend on Haiku goes into such turns. The tool gate also hands on humanAssist, so a page could make a research agent open the owner's dialog.
+    By record: 651 of 724 failed tool calls of research sessions in 14 days are this (maxChars 354, maxResults 297), about 29 percent of its page reads and searches. In effect 4.2.0 Schema.Number is shown to the model as number, or one of three texts (Infinity, -Infinity, NaN), or null; Schema.Finite is number or null.
   what: |-
     The six agents/*/plugins/agw-tools.ts with a number input, and packages/host/src/tool-gate/index.ts:414.
   change: |-
