@@ -1,7 +1,7 @@
 title: "review prepare sweeps old jobs once an hour and says when REVIEW.md is broken"
 kind: bug
 prio: 30
-after: [sw-agw-covered]
+after: [ sw-agw-covered ]
 paths:
   - packages/host/src/review/prepare.ts
   - packages/host/src/review/schema.ts
@@ -9,6 +9,8 @@ paths:
   - packages/host/src/review/index.ts
   - packages/host/src/review/README.md
   - packages/host/test/review-v4.test.ts
+issue: 10887
+outcome: done
 facts:
   why: |-
     Each of 4,869 prepares in 7 days walks all job directories (7,172 when read) with synchronous calls on the host's event loop, about 0.7 s each time: 500 to 570 s a day in which the host answers nobody (spans of 18 to 24 December against the birth times of the job directories; inferred, the walk has no span of its own). And a REVIEW.md with a frontmatter error turns its sensitive globs off without a word: a security path can get a cheaper review.
