@@ -37,7 +37,7 @@
 # alone. It only applies when host, audio and the gateway answer healthy at that sha and door-tokens is unchanged; any
 # other state takes the full deploy. `make verify` compares /health with running-sha, `make version` reads deployed-sha.
 #
-# DRY_RUN=1 prints the plan and every rendered plist and touches nothing (no fetch, no launchd, no ~/.local/bin).
+# DRY_RUN=1 is refused for one release (main): its branch was never tested, and a dry run must not become a real deploy.
 #
 # Everything lives inside `main`, called on the last line: this file is tracked in the repo the deploy exports, and
 # zsh parses a function body as one unit at definition time. After the release is built `main` re-executes that
@@ -81,7 +81,6 @@ GW_BUILD=""      # the build this deploy would run (set by build_gateway)
 GW_DIR=""        # its directory
 GW_OLD_BUILD=""  # the build live before this deploy ("" = none): the gateway's rollback target
 GW_EXPECT=""     # the build the gateway's /health must report
-DRY_GW_RESTART="" # DRY_RUN: the build the plan restarts the gateway on ("" = left running)
 TOKENS_DIGEST="" # sha256 of data/door-tokens after ensure_door_tokens (what a restarted gateway starts on)
 PORT="${PORTS[host]}"
 DOOR_TOKENS="$DATA_DIR/door-tokens"
@@ -97,18 +96,13 @@ DOOR_DRAIN_SECS="${DOOR_DRAIN_SECS:-180}"
 SELF="${0:A}"
 SELF_DIR="${SELF:h}"
 LOCK="$DATA_DIR/deploy.lock"
-DRY_RUN="${DRY_RUN:-}"
 
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
-log() { print "[deploy] $*"; }
+# Returns 0 even when stdout is gone (the switch ignores PIPE): stop_process ends in it, and a failed print there would
+# read as a process still loaded.
+log() { print "[deploy] $*"; return 0; }
 die() { print -u2 "[deploy] ERROR: $*"; exit 1; }
-
-# Print an action in a dry run, run it otherwise.
-act() {
-  if [[ -n "$DRY_RUN" ]]; then print "[dry-run] would run: $*"; return 0; fi
-  "$@"
-}
 
 read_sha() { [[ -f "$1" ]] && tr -d '[:space:]' < "$1"; }
 
@@ -153,6 +147,7 @@ probe_start() {
   PROBE_FILE="$DATA_DIR/.gap.$$"
   : > "$PROBE_FILE" || { PROBE_FILE=""; return 0; }
   (
+    trap - HUP INT TERM PIPE  # a probe that inherited the switch's ignored signals could not be stopped by probe_stop
     typeset -A last
     local p code now
     local deadline=$(( EPOCHREALTIME + PROBE_LIMIT_SECS ))
@@ -177,6 +172,21 @@ probe_stop() {
 
 # What a deploy drops however it ends (SIGKILL aside, which the probe notices itself).
 release_deploy() { probe_stop; rm -rf "$LOCK"; }
+# The switch (the first bootout until the release is healthy or rolled back) ignores HUP, INT, TERM and PIPE: a dropped
+# ssh, a SIGTERM or a dead `tee` would otherwise end the script between a bootout and its bootstrap, and the processes
+# would stay unloaded until somebody deploys again. A switch that fails rolls back first, then the signals are trapped.
+switch_signals_ignored() { trap '' HUP INT TERM PIPE; }
+switch_signals_trapped() {
+  trap 'release_deploy; exit 129' HUP
+  trap 'release_deploy; exit 130' INT
+  trap 'release_deploy; exit 143' TERM
+  trap - PIPE
+}
+switch_failed() {  # $1 failed sha, $2 previous sha, $3 unload wait, $4 live sha
+  roll_back "$1" "$2" "$3" "$4"
+  switch_signals_trapped
+  return 1
+}
 
 # Stops the probe and prints `gap host 7.4s audio 7.1s ...` for each process that was up, refused and answered again.
 probe_report() {  # $1 sha
@@ -296,12 +306,6 @@ start_process() {  # $1 process, $2 release dir (gateway: its build dir), $3 sha
   mv -f "$tmp" "$plist" || return 1
   RENDERED_SHA[$1]="$3"
   launchctl bootstrap "gui/$(id -u)" "$plist"
-}
-
-# The processes a release has a plist template for: a rollback target may predate a process.
-processes_of() {  # $1 release dir -> process names
-  local p
-  for p in $RELEASE_PROCESSES; do [[ -f "$(template_of "$1" "$p")" ]] && print "$p"; done
 }
 
 # Each process answers /health with its version (AGW_VERSION = the sha it was started for); only those count. One
@@ -621,15 +625,10 @@ roll_back() {  # $1 failed sha, $2 previous sha ("" = none), $3 unload wait, $4 
     print -u2 "[deploy] ROLLBACK FAILED: the gateway (build ${GW_OLD_BUILD:-none}) did not become healthy; host and audio were not started, every process left booted out."
     return 0
   fi
-  local back=() started=()
-  back=( ${(f)"$(processes_of "$RELEASES/$2")"} )
-  for p in $RELEASE_PROCESSES; do
-    (( ${back[(Ie)$p]} )) && continue
-    print -u2 "[deploy] ${2[1,12]} has no $p process: ${LABELS[$p]} left booted out"
-    remove_failed_plist "$p" "$1"
-  done
-  for p in $back; do start_process "$p" "$RELEASES/$2" "$2" && started+=("$p"); done
-  if (( ${#started} == ${#back} )) && wait_healthy "$2" "${back[@]}"; then
+  local started=()
+  for p in $RELEASE_PROCESSES; do start_process "$p" "$RELEASES/$2" "$2" && started+=("$p"); done
+  if (( ${#started[@]} == ${#RELEASE_PROCESSES[@]} )) && wait_healthy "$2" "${RELEASE_PROCESSES[@]}"; then
+    local back=("${RELEASE_PROCESSES[@]}")
     (( ${PROCESSES[(Ie)gateway]} )) && back=(gateway $back)
     print -u2 "[deploy] rollback OK: ${2[1,12]} is healthy again (${back[*]}). deployed-sha unchanged."
   else
@@ -656,38 +655,6 @@ write_env_file() {  # $1 content
   ) || die "writing $ENV_FILE failed"
 }
 
-# DRY_RUN's gateway part. The build id is computed by bundling this checkout's gateway entry into a temp directory that is
-# removed again (the real deploy bundles the release); unloaded/unhealthy/changed means a restart. Read-only: launchctl
-# print and one curl.
-dry_run_gateway() {  # $1 repo root, $2 sha
-  local root=$1 sha=$2 tmp build="" live dir
-  live=$(read_sha "$GW_BUILD_FILE")
-  if [[ -f "$root/$GATEWAY_ENTRY" ]] && tmp=$(mktemp -d); then
-    if (cd "$root" && bun build --target=bun --outfile "$tmp/gateway.js" "$GATEWAY_ENTRY" >/dev/null 2>&1); then
-      build=$(gateway_build_id "$tmp/gateway.js" "$root/scripts/launch-gateway.sh" "$root/.env.gateway.tpl" "$root/deploy/${LABELS[gateway]}.plist.template")
-    fi
-    rm -rf "$tmp"
-  fi
-  if [[ -z "$build" ]]; then
-    log "gateway: build id unknown ($GATEWAY_ENTRY did not bundle from this checkout); live build ${live:-none}"
-  else
-    log "gateway: build $build (live ${live:-none}), computed by bundling this checkout; the deploy bundles the release"
-  fi
-  if [[ -n "$build" ]] && gateway_unchanged "$build"; then
-    if (( ${#DOOR_TOKENS_ADDED} == 0 )) && ! door_tokens_changed "$(door_tokens_digest)"; then
-      log "gateway unchanged (build $build), not restarted"
-      return 0
-    fi
-    log "gateway build $build unchanged, restarted anyway: $DOOR_TOKENS differs from the one it started on (recorded in $GW_TOKENS_FILE)${DOOR_TOKENS_ADDED:+; it gains ${DOOR_TOKENS_ADDED[*]}}"
-  fi
-  DRY_GW_RESTART="${build:-<build>}"
-  dir="$GATEWAY_ROOT/${build:-<build>}"
-  act "install $GATEWAY_ROOT/${build:-<build>}/ (gateway.js, launch-gateway.sh, .env.gateway.tpl, plist.template, .complete; an existing complete directory is reused)"
-  log "rendered $(plist_of gateway) (points at the build directory, never at a release):"
-  render_plist "$root/deploy/${LABELS[gateway]}.plist.template" "$dir" "$sha" "${build:-<build>}"
-  act "on failure: the gateway goes back with the others, to build ${live:-none} (none: its plist is removed); after success write $GW_BUILD_FILE (${build:-<build>}), $GW_PREV_FILE (${live:-none}) and $GW_TOKENS_FILE (the door-tokens digest it started on), keep the newest $KEEP_GATEWAY_BUILDS builds plus both"
-}
-
 # A deploy that restarts nothing: the diff from the sha the processes run to $1 touches no runtime path, and every
 # process already answers healthy at that sha with door-tokens as the gateway started on it. Records $1 as deployed.
 # Returns 0 when it did, 1 when this is a deploy for the full path (anything it cannot prove stays a full deploy).
@@ -711,6 +678,7 @@ main() {
   local repo_url sha old prev="" release unload_secs env_content p gw_note="" gw_state="left running"
 
   # --- preflight: everything that can refuse does so before anything is built, stopped or written
+  [[ -z "${DRY_RUN:-}" ]] || die "DRY_RUN is retired: it was never tested, and a dry run must not become a real deploy; run make deploy without it"
   local tool
   for tool in git bun curl jq secrets-run launchctl plutil tar openssl shasum; do
     command -v "$tool" >/dev/null 2>&1 || die "$tool not found on PATH"
@@ -723,90 +691,27 @@ main() {
   fi
   repo_url="${AGW_REPO_URL:-$(git -C "$SELF_DIR" remote get-url origin 2>/dev/null)}"
 
-  if [[ -z "$DRY_RUN" ]]; then
-    local secret
-    secret=$(secrets-run read "$API_SECRET_REF" 2>/dev/null)
-    [[ -n "$secret" ]] || die "cannot read $API_SECRET_REF through secrets-run (seed it: make secrets-seed on the MacBook); nothing was changed"
-    env_content="AGW_URL=http://127.0.0.1:$PORT"$'\n'"AGW_API_SECRET=$secret"$'\n'"$(processes_env)"
-  fi
-
-  if [[ -n "$DRY_RUN" ]]; then
-    local repo_root="${SELF_DIR:h}"
-    sha=$(git -C "$repo_root" rev-parse origin/master 2>/dev/null || print "<origin/master sha>")
-    old=$(read_running)
-    [[ -n "$old" && "$old" != "$sha" && -f "$RELEASES/$old/.complete" ]] && prev="$old"
-    [[ -n "$old" && "$old" != "$sha" && -z "$prev" ]] \
-      && log "REFUSED: deployed-sha names ${old[1,12]}, but $RELEASES/$old has no .complete marker; the real deploy dies before stopping anything"
-    release="$RELEASES/$sha"
-    log "DRY RUN: nothing is changed. Release ${sha[1,12]}, live ${old:-none}, processes: ${PROCESSES[*]}"
-    if [[ -n "$old" ]]; then
-      local dry_changes
-      if dry_changes=$(runtime_changes "$repo_root" "$old" "$sha"); then
-        if [[ -z "$dry_changes" ]]; then
-          log "the diff ${old[1,12]}..${sha[1,12]} touches no runtime path: a real deploy restarts nothing while host, audio and the gateway are healthy at ${old[1,12]}, and records ${sha[1,12]} in $SHA_FILE"
-          return 0
-        fi
-        log "runtime paths in the diff ${old[1,12]}..${sha[1,12]}: ${(j: :)${(f)dry_changes}[1,5]}"
-      fi
-    fi
-    log "preflight: would read $API_SECRET_REF through secrets-run (value never printed)"
-    [[ -d "$REPO_DIR/.git" ]] || act git clone "${repo_url:-<origin url>}" "$REPO_DIR"
-    act git -C "$REPO_DIR" fetch --prune origin master
-    act "git -C $REPO_DIR archive $sha | tar -x -C $release   (the live release is never written to)"
-    act bun install --frozen-lockfile "(in $release)"
-    act "re-exec $release/scripts/deploy.sh once, pinned to $sha"
-    if [[ -e "$DOOR_TOKENS" ]]; then
-      log "$DOOR_TOKENS exists: existing lines are never rewritten"
-      [[ -f "$DOOR_TOKENS" && -r "$DOOR_TOKENS" ]] && DOOR_TOKENS_ADDED=( ${(f)"$(missing_door_callers)"} )
-      (( ${#DOOR_TOKENS_ADDED} )) \
-        && act "append ${DOOR_TOKENS_ADDED[*]} (each <name>=<64 hex from openssl rand>) to $DOOR_TOKENS (mode stays 0600, the other lines are untouched, never printed)"
-    else
-      DOOR_TOKENS_ADDED=($DOOR_CALLERS)
-      act "create $DOOR_TOKENS (mode 0600, one line <name>=<64 hex from openssl rand> for each of ${DOOR_CALLERS[*]}, never printed)"
-    fi
-    act "check $DOOR_TOKENS with the release's readDoorTokens (mode, owner, every line) before stopping anything"
-    for p in $PROCESSES; do
-      log "rendered $(plist_of "$p") (points at the release, not at current):"
-      render_plist "$(template_of "$repo_root" "$p")" "$release" "$sha"
-    done
-    dry_run_gateway "$repo_root" "$sha"
-    act "wait up to ${DOOR_DRAIN_SECS}s for no door request in flight (inFlight of the host's and audio's /health)"
-    act "launchctl bootout ${LABELS[host]} ${LABELS[audio]}${DRY_GW_RESTART:+ then ${LABELS[gateway]}}, waiting up to $(unload_wait_secs "$(template_of "$repo_root" host)")s for each unload (ExitTimeOut + 10)"
-    [[ -n "$DRY_GW_RESTART" ]] && act "start the gateway first: bootstrap ${LABELS[gateway]}, wait up to ${HEALTH_WAIT_SECS}s for $(health_url gateway) = ok, build ${DRY_GW_RESTART}; only then host and audio"
-    for p in $PROCESSES; do act launchctl bootstrap "gui/$(id -u)" "$(plist_of "$p")"; done
-    local urls=()
-    for p in $PROCESSES; do urls+=("$(health_url "$p")"); done
-    act "wait up to ${HEALTH_WAIT_SECS}s for every /health (${urls[*]}) = ok, version $sha"
-    if [[ -n "$prev" ]]; then
-      act "on failure: print every log tail, bootout every process, re-render each process ${prev[1,12]} has a template for, bootstrap, wait for its version; remove the plist this deploy rendered for each it has none for; exit 1"
-    elif [[ -n "$old" && "$old" == "$sha" ]]; then
-      act "on failure: print every log tail, bootout every process, bootstrap each again from its kept plist (a redeploy of the live sha: same release), wait for health once more, name the processes up and down, exit 1"
-    else
-      act "on failure: print every log tail, bootout every process and remove the plists this deploy rendered (no previous release: left down, not crash-looping, not back at login), exit 1"
-    fi
-    act ln -sfn "$release" "$CURRENT"
-    [[ -n "$old" && "$old" != "$sha" ]] && act "write $PREV_FILE ($old)"
-    act "write $ENV_FILE (mode 0600; AGW_URL=http://127.0.0.1:$PORT, AGW_API_SECRET=<redacted>, $(processes_env))"
-    act ln -sf "$CURRENT/packages/cli/bin/agw.ts" "$CLI_LINK"
-    act "write $SHA_FILE ($sha)"
-    act "prune releases beyond the newest $KEEP_RELEASES (never ${sha[1,12]} or ${old:+${old[1,12]}})"
-    return 0
-  fi
+  local secret
+  secret=$(secrets-run read "$API_SECRET_REF" 2>/dev/null)
+  [[ -n "$secret" ]] || die "cannot read $API_SECRET_REF through secrets-run (seed it: make secrets-seed on the MacBook); nothing was changed"
+  env_content="AGW_URL=http://127.0.0.1:$PORT"$'\n'"AGW_API_SECRET=$secret"$'\n'"$(processes_env)"
 
   # --- one deploy at a time
   mkdir -p "$DATA_DIR" "$RELEASES" "$GATEWAY_ROOT" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs" "$BIN_DIR"
   if ! mkdir "$LOCK" 2>/dev/null; then
     local holder; holder=$(cat "$LOCK/pid" 2>/dev/null)
-    if [[ -n "$holder" ]] && kill -0 "$holder" 2>/dev/null; then die "another deploy is running (pid $holder)"; fi
+    if [[ -n "$holder" ]]; then
+      if kill -0 "$holder" 2>/dev/null; then die "another deploy is running (pid $holder)"; fi
+    elif [[ -n "$(find "$LOCK" -maxdepth 0 -mmin -1)" ]]; then
+      die "another deploy is taking $LOCK (no pid yet)"  # a lock younger than a minute without its pid is held
+    fi
     rm -rf "$LOCK"; mkdir "$LOCK" || die "cannot take $LOCK"
   fi
   print $$ > "$LOCK/pid"
   mkdir -p -m 700 "$DATA_DIR/gateway"  # the gateway's ledger (SQLite)
   trap release_deploy EXIT
   # A signal skips the EXIT trap (untrapped, or an exit from a function below main): each one cleans up itself.
-  trap 'release_deploy; exit 129' HUP
-  trap 'release_deploy; exit 130' INT
-  trap 'release_deploy; exit 143' TERM
+  switch_signals_trapped
 
   # --- the release: exported and installed beside the live one
   if [[ -z "${AGW_DEPLOY_SHA:-}" ]]; then
@@ -874,8 +779,10 @@ main() {
   log "deploying ${sha[1,12]} (live: ${old:-none}), stopping ${PROCESSES[*]}"
   T0=$EPOCHREALTIME
   probe_start
+  switch_signals_ignored
   if ! stop_all "$unload_secs"; then
     restore_unloaded "$old"
+    switch_signals_trapped
     die "a process is still loaded ${unload_secs}s after bootout (ExitTimeOut + 10); not bootstrapping over it. It may still be shutting down: retry the deploy. deployed-sha unchanged."
   fi
   # A restarted gateway goes first and must be healthy before the host and audio start serving: their model calls go
@@ -883,28 +790,29 @@ main() {
   if (( ${PROCESSES[(Ie)gateway]} )); then
     if ! start_process gateway "$GW_DIR" "$sha" "$GW_BUILD"; then
       print -u2 "[deploy] ERROR: launchctl bootstrap failed for gateway at build $GW_BUILD"
-      roll_back "$sha" "$prev" "$unload_secs" "$old"
+      switch_failed "$sha" "$prev" "$unload_secs" "$old"
       return 1
     fi
     log "waiting up to ${HEALTH_WAIT_SECS}s for the gateway's /health (build $GW_BUILD) before host and audio start"
     if ! wait_healthy "$sha" gateway; then
-      roll_back "$sha" "$prev" "$unload_secs" "$old"
+      switch_failed "$sha" "$prev" "$unload_secs" "$old"
       return 1
     fi
   fi
   for p in $RELEASE_PROCESSES; do
     if ! start_process "$p" "$release" "$sha"; then
       print -u2 "[deploy] ERROR: launchctl bootstrap failed for $p at ${sha[1,12]}"
-      roll_back "$sha" "$prev" "$unload_secs" "$old"
+      switch_failed "$sha" "$prev" "$unload_secs" "$old"
       return 1
     fi
   done
   log "waiting up to ${HEALTH_WAIT_SECS}s for every /health (version ${sha[1,12]})${gw_note}"
   if ! wait_healthy "$sha" "${PROCESSES[@]}"; then
-    roll_back "$sha" "$prev" "$unload_secs" "$old"
+    switch_failed "$sha" "$prev" "$unload_secs" "$old"
     return 1
   fi
 
+  switch_signals_trapped
   # --- healthy: current, the CLI, then the marker ("deployed" means the CLI is usable too)
   ln -sfn "$release" "$CURRENT" || die "updating $CURRENT failed"
   [[ -n "$old" && "$old" != "$sha" ]] && write_atomic "$PREV_FILE" "$old"

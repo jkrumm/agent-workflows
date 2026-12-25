@@ -10,7 +10,7 @@ help:
 	@echo "make usage   the suites that apply usage-tracker's vendored migrations, and the copy's drift check (USAGE_TESTS); they run where this target runs, never on the step host"
 	@echo "make test-timings  re-record .bun-test-timings.json (how long each test file takes, so the slowest start first); run it on an idle machine and commit the result"
 	@echo "make fmt     apply formatting"
-	@echo "make deploy  deploy origin/master on the mini: release, LaunchAgents host and audio, the gateway as a third (restarted only when its build changed), health, agw on PATH (DRY_RUN=1 prints the plan)"
+	@echo "make deploy  deploy origin/master on the mini: release, LaunchAgents host and audio, the gateway as a third (restarted only when its build changed), health, agw on PATH (DRY_RUN=1 is refused for one release)"
 	@echo "make live-opencode  the OpenCode live suites (AGW_LIVE=1, packages/opencode-host/test/live*.test.ts) in one test slot, stopped at the first failed test (LIVE_TIMEOUT=600 s); AGW_OPENCODE_BIN picks the binary; costs cents"
 	@echo "make install-opencode  install the pinned OpenCode build, link opencode and opencode-safe into ~/.local/bin from the main checkout (never restarts the host)"
 	@echo "make research-chrome  install and start the headed Chrome (LaunchAgent, DevTools on loopback) web.fetch reads bot-walled pages with"

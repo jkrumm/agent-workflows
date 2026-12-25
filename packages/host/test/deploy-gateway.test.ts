@@ -43,7 +43,9 @@ state="$HOME/launchd"
 mkdir -p "$state"
 case "$1" in
   bootstrap) label=$(basename "$3" .plist); cp "$3" "$state/$label.plist" ;;
-  bootout) [ -f "$HOME/stuck/$(basename "$2")" ] || rm -f "$state/$(basename "$2").plist" ;;
+  bootout) [ -f "$HOME/stuck/$(basename "$2")" ] || rm -f "$state/$(basename "$2").plist"
+    # A test's signal, sent to the deploy (this launchctl's parent) as the unload returns.
+    [ -f "$HOME/signal-on-bootout" ] && kill -"$(cat "$HOME/signal-on-bootout")" "$PPID" ;;
   print) [ -f "$state/$(basename "$2").plist" ] ;;
 esac
 `
@@ -844,7 +846,7 @@ describeZsh('deploy.sh: the gap probe never outlives its deploy', () => {
           HOME: t.home,
           AGW_DEPLOY_SHA: NEW,
           AGW_DEPLOY_REEXEC: '1',
-          HEALTH_WAIT_SECS: '20',
+          HEALTH_WAIT_SECS: '5',
         },
         stdout: 'ignore',
         stderr: 'ignore',
@@ -857,7 +859,8 @@ describeZsh('deploy.sh: the gap probe never outlives its deploy', () => {
         await proc.exited
         await until(() => pidsOf(script).length === 0, 30_000)
         expect(pidsOf(script)).toEqual([])
-        // A trapped signal cleaned up too; SIGKILL runs none and leaves the lock for the next deploy to take.
+        // The switch ignores HUP, INT, TERM and PIPE: the deploy ran on to its failed rollback and cleaned up. Only
+        // SIGKILL stops it mid-switch, and it leaves the lock for the next deploy to take.
         expect(existsSync(join(t.aw, 'data', 'deploy.lock'))).toBe(signal === 'SIGKILL')
       } finally {
         proc.kill('SIGKILL')
@@ -874,5 +877,35 @@ describeZsh('deploy.sh: the gap probe never outlives its deploy', () => {
 sleep 3; kill -0 $PROBE_PID 2>/dev/null && print alive || print ended; probe_stop`,
     )
     expect(proc.out.trim()).toBe('ended')
+  })
+})
+
+describeZsh('deploy.sh: the switch ignores signals, and a lock without its pid is held', () => {
+  test.each(['TERM', 'PIPE'] as const)('a %s after the first bootout does not stop the switch', (signal) => {
+    const t = liveThenNew('v1', 'v2')
+    writeFileSync(join(t.home, 'signal-on-bootout'), signal)
+    const result = t.deploy(NEW)
+    expect(result.code).toBe(0)
+    // Both processes were started again after the signal, and the release is recorded.
+    const bootstrapped = t
+      .launchctlLog()
+      .split('\n')
+      .filter((line) => line.startsWith('bootstrap '))
+    expect(bootstrapped.some((line) => line.endsWith(t.plist(HOST)))).toBe(true)
+    expect(bootstrapped.some((line) => line.endsWith(t.plist(AUDIO)))).toBe(true)
+    expect(t.data('deployed-sha')).toBe(NEW)
+  })
+
+  test('a lock with no pid holds the deploy for a minute, then is taken', () => {
+    const t = liveThenNew('v1', 'v2')
+    const lock = join(t.aw, 'data', 'deploy.lock')
+    mkdirSync(lock, { recursive: true })
+    const held = t.deploy(NEW)
+    expect(held.code).toBe(1)
+    expect(held.err).toContain('no pid yet')
+    expect(existsSync(lock)).toBe(true)
+    const old = new Date(Date.now() - 120_000)
+    utimesSync(lock, old, old)
+    expect(t.deploy(NEW).code).toBe(0)
   })
 })
