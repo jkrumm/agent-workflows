@@ -6,7 +6,7 @@ import { parseSince, SINCE_HINT } from '../since.ts'
 import { DUPES_DEFAULTS } from './clones.ts'
 import type { ReviewContext, QuotaReading, SweepFiles } from './context.ts'
 import { covered } from './covered.ts'
-import { findingRecord, type ReviewPool, reviewLedger } from './ledger.ts'
+import { findingRecord, type Job, type ReviewPool, reviewLedger } from './ledger.ts'
 import { prepare, removeWorktree } from './prepare.ts'
 import { repoIdentity, resolveRoot } from './repo.ts'
 import { type GitRunner, routeRange } from './route.ts'
@@ -97,6 +97,23 @@ export function createReviewService(ports: ReviewServicePorts): ReviewService {
     if (job.jobDir && job.worktree) removeWorktree(ctx, job.jobDir, job.worktree)
   }
 
+  /**
+   * An id the job's thread does not hold. A prepared job's ids come from its `submit` output, so that comes first; a
+   * submitted one names the thread's open findings, the ids a disposition can take.
+   */
+  const notInThread = async (job: Job, id: string): Promise<string> => {
+    const head = `finding ${id} is not in the thread of job ${job.id}`
+    if (job.state === 'prepared') {
+      return `${head}; the job is still prepared: \`agw review submit ${job.id}\` comes first, its output carries the finding ids`
+    }
+    const open = (await ledger.threadFindings(job.repo, job.thread))
+      .filter((f) => f.disposition === 'open')
+      .map((f) => f.id)
+    if (open.length === 0) return `${head}; the thread has no open finding`
+    const more = open.length > 20 ? ` (+${open.length - 20} more)` : ''
+    return `${head}; open findings of the thread: ${open.slice(0, 20).join(', ')}${more}`
+  }
+
   return {
     prepare: (input) => prepare(ctx, input),
 
@@ -146,12 +163,11 @@ export function createReviewService(ports: ReviewServicePorts): ReviewService {
       ]
       if (ids.length === 0) throw new ReviewError('no finding id given')
       const found = await Promise.all(ids.map((id) => ledger.finding(id)))
-      ids.forEach((id, i) => {
+      const outside = ids.find((_, i) => {
         const finding = found[i]
-        if (!finding || finding.repo !== job.repo || finding.thread !== job.thread) {
-          throw new ReviewError(`finding ${id} is not in the thread of job ${input.jobId}`)
-        }
+        return !finding || finding.repo !== job.repo || finding.thread !== job.thread
       })
+      if (outside !== undefined) throw new ReviewError(await notInThread(job, outside))
       const disposed = (await ledger.disposeMany(ids, input.disposition, reason, now())).map(findingRecord)
       return ids.length === 1 && !input.findingId.includes(',') ? (disposed[0] as FindingRecordValue) : { disposed }
     },

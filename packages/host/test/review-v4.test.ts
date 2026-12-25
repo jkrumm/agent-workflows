@@ -531,15 +531,93 @@ describe('submit', () => {
     return ready(s.prepare({ cwd: root, thread: `submit-${crypto.randomUUID()}` }))
   }
 
-  test('a files list with a path that is not in stat.txt is refused and nothing is written', async () => {
+  test('an echoed path that stat.txt does not resolve is ignored: a stray word, stat.txt itself and a bare suffix', async () => {
     const job = await prepareChange()
-    const reply = fakeReviewer(job.jobDir, [{ tag: 'important', file: 'src/a.ts', message: 'x' }], {
-      files: ['src/a.ts', 'src/zzz.ts'],
+    const reply = fakeReviewer(job.jobDir, [], {
+      files: ['src/a.ts', 'src/b.ts', 'src/zzz.ts', 'stat.txt', 'ts', 'the file'],
     })
-    await rejects(s.submit({ jobId: job.jobId, attempt: 1, reply }), /extra: src\/zzz\.ts/)
+    const out = await s.submit({ jobId: job.jobId, attempt: 1, reply })
+    expect(out.outcome).toBe('clean')
+    expect(out.unreviewed).toBeUndefined()
+    expect((await jobRow(job.jobId)).state).toBe('submitted')
+  })
+
+  test('an echoed path with a leading ./ or / resolves, and so does a bare suffix that ends one stat.txt path', async () => {
+    const job = await prepareChange()
+    const reply = fakeReviewer(
+      job.jobDir,
+      [
+        { tag: 'nit', file: '/src/a.ts', message: 'x' },
+        { tag: 'important', file: 'a.ts', message: 'y' },
+      ],
+      {
+        files: ['/src/a.ts', 'b.ts'],
+      },
+    )
+    const out = await s.submit({ jobId: job.jobId, attempt: 1, reply })
+    expect(out.unreviewed).toBeUndefined()
+    expect(out.findings.map((f) => f.file)).toEqual(['src/a.ts', 'src/a.ts'])
+  })
+
+  test('a list with only unknown paths is refused and nothing is written', async () => {
+    const job = await prepareChange()
+    const reply = fakeReviewer(job.jobDir, [], { files: ['src/zzz.ts', 'stat.txt'] })
+    await rejects(
+      s.submit({ jobId: job.jobId, attempt: 1, reply }),
+      /echoes none of the files in stat\.txt.*missing: src\/a\.ts, src\/b\.ts/,
+    )
     expect((await jobRow(job.jobId)).state).toBe('prepared')
     expect(await findingRows(job.thread)).toEqual([])
     expect(existsSync(job.worktree)).toBe(true)
+  })
+
+  test('the cut after twenty names still holds on the missing list', async () => {
+    const files = Object.fromEntries(Array.from({ length: 22 }, (_, i) => [`src/f${i}.ts`, lines(2)]))
+    const r = repo(files)
+    for (const path of Object.keys(files)) write(r, path, lines(3))
+    const job = await ready(s.prepare({ cwd: r, thread: `cut-${crypto.randomUUID()}` }))
+    await rejects(
+      s.submit({ jobId: job.jobId, attempt: 1, reply: fakeReviewer(job.jobDir, [], { files: ['zzz.ts'] }) }),
+      /missing: .* \(\+2 more\)/,
+    )
+  })
+
+  test('README.md resolves to the top-level file when packages/x/README.md is in stat.txt too', async () => {
+    const r = repo({ 'README.md': 'a\n', 'packages/x/README.md': 'a\n', 'src/a.ts': lines(2) })
+    write(r, 'README.md', 'b\n')
+    write(r, 'packages/x/README.md', 'b\n')
+    write(r, 'src/a.ts', lines(3))
+    const job = await ready(s.prepare({ cwd: r, thread: `readme-${crypto.randomUUID()}` }))
+    const out = await s.submit({
+      jobId: job.jobId,
+      attempt: 1,
+      reply: fakeReviewer(job.jobDir, [], { files: ['README.md'] }),
+    })
+    expect(out.unreviewed).toEqual(['packages/x/README.md', 'src/a.ts'])
+  })
+
+  test('dispose: an id of an earlier round goes through a prepared job; an unknown id names what comes first', async () => {
+    const r = repo({ 'src/a.ts': lines(2) })
+    write(r, 'src/a.ts', lines(3))
+    const thread = `dispose-${crypto.randomUUID()}`
+    const r1 = await ready(s.prepare({ cwd: r, thread }))
+    const t = r1.thread
+    await s.submit({
+      jobId: r1.jobId,
+      attempt: 1,
+      reply: fakeReviewer(r1.jobDir, [{ tag: 'important', file: 'src/a.ts', message: 'x' }]),
+    })
+    write(r, 'src/a.ts', lines(4))
+    const r2 = await ready(s.prepare({ cwd: r, thread }))
+    await rejects(s.dispose({ jobId: r2.jobId, findingId: `${t}-99`, disposition: 'fixed' }), /agw review submit/)
+    await rejects(
+      s.dispose({ jobId: r1.jobId, findingId: `${t}-99`, disposition: 'fixed' }),
+      new RegExp(`is not in the thread of job .* open findings of the thread: ${t}-1`),
+    )
+    expect(await s.dispose({ jobId: r2.jobId, findingId: `${t}-1`, disposition: 'fixed' })).toMatchObject({
+      id: `${t}-1`,
+      disposition: 'fixed',
+    })
   })
 
   test('a reply that leaves stat.txt files out is accepted: they are recorded as unreviewed', async () => {
@@ -606,13 +684,6 @@ describe('submit', () => {
     const second = await del()
     const listed = fakeReviewer(second.jobDir, [], { files: second.files ?? [] })
     expect((await s.submit({ jobId: second.jobId, attempt: 1, reply: listed })).unreviewed).toBeUndefined()
-  })
-
-  test('a refusal names at most twenty paths', async () => {
-    const job = await prepareChange()
-    const extra = Array.from({ length: 30 }, (_, i) => `nope/${i}.ts`)
-    const reply = fakeReviewer(job.jobDir, [], { files: ['src/a.ts', ...extra] })
-    await rejects(s.submit({ jobId: job.jobId, attempt: 1, reply }), /nope\/19\.ts \(\+10 more\)/)
   })
 
   test('code computes summary, outcome and tier; nits capped by REVIEW.md; same attempt idempotent, another refused', async () => {
