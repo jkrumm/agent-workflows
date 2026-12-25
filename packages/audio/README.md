@@ -145,7 +145,9 @@ routes guard matches model ids as tokens.
   entries; changing one is a route override.
 - **No passthrough lane.** Legacy's IU `/audio/speech` proxy was reachable only when `TTS_MODEL` named a non-Gemini,
   non-Replicate model; no caller does, so the lane and its code are gone.
-- **Billed means recorded, failure or not.** A failed upstream call is `not-billed` at 0. A call the provider billed is
+- **Billed means recorded, failure or not.** A failed upstream call is `not-billed` at 0, except a
+  Replicate create that may have reached the vendor (a dropped connection, the gateway's own 502/504 cut, an unreadable
+  2xx answer): its cost is `unknown` and it is never sent again. A call the provider billed is
   recorded with its quantity even when we fail after it: an ElevenLabs prediction that succeeded is billed by its
   characters when the delivery fetch or decode fails; a 2xx STT reply we cannot read is recorded (priced from the
   duration we measured, else `unknown`) and answered 502, never retried on the fallback; a 2xx Gemini reply without
