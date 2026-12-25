@@ -11,6 +11,7 @@ import {
   type ToolCallRecord,
   ToolGate,
 } from '../src/tool-gate/index.ts'
+import { ANSWER_BYTES } from '../src/tool-gate/page.ts'
 
 const usage = (cost: number): Usage => ({
   model: 'm',
@@ -681,5 +682,106 @@ describe('call budget', () => {
     const close = gate.open({ runId: 'a', stepId: 's', tools: { find: 'cap.find' } })
     for (let i = 0; i < 5; i++) expect((await post('find', 'a:s')).body.note).toBeUndefined()
     await close()
+  })
+})
+
+describe('paged answers', () => {
+  const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value))
+  const url = 'https://example.com/page'
+
+  /** A capability that answers as web.fetch and web.youtube do: the long field, cut at the caller's maxChars. */
+  const paged =
+    (field: string, text: string): CapabilityCall =>
+    async (id, input, { addUsage }) => {
+      capabilityCalls.push({ id, input })
+      addUsage(usage(1))
+      const maxChars = Number((input as Record<string, Json>).maxChars)
+      return { url, [field]: text.slice(0, maxChars), truncated: text.length > maxChars }
+    }
+
+  /** Reads a field the way the agent does: each call asks for the offset the last part gave as nextOffset. */
+  async function readParts(tool: string, field: string, args: Record<string, Json>, whole: string): Promise<string[]> {
+    const parts: string[] = []
+    let offset = 0
+    for (;;) {
+      const { body } = await post(tool, 'r:s', offset === 0 ? args : { ...args, offset })
+      expect(body.ok).toBe(true)
+      const result = body.result as Record<string, Json>
+      const part = result[field] as string
+      expect(bytes(result)).toBeLessThanOrEqual(ANSWER_BYTES)
+      expect(result.offset ?? 0).toBe(offset)
+      parts.push(part)
+      if (result.nextOffset === undefined) return parts
+      expect(result.truncated).toBe(true)
+      expect(result.nextOffset).toBe(offset + part.length)
+      expect(result.left).toBe(whole.length - (offset + part.length))
+      offset = result.nextOffset as number
+    }
+  }
+
+  test('a page of 200,000 characters with umlauts comes in parts that join back to the page, each within the cap', async () => {
+    const page = Array.from({ length: 200_000 }, (_, i) => (i % 97 === 96 ? '\n' : 'ü')).join('')
+    gate = makeGate(paged('text', page))
+    gate.open({ runId: 'r', stepId: 's', tools: { web_fetch: 'web.fetch' } })
+    const parts = await readParts('web_fetch', 'text', { url, maxChars: 200_000 }, page)
+    expect(parts.length).toBeGreaterThan(1)
+    expect(parts.join('')).toBe(page)
+    for (const part of parts.slice(0, -1)) expect(part.endsWith('\n')).toBe(true)
+    // Every part asks the capability for the same arguments: no offset, the same maxChars.
+    for (const call of capabilityCalls) expect(call.input).toEqual({ url, maxChars: 200_000 })
+  })
+
+  test('a youtube transcript comes in parts cut at line ends, each asked with the same url, lang and maxChars', async () => {
+    const transcript = Array.from(
+      { length: 2_500 },
+      (_, i) => `[${i}:00] Satz ${i} über Größe und Ärger im Video`,
+    ).join('\n')
+    gate = makeGate(paged('transcript', transcript))
+    gate.open({ runId: 'r', stepId: 's', tools: { web_youtube: 'web.youtube' } })
+    const args = { url: 'https://youtu.be/abc', lang: 'de', maxChars: 200_000 }
+    const parts = await readParts('web_youtube', 'transcript', args, transcript)
+    expect(parts.length).toBeGreaterThan(2)
+    expect(parts.join('')).toBe(transcript)
+    for (const part of parts.slice(0, -1)) expect(part.endsWith('\n')).toBe(true)
+  })
+
+  test('a text without a line break is cut between characters, never inside a surrogate pair', async () => {
+    const page = 'x'.repeat(60_000) + '😀'.repeat(40_000)
+    gate = makeGate(paged('text', page))
+    gate.open({ runId: 'r', stepId: 's', tools: { web_fetch: 'web.fetch' } })
+    const parts = await readParts('web_fetch', 'text', { url, maxChars: 200_000 }, page)
+    expect(parts.length).toBeGreaterThan(2)
+    expect(parts.join('')).toBe(page)
+    for (const part of parts) expect(/[\uD800-\uDBFF]$/.test(part)).toBe(false)
+  })
+
+  test('an offset that is not a whole number of characters is refused before the capability runs', async () => {
+    gate = makeGate(paged('text', 'abc'))
+    gate.open({ runId: 'r', stepId: 's', tools: { web_fetch: 'web.fetch' } })
+    for (const offset of [-1, 1.5, 'x']) {
+      const { status, body } = await post('web_fetch', 'r:s', { url, offset })
+      expect(status).toBe(400)
+      expect(body.ok).toBe(false)
+    }
+    expect(capabilityCalls).toEqual([])
+  })
+
+  test('the call hook sees the whole answer and the arguments without offset', async () => {
+    const page = 'x'.repeat(120_000)
+    gate = makeGate(paged('text', page))
+    const seen: ToolCallRecord[] = []
+    gate.open({
+      runId: 'r',
+      stepId: 's',
+      tools: { web_fetch: 'web.fetch' },
+      onCall: (call) => {
+        seen.push(call)
+      },
+    })
+    const { body } = await post('web_fetch', 'r:s', { url, maxChars: 200_000, offset: 5_000 })
+    expect(body.ok).toBe(true)
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.args).toEqual({ url, maxChars: 200_000 })
+    expect(seen[0]?.outcome).toMatchObject({ ok: true, result: { text: page } })
   })
 })
