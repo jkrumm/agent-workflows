@@ -287,7 +287,15 @@ class Runner {
     }
   }
 
-  private async retryAfterMismatch(argv: string[], stale: StaleContract): Promise<number> {
+  /**
+   * One refresh per process: a deploy changes every contract, so a shared run command can meet a second stale one after
+   * the first is refreshed. Only a process that answered 412 is fetched, and the same one stale twice is the error.
+   */
+  private async retryAfterMismatch(
+    argv: string[],
+    stale: StaleContract,
+    refreshed: ReadonlySet<Host> = new Set(),
+  ): Promise<number> {
     const { mismatch } = stale
     await this.platform.refreshProcess(stale.host)
     let call: Call
@@ -306,8 +314,10 @@ class Runner {
     try {
       return await this.execute(call)
     } catch (error) {
-      if (error instanceof StaleContract) throw error.mismatch
-      throw error
+      if (!(error instanceof StaleContract)) throw error
+      const seen = new Set(refreshed).add(stale.host)
+      if (seen.has(error.host)) throw error.mismatch
+      return this.retryAfterMismatch(argv, error, seen)
     }
   }
 
