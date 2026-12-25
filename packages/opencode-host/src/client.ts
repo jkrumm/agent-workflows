@@ -19,7 +19,7 @@ export type ContentPart = { type?: string; id?: string; name?: string; text?: st
 export type Message = {
   id: string
   type: string
-  metadata?: { agw?: { kind?: string } } & Record<string, unknown>
+  metadata?: { agw?: { kind?: string; turn?: string } } & Record<string, unknown>
   time?: { created?: number; completed?: number }
   text?: string
   content?: ContentPart[]
@@ -71,7 +71,7 @@ export class OpenCodeHttpError extends Error {
   }
 }
 
-/** No answer: refused, reset or the request's hang guard. The wait loop treats it as transient. */
+/** No whole answer: refused, reset (also inside the body) or the request's hang guard. The wait loop treats it as transient. */
 export class OpenCodeUnreachable extends Error {
   override name = 'OpenCodeUnreachable'
 }
@@ -94,10 +94,9 @@ export function createClient(endpoint: () => Endpoint, options: ClientOptions = 
   async function call(
     method: string,
     path: string,
-    init: { body?: unknown; timeoutMs?: number; signal?: AbortSignal; headers?: Record<string, string> } = {},
+    init: { body?: unknown; timeoutMs?: number; headers?: Record<string, string> } = {},
   ): Promise<Response> {
     const { baseUrl, password } = endpoint()
-    const signals = [AbortSignal.timeout(init.timeoutMs ?? timeoutMs), ...(init.signal ? [init.signal] : [])]
     try {
       return await fetchImpl(`${baseUrl}${path}`, {
         method,
@@ -107,10 +106,9 @@ export function createClient(endpoint: () => Endpoint, options: ClientOptions = 
           ...init.headers,
         },
         ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-        signal: AbortSignal.any(signals),
+        signal: AbortSignal.timeout(init.timeoutMs ?? timeoutMs),
       })
     } catch (err) {
-      if (init.signal?.aborted) throw init.signal.reason
       const route = `${method} ${path.split('?')[0]}`
       throw new OpenCodeUnreachable(`opencode server unreachable on ${route}: ${(err as Error).name}`, { cause: err })
     }
@@ -121,7 +119,12 @@ export function createClient(endpoint: () => Endpoint, options: ClientOptions = 
       await res.body?.cancel()
       throw new OpenCodeHttpError(res.status, route)
     }
-    return (await res.json()) as T
+    try {
+      return (await res.json()) as T
+    } catch (err) {
+      // The name only, and no `cause`: a parse error's message quotes the body.
+      throw new OpenCodeUnreachable(`opencode server broke off its answer on ${route}: ${(err as Error).name}`)
+    }
   }
 
   async function ok(res: Response, route: string): Promise<void> {
@@ -219,11 +222,6 @@ export function createClient(endpoint: () => Endpoint, options: ClientOptions = 
     /** Disposes a location's cached services; its next use boots them fresh (re-reads AGENTS.md, skills, config). */
     async evictLocation(directory: string): Promise<void> {
       await ok(await call('DELETE', `/api/debug/location?${locationQuery(directory)}`), 'DELETE /api/debug/location')
-    },
-
-    async loadedLocations(): Promise<string[]> {
-      const res = await call('GET', '/api/debug/location')
-      return (await json<{ directory: string }[]>(res, 'GET /api/debug/location')).map((l) => l.directory)
     },
 
     /** Bytes a running shell tool has printed so far; grows live. The idle watchdog's signal for a long command. */

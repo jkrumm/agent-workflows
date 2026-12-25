@@ -42,8 +42,8 @@ import {
   nudgeThreshold,
   type Outcome,
   Persisting,
-  type SessionState,
   promptIndex,
+  type PromptRef,
   repeatCounts,
   SessionReader,
   type SessionCounters,
@@ -53,6 +53,8 @@ import {
   submittedResult,
   type ToolPart,
   toolParts,
+  turnInput,
+  turnMessages,
 } from './session.ts'
 import { RESULT_TOOL, resultTool, resultValue, withResultTool } from './result.ts'
 
@@ -80,7 +82,6 @@ export type OpenCodeHostOptions = {
   }
   /** W3C `traceparent` of the step span (`Telemetry.traceparent`), sent on every request of the step. */
   traceparent?: (runId: string, stepId: string) => string | undefined
-  requestTimeoutMs?: number
   /** A pin taken at `open` and never claimed by a `wait` lapses after this long. Default 30 min. */
   pinTtlMs?: number
   logger?: Logger
@@ -175,6 +176,12 @@ type Pin = { release: () => void; lapse: ReturnType<typeof setTimeout> }
 const RESUME_TEXT =
   'The previous turn was cut off when the agent server restarted before it finished. Continue the task from ' +
   'where it stopped and complete it. Do not repeat tool calls whose results are already above.'
+
+/**
+ * Reads of a finished answer before the step fails, one per poll interval: with the default second between them they
+ * outlast the liveness loop (three misses, 5 s apart), so a server that died is noticed and awaited, not given up on.
+ */
+const FINAL_READ_ATTEMPTS = 20
 
 /** A nudge post that keeps failing transiently is tried this many times, then given up. */
 const NUDGE_ATTEMPTS = 3
@@ -359,7 +366,7 @@ export class OpenCodeHost implements AgentHost {
   private readonly pins = new Map<string, Pin>()
 
   constructor(private readonly options: OpenCodeHostOptions) {
-    this.client = createClient(() => options.server.endpoint(), { requestTimeoutMs: options.requestTimeoutMs })
+    this.client = createClient(() => options.server.endpoint())
     this.agents = new Map(options.agents.map((a) => [a.name, a]))
     this.pollMs = options.pollIntervalMs ?? 1_000
     this.cutoffGraceMs = options.cutoffGraceMs ?? 3_000
@@ -503,10 +510,13 @@ export class OpenCodeHost implements AgentHost {
     const h = asHandle(handle)
     const headers = this.headers(h.runId, h.stepId)
     this.grantSandbox(h)
-    if (h.turn !== undefined) return this.promptTurn(h, h.turn, prompt, headers)
-    if (await this.prompted(h.sessionId, headers)) return
-    const id = inputId(h.sessionId, 'prompt')
-    await this.client.prompt(h.sessionId, { id, text: prompt, metadata: { agw: { kind: 'prompt' } } }, headers)
+    const ref = promptRef(h)
+    if (await this.prompted(h.sessionId, ref, headers)) return
+    const input =
+      typeof ref === 'string'
+        ? { id: ref, agw: { kind: 'prompt' } }
+        : { id: ref.id, agw: { kind: 'followup', turn: ref.turn } }
+    await this.client.prompt(h.sessionId, { id: input.id, text: prompt, metadata: { agw: input.agw } }, headers)
   }
 
   /**
@@ -612,30 +622,17 @@ export class OpenCodeHost implements AgentHost {
     )
   }
 
-  /** A follow-up turn's input, sent once: the session (messages or inbox) is read first, and the id dedupes too. */
-  private async promptTurn(
-    h: OpenCodeHandle,
-    turn: string,
-    text: string,
-    headers: Record<string, string> | undefined,
-  ): Promise<void> {
-    const id = turnInputId(h.sessionId, turn)
-    const [messages, inbox] = await Promise.all([
-      this.client.messages(h.sessionId, headers),
-      this.client.inbox(h.sessionId, headers),
-    ])
-    if (turnIndex(messages, id, turn) >= 0 || inbox.some((m) => m.id === id)) return
-    await this.client.prompt(h.sessionId, { id, text, metadata: { agw: { kind: 'followup', turn } } }, headers)
-  }
-
+  /**
+   * Polls the session until the handle's turn is done: the first one, or a follow-up turn, whose state, tools, usage and
+   * answer all start at its own input.
+   */
   async wait(handle: Json, options: AgentWaitOptions): Promise<AgentResult> {
     const h = asHandle(handle)
     assertResultMarker(h)
     // Again before the turn is watched: a resume after a deploy runs commands the new release grants.
     this.grantSandbox(h)
-    if (h.turn !== undefined) return this.waitTurn(h, h.turn, options)
     const { signal } = options
-    const promptId = inputId(h.sessionId, 'prompt')
+    const promptId = promptRef(h)
     const headers = this.headers(h.runId, h.stepId)
     const reader = new SessionReader({
       all: () => this.client.messages(h.sessionId, headers),
@@ -651,7 +648,7 @@ export class OpenCodeHost implements AgentHost {
     // The pin `open` took (same process), else a fresh use; retried on every poll while there is none.
     let release: (() => void) | null = this.claimPin(h.sessionId)
     let fingerprint: string | null = null
-    /** Every message of the last read: what the session had spent when the wait fails. */
+    /** The turn's messages of the last read that held any: what the turn had spent when the wait fails. */
     let seen: Message[] = []
     touchLocation(h.directory)
     try {
@@ -668,21 +665,23 @@ export class OpenCodeHost implements AgentHost {
         })
         const snap = await this.read(h, reader, headers, signal)
         if (snap) {
-          seen = snap.messages
-          const next = activityFingerprint(snap.messages)
+          const turn = turnMessages(snap.messages, promptId)
+          if (turn.length > 0) seen = turn
+          const next = activityFingerprint(turn)
           if (fingerprint !== null && next !== fingerprint) options.onProgress()
-          if (next !== fingerprint) this.reportUsage(h, snap.messages, options)
+          if (next !== fingerprint) this.reportUsage(h, turn, options)
           fingerprint = next
-          await this.reportTools(toolParts(snap.messages, promptId), tools, options)
-          if (await this.shellGrew(h, snap.messages, shells)) options.onProgress()
+          await this.reportTools(toolParts(turn, promptId), tools, options)
+          if (await this.shellGrew(h, turn, shells)) options.onProgress()
 
           const state = sessionState(snap.messages, { promptId, active: snap.active, pending: snap.pending })
           if (unprompted.check(state.kind === 'unprompted', this.cutoffGraceMs)) {
-            throw new WorkflowError('error', `opencode session ${h.sessionId} holds no prompt; wait before prompt`)
+            const missing = h.turn === undefined ? 'prompt' : `turn ${h.turn}`
+            throw new WorkflowError('error', `opencode session ${h.sessionId} holds no ${missing}; wait before prompt`)
           }
           const fallbackFor = state.kind === 'done' ? this.fallsBack(h, snap.messages, promptId, state) : null
           if (fallbackFor) return await this.waitOnFallback(h, snap.messages, promptId, fallbackFor, options)
-          if (state.kind === 'done') return await this.finish(h, reader, promptId, state, signal)
+          if (state.kind === 'done') return await this.finish({ h, reader, promptId, state, signal })
           if (state.kind === 'running') await this.nudge(h, snap.messages, promptId, nudged, nudgeFailures)
           if (state.kind === 'cutoff' && cutoff.check(true, this.cutoffGraceMs)) {
             await this.resume(h, state.lastId)
@@ -711,85 +710,6 @@ export class OpenCodeHost implements AgentHost {
     return err
   }
 
-  /**
-   * `wait` for a follow-up turn: the same loop, reading only the messages after the turn's input. Done is an idle
-   * after the last input of the turn; a cut-off turn is resumed like a first one. No provider-balance fallback: the
-   * session already ran on its route, a refused follow-up fails the step.
-   */
-  private async waitTurn(h: OpenCodeHandle, turn: string, options: AgentWaitOptions): Promise<AgentResult> {
-    const { signal } = options
-    const id = turnInputId(h.sessionId, turn)
-    const headers = this.headers(h.runId, h.stepId)
-    const reader = new SessionReader({
-      all: () => this.client.messages(h.sessionId, headers),
-      recent: (limit) => this.client.recentMessages(h.sessionId, limit, headers),
-    })
-    const tools = new Map<string, 'pre' | 'post'>()
-    const cutoff = new Persisting()
-    const unprompted = new Persisting()
-    let release: (() => void) | null = null
-    let fingerprint: string | null = null
-    /** The turn's messages of the last read: what the turn had spent when the wait fails. */
-    let seen: Message[] = []
-    touchLocation(h.directory)
-    try {
-      for (;;) {
-        signal.throwIfAborted()
-        await this.options.server.ready(signal)
-        release ??= await this.cache.use(h.directory).catch((err: unknown) => {
-          if (!transient(err)) throw err
-          return null
-        })
-        const snap = await this.read(h, reader, headers, signal)
-        if (snap) {
-          const from = turnIndex(snap.messages, id, turn)
-          const after = from < 0 ? [] : snap.messages.slice(from + 1)
-          seen = after
-          const next = activityFingerprint(after)
-          if (fingerprint !== null && next !== fingerprint) options.onProgress()
-          if (next !== fingerprint) this.reportUsage(h, after, options)
-          fingerprint = next
-          await this.reportTools(turnTools(after), tools, options)
-          const state = turnState(snap, from)
-          if (unprompted.check(state.kind === 'unprompted', this.cutoffGraceMs)) {
-            throw new WorkflowError(
-              'error',
-              `opencode session ${h.sessionId} holds no turn ${turn}; wait before prompt`,
-            )
-          }
-          if (state.kind === 'done') {
-            if (state.outcome === 'interrupted' && signal.aborted) throw signal.reason
-            if (state.outcome !== 'succeeded') {
-              throw new WorkflowError(
-                'error',
-                `opencode session ${h.sessionId} turn ${state.outcome}: ${state.error ?? 'no detail'}`,
-              )
-            }
-            reader.invalidate()
-            const all = await reader.read()
-            const answer = all.slice(turnIndex(all, id, turn) + 1)
-            const usage = this.usage(h, answer)
-            return {
-              output: this.withUsage(usage, () => this.output(h, [TURN_ANCHOR, ...answer], TURN_ANCHOR.id)),
-              usage,
-            }
-          }
-          if (state.kind === 'cutoff' && cutoff.check(true, this.cutoffGraceMs)) {
-            await this.resume(h, state.lastId)
-            cutoff.reset()
-          } else if (state.kind !== 'cutoff') {
-            cutoff.reset()
-          }
-        }
-        await abortableSleep(this.pollMs, signal)
-      }
-    } catch (err) {
-      throw this.spent(err, h, seen)
-    } finally {
-      release?.()
-    }
-  }
-
   /** Interrupts the running turn. Idempotent: an idle session answers `interrupted: false`, a gone one 404. */
   async abort(handle: Json): Promise<void> {
     const h = asHandle(handle)
@@ -809,7 +729,7 @@ export class OpenCodeHost implements AgentHost {
 
   /**
    * Why a failed turn moves to the route's fallback, or `null` when it does not. A fallback session never falls back
-   * again, so each step moves at most once.
+   * again, so each step moves at most once; a follow-up turn never does: its session already ran on its route.
    * - `balance`: the turn failed on provider balance before it did anything (no tool call, no output); a turn that ran
    *   is never prompted a second time.
    * - `compaction`: the session's context summary failed (`isCompactionFailure`), which only a long turn gets to, so
@@ -821,10 +741,10 @@ export class OpenCodeHost implements AgentHost {
   private fallsBack(
     h: OpenCodeHandle,
     messages: readonly Message[],
-    promptId: string,
+    promptId: PromptRef,
     state: { outcome: Outcome; error?: string },
   ): FallbackReason | null {
-    if (h.fallback || state.outcome !== 'failed' || !state.error) return null
+    if (h.fallback || h.turn !== undefined || state.outcome !== 'failed' || !state.error) return null
     const reason = fallbackReasonOf(state.error)
     if (!reason) {
       // An OpenCode bump may reword its summary failures: say so once per failed turn, with the text, instead of
@@ -867,7 +787,7 @@ export class OpenCodeHost implements AgentHost {
   private async waitOnFallback(
     h: OpenCodeHandle,
     messages: readonly Message[],
-    promptId: string,
+    promptId: PromptRef,
     reason: FallbackReason,
     options: AgentWaitOptions,
   ): Promise<AgentResult> {
@@ -946,13 +866,14 @@ export class OpenCodeHost implements AgentHost {
     return traceparent ? { traceparent } : undefined
   }
 
-  private async prompted(sessionId: string, headers?: Record<string, string>): Promise<boolean> {
-    const id = inputId(sessionId, 'prompt')
+  /** Whether the turn's input is in the session already: in its messages, or admitted in its inbox. */
+  private async prompted(sessionId: string, ref: PromptRef, headers?: Record<string, string>): Promise<boolean> {
+    const id = typeof ref === 'string' ? ref : ref.id
     const [messages, inbox] = await Promise.all([
       this.client.messages(sessionId, headers),
       this.client.inbox(sessionId, headers),
     ])
-    return promptIndex(messages, id) >= 0 || inbox.some((m) => m.id === id)
+    return promptIndex(messages, ref) >= 0 || inbox.some((m) => m.id === id)
   }
 
   /**
@@ -990,7 +911,7 @@ export class OpenCodeHost implements AgentHost {
         })
         return { id, directory: existing.location.directory, existed: true }
       }
-      if (existing.location.directory === directory && !(await this.prompted(id, headers)))
+      if (existing.location.directory === directory && !(await this.prompted(id, inputId(id, 'prompt'), headers)))
         return { id, directory, existed: true }
     }
     throw new WorkflowError('error', `step ${key} used ${MAX_GENERATIONS} sessions; refusing another`)
@@ -1078,17 +999,21 @@ export class OpenCodeHost implements AgentHost {
    * Appends one synthetic note when a tool+input reaches its 3rd, 5th or 8th call in this session. Counts are
    * recomputed from the messages on every poll, the note's id is keyed by (tool+input, threshold), and a note already
    * in the session is never sent again, so a re-attach, a jump across two thresholds or a repeated poll sends
-   * nothing extra. Never aborts the turn.
+   * nothing extra. Only a call made in this turn is nudged, but it counts from the session's first prompt, as the id
+   * and `sessionCounters` do: a count per turn would reach a threshold whose note an earlier turn already holds. Never
+   * aborts the turn.
    */
   private async nudge(
     h: OpenCodeHandle,
     messages: readonly Message[],
-    promptId: string,
+    promptId: PromptRef,
     sent: Set<string>,
     failures: Map<string, number>,
   ) {
     const present = new Set(messages.map((m) => m.id))
-    for (const [key, count] of repeatCounts(toolParts(messages, promptId))) {
+    const inTurn = repeatCounts(toolParts(messages, promptId))
+    for (const [key, count] of repeatCounts(toolParts(messages, inputId(h.sessionId, 'prompt')))) {
+      if (!inTurn.has(key)) continue
       const at = nudgeThreshold(count)
       if (at === null) continue
       const id = nudgeId(h.sessionId, key, at)
@@ -1229,33 +1154,52 @@ export class OpenCodeHost implements AgentHost {
     return grew
   }
 
-  private async finish(
-    h: OpenCodeHandle,
-    reader: SessionReader,
-    promptId: string,
-    state: { outcome: Outcome; error?: string },
-    signal: AbortSignal,
-  ): Promise<AgentResult> {
+  private async finish(turn: {
+    h: OpenCodeHandle
+    reader: SessionReader
+    promptId: PromptRef
+    state: { outcome: Outcome; error?: string }
+    signal: AbortSignal
+  }): Promise<AgentResult> {
+    const { h, reader, promptId, state, signal } = turn
     if (state.outcome === 'interrupted' && signal.aborted) throw signal.reason
     if (state.outcome !== 'succeeded') {
       const failed = new WorkflowError(
         'error',
-        `opencode session ${h.sessionId} ${state.outcome}: ${state.error ?? 'no detail'}`,
+        `opencode session ${h.sessionId}${h.turn === undefined ? '' : ' turn'} ${state.outcome}: ${state.error ?? 'no detail'}`,
       )
       // The message that ended the turn may not be in the polled view yet: read the whole session once, as success does.
       try {
         reader.invalidate()
-        const messages = await reader.read()
+        const messages = turnMessages(await reader.read(), promptId)
         if (spentTokens(messages)) failed.carryUsage(this.usage(h, messages))
       } catch {
         // The polled messages stand (`spent` reads them).
       }
       throw failed
     }
-    reader.invalidate()
-    const messages = await reader.read()
+    const messages = turnMessages(await this.readFinished(h, reader, signal), promptId)
     const usage = this.usage(h, messages)
     return { output: this.withUsage(usage, () => this.output(h, messages, promptId)), usage }
+  }
+
+  /** The whole session once its turn is done, asked again on a transient failure: the answer is there, only the read broke. */
+  private async readFinished(h: OpenCodeHandle, reader: SessionReader, signal: AbortSignal): Promise<Message[]> {
+    for (let attempt = 1; ; attempt++) {
+      reader.invalidate()
+      try {
+        return await reader.read()
+      } catch (err) {
+        if (!transient(err) || attempt >= FINAL_READ_ATTEMPTS) throw err
+        this.logger.warn('opencode read of the finished answer failed; asking again', {
+          sessionId: h.sessionId,
+          error: (err as Error).name,
+          attempt,
+        })
+      }
+      await abortableSleep(this.pollMs, signal)
+      await this.options.server.ready(signal)
+    }
   }
 
   /**
@@ -1263,7 +1207,7 @@ export class OpenCodeHost implements AgentHost {
    * call, which OpenCode validated against the step's schema. A JSON step that ended without one fails as
    * `invalid_output` (a workflow's retry re-asks it); its text is never parsed instead.
    */
-  private output(h: OpenCodeHandle, messages: readonly Message[], promptId: string): Json {
+  private output(h: OpenCodeHandle, messages: readonly Message[], promptId: PromptRef): Json {
     if (h.output === 'text') return finalText(messages, promptId)
     const input = submittedResult(messages, promptId, RESULT_TOOL)
     if (input !== undefined) return resultValue(h.agent, input, h.result?.wrapped === true)
@@ -1427,7 +1371,7 @@ function fallbackReasonOf(error: string): FallbackReason | null {
  * messages carries that name (`test/live-context-limit.test.ts` sees `glob`; README, Permissions: deny by default: the
  * action is the tool name). 2.0.32 has no `list` tool: a directory is read with `read`.
  */
-export function onlyReadOnlyTools(messages: readonly Message[], promptId: string): boolean {
+export function onlyReadOnlyTools(messages: readonly Message[], promptId: PromptRef): boolean {
   const from = promptIndex(messages, promptId)
   if (from < 0) return false
   const readOnly: readonly string[] = READ_ONLY_ACTIONS
@@ -1440,7 +1384,7 @@ export function onlyReadOnlyTools(messages: readonly Message[], promptId: string
 }
 
 /** Whether the turn after the prompt did anything: a tool call, or a reply with output tokens. */
-function turnRan(messages: readonly Message[], promptId: string): boolean {
+function turnRan(messages: readonly Message[], promptId: PromptRef): boolean {
   const from = promptIndex(messages, promptId)
   return messages
     .slice(from + 1)
@@ -1452,51 +1396,16 @@ function turnRan(messages: readonly Message[], promptId: string): boolean {
 }
 
 /** The prompt the host sent, as the session holds it; null when it is not there. */
-function promptText(messages: readonly Message[], promptId: string): string | null {
+function promptText(messages: readonly Message[], promptId: PromptRef): string | null {
   const prompt = messages[promptIndex(messages, promptId)]
   if (!prompt) return null
   const text = prompt.text ?? (prompt.content ?? []).map((p) => (p.type === 'text' ? (p.text ?? '') : '')).join('')
   return text || null
 }
 
-/** A follow-up turn's input id: deterministic per session and turn, so the server dedupes a re-send. */
-const turnInputId = (sessionId: string, turn: string) => inputId(sessionId, 'prompt', `turn:${turn}`)
-
-/** Where the turn's input sits in the session; -1 before it is projected. */
-function turnIndex(messages: readonly Message[], id: string, turn: string): number {
-  return messages.findIndex(
-    (m) => m.id === id || (m.type === 'user' && (m.metadata?.agw as { turn?: unknown } | undefined)?.turn === turn),
-  )
-}
-
-const INPUT_KINDS = new Set(['prompt', 'steer', 'resume', 'followup'])
-
-/** The turn's state, as `sessionState` judges a first turn, counted from the turn's own input. */
-function turnState(snap: { messages: Message[]; active: boolean; pending: boolean }, from: number): SessionState {
-  if (snap.active || snap.pending) return { kind: 'running' }
-  const last = snap.messages.at(-1)
-  if (from < 0 || last === undefined) return { kind: 'unprompted' }
-  let lastInput = from
-  snap.messages.forEach((m, i) => {
-    if (i > from && INPUT_KINDS.has(m.metadata?.agw?.kind ?? '')) lastInput = i
-  })
-  if (last.type === 'idle' && snap.messages.length - 1 > lastInput) {
-    const outcome: Outcome = last.outcome ?? 'unknown'
-    const error = typeof last.error === 'string' ? last.error : last.error?.message
-    return error ? { kind: 'done', outcome, error } : { kind: 'done', outcome }
-  }
-  return { kind: 'cutoff', lastId: last.id }
-}
-
-/** The tool parts of the turn's assistant messages. */
-function turnTools(after: readonly Message[]): ToolPart[] {
-  return after
-    .filter((m) => m.type === 'assistant')
-    .flatMap((m) => (m.content ?? []).filter((p): p is ToolPart => p.type === 'tool' && !!p.id && !!p.name))
-}
+/** The input the handle's turn starts at. */
+const promptRef = (h: OpenCodeHandle): PromptRef =>
+  h.turn === undefined ? inputId(h.sessionId, 'prompt') : turnInput(h.sessionId, h.turn)
 
 /** How much of a JSON step's last text its `invalid_output` error carries when it ended without a result. */
 const FAILED_TEXT_CHARS = 4_000
-
-/** `finalText` reads after a prompt; the turn's slice gets a stand-in prompt in front. */
-const TURN_ANCHOR = { id: 'agw-turn-anchor', type: 'user' } as Message

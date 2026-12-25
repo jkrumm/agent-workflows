@@ -14,26 +14,26 @@ import {
 import { isAbsolute, join } from 'node:path'
 import { CLAUDE_MODELS, claudeRate, effortsOf, opencodeModels, resolveRoute } from '@agent-workflows/routes'
 import type { AgentWaitOptions } from '@agent-workflows/runtime'
-import {
-  buildServerConfig,
-  createClient,
-  gatewayFromEnv,
-  installPlugin,
-  isServeOnPort,
-  OpenCodeHost,
-  OpenCodeServer,
-  resolveOpencodeBinary,
-  type ServerOptions,
-  serverEnv,
-} from '../src/index.ts'
+import { createClient } from '../src/client.ts'
 import {
   ATTRIBUTION_PLUGIN,
+  buildServerConfig,
   fallbackModelRef,
+  gatewayFromEnv,
   modelRef,
   opencodeRoutes,
   PROVIDER_ANTHROPIC,
   PROVIDER_RESPONSES,
 } from '../src/config.ts'
+import { OpenCodeHost } from '../src/host.ts'
+import {
+  installPlugin,
+  isServeOnPort,
+  OpenCodeServer,
+  resolveOpencodeBinary,
+  type ServerOptions,
+  serverEnv,
+} from '../src/server.ts'
 import { attributionOf } from './attribution.ts'
 
 // The supervisor against a real child process: the testing package's `fake-opencode-bin.ts` stands in for `opencode serve`.
@@ -391,6 +391,38 @@ describe('OpenCodeServer', () => {
     const { s } = server(dir)
     expect(await failure(s.start())).toContain('is not ours to adopt or signal')
     expect(alive(pid)).toBe(true) // untouched
+    process.kill(pid, 'SIGKILL')
+  })
+
+  /** A deploy: the first host is gone, its server runs on. */
+  async function leftRunning() {
+    const dir = scratch()
+    const first = server(dir).s
+    await first.start()
+    await first.close()
+    servers.splice(servers.indexOf(first), 1)
+    return { dir, pid: first.pid as number, baseUrl: first.endpoint().baseUrl }
+  }
+
+  test('a busy server that answers on the third probe is adopted, not ended', async () => {
+    const { dir, pid, baseUrl } = await leftRunning()
+    await fetch(`${baseUrl}/__fake/slow?probes=2`)
+    const { s, warnings } = server(dir, { failuresBeforeRestart: 3, livenessTimeoutMs: 200 })
+    await s.start()
+    expect(s.pid).toBe(pid)
+    expect(alive(pid)).toBe(true)
+    expect(warnings).toEqual(Array(2).fill('opencode server from server.json did not answer; asking again'))
+  })
+
+  test('a close while a busy server is asked again leaves that server alone', async () => {
+    const { dir, pid, baseUrl } = await leftRunning()
+    await fetch(`${baseUrl}/__fake/hang`)
+    const { s, warnings } = server(dir, { livenessTimeoutMs: 100, livenessIntervalMs: 60_000 })
+    const starting = failure(s.start())
+    await until(() => warnings.length > 0)
+    await s.close()
+    expect(await starting).toContain('closed')
+    expect(alive(pid)).toBe(true)
     process.kill(pid, 'SIGKILL')
   })
 

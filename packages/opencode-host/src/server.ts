@@ -434,15 +434,30 @@ export class OpenCodeServer {
   }
 
   /**
+   * What answers on our port, or null. While the recorded child is alive it gets as many probes, as far apart, as the
+   * liveness loop gives it: one slow answer never ends a busy server and the turns under way in it.
+   */
+  private async recordedInfo({ pid, port }: Persisted): Promise<{ version: string; pid: number } | null> {
+    for (let misses = 1; ; misses++) {
+      const info = await this.client()
+        .info()
+        .catch(() => null)
+      if (info || misses >= this.opts.failuresBeforeRestart) return info
+      if (pid === undefined || !isOurServer(pid, port)) return null
+      this.logger.warn('opencode server from server.json did not answer; asking again', { pid, misses })
+      await sleepUnless(this.opts.livenessIntervalMs, this.shutdown.signal)
+      if (this.closed) throw new Error('opencode server supervisor is closed')
+    }
+  }
+
+  /**
    * A server from an earlier host process on our port, with our password and the pinned version. The recorded child
    * of another version or another launch fingerprint is terminated (false: the caller spawns); a foreign pid throws.
    */
   private async adopt(): Promise<boolean> {
     const persisted = this.persisted
     if (!persisted) throw new Error('opencode server state not loaded')
-    const info = await this.client()
-      .info({ timeoutMs: this.opts.livenessTimeoutMs })
-      .catch(() => null)
+    const info = await this.recordedInfo(persisted)
     const recorded = persisted.pid
     if (!info) {
       // Nothing answers. A child we spawned that never finished booting may still hold the port: recognised by the

@@ -196,7 +196,7 @@ live-routes:
 # hour a run: --bail=1 stops at the first failed test, and timeout caps the whole run. Mini only (secrets-run reads .env.tpl).
 LIVE_TIMEOUT ?= 600
 live-opencode:
-	@$(call slot,opencode live) env AGW_LIVE=1 secrets-run run --env-file=.env.tpl -- timeout $(LIVE_TIMEOUT) bun test --bail=1 packages/opencode-host
+	@$(call slot,opencode live) env AGW_LIVE=1 secrets-run run --env-file=.env.tpl -- timeout $(LIVE_TIMEOUT) bun test --bail=1 packages/opencode-host/test/live
 
 # The machine's one OpenCode build (packages/opencode-host/README.md §Pinned build). Run from
 # the main checkout: ~/.local/bin/opencode and opencode-safe link to this checkout's scripts, so a linked worktree is

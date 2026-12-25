@@ -4,7 +4,8 @@ import type { ContentPart, Message } from './client.ts'
 
 /**
  * What the host writes into a session; every input carries `metadata.agw.kind`, so the checks are exact. `steer` is only
- * read: sessions of earlier releases hold such inputs.
+ * read: sessions of earlier releases hold such inputs. A follow-up turn's input has the kind `followup`, under an id of
+ * the kind `prompt` (`turnInput`).
  */
 export type InputKind = 'prompt' | 'steer' | 'resume' | 'nudge'
 
@@ -29,7 +30,15 @@ export function sessionIdFor(key: string, generation: number): string {
 const kindOf = (m: Message): string | undefined => m.metadata?.agw?.kind
 const isInput = (m: Message) => {
   const kind = kindOf(m)
-  return kind === 'prompt' || kind === 'steer' || kind === 'resume' || kind === 'nudge'
+  return kind === 'prompt' || kind === 'followup' || kind === 'steer' || kind === 'resume' || kind === 'nudge'
+}
+
+/** The input a turn starts at: the id of the session's first prompt, or a follow-up turn's input (`turnInput`). */
+export type PromptRef = string | { id: string; turn: string }
+
+/** A follow-up turn's input: its id is deterministic per session and turn, so the server dedupes a re-send. */
+export function turnInput(sessionId: string, turn: string): { id: string; turn: string } {
+  return { id: inputId(sessionId, 'prompt', `turn:${turn}`), turn }
 }
 
 export type Outcome = 'succeeded' | 'failed' | 'interrupted' | 'unknown'
@@ -41,8 +50,19 @@ export type SessionState =
   /** Not running, no idle after the last input: the server died mid-turn. `lastId` keys the resume. */
   | { kind: 'cutoff'; lastId: string }
 
-export function promptIndex(messages: readonly Message[], promptId: string): number {
-  return messages.findIndex((m) => m.id === promptId || (m.type === 'user' && kindOf(m) === 'prompt'))
+/** Where the turn's input sits in the session; -1 before it is projected. */
+export function promptIndex(messages: readonly Message[], promptId: PromptRef): number {
+  if (typeof promptId === 'string') {
+    return messages.findIndex((m) => m.id === promptId || (m.type === 'user' && kindOf(m) === 'prompt'))
+  }
+  const { id, turn } = promptId
+  return messages.findIndex((m) => m.id === id || (m.type === 'user' && m.metadata?.agw?.turn === turn))
+}
+
+/** The turn's messages, its input first; none before the input is projected. */
+export function turnMessages(messages: readonly Message[], promptId: PromptRef): Message[] {
+  const from = promptIndex(messages, promptId)
+  return from < 0 ? [] : messages.slice(from)
 }
 
 const OUTCOMES = new Set(['succeeded', 'failed', 'interrupted'])
@@ -54,7 +74,7 @@ const OUTCOMES = new Set(['succeeded', 'failed', 'interrupted'])
  */
 export function sessionState(
   messages: readonly Message[],
-  view: { promptId: string; active: boolean; pending: boolean },
+  view: { promptId: PromptRef; active: boolean; pending: boolean },
 ): SessionState {
   if (view.active || view.pending) return { kind: 'running' }
   const prompt = promptIndex(messages, view.promptId)
@@ -99,7 +119,7 @@ function finishedTurn(m: Message): boolean {
  * as a turn of its own; its reply answers the nudge, never the step, so the answer stops before it. A message with no
  * `finish` counts as ended only when an `idle` follows it before the nudge.
  */
-function answerMessages(messages: readonly Message[], promptId: string): Message[] {
+function answerMessages(messages: readonly Message[], promptId: PromptRef): Message[] {
   const from = Math.max(0, promptIndex(messages, promptId))
   let end = messages.length
   let turnEnded = false
@@ -112,7 +132,7 @@ function answerMessages(messages: readonly Message[], promptId: string): Message
         end = i
         break
       }
-    } else if (isInput(m)) turnEnded = false // a steer or a resume starts or continues a turn
+    } else if (isInput(m)) turnEnded = false // any other input starts or continues a turn
   }
   return messages.slice(from + 1, end).filter((m) => m.type === 'assistant')
 }
@@ -121,7 +141,7 @@ function answerMessages(messages: readonly Message[], promptId: string): Message
  * The last non-empty assistant text of the answer (`answerMessages`): a text step's output. A final `stop` message
  * without text does not blank it.
  */
-export function finalText(messages: readonly Message[], promptId: string): string {
+export function finalText(messages: readonly Message[], promptId: PromptRef): string {
   for (const m of answerMessages(messages, promptId).reverse()) {
     const text = textOf(m).trim()
     if (text) return text
@@ -135,7 +155,7 @@ export function finalText(messages: readonly Message[], promptId: string): strin
  */
 export function submittedResult(
   messages: readonly Message[],
-  promptId: string,
+  promptId: PromptRef,
   tool: string,
 ): Record<string, Json> | undefined {
   const calls = answerMessages(messages, promptId).flatMap((m) =>
@@ -150,11 +170,8 @@ export function submittedResult(
 export type ToolPart = ContentPart & { type: 'tool'; id: string; name: string }
 
 /** Every tool part of the assistant messages after the prompt, in order. */
-export function toolParts(messages: readonly Message[], promptId: string): ToolPart[] {
-  const from = promptIndex(messages, promptId)
-  if (from < 0) return []
-  return messages
-    .slice(from + 1)
+export function toolParts(messages: readonly Message[], promptId: PromptRef): ToolPart[] {
+  return turnMessages(messages, promptId)
     .filter((m) => m.type === 'assistant')
     .flatMap((m) => (m.content ?? []).filter((p): p is ToolPart => p.type === 'tool' && !!p.id && !!p.name))
 }

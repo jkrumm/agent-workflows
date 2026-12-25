@@ -5,16 +5,17 @@ import { join } from 'node:path'
 import { BALANCE_MARKER, fallbackRoute, isBalanceFailure, type Rate, resolveRoute } from '@agent-workflows/routes'
 import type { AgentWaitOptions, Arm, Json, Usage } from '@agent-workflows/runtime'
 import { Cancelled, WorkflowError } from '@agent-workflows/runtime'
+import { createClient, type Message, OpenCodeUnreachable, type PermissionRule } from '../src/client.ts'
 import {
-  type AgentDefinition,
-  createClient,
-  type Message,
+  isCompactionFailure,
+  onlyReadOnlyTools,
   type OpenCodeHandle,
   OpenCodeHost,
-  type PermissionRule,
+  priceOpenCodeMessages,
   type ServerPort,
-} from '../src/index.ts'
-import { isCompactionFailure, onlyReadOnlyTools, priceOpenCodeMessages, sessionPermissions } from '../src/host.ts'
+  sessionPermissions,
+} from '../src/host.ts'
+import type { AgentDefinition } from '../src/locations.ts'
 import { resultTool, resultValue } from '../src/result.ts'
 import { sessionState } from '../src/session.ts'
 import { type FakeServer, startFake } from '@agent-workflows/testing/opencode'
@@ -1770,6 +1771,57 @@ describe('followUp (ctx.continue)', () => {
   })
 })
 
+describe('an answer that breaks off inside its body', () => {
+  test('is unreachable, with the route and the error name only', async () => {
+    const t = setup()
+    const handle = await t.host.open(spec('x'))
+    await t.host.prompt(handle, 'a secret text')
+    t.fake.cutMessagePages(() => true)
+    const err = await t.client.messages(sid(handle)).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(OpenCodeUnreachable)
+    expect((err as Error).message).toMatch(
+      /^opencode server broke off its answer on GET \/api\/session\/\{id\}\/message: \w+$/,
+    )
+    expect((err as Error).cause).toBeUndefined()
+  })
+
+  /** Cuts the full walks (`order=asc`) from the `from`-th to the `to`-th; a wait's first read is the first of them. */
+  const cutWalks = (t: ReturnType<typeof setup>, from: number, to: number) => {
+    let walks = 0
+    t.fake.cutMessagePages((url) => url.includes('order=asc') && ++walks >= from && walks <= to)
+    return () => walks
+  }
+
+  test('while the turn runs, the next poll asks again', async () => {
+    const t = setup()
+    const handle = await t.host.open(spec('x'))
+    await t.host.prompt(handle, 'x')
+    cutWalks(t, 1, 2)
+    expect((await t.host.wait(handle, waitOptions())).output).toBe('echo: x')
+    expect(t.warnings).toContain('opencode session read failed; retried next poll')
+  })
+
+  test('on the last read of a finished answer, that read is asked again', async () => {
+    const t = setup()
+    const handle = await t.host.open(spec('x'))
+    await t.host.prompt(handle, 'x')
+    const walks = cutWalks(t, 2, 3)
+    expect((await t.host.wait(handle, waitOptions())).output).toBe('echo: x')
+    expect(walks()).toBe(4)
+    expect(t.warnings).toEqual(Array(2).fill('opencode read of the finished answer failed; asking again'))
+  })
+
+  test('a finished answer that never reads whole fails the wait after a bounded number of reads', async () => {
+    const t = setup()
+    const handle = await t.host.open(spec('x'))
+    await t.host.prompt(handle, 'x')
+    const walks = cutWalks(t, 2, Number.POSITIVE_INFINITY)
+    const err = await t.host.wait(handle, waitOptions()).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(OpenCodeUnreachable)
+    expect(walks()).toBe(21) // the first poll, then 20 tries
+  })
+})
+
 describe('a failing wait keeps what the session spent', () => {
   const turn = (key = 'run-1:agent:reask') => ({
     runId: 'run-1',
@@ -1851,12 +1903,9 @@ describe('a failing wait keeps what the session spent', () => {
     const controller = new AbortController()
     const reason = new WorkflowError('timeout', 'step idle')
     // The first reply is a tool call that completes after 400 ms, with its tokens; abort once it is in.
-    const waiting = t.host.wait(handle, waitOptions({ signal: controller.signal }))
-    await until(
-      () => sessions(t)[0]?.messages.some((m) => m.type === 'assistant' && m.tokens !== undefined) === true,
-      'the first reply',
-    )
-    await Bun.sleep(100) // one poll sees it
+    const live: Usage[] = []
+    const waiting = t.host.wait(handle, waitOptions({ signal: controller.signal, onUsage: (u) => live.push(u) }))
+    await until(() => live.length > 0, 'a poll that read the first reply')
     controller.abort(reason)
     const err = await rejected(waiting)
     expect(err).toBe(reason)
@@ -1867,12 +1916,9 @@ describe('a failing wait keeps what the session spent', () => {
     const t = setup({ turnMs: 400 })
     const handle = await t.host.open(spec('x'))
     await t.host.prompt(handle, '[tool:read][slow:2000] x')
-    const waiting = t.host.wait(handle, waitOptions())
-    await until(
-      () => sessions(t)[0]?.messages.some((m) => m.type === 'assistant' && m.tokens !== undefined) === true,
-      'the first reply',
-    )
-    await Bun.sleep(100)
+    const live: Usage[] = []
+    const waiting = t.host.wait(handle, waitOptions({ onUsage: (u) => live.push(u) }))
+    await until(() => live.length > 0, 'a poll that read the first reply')
     delete t.fake.state.sessions[sid(handle)]
     const err = await rejected(waiting)
     expect(err.message).toContain('is gone')
@@ -1896,16 +1942,11 @@ describe('a failing wait keeps what the session spent', () => {
     await t.host.prompt(handle, '[tool:read][slow:2000] x')
     const controller = new AbortController()
     const cancelled = new Cancelled('run-1')
-    const waiting = t.host.wait(handle, waitOptions({ signal: controller.signal }))
-    await until(
-      () => sessions(t)[0]?.messages.some((m) => m.type === 'assistant' && m.tokens !== undefined) === true,
-      'the first reply',
-    )
-    await Bun.sleep(100)
+    const live: Usage[] = []
+    const waiting = t.host.wait(handle, waitOptions({ signal: controller.signal, onUsage: (u) => live.push(u) }))
+    await until(() => live.length > 0, 'a poll that read the first reply')
     controller.abort(cancelled)
     expect(await rejected(waiting)).toBe(cancelled)
     expect(cancelled.usage).toBeUndefined()
   })
-
-  const sessions = (t: ReturnType<typeof setup>) => Object.values(t.fake.state.sessions)
 })
