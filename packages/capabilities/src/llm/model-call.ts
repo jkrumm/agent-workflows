@@ -82,8 +82,11 @@ export function toUsage(route: ResolvedRoute, model: string, attempt: AttemptUsa
   }
 }
 
-/** The error for an unusable answer, or null when `result.text` can be used. */
-function contentFailure(route: ResolvedRoute, result: ChatResult): CapabilityError | null {
+/** The error for an unusable answer, or null when `result.text` can be used. A `raw` caller judges with it itself. */
+export function contentFailure(
+  route: ResolvedRoute,
+  result: Pick<ChatResult, 'text' | 'stop' | 'stopDetail'>,
+): CapabilityError | null {
   if (result.stop === 'length') {
     const reason = result.text ? 'truncated' : 'starved'
     const why =
