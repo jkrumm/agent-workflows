@@ -89,13 +89,27 @@ Args: `[scope (default uncommitted; head, <ref>, <a>..<b>) | --pr N | --branch B
 ## Effort arms
 
 19 cases from work that Opus did at high effort: root causes, reviews, edit plans, design choices and mechanisms, each answered from a frozen
-tree at the commit before the fix. Two judges saw the four answers unnamed and in turned order and held them against 4 to 7 facts proven later.
+tree at the commit before the fix. Two judges (Opus and Sonnet, medium) saw the four answers unnamed and in turned order and held them
+against facts proven later. They agreed on "usable" in 132 of 140 answers. The eight cases on which the arms had differed ran twice more.
 
-| Arm | Facts met | Usable answers | False claims | Mean weighted tokens |
-|-|-|-|-|-|
-| Opus low | 90 % | 32 of 38 | 2 | 153,000 |
-| Opus medium | 92 % | 35 of 38 | 1 | 154,000 |
-| Opus high | 88 % | 34 of 38 | 3 | 187,000 |
-| Sonnet medium | 91 % | 36 of 38 | 3 | 137,000 |
+| Arm | Facts met, 19 cases once | Usable | Facts met, 8 hard cases twice more | Usable | Mean weighted tokens, first and repeat runs |
+|-|-|-|-|-|-|
+| Opus low | 90 % | 84 % | 80 % | 75 % | 153,000 and 150,000 |
+| Opus medium | 92 % | 92 % | 80 % | 69 % | 154,000 and 156,000 |
+| Opus high | 88 % | 89 % | 80 % | 78 % | 187,000 and 198,000 |
+| Sonnet medium | 91 % | 95 % | 69 % | 50 % | 137,000 and 139,000 |
 
-Twelve cases were met alike by all arms, so the set separates weakly. The eight others are being repeated.
+Against Opus high, averaged per case over all 35 runs (points, standard error): Opus medium +1.9 facts (1.8) and -1.8 usable (3.1); Opus low
++1.2 (1.4) and -2.6 (3.2); Sonnet medium -2.2 (1.4) and -6.1 (5.4). On the repeats alone Sonnet medium is 11 points lower in facts (3.1).
+
+- **Opus goes from high to medium.** No difference in facts or usable answers was found, for about a fifth fewer tokens.
+- **Low is no further step.** It uses as many tokens as medium.
+- **Sonnet medium is enough when the cause is findable from the task.** It fell behind on the cases where the arms had differed at all.
+- **Limits.** Answers were graded, no code was built or tested. A difference of a few points would not show in 19 cases. The hard cases were
+  chosen by the first run, so their level says nothing about ordinary work; only the comparison between arms counts.
+
+## The code-style rule
+
+Five small TypeScript tasks, three answers each, Sonnet medium, one blind Opus judge. Quality from 1 to 5: the rule as it stands 4.0, a version
+of 489 characters instead of 1,578 3.9, no rule 3.3. The short version lost two of three answers on "add a cache to this call" and won on nested
+conditions. The rule earns its place; the cut saves about 1,100 characters and is not proven safe, so it is not made.

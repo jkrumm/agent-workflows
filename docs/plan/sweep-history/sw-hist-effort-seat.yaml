@@ -1,0 +1,22 @@
+title: "The seat rule says that Opus at high buys nothing over medium"
+kind: chore
+repo: dotfiles
+prio: 10
+paths:
+  - skills/factory/SKILL.md
+facts:
+  why: |-
+    Open plan rows still file Opus at high. In 35 blind-graded runs of 19 real cases, high met as many proven facts as medium (84 and 86 %; difference per case 1.9 points in favour of medium, standard error 1.8) and used 22 to 27 % more weighted tokens. The skill forbids Sonnet at high but says nothing on Opus at high.
+  what: |-
+    skills/factory/SKILL.md, section "The seat", the list under the table.
+  change: |-
+    Add two lines after "Never file Sonnet at high":
+    - "Never file Opus at high: medium found the same facts for a fifth fewer tokens. Low saves nothing against medium."
+    - "Sonnet medium holds where the facts name the paths and the mechanism. A cause still to be found, or a plan that must hold several distant places together, is the case for opus."
+    If the skill passes its byte budget, shorten the examples in the table, not these lines.
+  acceptance: |-
+    The section holds both lines and no sentence that contradicts them. make context-load stays within its budgets; make check passes. The ship names agent-workflows docs/evals/2026-12-25-agent-habits.md as the source.
+  decided: |-
+    The sweep's, from the report named above. Measured: answers only (diagnosis, review, edit plan, design, mechanism), not a whole build. On the eight hard cases, repeated, Sonnet medium met 69 % of the facts against 80 % for Opus at any effort.
+  not: |-
+    The factory's role table and seats already filed in other plans. Haiku seats: not measured here.
