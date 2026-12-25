@@ -191,7 +191,7 @@ function pending(
 }
 
 /**
- * `agw eval mine review`: the ground-truth miner (`docs/review-v2.md` §Ground truth). It mines SZZ candidates and clean
+ * `agw eval mine review`: the ground-truth miner (`packages/eval/README.md` §Ground truth miner). It mines SZZ candidates and clean
  * controls from the owner's history (`candidates.jsonl`, `report.json`), and with `--label N --yes` labels the next N
  * unlabelled candidates on two vendors (`labels.jsonl`, one record as each finishes), then rebuilds `cases.jsonl` and
  * `rejected.jsonl` from every record (both labellers must say defect at overlapping locations). `--auto` replaces `--label N`: the workflow sizes N from

@@ -2,7 +2,7 @@ import type { RouteEntry } from '../schema.ts'
 import { JUDGE, JUDGE_GPT, LABELER_CLAUDE, LABELER_GPT } from './_shared.ts'
 
 const routes = {
-  // The review eval's ground truth (docs/review-v2.md §The eval): two labellers on different vendors label each mined
+  // The review eval's ground truth (packages/eval/README.md §Ground truth miner): two labellers on different vendors label each mined
   // bug and both must say defect; two judges on different vendors grade every finding
   // against it. Pinned seats with no fallback (`_shared.ts` §Eval seats).
   'eval.label.a': { wire: 'anthropic', ...LABELER_CLAUDE.call },
