@@ -8,6 +8,7 @@ paths:
   - "packages/host/README.md"
   - "docs/gotchas.md"
 after:
+  - sw-ship-agw-audio-records
   - "sw-agw-deploy-script"
 facts:
   why: |-

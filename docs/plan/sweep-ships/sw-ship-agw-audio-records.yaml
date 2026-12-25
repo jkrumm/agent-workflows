@@ -1,0 +1,30 @@
+title: "A speech call that may have cost money is not recorded as free, and a hang-up is not a failure"
+kind: bug
+prio: 35
+paths:
+  - packages/middleware/src/usage.ts
+  - packages/middleware/test/usage-rows.test.ts
+  - packages/middleware/README.md
+  - packages/audio/src/speech/gemini.ts
+  - packages/host/test/learnings.test.ts
+facts:
+  why: |-
+    Both follow 7eaa11aab and 00fd0e823 (row sw-agw-audio-billing); a second reader confirmed them and ran the first.
+    1. A Replicate create that is cut off reaches the step with cost null, which is right in the event, the step and the run. The usage projection drops the model's own row and writes only the failed row, whose cost_reported_usd is a fixed 0: the only spend row says the call was free.
+    2. A client that hangs up after the upstream answered 200 and before the first pcm audio is recorded as a failed Gemini call with an error log line. The catch looks at signals the door never passes; the door cancels through the signal in fetch. The row said "A client's cancel records nothing extra".
+    3. Beside it, from 549c72eea (row sw-agw-vault-locks): the test of a manual fact with one sighting adds it without `at`, so last_seen_at is the real clock and the test is green without the fix it is named for. Re-check each line before acting.
+  what: |-
+    packages/middleware/src/usage.ts:474 and 570-588 (usageRowsForStep, failedRow), packages/middleware/README.md:283; packages/audio/src/speech/gemini.ts:441-446 and 482-485 (streamChunkPcm); packages/audio/src/door/speech.ts:81 and packages/audio/src/process/door.ts:383-391 (for reading); packages/host/test/learnings.test.ts:187.
+  change: |-
+    1. failedRow gets a null cost when that model got no row of its own and its unpricedCalls is above 0; else 0 as today. Correct the comment and the README line.
+    2. streamChunkPcm does not call fail() when the read was cut by the caller's cancel. An AbortError check as in transcriptions/dispatch.ts is enough only when Bun gives that name to an aborted body read; the door's comment says it need not. Otherwise hand the request's signal to the check.
+    3. learnings.test.ts:187 passes `at: W44`.
+  acceptance: |-
+    - New test, red before: a step whose only call failed with cost null gives one error row with cost_reported_usd null; a failed call of cost 0 stays 0.
+    - New test, red before, with a really aborted body read: upstream 200 without audio, the request's signal aborts: no call event and no error line. An upstream that breaks by itself is still recorded as failed.
+    - The learnings test is red once with `and source <> 'manual'` removed from packages/host/src/learnings/store.ts and green with it. Quote both.
+    - make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. The one-line test goes with it, so that it needs no lead of its own.
+  not: |-
+    Stored usage rows are not rewritten. The podcast and meeting cancel (sw-agw-audio-cancel).

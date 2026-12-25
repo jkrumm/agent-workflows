@@ -1,7 +1,7 @@
 title: "A hung transcription ends in time, and the run cap no longer cuts a long upload"
 kind: bug
 prio: 20
-after: [sw-agw-audio-cancel, sw-agw-audio-billing, sw-agw-runtime]
+after: [sw-ship-agw-audio-records, sw-agw-audio-cancel, sw-agw-audio-billing, sw-agw-runtime]
 paths:
   - "packages/audio/src/meeting/transcribe.ts"
   - "packages/audio/src/meeting/turns.ts"
