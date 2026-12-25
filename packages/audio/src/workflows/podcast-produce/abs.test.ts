@@ -410,7 +410,7 @@ describe('publishToAudiobookshelf: cancel', () => {
         throw new Error('socket closed')
       }) as unknown as typeof fetch,
     })
-    expect(await rejected(publishToAudiobookshelf(deps, input()))).toBe(reason as AbsError)
+    expect(await rejected(publishToAudiobookshelf(deps, input()))).toBe(reason)
     expect(sent.map((s) => s.aborted)).toEqual([true])
     expect(fake.count('POST', '/api/libraries/lib1/scan')).toBe(0)
   })
@@ -429,7 +429,7 @@ describe('publishToAudiobookshelf: cancel', () => {
         return new Promise<void>(() => {})
       },
     })
-    expect(await rejected(publishToAudiobookshelf(deps, input()))).toBe(reason as AbsError)
+    expect(await rejected(publishToAudiobookshelf(deps, input()))).toBe(reason)
     expect(fake.calls).toHaveLength(atAbort)
   })
 })
