@@ -278,7 +278,7 @@ describe('hdx.rest', () => {
 
   test('a path that would leave /api/api/v2 is refused before anything is sent', async () => {
     const { by, hdx, opts } = setup()
-    for (const path of ['/../mcp', '/%2e%2e/mcp', '//evil.example/x', 'sources', '/a\\..\\b'])
+    for (const path of ['/../mcp', '/%2e%2e/mcp', '//evil.example/x', 'sources', '/a\\..\\b', '/api/v2/alerts'])
       expect(await errorOf(by['hdx.rest'].call({ env: 'local', path }, opts))).toMatchObject({ code: 'BAD_REQUEST' })
     expect(hdx.seen).toHaveLength(0)
     expect(restPathStaysUnder('/dashboards/abc')).toBe(true)

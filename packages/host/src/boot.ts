@@ -1,5 +1,5 @@
 import type { WebSocketHandler } from 'bun'
-import { createCapabilities, createRegistry } from '@agent-workflows/capabilities'
+import { createRegistry } from '@agent-workflows/capabilities'
 import { DEFAULT_CEILING, type RunawayCapOptions, runawayCap, walletGate } from '@agent-workflows/limits'
 import {
   type FingerprintSource,
@@ -27,6 +27,7 @@ import { resolve } from 'node:path'
 import { Pool } from 'pg'
 import { loadAgentDefinitions } from './agents.ts'
 import { createHost } from './app.ts'
+import { hostCapabilities } from './capabilities.ts'
 import { createCapabilityWorkflows } from './capability-runs.ts'
 import type { HostConfig, ProcessConfig } from './config.ts'
 import { createDoorDrain, DOOR_DRAIN_CAP_MS, RUNTIME_CLOSE_BY_MS } from './drain.ts'
@@ -402,7 +403,7 @@ export async function bootProcess(
     })())
 
   try {
-    const registry = createRegistry(createCapabilities())
+    const registry = createRegistry(hostCapabilities(logger))
     // The learnings store and the retrospective's journal reads share one small pool of the process's own.
     const readPool = new Pool({
       connectionString: config.pgUrl,

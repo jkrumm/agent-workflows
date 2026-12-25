@@ -12,6 +12,7 @@ import {
 } from '@agent-workflows/routes'
 import type { z } from 'zod'
 import type { Ctx, Usage } from '../context.ts'
+import { BALANCE_FALLBACK_WARNING } from './fallback-warn.ts'
 import { CapabilityError, causeOf, fail } from '../errors.ts'
 import type { Env } from '../transports/config.ts'
 import { isBalanceError, isOutageError, refusedRequestId } from '../transports/http.ts'
@@ -151,7 +152,7 @@ export async function complete(deps: LlmDeps, args: CompleteArgs, start?: Resolv
     const unavailable = isOutageError(error)
     if (!unavailable && !isBalanceError(error)) throw error
     const warn = deps.warn ?? ((message, meta) => console.warn(message, meta))
-    warn(unavailable ? 'provider unavailable; falling back' : 'provider balance exhausted; falling back', {
+    warn(unavailable ? 'provider unavailable; falling back' : BALANCE_FALLBACK_WARNING, {
       route: route.id,
       from: route.model,
       to: fallback.model,

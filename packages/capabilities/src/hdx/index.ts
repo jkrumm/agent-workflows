@@ -43,6 +43,7 @@ const free = webUsage('hyperdx', 0)
 const restPath = z
   .string()
   .startsWith('/')
+  .refine((path) => !path.startsWith('/api/'), 'is already under /api/api/v2: give the short form, e.g. /alerts')
   .refine(restPathStaysUnder, 'must stay under /api/api/v2')
   .describe('Path under /api/api/v2, e.g. /sources or /dashboards?limit=5')
 

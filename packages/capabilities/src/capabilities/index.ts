@@ -1,6 +1,7 @@
 import { type BrainDeps, createBrainCapabilities } from '../brain/index.ts'
 import { createHdxCapabilities, type HdxDeps } from '../hdx/index.ts'
 import { createImageCapabilities, type ImageDeps } from '../image/index.ts'
+import { throttleBalanceWarn } from '../llm/fallback-warn.ts'
 import type { LlmDeps } from '../llm/model-call.ts'
 import { gatewayTransports } from '../transports/index.ts'
 import { createWebCapabilities, type WebDeps } from '../web/index.ts'
@@ -26,6 +27,8 @@ export function createCapabilities(
   shop: ShopDeps = {},
 ) {
   const webCapabilities = createWebCapabilities(web)
+  // One throttle per call, shared by every model-backed capability built here.
+  deps = { ...deps, warn: throttleBalanceWarn(deps.warn ?? ((message, meta) => console.warn(message, meta))) }
   return [
     ...createLlmCapabilities(deps),
     createEvalLabel(deps),
