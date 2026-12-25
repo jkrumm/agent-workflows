@@ -1,7 +1,7 @@
 title: "Usage of a removed workflow is booked, and the unused steer path goes"
 kind: bug
 prio: 10
-after: [sw-agw-covered]
+after: [ sw-agw-covered ]
 seat:
   tier: opus
   effort: medium
@@ -19,6 +19,8 @@ paths:
   - packages/opencode-host/test/host.test.ts
   - docs/concept.md
   - packages/testing/src/agent-host.ts
+issue: 10888
+outcome: done
 facts:
   why: |-
     A run that ends because its workflow was removed never gets its closing hooks: its tokens and cost are never written. Two sweep rows remove workflows, so this comes up. Beside it the runtime asks Postgres every 500 ms for steering messages that nothing in production can send.
