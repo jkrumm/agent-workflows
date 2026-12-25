@@ -1,0 +1,24 @@
+title: "The gateway's and the workflows' telemetry survives a restart of ClickStack"
+kind: bug
+prio: 35
+seat:
+  role: light
+paths:
+  - .env.tpl
+  - .env.gateway.tpl
+  - scripts/launch.sh
+  - scripts/launch-gateway.sh
+facts:
+  why: |-
+    A service that sends its telemetry straight to the public door loses it at each restart of ClickStack: the exporter tries a 502 again only within its 10 s, a restart takes about 55 s, the outage of 16 December took 10 minutes. The change of vps 73b331afc (row sw-err-vps-otlp-door) helps only senders with a queue. The host agent on the mini is one: it takes OTLP on 127.0.0.1:4417 without a key and keeps a queue on disk (dotfiles docs/host-agent.md). A second reader confirmed it by walking the code. Re-check each line before acting.
+  what: |-
+    .env.tpl:26, .env.gateway.tpl:12, scripts/launch.sh:67-113, scripts/launch-gateway.sh:64-66.
+  change: |-
+    Set the endpoint in this repo's own template to the literal http://127.0.0.1:4417. Drop the ingest key and the header built from it where nothing else uses them. Do not change the shared 1Password value: the host agent reads the same reference as its own way out and would then send to itself.
+  acceptance: |-
+    - After the deploy: spans, logs and metrics of the service arrive with the same service name and environment as before; quote one agw hdx query before and after.
+    - Stopping the exporter's target in a test does not hold up a request. The repo's check passes. No restart of ClickStack for this row.
+  decided: |-
+    The sweep's: through the agent that is there, not a queue in each service.
+  not: |-
+    Development settings. The door itself.

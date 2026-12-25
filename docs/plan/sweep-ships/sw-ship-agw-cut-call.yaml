@@ -1,0 +1,21 @@
+title: "A speech call the client cut off after the answer began has an unknown cost, not none"
+kind: bug
+prio: 35
+after: [sw-ship-agw-german-time]
+paths:
+  - packages/audio/src/speech/gemini.ts
+  - packages/audio/src/process/door.ts
+facts:
+  why: |-
+    Since 37b41c315 (row sw-ship-agw-audio-records) a hang-up after Gemini answered 200 and before the first audio records no failed call, as wanted. But nothing tells the door that a call was made: the run says calls 0 and cost 0, which door.ts defines as known to be free, while the call may have been billed. A second reader confirmed it by walking the code. Re-check each line before acting.
+  what: |-
+    packages/audio/src/speech/gemini.ts:441-485 (streamChunkPcm), packages/audio/src/process/door.ts:298-306 and 386, packages/audio/src/scope.ts:228-229.
+  change: |-
+    In the catch of streamChunkPcm, when nothing was yielded and the client's signal is aborted, count one unpriced call in the scope. The door sets the cost of the run to null also when the summary says its source is unknown. No call event and no error line.
+  acceptance: |-
+    - New test through createDoor with the real speech handler, red before: upstream 200 without audio, the client aborts: calls 0, cost null, ended client-gone, no error line. The same with a recorded preparing call before it: cost null.
+    - make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault.
+  not: |-
+    The call event.
