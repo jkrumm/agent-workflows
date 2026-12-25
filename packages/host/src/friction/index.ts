@@ -1,4 +1,4 @@
-export { type GhPort, ghCli, issueNumber } from './gh.ts'
+export { type GhPort, ghCli, ghEnv, issueNumber } from './gh.ts'
 export {
   issueTitle,
   type JobResult,
