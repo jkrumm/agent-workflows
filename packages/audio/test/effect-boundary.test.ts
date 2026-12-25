@@ -11,6 +11,8 @@ const HOME_OF_BRIDGE = `${HOME_OF_EFFECT}telemetry.ts`
 const FIXTURES = 'packages/audio/test/fixtures/effect/'
 /** This file spells out the imports it refuses. */
 const SELF = 'packages/audio/test/effect-boundary.test.ts'
+/** The agents' tool plugins declare their inputs as Effect schemas (OpenCode's contract); this test decodes them. */
+const PLUGIN_TEST = 'packages/host/test/agent-plugins.test.ts'
 
 /** The specifier of every import, re-export, dynamic import and require of `effect` or `@effect/*`, types included. */
 const EFFECT_IMPORT = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"]((?:@effect\/|effect(?=['"/]))[^'"]*)['"]/g
@@ -39,7 +41,7 @@ export function violations(path: string, source: string): string[] {
 }
 
 const sources = [...new Glob('packages/*/{src,test}/**/*.{ts,tsx,js,mjs}').scanSync({ cwd: REPO })].filter(
-  (path) => path !== SELF && !path.startsWith(FIXTURES) && !path.includes('node_modules/'),
+  (path) => path !== SELF && path !== PLUGIN_TEST && !path.startsWith(FIXTURES) && !path.includes('node_modules/'),
 )
 
 describe('the Effect boundary', () => {

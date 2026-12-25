@@ -107,6 +107,13 @@ describe('grants', () => {
     await closeB()
   })
 
+  test('an agent cannot ask for the owner’s dialog: humanAssist never reaches web.fetch', async () => {
+    const close = gate.open({ runId: 'a', stepId: 's', tools: { web_fetch: 'web.fetch' } })
+    await post('web_fetch', 'a:s', { url: 'https://example.com', humanAssist: true })
+    expect(capabilityCalls).toEqual([{ id: 'web.fetch', input: { url: 'https://example.com' } }])
+    await close()
+  })
+
   test('a local tool runs the grant’s own function with the fixed arguments, and only for its own session', async () => {
     const ran: Record<string, Json>[] = []
     const close = gate.open({
