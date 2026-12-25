@@ -11,7 +11,7 @@ paths:
   - rules/writing-for-agents.md
 facts:
   why: |-
-    Until now a rule, skill or brief changed on opinion. 19 cases built from real failures of 7 days told the texts apart in three minutes: one rewrite was right, two proposed sentences were needless because the model already did the right thing.
+    Until now a rule, skill or brief changed on opinion. 25 cases built from real failures of 7 days told the texts apart in three minutes: one rewrite was right, two proposed sentences were needless, and one proposed hook became a line of text.
   what: |-
     New folder evals/habits: the cases, the replay script and the scorer. Source: ~/.local/state/plan/sweep/out/history/evals/habits (cases.jsonl, run.js, and the scoring rules in score.md). One line in rules/writing-for-agents.md.
   change: |-

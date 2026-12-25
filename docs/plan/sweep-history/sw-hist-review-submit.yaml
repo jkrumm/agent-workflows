@@ -9,6 +9,7 @@ paths:
   - packages/host/test/review-v4.test.ts
   - docs/review-v4.md
   - packages/host/src/review/README.md
+  - AGENTS.md
 facts:
   why: |-
     submit refuses a reply whose files list holds one path that is not in stat.txt, and a second reviewer reads the whole change again: about 17 of 30 second attempts in 7 days, 0.32 M weighted tokens each. The extras seen are a leading slash, a path without its package prefix, "stat.txt" itself, a stray word.
@@ -17,6 +18,7 @@ facts:
   change: |-
     1. checkFiles first normalises each echoed path: a leading ./ or / goes, and an echoed path that ends exactly one stat.txt path on a / boundary (endsWith('/' + echoed), never a bare string suffix) stands for it. What is still unknown is ignored. A reply that echoes none of the files stays refused.
     2. Change only the error for an id that is not in the job's thread (index.ts:143): on a job still `prepared` it says `agw review submit` comes first (its output carries the ids), on a submitted job it names the thread's open finding ids. Disposing ids the thread holds, and --all-open, stay allowed through a prepared job.
+    3. AGENTS.md (Review flow, step 3) and docs/review-v4.md:8 say every finding is disposed. They become "every important finding": covered counts only those, and the review skill leaves the nits of a clean review alone.
   acceptance: |-
     review-v4.test.ts: "/src/a.ts" counts as src/a.ts, "a.ts" too when only one path ends so, "stat.txt" and a word are ignored, a list with only unknown paths is refused, the cut after twenty names is still tested on the missing list, and "ts" counts no file. An unknown id on a prepared job names `agw review submit`; an earlier round's id is still disposed through a prepared job. make check-fast passes. The ship counts attempt 2 jobs of the 7 days before.
   decided: |-

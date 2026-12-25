@@ -1,4 +1,4 @@
-title: "A clean review ends the review, and its skill is a third as long"
+title: "A clean review ends the review, and one script starts it, one submits it"
 kind: chore
 repo: dotfiles
 prio: 30
@@ -7,18 +7,19 @@ paths:
   - agents/reviewer.md
 facts:
   why: |-
-    A clean review with one nit starts another round: 642 such rounds in 7 days, up to 145 M weighted tokens and 42 hours, the largest avoidable cost found. The skill says every finding gets fixed and re-reviewed. It is also loaded about 2,300 times a week by leads at 8,908 characters, and its prepare line is refused by the REPL when the intent holds a backtick or a dollar sign (34 times).
+    Three costs of one text, a week over all leads. A clean review with one nit starts another round: 642 rounds, up to 145 M weighted tokens and 42 hours. The reviewer is started in a request of its own after prepare: 728 such requests in the 1-in-5 sample, 14 M there, about 70 M in all. The reviewer's JSON is typed out again to submit it: about 2,400 requests, 22 M, 3.3 hours. The skill is also loaded about 2,300 times a week at 8,908 characters.
   what: |-
     skills/review/SKILL.md (whole file); agents/reviewer.md:33 (the REVIEW.md row) and the sentence "`worktree` is checked out at the change's head".
   change: |-
-    1. Replace the skill by the tested text in agent-workflows docs/evals/2026-12-25-agent-habits.md, section "The review skill", as it stands. New in it: clean ends the review, a nit is fixed only when a caller can hit it or the change made a statement false; `set --` and "$@" instead of the shell array.
+    1. Replace the skill by the tested text in agent-workflows docs/evals/2026-12-25-agent-habits.md, section "The review skill", as it stands (3,957 characters). New in it: prepare and the reviewer start in one script; flags are passed only when given, because `.env` turns an undefined value into the text "undefined" and every review without a thread would share one; the reply is copied from the reviewer's transcript (`outputFile`) by jq; clean ends the review.
     2. reviewer.md: REVIEW.md is read from the job directory (the base version, always there), AGENTS.md from the worktree; both paths stand in job.json `files`.
     3. reviewer.md: search output is returned without the worktree prefix; `file:line` in findings stays relative to it.
     4. make setup, so OpenCode's rendered reviewer follows.
   acceptance: |-
-    The skill file equals the tested text. The prepare line runs from the REPL with an intent that holds `, $ and <title>. One lead review after the change is read end to end. The ship names the query for the count after a week: rounds that follow a round with nits only (642 before, from the review ledger). make check passes.
+    The skill file equals the tested text. From the REPL the prepare script runs with an intent that holds `, $ and <title>, without a thread, and with --pr. One lead review after the change is read end to end: no request only starts the reviewer, no typed copy of the reply. The ship names the query for the count after a week: rounds that follow a round with nits only (642 before). make check passes.
   decided: |-
-    The sweep's, from replays (same report): clean review with one nit lands at once in 7 of 24 today, 16 of 16 after, on Sonnet; 0 of 12 and 10 of 11 on Haiku. A real bug tagged nit and an important finding were still fixed in every replay. The text on what no gate can catch leaves the skill: no replay needed it.
+    The sweep's, from replays of the whole text (same report): a clean review with a nit lands at once in 7 of 24 runs today, 16 of 16 after, on Sonnet; 0 of 12 and 11 of 11 on Haiku. A nit that is a real bug or a false document, and an important finding, were still fixed every time.
+    No hook writes the reply file: the transcript already holds it. In 361 of 365 real reviewer transcripts the last text parsed as the reply; the other 4 had no reply at all.
     Points 2 and 3 were not replayed.
   not: |-
-    The reply file written by a hook: sw-hist-review-hook. The review-verifier stays: it refuted 9 of 126 findings.
+    The review-verifier stays: it refuted 9 of 126 findings. software-factory apps/server/src/adapters/programs/opencode.ts:63 still says every finding is disposed: name it in the ship.

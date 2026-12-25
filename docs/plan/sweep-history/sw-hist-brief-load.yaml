@@ -1,0 +1,21 @@
+title: "A lead loads the review skill while its fast gate runs"
+kind: chore
+repo: software-factory
+prio: 10
+after: [software-factory:sw-sf-brief-notes]
+paths:
+  - apps/server/src/domains/leads/brief.ts
+  - apps/server/test/leads/domain.test.ts
+facts:
+  why: |-
+    Loading the review skill costs leads a request of its own: 276 in the 1-in-5 sample of 7 days, 4.3 M weighted tokens there, about 22 M a week over all leads. The gate before it takes minutes in which the skill could arrive.
+  what: |-
+    apps/server/src/domains/leads/brief.ts, checksSection, and the words pinned in domain.test.ts.
+  change: |-
+    Add one line to checksSection: "Load the `review` skill in the same script that runs the fast gate before your first review." The standing orders are at their word cap and stay as they are.
+  acceptance: |-
+    The brief of a lead with checks holds the line, one without does not. make check-fast passes. The ship names the query for a week later: requests that do nothing but load the review skill (276 in the sample before).
+  decided: |-
+    The sweep's, from replays (agent-workflows docs/evals/2026-12-25-agent-habits.md): both in one script in 1 of 3 runs today, 4 of 4 with the line, 2 of 3 on Haiku.
+  not: |-
+    The text of the skill: sw-hist-review-text.

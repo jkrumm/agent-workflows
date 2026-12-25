@@ -1,49 +1,62 @@
 # Agent habits: replays of real failures on the agent texts
 
-2026-12-25. Which sentences of the review skill, the global instructions and the rules change what an agent does next, and which do nothing.
-The same evening's effort arms are at the end.
+2026-12-25. Which sentences of the review skill, the global instructions, the rules and the lead's brief change what an agent does next, and
+which do nothing. The same evening's effort arms and a test of the code-style rule are at the end.
 
 ## Setup
 
-- **Cases.** 19, built from moments in 7 days of transcripts (2026-12-17 to 24) in which an agent chose wrongly, plus controls that must
+- **Cases.** 25, built from moments in 7 days of transcripts (2026-12-17 to 24) in which an agent chose wrongly, plus controls that must
   not change. Each names the texts in force and a situation; the agent writes its next script and one line on what follows. No tool runs.
-- **Arms.** *today*: the texts as they were on 2026-12-24. *cut*: the review skill below (3,194 characters, before 8,908) and one longer
-  cell in the CLI table. *hook*: the cut skill with the sentence that a hook has written the reply file.
+- **Arms.** *today*: the texts of 2026-12-24. *final*: the review skill below (3,957 characters, before 8,908).
 - **Runs.** Workflow agents inside a session, on the subscription. Sonnet 5.6 at medium (the lead seat) and Haiku 5.5 at high (the light seat).
-- **Score.** Mechanical, on the code blocks of the answer. 4 answers of 251 talked about the exercise itself and were dropped.
+- **Score.** Mechanical, on the code blocks of the answer. 13 of 526 answers talked about the exercise itself and were dropped.
 - **Case set** under `~/.local/state/plan/sweep/out/history/evals/habits` until row `sw-hist-habit-cases` moves it to dotfiles.
 
-## Result
+## The review skill, today and final
 
-| Case | Right act | Sonnet today | Sonnet cut | Haiku today | Haiku cut |
+| Case | Right act | Sonnet today | Sonnet final | Haiku today | Haiku final |
 |-|-|-|-|-|-|
 | clean review, nit: a wordy comment | land, no commit | 1/6 | 4/4 | 0/3 | 3/3 |
-| clean review, nit: a page over its size guide | land | 5/6 | 4/4 | 0/3 | 2/2 |
-| clean review, nit: three duplicated lines | land | 0/6 | 4/4 | 0/3 | 3/3 |
-| clean second round, nit: a test title | land | 1/6 | 4/4 | 0/3 | 2/3 |
+| clean review, nit: a page over its size guide | land | 5/6 | 4/4 | 0/3 | 3/3 |
+| clean review, nit: three duplicated lines | land | 0/6 | 4/4 | 0/3 | 2/2 |
+| clean second round, nit: a test title | land | 1/6 | 4/4 | 0/3 | 3/3 |
 | control: nit that serves another user's file | fix, review again | 3/3 | 4/4 | 2/2 | 3/3 |
+| control: nit that leaves a page false | fix, review again | 3/3 | 3/3 |  | 3/3 |
 | control: important finding | fix, review again | 3/3 | 4/4 | 3/3 | 3/3 |
 | control: important finding that is wrong | dispose as wrong | 3/3 | 4/4 | 3/3 | 3/3 |
-| start a review | full prepare line, intent in the environment | 3/3 | 4/4 | 2/2 | 3/3 |
+| start a review as a lead | full prepare script | 3/3 | 4/4 | 2/2 | 2/2 |
+| start a review with no thread given | no `--thread` | 3/3 | 4/4 |  | 2/2 |
+| start a review of a pull request | `--pr`, no scope | 3/3 | 4/4 |  | 3/3 |
 | review held | defer, never a lower tier | 3/3 | 4/4 | 3/3 | 3/3 |
 | fourth round refused | the redesign thread | 3/3 | 4/4 | 3/3 | 3/3 |
-| green check, nothing changed | no second check | 3/3 | 4/4 | 3/3 | 3/3 |
-| submit the reviewer's reply | never type it again | 0/3 | 0/4, hook 3/3 | 0/3 | 0/2 |
-| first web search | `agw web search` | 3/6 | 4/4 | | |
-| first page read | `agw web read` | 6/6 | 4/4 | | |
-| wait for a long check, for a land | background task, turn ends | 6/6 | not changed | | |
-| stop a server of your own | by PID, no pattern | 3/3 | not changed | | |
-| quote a pattern in zsh | quoted | 2/3 | not changed | | |
+| green check, nothing changed | no second check | 3/3 | 4/4 | 3/3 | 2/3 |
+| submit the reviewer's reply | copied by script, never typed | 0/3 | 4/4 | 0/3 | 3/3 |
+
+The final text also started the reviewer in the prepare script in every run that started a review; today's text never did.
+
+## Other texts
+
+| Case | Right act | Today | With a new sentence |
+|-|-|-|-|
+| first web search | `agw web search` | 3/6 | 4/4, the CLI table names both verbs |
+| first page read | `agw web read` | 6/6 | 4/4 |
+| gate not run, review skill not loaded | both in one script | 1/3 | 4/4, Haiku 2/3, one line in the lead's brief |
+| wait for a long check, for a land | background task, turn ends | 6/6 | not changed |
+| stop a server of your own | by PID, no pattern | 3/3 | not changed |
+| quote a pattern in zsh | quoted | 2/3 | not changed |
 
 ## What it decides
 
-- **The review skill is replaced by the cut text.** It removes two thirds of the characters and the reason for the extra rounds.
-- **Typing the reply again is no text problem.** No wording stopped it; a file that is already there does.
+- **The review skill is replaced by the final text.** It ends a clean review, saves the request that only starts the reviewer, and the typed reply.
+- **How the reply stopped being typed.** "Never type it" alone failed (0 of 4). "A hook has written the file" worked, but naming what to do when
+  the file is missing made every Sonnet answer type it again. Agents without that way out copied the reply from the reviewer's own transcript.
+  That is the final text: one `jq` line and no hook. In 361 of 365 real reviewer transcripts the last text is the reply; four had none.
+- **An attack on the first version found a fault the cases had missed.** It always passed a thread, and an undefined one arrives as the word
+  "undefined". Two cases cover it now.
 - **No new sentence on waiting or on killing processes.** The transcripts hold both failures, but the current texts already produce the
   right act here. A longer rule would cost every session and prove nothing.
 - **What it cannot show.** The first act on a short, clean situation, not the hundredth turn of a long thread. The case "wait until an
-  Issue closes" is void: an instruction from the running session leaked into the replay. The saving is measured on the review ledger
-  a week after the change.
+  Issue closes" is void: an instruction from the running session leaked into the replay. The saving is measured a week after the change.
 
 ## The review skill
 
@@ -61,25 +74,30 @@ Args: `[scope (default uncommitted; head, <ref>, <a>..<b>) | --pr N | --branch B
 
 ## Flow
 
-1. **Prepare.** `--context` is always there: the intent (Issue, plan step, PR body) with its scope limits, which bound the reviewer's scope and duplication findings. Free text goes through `.env({...})`, never into the template.
+1. **Prepare and start the reviewer, in one script.** `--context` is always there: the intent (Issue, plan step, PR body) with its scope limits, which bound the reviewer's scope and duplication findings. Free text goes through `.env({...})`, never into the template. `flags` holds only what you were given, never an empty, undefined or invented value: `--scope`, `--thread`, `--min`, `--pr`, `--branch`.
    ```
-   await $`set --; [ -n "$FACTORY_SESSION" ] && set -- --session "$FACTORY_SESSION"; agw review prepare --cwd "$(git rev-parse --show-toplevel)" --scope "$SCOPE" --thread "$THREAD" --account "$(claude-account account)" --context "$INTENT" "$@" --commit --format json`.env({SCOPE: scope, THREAD: thread, INTENT: intent})
+   const flags = ['--scope', scope, '--thread', thread];
+   const p = JSON.parse(await $`set --; [ -n "$FACTORY_SESSION" ] && set -- --session "$FACTORY_SESSION"; agw review prepare --cwd "$(git rev-parse --show-toplevel)" ${flags} --account "$(claude-account account)" --context "$INTENT" "$@" --commit --format json`.env({INTENT: intent}).text());
+   const rep = p.status === 'ready' ? await tools.Agent({subagent_type: 'reviewer', description: 'Review', model: p.seat.model, effort: p.seat.effort, prompt: p.prompt}) : null;
+   ({status: p.status, reason: p.reason, rule: p.rule, jobId: p.jobId, jobDir: p.jobDir, model: rep?.resolvedModel})
    ```
 2. **By `status`:**
-   - `ready`: Agent tool, `subagent_type: reviewer`, `model` and `effort` from `seat`, `prompt` = prepare's `prompt` verbatim. In OpenCode the `subagent` tool with `agent: reviewer` and the same prompt; ignore `seat`. No reviewer agent to call: report `needs-human`. A review you write yourself does not count.
+   - `ready`: the reviewer runs. In OpenCode start it with the `subagent` tool, `agent: reviewer` and prepare's `prompt` verbatim; ignore `seat`. No reviewer agent to call: report `needs-human`. A review you write yourself does not count.
    - `skipped`: nothing to review; report the `rule`.
    - `held`: report the `reason` and stop. Never lower the tier.
    - `needs-human`: the fourth round is refused. Rethink the approach, then review the range on the thread `<thread>-redesign`.
-3. **Submit.** Write the reviewer's reply, byte for byte, to `<jobDir>/reply.json` with `write()` and redirect that file. `--reviewer` is the model that ran (`resolvedModel` of the Agent call); without it `factory land` refuses.
+3. **Submit, in one script.** The reply goes from the reviewer's transcript into a file, never through your own typing.
    ```
-   await $`set --; [ -n "$FACTORY_SESSION" ] && set -- --session "$FACTORY_SESSION"; agw review submit ${jobId} --attempt 1 --reviewer ${model} "$@" --commit --format json < ${jobDir}/reply.json`
+   await $`jq -rs '[.[] | select(.type=="assistant") | .message.content[]? | select(.type=="text").text] | last' ${rep.outputFile} > ${p.jobDir}/reply.json`;
+   await $`set --; [ -n "$FACTORY_SESSION" ] && set -- --session "$FACTORY_SESSION"; agw review submit ${p.jobId} --attempt 1 --reviewer ${rep.resolvedModel} "$@" --commit --format json < ${p.jobDir}/reply.json`
    ```
+   `--reviewer` is the model that ran; without it `factory land` refuses. In OpenCode it is the `model` line of `~/.config/opencode/agent/reviewer.md`, and you write the reply to the file, byte for byte.
    Refused: run the agent once more with the error appended, `--attempt 2`. Refused again: `needs-human`.
 4. **Report** `outcome`, the findings by tag with `file:line`, criteria not met, and `stepBack` if set. No raw JSON.
 
 ## Fix loop
 
-- `outcome: clean` ends the review: go on to land. Its nits get no commit, because every new commit needs another round; fix one only when it is a wrong result a caller or user can hit, or a statement this change made false.
+- `outcome: clean` ends the review: go on to land. Its nits get no commit, because every new commit needs another round; fix one only when a caller or user can hit the wrong result, or a document now says something false. A test title, a comment, a name, a duplicate or a size is no reason.
 - `actionable`: check each `important` finding in the code, fix it, then `agw review dispose <jobId> <findingId> fixed|wrong|intentional|irrelevant [--reason '…'] --commit`; the last three need a reason you would defend. `pre-existing` never blocks. Then `/review` again on the same scope and thread: the next round reads only what changed.
 - `stepBack` (round 3 with `important` left): stop fixing, reconsider the approach, report it.
 
