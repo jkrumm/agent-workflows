@@ -301,6 +301,9 @@ function workflowOperation(w: Workflow) {
   }
 }
 
+/** How long a `run wait` is held before `lostWaits` cuts it: long enough that the time left is visibly shorter. */
+export const LOST_HOLD_MS = 1200
+
 /** The shared Postgres journal, as two fakes see it: every process answers for every run. */
 export type RunStore = Map<string, Run>
 
@@ -317,6 +320,10 @@ export interface FakeHostOptions {
   port?: number
   /** The first n workflow starts are recorded, then their answer is cut mid-body: the caller never sees it. */
   lostAnswers?: number
+  /** The first n `run wait` requests are held for {@link LOST_HOLD_MS}, then their answer is cut. */
+  lostWaits?: number
+  /** The first n capability calls run, then their answer is cut. */
+  lostCalls?: number
   /** The host stops listening right after it cuts an answer (a restart that does not come back). */
   downAfterLost?: boolean
   /** Answers the first n workflow starts with this status before anything is recorded (a process that is up but not serving). */
@@ -450,6 +457,12 @@ export async function startFakeHost(options: FakeHostOptions = {}): Promise<Fake
   }
 
   let lostAnswers = options.lostAnswers ?? 0
+  let lostWaits = options.lostWaits ?? 0
+  let lostCalls = options.lostCalls ?? 0
+  const cutAnswer = () => {
+    const cut = new ReadableStream({ start: (controller) => controller.error(new Error('connection cut')) })
+    return new Response(cut, { headers: { 'content-type': 'application/json' } })
+  }
   let refused = options.refuseStarts?.count ?? 0
   let notRun = options.notRun ?? 0
   const server = Bun.serve({
@@ -487,7 +500,12 @@ export async function startFakeHost(options: FakeHostOptions = {}): Promise<Fake
       if (runPath) {
         const run = runs.get(decodeURIComponent(runPath[1] as string))
         if (!run) return errorBody('NOT_FOUND', 404, 'Run not found')
-        if (runPath[2] === '/wait' && request.method === 'POST') return waitFor(run, request)
+        if (runPath[2] === '/wait' && request.method === 'POST') {
+          if (lostWaits <= 0) return waitFor(run, request)
+          lostWaits--
+          await Bun.sleep(LOST_HOLD_MS)
+          return cutAnswer()
+        }
         if (runPath[2] === '/cancel' && request.method === 'POST') {
           if (status(run) === 'running') run.cancelled = true
           return reply(run)
@@ -532,14 +550,16 @@ export async function startFakeHost(options: FakeHostOptions = {}): Promise<Fake
         runs.set(run.runId, run)
         if (lostAnswers > 0) {
           lostAnswers--
-          const cut = new ReadableStream({ start: (controller) => controller.error(new Error('connection cut')) })
           if (options.downAfterLost) setTimeout(() => void server.stop(true), 20)
-          return new Response(cut, { headers: { 'content-type': 'application/json' } })
+          return cutAnswer()
         }
         return waitFor(run, request)
       }
       if (options.capabilities === false) return errorBody('NOT_FOUND', 404, 'Not found')
-      return registry.fetch(request)
+      const answer = await registry.fetch(request)
+      if (request.method !== 'POST' || lostCalls <= 0) return answer
+      lostCalls--
+      return cutAnswer()
     },
   })
 

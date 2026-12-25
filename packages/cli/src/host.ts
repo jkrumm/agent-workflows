@@ -146,12 +146,14 @@ export interface Reply {
 
 export interface CallOptions {
   waitS?: number
+  /** When the whole wait ends (epoch ms): a request sent again, or to another process, asks only for what is left. */
+  waitUntil?: number
   idempotencyKey?: string
   /** Aborts the request in flight (the caller was interrupted); the failure is a `network` error. */
   signal?: AbortSignal
   /**
    * Wait out a restart: a refused connection (nothing was sent) is retried for every request, a lost answer or a
-   * 502/503/504 only for a read or a request that carries an idempotency key. Default true; a caller that has its
+   * 502/503/504 only for a {@link repeatable} command, a GET or a request that carries an idempotency key. Default true; a caller that has its
    * own loop (the run wait) or another process to ask first turns it off.
    */
   rideRestart?: boolean
@@ -187,11 +189,31 @@ function hintFor(kind: AgwError['kind'], env: Env, command: Command | undefined,
   return ''
 }
 
+/**
+ * Safe to send again without a key although it may have landed: a GET, a run command that changes nothing
+ * (`run wait`), and `review covered`, a read behind a POST. Never decided by `mutating` alone: a capability call is
+ * not mutating either, and the host runs each as a paid run that a second send pays for twice.
+ */
+export function repeatable(command: Command): boolean {
+  return (
+    command.method === 'GET' ||
+    (command.x.kind === 'run' && !command.x.mutating) ||
+    command.words.join(' ') === 'review covered'
+  )
+}
+
 /** The connection was never opened (refused, no such name): nothing reached the process, so another may be asked. */
 export class Unreachable extends AgwError {}
 
 /** The request may have reached the process but no answer came back (a reset, a cut body): a restart cuts a request like this. */
 class LostAnswer extends AgwError {}
+
+/** The request may have reached the process and a restart ate the answer: a cut, or a 502/503/504. */
+export function answerLost(error: unknown): boolean {
+  if (error instanceof LostAnswer) return true
+  const status = error instanceof AgwError ? error.details.status : undefined
+  return typeof status === 'number' && RESTART_STATUS.has(status)
+}
 
 /** The pause before retry n of a refused or lost request: 0.25 s doubling to 2 s. */
 const RESTART_BACKOFF_MS = 250
@@ -237,7 +259,6 @@ export class Host {
   #hidden: Hidden[] = []
   #sha = ''
   #refreshed = false
-  #waitedMs = 0
 
   /**
    * `target` is a process from `AGW_PROCESSES`; without one this is the host at `AGW_URL`. `shared` hands over the
@@ -250,13 +271,6 @@ export class Host {
     private readonly shared?: () => Credentials,
     private readonly notice?: (text: string) => void,
   ) {}
-
-  /** Milliseconds this call spent waiting out a restart since the last time it was asked; the caller's own budget does not pay for them. */
-  takeWaitedMs(): number {
-    const waited = this.#waitedMs
-    this.#waitedMs = 0
-    return waited
-  }
 
   get name(): string {
     return this.target?.name ?? HOST_PROCESS
@@ -385,8 +399,6 @@ export class Host {
     }
     if (options.contract !== false && this.#sha) headers['x-agw-contract'] = this.#sha
     if (options.body !== undefined) headers['content-type'] = 'application/json'
-    const waitS = options.waitS === undefined ? undefined : Math.max(0, Math.min(MAX_WAIT_S, options.waitS))
-    if (waitS !== undefined) headers.prefer = `wait=${waitS}`
     if (options.idempotencyKey) headers['idempotency-key'] = options.idempotencyKey
     if (this.env.AGW_PURPOSE) headers['x-agw-purpose'] = this.env.AGW_PURPOSE
     // Every POST but a run command carries it; the host reads it only where a run starts. A wait, status or cancel of a run
@@ -396,10 +408,12 @@ export class Host {
     this.#caller ??= callerHeaders(this.env, process.cwd())
     Object.assign(headers, this.#caller)
 
-    const deadlineS = options.deadlineS ?? (waitS === undefined ? timeoutS(this.env) : waitS + SLACK_S)
     // A contract fetch with its own deadline (another process's) never waits: a hung process must not stall host commands.
     const rides = options.rideRestart !== false && options.deadlineS === undefined
-    const retriesLost = Boolean(options.idempotencyKey) || method === 'GET'
+    const retriesLost =
+      Boolean(options.idempotencyKey) ||
+      method === 'GET' ||
+      (options.command !== undefined && repeatable(options.command))
     let firstFailure: number | undefined // the bound counts from here, not from the request: a long run that is cut still gets its retries
     let bound: { boundMs: number; deploying: boolean } | undefined
     let noticed = false
@@ -410,14 +424,20 @@ export class Host {
         ? new LostAnswer('network', error.message, { hint: error.hint, details: error.details })
         : error
     for (let failures = 0; ; failures++) {
+      // Asked per attempt: a restart is charged to the wait, so a repeat asks for the time that is left.
+      let waitS = options.waitS
+      if (waitS !== undefined) {
+        if (options.waitUntil !== undefined) waitS = Math.min(waitS, Math.ceil((options.waitUntil - Date.now()) / 1000))
+        waitS = Math.max(0, Math.min(MAX_WAIT_S, waitS))
+        headers.prefer = `wait=${waitS}`
+      }
+      const deadlineS = options.deadlineS ?? (waitS === undefined ? timeoutS(this.env) : waitS + SLACK_S)
       try {
         return await this.attempt({ method, url, path, headers, options, deadlineS })
       } catch (error) {
         const refused = error instanceof Unreachable
         const status = error instanceof AgwError ? error.details.status : undefined
-        const again =
-          refused ||
-          (retriesLost && (error instanceof LostAnswer || (typeof status === 'number' && RESTART_STATUS.has(status))))
+        const again = refused || (retriesLost && answerLost(error))
         if (!refused && (error instanceof LostAnswer || (typeof status === 'number' && status >= 500)))
           mayHaveLanded = true
         if (!rides || !again || options.signal?.aborted) throw giveUp(error)
@@ -437,7 +457,6 @@ export class Host {
           )
         }
         await pause(delay, options.signal)
-        this.#waitedMs += Date.now() - firstFailure - elapsed
       }
     }
   }

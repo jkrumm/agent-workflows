@@ -1,5 +1,5 @@
 // A deploy restarts the host: the CLI waits it out (a refused connection sent nothing, so every command may wait) and
-// retries a lost answer itself with the key it already carries. Black-box, as the conformance suite: spawn
+// retries a lost answer itself: with the key it already carries, or because a second send changes nothing. Black-box, as the conformance suite: spawn
 // `bin/agw.ts` against a fake host that is down first and comes up later.
 import { tempDir } from '@agent-workflows/testing/tmp'
 import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -233,6 +233,76 @@ describe('a start whose answer is lost', () => {
       expect(result.code).toBe(1)
       expect(lastJson(result.stderr).error.hint).toContain('the run may have started; retry with --idempotency-key')
       expect(host.requests.filter((r) => r.path === '/workflows/fixture/boom')).toHaveLength(1)
+    } finally {
+      await host.stop()
+    }
+  })
+})
+
+describe('a wait whose answer is lost', () => {
+  const runId = 'run-still-going'
+  const journal = (): RunStore =>
+    new Map([
+      [
+        runId,
+        {
+          runId,
+          workflowId: 'fixture.echo',
+          endsAt: Date.now() + 3000,
+          output: { echo: 'late' },
+          cancelled: false,
+          input: '',
+        },
+      ],
+    ])
+  const waits = (...hosts: FakeHost[]) =>
+    hosts.flatMap((h) => h.requests.filter((r) => r.path === `/runs/${runId}/wait`))
+  const askedS = (r: { headers: Record<string, string> }) => Number(/wait=(\d+)/.exec(r.headers.prefer ?? '')?.[1])
+
+  for (const processes of [1, 2]) {
+    test(`a held run wait that is cut is asked again for the time left and prints the result (${processes} process(es))`, async () => {
+      const runs = journal()
+      const host = await startFakeHost({ runs, lostWaits: 1 })
+      const second = processes === 2 ? await startFakeHost({ runs, capabilities: false, workflows: [] }) : undefined
+      try {
+        const home = sandbox({ deploying: true })
+        const env = {
+          AGW_API_SECRET: host.secret,
+          ...(second ? { AGW_PROCESSES: `audio=${second.url}` } : {}),
+        }
+        // Both contracts cached, as on a deployed machine: a process without one is never asked.
+        await agw(home, host.url, ['--help'], env)
+        const result = await agw(home, host.url, ['run', 'wait', runId], env)
+        expect(result.code).toBe(0)
+        expect(JSON.parse(result.stdout)).toMatchObject({ runId, status: 'done', output: { echo: 'late' } })
+        const [first, repeat] = waits(host, ...(second ? [second] : []))
+        expect(askedS(repeat!)).toBeLessThan(askedS(first!))
+        if (second) expect(waits(second).length).toBeGreaterThan(0)
+      } finally {
+        await host.stop()
+        await second?.stop()
+      }
+    })
+  }
+
+  test('review covered is asked again, an llm title is sent once: the host would run and bill it twice', async () => {
+    const covered: Workflow = {
+      id: 'review.covered',
+      summary: 'Covered',
+      kind: 'capability',
+      input: { type: 'object' },
+    }
+    const host = await startFakeHost({ workflows: [covered], lostAnswers: 1, lostCalls: 1 })
+    const env = { AGW_API_SECRET: host.secret }
+    const home = sandbox({ deploying: true })
+    const sent = (path: string) => host.requests.filter((r) => r.method === 'POST' && r.path === path)
+    try {
+      const title = await agw(home, host.url, ['llm', 'title', 'Release notes'], env)
+      expect(title.code).toBe(7)
+      expect(sent('/llm/title')).toHaveLength(1)
+      const read = await agw(home, host.url, ['review', 'covered'], env)
+      expect(read.code).toBe(0)
+      expect(sent('/workflows/review/covered')).toHaveLength(2)
     } finally {
       await host.stop()
     }

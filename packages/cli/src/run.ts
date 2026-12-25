@@ -142,6 +142,8 @@ class Runner {
   readonly platform: Platform
   #stdin: Promise<string> | undefined
   #key: string | undefined
+  /** When the wait of this call ends (epoch ms), set by its first request. */
+  #deadline: number | undefined
 
   constructor(readonly io: Io) {
     this.platform = new Platform(io.env, (text) => io.err(text))
@@ -354,7 +356,8 @@ class Runner {
     }
     const plan = waitPlan(this.platform.commands, command)
     const budgetS = parsed.globals.waitS ?? waitBudgetS(io.env)
-    let deadline = Date.now() + budgetS * 1000
+    // From the first request of this call: a restart, another process and a 412 repeat all spend the same budget.
+    const deadline = (this.#deadline ??= Date.now() + budgetS * 1000)
 
     let reply: Reply
     // The process that answered the start: the wait loop stays on it, so a run is followed where it was started.
@@ -363,7 +366,7 @@ class Runner {
       const input = commitField ? { ...values, [commitField]: parsed.globals.commit } : values
       ;({ reply, host: owner } = await this.platform.call(command, input, {
         ...(startsWork ? { idempotencyKey: this.#key } : {}),
-        ...(plan ? { waitS: Math.floor(budgetS) } : {}),
+        ...(plan ? { waitS: Math.floor(budgetS), waitUntil: deadline } : {}),
       }))
     } catch (error) {
       if (!(error instanceof AgwError)) throw error
@@ -380,7 +383,6 @@ class Runner {
       }
       throw error
     }
-    deadline += owner.takeWaitedMs() // a restart waited out before the start is not the run's wait budget
     if (!plan) {
       emit(reply.body)
       return EXIT.ok
