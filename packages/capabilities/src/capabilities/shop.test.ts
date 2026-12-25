@@ -290,6 +290,10 @@ describe('item parser', () => {
     expect(parsePrice(null)).toBeNull()
     expect(textOf('<b>A&amp;B</b>&nbsp;<script>x()</script>C')).toBe('A&B C')
   })
+
+  test('a named entity the old shop table lacked decodes, as in web.fetch', () => {
+    expect(textOf('M&uuml;nchen &copy; 2026 &Auml;&shy;')).toBe('München © 2026 Ä')
+  })
 })
 
 describe('item references', () => {
