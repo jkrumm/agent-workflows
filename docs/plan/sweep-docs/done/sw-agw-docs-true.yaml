@@ -15,6 +15,8 @@ paths:
   - "docs/evals/2026-11-16-steward-wording.md"
   - "docs/evals/2026-11-16-factory-decision-suites.md"
   - "docs/evals/README.md"
+issue: 10898
+outcome: done
 facts:
   why: |-
     Agents take these pages for the truth. 33 passages are wrong, repeated or needless; 1 of them make an agent act wrongly. docs/evals/README.md:34-37 tells an agent to run agw eval import, a verb deleted with review v1; docs/factory-input.md:16 and :55 send usage to Argo, while it goes into Postgres.
