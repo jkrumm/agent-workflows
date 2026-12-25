@@ -191,6 +191,15 @@ describe('store', () => {
       expect(await store.list({ agent })).toMatchObject([{ status: 'proposed', sources: ['run-a'] }])
     })
 
+    test('a human who proposes what a run proposed first owns it', async () => {
+      const agent = 'rule-run-then-manual'
+      await store.add({ agent, fact: FACT, source: 'run-a', at: W44 })
+      const mine = await store.add({ agent, fact: FACT, source: 'manual' })
+      expect(mine.learning).toMatchObject({ source: 'manual', sources: ['run-a'] })
+      const report = await store.tidy({ now: new Date(W44.getTime() + 10 * 7 * 86_400_000), agent })
+      expect(report.retired).toEqual([])
+    })
+
     test('a human who revives a retired fact owns it: the runs that once proposed it no longer age it out or activate it', async () => {
       const agent = 'rule-revive'
       const first = await store.add({ agent, fact: FACT, source: 'run-a', at: W44 })
