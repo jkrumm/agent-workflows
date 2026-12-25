@@ -1,7 +1,7 @@
 title: "Review loses its resume path and its tests catch what they name"
 kind: chore
 prio: 0
-after: [sw-agw-review-prepare]
+after: [ sw-agw-review-prepare ]
 paths:
   - packages/host/src/review/clone.ts
   - packages/host/src/review/ledger.ts
@@ -13,6 +13,8 @@ paths:
   - packages/host/test/fleet-quota.test.ts
   - packages/gateway/test/reconcile.test.ts
   - packages/audio/test/speech-roundtrip.test.ts
+issue: 11057
+outcome: done
 facts:
   why: |-
     Code for resuming a review clone has no caller. And four tests stay green when the thing they name breaks: one leaves no file unreviewed, one checks a secret that is never set, one tests a new object instead of the one that failed, one finds files of earlier tests.
