@@ -5,8 +5,8 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, wr
 import { readdir, rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, sep } from 'node:path'
-import { tail } from '../process.ts'
-import { removeClone, removeEscapingSymlinks, sweepStaleClones } from './clone.ts'
+import { makeTree, parkTree, sweepParked } from './checkout.ts'
+import { removeClone, sweepStaleClones } from './clone.ts'
 import { cloneGroups } from './clones.ts'
 import { nestedAgentsMd, packagesFor } from './deps.ts'
 import { jobsRoot, type QuotaReading, type ReviewContext, type SweepFiles } from './context.ts'
@@ -14,7 +14,7 @@ import { type Job, UNCOUNTED_REVIEWERS } from './ledger.ts'
 import { isAncestor, repoIdentity, type ResolvedScope, resolveRoot, resolveScope, threadId, tryGit } from './repo.ts'
 import { routeRange, type Seat, type Tier } from './route.ts'
 import type { PrepareInputValue, PrepareOutputValue } from './schema.ts'
-import { deleteTrashed, discardDir, trashRoot } from './trash.ts'
+import { deleteTrashed, trashRoot } from './trash.ts'
 
 /** The cap is for a fix loop: submitted rounds in a row that ended with an open important finding. */
 export const MAX_ROUNDS = 3
@@ -30,7 +30,6 @@ const STALE_JOB_MS = 14 * 24 * 3_600_000
 /** A job this old is not handed back: the sweep may take its tree while the reviewer reads it. */
 const REUSE_MS = STALE_TREE_MS - 3_600_000
 const SWEEP_EVERY_MS = 3_600_000
-const CLONE_TIMEOUT_MS = 120_000
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
 
 const newJobId = (): string => `rv_${[...randomBytes(20)].map((b) => BASE32[b % 32]).join('')}`
@@ -96,7 +95,7 @@ async function sweepTrash(ctx: ReviewContext, files: SweepFiles): Promise<void> 
   for (const entry of await files.readdir(trash)) deleteTrashed(ctx.clonePorts, join(trash, entry.name))
 }
 
-/** Best effort: the trash, job trees after 24 h, whole job dirs after 14 days, stale review clones. */
+/** Best effort: the trash, parked trees and job trees after 24 h, whole job dirs after 14 days, stale review clones. */
 async function sweepJobs(ctx: ReviewContext): Promise<void> {
   const files = ctx.sweepFiles ?? DISK
   const root = jobsRoot(ctx)
@@ -110,6 +109,13 @@ async function sweepJobs(ctx: ReviewContext): Promise<void> {
     await sweepTrash(ctx, files)
   } catch (error) {
     console.warn(`[agw-review] the trash was not swept: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  try {
+    await sweepParked(ctx, files)
+  } catch (error) {
+    console.warn(
+      `[agw-review] parked checkouts were not swept: ${error instanceof Error ? error.message : String(error)}`,
+    )
   }
   for (const entry of await files.readdir(root)) {
     if (!entry.isDirectory()) continue
@@ -141,24 +147,14 @@ function startSweep(ctx: ReviewContext): void {
     })
 }
 
-/** The job's checkout: under the job dir, or the review clone of a pr/branch (under the clone root). */
+/** Ends a job's checkout: the tree under the job dir is parked, the review clone of a pr/branch (under the clone root) goes. */
 export function removeWorktree(ctx: ReviewContext, jobDir: string, worktree: string): void {
   try {
-    if (worktree.startsWith(`${jobDir}${sep}`)) discardDir(ctx.clonePorts, worktree)
+    if (worktree.startsWith(`${jobDir}${sep}`)) parkTree(ctx, worktree)
     else removeClone(ctx.clonePorts, worktree)
   } catch {
     // the sweep takes it
   }
-}
-
-async function makeWorktree(ctx: ReviewContext, root: string, dir: string, head: string): Promise<void> {
-  const run = async (cwd: string, args: string[]) => {
-    const r = await ctx.exec(['git', ...args], { cwd, timeoutMs: CLONE_TIMEOUT_MS, env: { GIT_LFS_SKIP_SMUDGE: '1' } })
-    if (r.code !== 0) throw new Error(`git ${args.join(' ')}: ${tail(r.stderr) || `exit ${r.code}`}`)
-  }
-  await run(root, ['clone', '--quiet', '--shared', '--no-checkout', '--', root, dir])
-  await run(dir, ['-c', 'core.hooksPath=/dev/null', 'checkout', '--quiet', '--detach', head])
-  removeEscapingSymlinks(dir)
 }
 
 export async function prepare(ctx: ReviewContext, input: PrepareInputValue): Promise<PrepareOutputValue> {
@@ -469,7 +465,7 @@ async function prepareResolved(
   const reviewMd = await tryGit(git, gitDir, ['show', `${base}:REVIEW.md`])
   mkdirSync(jobDir, { recursive: true })
   const worktree = resolved.clone ?? join(jobDir, 'tree')
-  if (!resolved.clone) await makeWorktree(ctx, root, worktree, head)
+  if (!resolved.clone) await makeTree(ctx, { root, tree: worktree, head })
   const prompt = promptLine({ jobDir, worktree, tier: route.tier, round })
   // summary and promptFile first, the long prompt line last: a stdout cut short still names the job and where the prompt is
   const jobPointers = {
