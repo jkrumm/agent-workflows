@@ -1,7 +1,7 @@
 title: "A hung transcription ends in time, and the run cap no longer cuts a long upload"
 kind: bug
 prio: 20
-after: [sw-ship-agw-audio-records, sw-agw-audio-cancel, sw-agw-audio-billing, sw-agw-runtime]
+after: [ sw-ship-agw-audio-records, sw-agw-audio-cancel, sw-agw-audio-billing, sw-agw-runtime ]
 paths:
   - "packages/audio/src/meeting/transcribe.ts"
   - "packages/audio/src/meeting/turns.ts"
@@ -9,6 +9,8 @@ paths:
   - "packages/audio/src/door/transcriptions.ts"
   - "packages/host/src/boot.ts"
   - "packages/limits/README.md"
+issue: 11306
+outcome: done
 facts:
   why: |-
     Eight requests to the speech provider hung for 230 s and then answered 500 (12 to 18 December): 31 minutes of waiting, and in three meetings the fallback gave one segment of up to 10 minutes without a speaker. On the 18th two such parts pushed one door run over its learned time cap: the run reads as failed and has no cost, while about 17 paid calls went on and the client was answered.
