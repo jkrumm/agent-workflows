@@ -48,6 +48,13 @@ const usageOf = (row: UsageColumns): StepUsage => ({
   route: row.route,
 })
 
+/**
+ * For a step ended where it stands, without a resume: an agent step a shutdown booked a part of gets one unpriced call
+ * for the open session nobody will re-attach to, so its cost reads as a lower bound.
+ */
+const UNREAD_SESSION = `unpriced_calls = unpriced_calls +
+  (kind = 'agent' and cost is not null and coalesce((handle->>'prompted')::boolean, false))::int`
+
 /** Every journal write of a run tree carries its root's lease token; a stale holder's write matches nothing. */
 export type Fence = { rootId: string; token: string }
 
@@ -385,7 +392,7 @@ export class Journal {
            status = case when ended.cancelled then 'cancelled' else 'failed' end,
            error = case when ended.cancelled then 'cancelled' else 'workflow not registered' end,
            error_kind = case when ended.cancelled then 'cancelled' else 'infra' end,
-           finished_at = now()
+           finished_at = now(), ${UNREAD_SESSION}
          from ended where s.run_id = ended.id and s.status = 'running'
        )
        select id from ended`,
@@ -680,7 +687,8 @@ export class Journal {
   /** Marks every still-running step of the run and its descendants cancelled; returns them (agent handles to abort). */
   async cancelRunningSteps(id: string, fence: Fence): Promise<CancelledStep[]> {
     const { rows } = await this.query<CancelledStep>(
-      `update ${this.steps} set status = 'cancelled', error = 'cancelled', error_kind = 'cancelled', finished_at = now()
+      `update ${this.steps} set status = 'cancelled', error = 'cancelled', error_kind = 'cancelled', finished_at = now(),
+         ${UNREAD_SESSION}
        where run_id in (select id from ${this.runs} where ${this.subtree(1)})
          and status = 'running' and ${this.fence(2, 3)}
        returning run_id, step_id, kind, handle`,
