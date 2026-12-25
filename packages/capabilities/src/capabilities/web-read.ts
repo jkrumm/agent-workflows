@@ -14,7 +14,7 @@ const readInput = z.object({
     .max(2_000)
     .optional()
     .describe(
-      'What the reader wants from the page, answered by a model pass. Without it a page under 30,000 characters or of 80,000 and more is returned as read, and one in between is reduced to its substantive content, cleaned of page furniture',
+      'What the reader wants from the page, answered by a model pass. Without it a text under 30,000 characters or of 80,000 and more is returned as read, and one in between is reduced to its substantive content, cleaned of page furniture. The size is counted after the --max-chars cut, so a longer page comes back as read only with --max-chars 80000 or more',
     ),
   maxChars: z
     .int()
@@ -55,7 +55,7 @@ const readOutput = z.object({
   condensed: z
     .boolean()
     .describe(
-      'False when the page is returned as read, with no model pass: a short page, or no ask and a page under 30,000 characters or of 80,000 and more',
+      'False when the page is returned as read, with no model pass: a short page, or no ask and a text, after the maxChars cut, under 30,000 characters or of 80,000 and more',
     ),
   extractCut: z
     .boolean()
