@@ -806,7 +806,12 @@ describe('parseDossier', () => {
   })
 
   test('throws when no JSON object is present at all', () => {
-    expect(() => parseDossier('no json here at all')).toThrow(/no JSON object/)
+    expect(() => parseDossier('no json here at all')).toThrow(/expected a JSON object/)
+  })
+
+  test('a code fence inside a string does not break the object', () => {
+    const summary = 'Run ```bun test``` first'
+    expect(parseDossier(JSON.stringify({ summary })).summary).toContain('bun test')
   })
 
   test('a German quote closed with an ASCII quote still parses', () => {
@@ -993,6 +998,6 @@ describe('runPodcastResearch', () => {
 
   test('rethrows when the repair does not parse either', async () => {
     const port = new ScriptedPort([answer('prose'), answer('still prose')])
-    expect((await rejected(runPodcastResearch(llmFor(port), input, deps()))).message).toMatch(/no JSON object/)
+    expect((await rejected(runPodcastResearch(llmFor(port), input, deps()))).message).toMatch(/expected a JSON object/)
   })
 })

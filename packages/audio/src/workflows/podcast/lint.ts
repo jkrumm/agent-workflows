@@ -164,7 +164,7 @@ function metricsFor(segment: ScriptSegment): SegmentMetrics {
 }
 
 /** Acronyms (DBOS, ADR, AGPL) are the one class of name a regex can spot reliably in German, where every noun is capitalised. */
-const ACRONYM = /\b[A-ZÄÖÜ][A-ZÄÖÜ0-9]{1,}\b/g
+const ACRONYM = /(?<![\p{L}\p{N}_])[A-ZÄÖÜ][A-ZÄÖÜ0-9]+(?![\p{L}\p{N}_])/gu
 /** Spoken forms that introduce a term on their own: naming verbs, "kurz", "sprich", "das heißt". */
 const INTRO_CUE =
   /\b(heißt|heißen|genannt|nennt|nennen|steht für|bedeutet|kurz|sprich|nämlich|das heißt|so etwas wie)\b/i

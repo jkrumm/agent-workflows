@@ -1249,6 +1249,19 @@ describe('writeSegment', () => {
     expect(call.jsonSchema).toEqual(SEGMENT_TURNS_SCHEMA)
   })
 
+  test('single-shot: a reply with no usable turns is asked once more', async () => {
+    const port = new FakePort(sequence(reply('{"turns":[]}'), segmentReply))
+    const written = await writeSegment(llmFor(port), {
+      req: BASE_REQUEST,
+      outline: THREE_SEGMENT_OUTLINE,
+      index: 0,
+      house: HOUSE,
+      writer: SINGLE_SHOT,
+    })
+    expect(written.turns).toHaveLength(2)
+    expect(port.chats).toHaveLength(2)
+  })
+
   test('single-shot: markdown the model sneaks in is sanitized away', async () => {
     const port = new FakePort(sequence(reply(turnsJson('- **330** Euro pro Nacht, klar?'))))
     const written = await writeSegment(llmFor(port), {
