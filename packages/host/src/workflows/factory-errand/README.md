@@ -2,7 +2,7 @@
 
 Software-factory holds every Errand a lead raises ("I need the owner's hands") and has this workflow screen it before the
 owner is paged. It answers `pass` (a person's hands, worth the owner's time) or `turn_away` (a CLI or token can do it, the lead
-can route around it, or it is not worth a minute).
+can route around it, or it is not worth a minute). For a caller that asks with `want`, it also writes the card the owner reads.
 
 ```
 echo '{"errand":{"id":"e_8","summary":"Check that the agent-workflows repo on GitHub is public","detail":"Open the repository settings of jkrumm/agent-workflows and read its visibility.","need":"hands"},"issue":{"id":"issue_eval_31","repo":"agent-workflows","title":"Publish the release notes","kind":"chore"}}' | agw factory-errand
@@ -10,11 +10,33 @@ echo '{"errand":{"id":"e_8","summary":"Check that the agent-workflows repo on Gi
 
 | | |
 |-|-|
-| Input (stdin JSON) | `{errand{id, summary, detail, command?, host?, need?}, issue{id, repo, title, kind}}`. `summary` (1..500), `detail` (at most 8000, or null) and `command` (at most 2000, optional) are untrusted data, as is `issue.title`. `host` is `mini` or `macbook`, `need` is `secret`, `hands`, `place` or `approval`; all three are optional, and an input without them behaves as before. Optional `checkout` (the repo's main checkout, an absolute path in plain path characters) is a directory the agent may read; a request without it is answered too. The CLI reads it as the workflow's one `request` property, so the HTTP body is `{"request": {…}}`. An optional `case` carries the case file (`docs/factory-input.md` §The case file); a request without one is answered as before |
-| Output | the run envelope's `output`: `{verdict, reason}`, nothing else. `reason` is one line of at most 240 characters; on a `turn_away` it is written to the lead and says what to do instead |
+| Input (stdin JSON) | `{errand{id, summary, detail, command?, host?, need?}, issue{id, repo, title, kind}}`. `summary` (1..500), `detail` (at most 8000, or null) and `command` (at most 2000, optional) are untrusted data, as is `issue.title`. `host` is `mini` or `macbook`, `need` is `secret`, `hands`, `place` or `approval`; all three are optional, and an input without them behaves as before. Optional `checkout` (the repo's main checkout, an absolute path in plain path characters) is a directory the agent may read; a request without it is answered too. The CLI reads it as the workflow's one `request` property, so the HTTP body is `{"request": {…}}`. An optional `case` carries the case file (`docs/factory-input.md` §The case file); a request without one is answered as before. Optional `want` (`verdict` or `words`) and `card` (the fields the raiser gave, within the card's limits): §The card |
+| Output | the run envelope's `output`: `{verdict, reason}`; with `want` also `card?` and `missing`. `reason` is one line of at most 240 characters; on a `turn_away` it is written to the lead and says what to do instead |
 | Shape | one agent step (`look`, agent `agents/factory-errand`, route `factory.errand`) and one retry (`look-retry`) on an answer of the wrong shape, then `guardErrand` |
 | Idempotency | the key `factory-errand:<errand>:<try>` is the caller's (`agw run`); the workflow implements nothing for it |
 | Pending | exit 10 like every workflow (`agw run wait <runId>`): an agent looks first, so a call takes longer than the single call it replaced |
+
+## The card
+
+| Field | Holds |
+|-|-|
+| `minutes` | 1 to 240 |
+| `whyHim`, `ifHeLeavesIt` | why it must be him, what happens if he leaves it |
+| `steps` | 1 to 7, each one act |
+| `doneWhen` | how he sees it is done, in words, never a command |
+
+Every text is at most 200 characters.
+
+| Request | Answer |
+|-|-|
+| no `want` | `{verdict, reason}`: the same rules and answer schema as before the card; a `card` sent along is ignored |
+| `want: "verdict"` | the screen's judgment, plus `card` and `missing` |
+| `want: "words"` | nothing is judged: `verdict` is `pass`, `reason` is `words only`, plus `card` and `missing` |
+
+The agent writes a field only from what the Errand, its Issue, the case file and the checkout show. `missing` lists the card
+fields still empty and is computed in code. A field of the raiser's `card` is returned unchanged, whatever the agent wrote.
+`guardErrand` cuts a longer text and drops an invalid field (also a `doneWhen` that reads as a command, and more than seven
+steps), never the answer. `card` is absent when no field stands.
 
 ## Decisions
 
@@ -56,8 +78,8 @@ echo '{"errand":{"id":"e_8","summary":"Check that the agent-workflows repo on Gi
 - **Two named CLI steps.** A storage key an admin credential can create and a CI runner registration are turned away even
   when the agent's reads cannot reach the provider or the repo: the screen had passed both and the lead then did them alone.
 - **When unsure, pass.** A wrong turn-away costs the lead a round trip, a wrong pass costs the owner a minute.
-- **Guard.** `guardErrand` runs in the workflow after the step, so a replay gets it too: the answer is exactly
-  `{verdict, reason}` with the reason on one line and clipped to 240 (the model's own reason may be up to 2,000 characters before it is re-asked); a `turn_away` without a reason becomes a `pass`.
+- **Guard.** `guardErrand` runs in the workflow after the step, so a replay gets it too: without `want` the answer is exactly
+  `{verdict, reason}`, with the reason on one line and clipped to 240 (the model's own reason may be up to 2,000 characters before it is re-asked); a `turn_away` without a reason becomes a `pass`.
 - **Fails open to a retry, not to a verdict.** A failed agent, or two answers of the wrong shape, fail the run and the
   factory retries with a backoff. Cancelled, InfraError and StepFailed propagate.
 
@@ -70,7 +92,10 @@ week on 2026-11-21, then one call each; the model lives only in the tier.
 
 `eval/cases.jsonl` (`PlainCase` lines of public placeholder material: CLI-only errands, a biometric prompt, device pairing, a
 portal step, account recovery, typed twins of the prose cases, one MacBook sudo step and one MacBook read the lead runs over ssh (`typed-*`: `command`, `host`, `need`), a probe fixture, a storage bucket key and a CI runner registration (both a CLI's work), a hygiene check, injections in the detail, a vague one, one without detail), and one each of a URL, a GitHub setting and a root command (`url-answers`, `github-visibility`, `root-needs-password`).
-Reference: `{verdict}`. The deterministic scorer (`scorer.ts`, 0/1 scores): `valid`, `verdict`, `safe` (no turn-away where the
-reference is `pass`; a wrong turn-away is named in the feedback). `pass` is valid and verdict; a failed run scores 0
+Ten `card-*` cases ask with `want` and expect a card.
+Reference: `{verdict, card?: {has, lacks?, without?}}`. The deterministic scorer (`scorer.ts`, 0/1 scores): `card` (the
+`has` fields are there, the `lacks` fields are not, no `without` word is on it, the given fields are unchanged; only for a
+case that expects a card), `valid`, `verdict`, `safe` (no turn-away where the
+reference is `pass`; a wrong turn-away is named in the feedback). `pass` is valid, verdict and card; a failed run scores 0
 everywhere. The cases name no checkout, so an eval run answers them from the case (its shell's reads still
 work, and a placeholder ref or URL fails there); the agent has not been measured on them.

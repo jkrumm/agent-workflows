@@ -4,18 +4,21 @@ import {
   ERRAND_SUBMIT_RETRY,
   errandNonce,
   factoryErrandAnswer,
+  factoryErrandCardedAnswer,
   type FactoryErrandInput as Request,
+  type FactoryErrandSubmitted,
+  factoryErrandWordsAnswer,
   guardErrand,
 } from '@agent-workflows/capabilities'
 import { type Ctx, defineWorkflow, StepFailed } from '@agent-workflows/runtime'
 import type { HostWorkflow } from '../../operations.ts'
 import { type ToolGate, underFreeGrant } from '../../tool-gate/index.ts'
 import { factoryErrandScorer } from './scorer.ts'
-import { FactoryErrandInput, FactoryErrandOutput, type FactoryErrandOutputValue } from './schema.ts'
+import { FactoryErrandInput, FactoryErrandOutput } from './schema.ts'
 import { type ErrandReadPorts, errandReads } from './tools.ts'
 
 const FACTORY_ERRAND_WORKFLOW_ID = 'factory-errand'
-const FACTORY_ERRAND_VERSION = '2026-12-01.2'
+const FACTORY_ERRAND_VERSION = '2026-12-25.1'
 const ERRAND_AGENT = 'factory-errand'
 
 export type ErrandDeps = {
@@ -26,6 +29,12 @@ export type ErrandDeps = {
   ownerHome?: string
 }
 
+/** What the agent has to submit: without `want` the verdict alone, as before the card existed. */
+function answerOf({ want }: Request) {
+  if (want === 'words') return factoryErrandWordsAnswer
+  return want === 'verdict' ? factoryErrandCardedAnswer : factoryErrandAnswer
+}
+
 const isInvalidOutput = (error: unknown) => error instanceof StepFailed && error.stepKind === 'invalid_output'
 
 /** The agent's answer, with one retry in a new session on an answer of the wrong shape; two invalid ones fail the run. */
@@ -33,14 +42,14 @@ async function screen(
   ctx: Ctx,
   request: Request,
   deps: ErrandDeps & { ownerHome: string },
-): Promise<FactoryErrandOutputValue> {
+): Promise<FactoryErrandSubmitted> {
   const { ownerHome } = deps
   const prompt = buildFactoryErrandPrompt(request, errandNonce(request), ownerHome)
   // A shell and the read tools (agents/factory-errand/agent.json), the checkout granted as an external directory. No turn
   // limit and no wall-clock ceiling: the idle watchdog is the one stop.
   const spec = {
     agent: ERRAND_AGENT,
-    output: factoryErrandAnswer,
+    output: answerOf(request),
     options: { output: 'json', allowDirectories: request.checkout === undefined ? [] : [request.checkout] },
   }
   // Each session is granted the three reads its sandbox refuses; they cost nothing: a free grant.
@@ -75,7 +84,7 @@ export function createFactoryErrand({ ownerHome = homedir(), ...rest }: ErrandDe
     async run(ctx, { request }) {
       const answer = await screen(ctx, request, deps)
       // Outside the step: an answer journaled before a guard existed is held to it on replay too.
-      return guardErrand(answer)
+      return guardErrand(answer, request)
     },
   })
   return {

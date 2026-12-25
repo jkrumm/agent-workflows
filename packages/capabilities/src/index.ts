@@ -35,10 +35,15 @@ export {
 } from './capabilities/factory-steward.ts'
 export {
   buildFactoryErrandPrompt,
+  ERRAND_CARD_FIELDS,
   ERRAND_SUBMIT_RETRY,
   ERRAND_VERDICTS,
   errandNonce,
   factoryErrandAnswer,
+  factoryErrandCard,
+  factoryErrandCardedAnswer,
+  factoryErrandWordsAnswer,
+  type FactoryErrandSubmitted,
   factoryErrandInput,
   factoryErrandOutput,
   guardErrand,
