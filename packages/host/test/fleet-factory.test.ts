@@ -354,6 +354,12 @@ describe('readFactoryFleet', () => {
     )
   })
 
+  test('a session with neither repo nor space is unplaced', async () => {
+    const read = await readWith(answers([card({ id: 'u', repo: null, terminal: null })]))
+    expect(read.ok && read.fleet.repos).toEqual([])
+    expect(read.ok && read.fleet.unplaced.map((s) => s.id)).toEqual(['u'])
+  })
+
   test('the asks and the human queue become asks; nothing else of them is kept', async () => {
     const read = await readWith(
       answers([], {

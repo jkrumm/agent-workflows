@@ -106,7 +106,7 @@ const SNAPSHOT = z.object({
   summary: SUMMARY,
   projects: z.array(PROJECT).describe('Most urgent first: needs_you, working, idle, stale, done, then by name'),
   humanQueue: z.array(HUMAN_QUEUE_ENTRY).describe('Open human asks, newest first'),
-  warnings: z.array(z.string()).describe("Non-fatal: the factory's own `errors` and a failed factory read"),
+  warnings: z.array(z.string()).describe('Non-fatal: a failed factory read and dropped sessions'),
 })
 export type Snapshot = z.infer<typeof SNAPSHOT>
 
