@@ -153,7 +153,7 @@ usage that reaches the `usage` schema.
 
 ## Adding a workflow
 
-Adding one touches no shared file (`package.json`/`bun.lock` excepted):
+Adding one touches no shared file (`package.json`/`bun.lock` and, for new routes, `packages/routes/src/rates.ts` excepted):
 
 1. `src/workflows/<id>/` with the workflow (`defineWorkflow`; input a `z.object`; its agents in `HostWorkflow.agents`
    so their files and routes feed the run fingerprint) and a `module.ts` whose default export is
