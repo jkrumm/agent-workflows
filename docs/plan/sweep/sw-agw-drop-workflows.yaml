@@ -26,6 +26,7 @@ paths:
   - packages/opencode-host/test/sandbox.test.ts
   - packages/host/test/factory-eval-suites.test.ts
   - packages/host/src/workflows/telemetry-review/README.md
+  - docs/gateway.md
 facts:
   why: |-
     Software-factory removed the plan steward on 2026-12-06 and the endeavour words on 2026-12-11. They were the only callers of `agw factory-plan` and `agw digest`. About 2,250 lines, two routes and an agent are kept for nobody.
@@ -35,6 +36,7 @@ facts:
     1. Move what factory-throughput uses first: lookPaths from workflows/factory-plan/paths.ts into workflows/factory-throughput; quoteKey, PathLook and PathLooks from capabilities/factory-plan.ts:200-207 into a capabilities file that stays, exported from the barrel.
     2. Delete both workflows and what only they use.
     3. Take them out of the lists above.
+    4. docs/gateway.md:421: take the plan judge out of the EXPERT list (the search below does not match that phrase).
   acceptance: |-
     `rg "factory-plan|factoryPlan|factory\.plan|digest\.items" packages agents` finds only history or nothing. `agw schema --index` no longer lists the two verbs. The factory-throughput tests pass. The ship gives the net lines removed. make check-fast passes.
   decided: |-
