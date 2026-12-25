@@ -1,7 +1,7 @@
 title: "Telemetry counts real failures and names their route"
 kind: chore
 prio: 10
-after: [sw-agw-covered, sw-agw-web-read]
+after: [ sw-agw-covered, sw-agw-web-read ]
 paths:
   - packages/middleware/src/telemetry.ts
   - packages/middleware/test/telemetry.test.ts
@@ -11,6 +11,8 @@ paths:
   - packages/host/test/http.test.ts
   - packages/hyperdx/src/sync.ts
   - packages/hyperdx/test/sync.test.ts
+issue: 10987
+outcome: done
 facts:
   why: |-
     83 of the host's 103 server errors in 7 days were answers, not faults: a page that is gone or walled. The line for a real failed request does not say which route.
