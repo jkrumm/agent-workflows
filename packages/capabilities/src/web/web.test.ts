@@ -4195,9 +4195,7 @@ describe('web.fetch: humanAssist (the owner passes a check on the mini)', () => 
     }
     const { call } = setup(browser, assist)
     const leader = new AbortController()
-    const first = failure(
-      call('web.fetch', { url: 'https://shop.example.com/a', humanAssist: true }, leader.signal),
-    )
+    const first = failure(call('web.fetch', { url: 'https://shop.example.com/a', humanAssist: true }, leader.signal))
     await Bun.sleep(50) // the first read is waiting on the owner
     const second = call('web.fetch', { url: 'https://shop.example.com/b', humanAssist: true })
     await Bun.sleep(50) // the second shares its request
