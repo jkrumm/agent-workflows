@@ -208,7 +208,7 @@ describe('agent steps', () => {
       await third.wait(runId, { pollMs: 20 })
       const row = await sql.step(runId, 'ask')
       expect(row).toMatchObject({ status: 'cancelled', unpriced_calls: 1 })
-      expect(Number(row?.cost)).toBeCloseTo(usage.cost as number, 9)
+      expect(Number(row?.cost)).toBeCloseTo(usage.cost, 9)
     } finally {
       await third.close()
     }
