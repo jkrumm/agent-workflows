@@ -7,7 +7,7 @@ import {
 import type { Logger } from '@agent-workflows/runtime'
 
 /** A URL's origin, and whatever follows it (userinfo apart). A quote is legal in a path or query, so only a space ends them. */
-const URL_WITH_REST = /\b((?:https?|wss?):\/\/)(?:[^\s/?#<>]*@)?([^\s/?#"'<>()@,]+)(?:[/?#][^\s<>]*)?/gi
+const URL_WITH_REST = /\b((?:https?|wss?):\/\/)(?:[^\s/?#]*@)?([^\s/?#"'<>()@,]+)(?:[/?#]\S*)?/gi
 
 /** A record keeps a URL's origin only: never its path or query. */
 const originsOnly = (text: string): string => text.replace(URL_WITH_REST, '$1$2')

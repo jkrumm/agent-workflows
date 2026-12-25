@@ -47,7 +47,7 @@ const build = (logger: Parameters<typeof hostCapabilities>[0]) =>
         fetch: async () => new Response('', { status: 403 }),
         browser: async () => {
           throw new BrowserFailure(
-            'the browser is unreachable: https://user:pw@example.com/private/o\'brien?q=1&t="x" down',
+            'the browser is unreachable: https://user:pw@example.com/private/o\'brien?q=1&t="<x>y" down',
           )
         },
       },
