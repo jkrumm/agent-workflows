@@ -1,4 +1,4 @@
-// Review v4 router: the change sets the tier, not the author. Rules and rationale: docs/spikes/review-v4/wiring.md §Routing.
+// Review v4 router: the change sets the tier, not the author. Rules: README.md §Routing.
 import { defaultExec } from '../process.ts'
 
 export const TIERS = ['none', 'light', 'standard', 'deep'] as const

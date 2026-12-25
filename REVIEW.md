@@ -2,7 +2,7 @@
 # Read by the router (agw review route) and by the reviewer. Globs are repo-relative.
 # none: plan, handoff and retro commits (docs/waves/**, concept.md alone) skip review coverage.
 # A concept.md change that rides with code is still routed (and reviewed) by the code.
-none:        [docs/waves/**, docs/concept.md, docs/spikes/**/data/**, bun.lock]
+none:        [docs/waves/**, docs/concept.md, bun.lock]
 sensitive:   [packages/runtime/**, packages/middleware/**, packages/gateway/**, packages/limits/**,
               packages/cli/src/spec.ts, packages/host/src/door-tokens.ts,
               scripts/deploy.sh, scripts/launch*.sh, .env*.tpl, .github/**, "**/*.sql"]

@@ -458,3 +458,4 @@ session's own events.
 - The Admin API works on a one-person org (Wave 1, `iu` and `me`); units and credit basis are proven on `iu` only, `me`
   had no spend yet.
 - Whether the personal IU key's $500 is enforced by IU or only a portal figure. While credit lasts it barely matters.
+- The org Admin keys sit in the mini's shared secrets cache, so any agent that can run `secrets-run` holds Admin authority over the credit orgs. An owner decision; the least-privilege option is a cache scope for the reconciler alone.

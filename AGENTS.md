@@ -2,17 +2,8 @@
 
 ## What this repo is
 
-The one platform for every repetitive agent job on the Mac mini: review, check, research, otel, brain, diagrams, prose, podcasts, images. The unit is the **workflow** (typed in/out, versioned, evaluated); every workflow runs inside the same middleware; Claude Code and Hermes reach all of it through one generated `agw` CLI. **`docs/concept.md` is the design and wins on any difference with this file.**
-Every text and agent seat sits on a Claude tier (`FAST`, `EASY`, `HARD`, `DECIDE` in `packages/routes`). The inference gateway (`packages/gateway`) holds every provider key; agw holds none.
-
-## Principles (concept §0)
-
-- **The optimal outcome over the plan.** A better shape found on the way → a new concept version
-  that says why, then a clean migration: the superseded path deleted, no shim, no half state.
-- **Every phase ends with a retro** in `docs/concept.md` §Retro log.
-- **Round over fast.** Done means the callers work well on the new path, verified live.
-- **Limits teach, they don't interrupt.** Turns, cost and wall time are recorded; only runaway caps
-  far above normal stop a run.
+The one platform for every repetitive agent job on the Mac mini: review, check, research, otel, brain, diagrams, prose, podcasts, images. The unit is the **workflow** (typed in/out, versioned, evaluated); every workflow runs inside the same middleware; Claude Code and Hermes reach all of it through one generated `agw` CLI. **`docs/concept.md` is the design (principles: §0) and wins on any difference with this file.**
+Text and agent seats take their model from a tier in `packages/routes/src/table/_shared.ts`: `FAST`, `EASY`, `QUICK`, `HARD`, `EXPERT` (Claude) or `DECIDE` (the IU decision API, not Claude). Off the tiers on purpose: `podcast.review` (GPT) and the four pinned eval seats. The inference gateway (`packages/gateway`) holds every provider key; agw holds none.
 
 ## Public repo
 
@@ -32,7 +23,7 @@ serve agent steps inside workflows and research, and the gateway holds them: agw
 1. A cheap check while building (`bun test <path>`).
 2. Read the diff, including a subagent's: a report is a claim, the diff is the proof.
 3. `/review` — review v4 (below): `agw review prepare` → the reviewer agent → `agw review submit` → `dispose` every
-   important finding. The router picks the tier from `REVIEW.md`'s globs; `--min deep` for the runtime, middleware, CLI contract
+   important finding. The router picks the tier from the diff and `REVIEW.md`'s globs (rules: `packages/host/src/review/README.md` §Routing); `--min deep` for the runtime, middleware, CLI contract
    and anything security-adjacent.
 4. `make check-fast` after each change (CI's `make check` is the full gate on the pull request head).
 5. After a deploy on the mini, `@verifier` proves the wiring live: run record in Postgres, spans in ClickStack,
@@ -47,12 +38,11 @@ be free (`agw agents`).
 
 | Repo | Why |
 |-|-|
-| vps | P0b: the mini's Postgres as a maintained instance |
-| dotfiles | architecture map, herdr groups, skills, global CLAUDE.md (P5). **Held by the P0 wave until it closes** |
-| agent-gateway, research-gateway, audio-gateway | retired, archived (P6) |
-| usage-tracker | owns the `usage` schema agw writes its usage rows into (`migrations/pg`); trimmed collectors (P4) |
-| argo | the host no longer pushes the overview or review stats to it (its `/agents/*` API is gone); usage goes to Postgres |
-| hermes-agent, `~/.hermes` | `agw` instead of HTTP calls (P5) |
+| vps | backup, restore drill and health probe of the mini's Postgres (`docs/mini-postgres.md`) |
+| dotfiles | architecture map, Herdr groups, skills, global CLAUDE.md, the reviewer agent, the mini's Postgres roles and databases (`config/postgres/cluster.yaml`) |
+| usage-tracker | owns the `usage` schema agw writes its usage rows into (`migrations/pg`) |
+| argo | reads the `usage` rows |
+| hermes-agent, `~/.hermes` | calls `agw`, the audio door and the gateway |
 
 PR-required repos (`~/.claude/pr-required-repos.json`) go through a PR, self-review, merge.
 
@@ -65,8 +55,8 @@ Bun workspaces (`packages/*`). `docs/spikes/**` is excluded from every tool. Lin
 | `make check` | Frozen install, mini-registry lint, `make static` (no test slot: the basalt-config pin compare, `bun fmt`, `bun lint` type-aware at `--deny-warnings`, the Effect lint of `.claude/rules/effect.md`, `bun check`, the README picture check `basalt-ui diagram --check`), `make test` (the merge train's gate), `make usage`. Needs Postgres: `AGW_TEST_PG_URL`, else a private cluster it starts (`scripts/test-env.sh`). |
 | `make check-fast` | The lead tier (`project.yaml` `checks`): install, registry lint, `make static`, `make test-fast` (the repo scans and the tests near the change first; then `bun test --changed` against the merge base for the tests the branch's TypeScript reaches, none for docs and package READMEs only, the whole suite for any other change; stops at the first failed file), `make usage`. CI runs `make check` on the pull request head and the merge waits for it. |
 | `make deploy` | Releases `origin/master` to `~/.agent-workflows/releases/<sha>` and restarts the LaunchAgents from it. A release that never turns healthy rolls back. |
-| `make verify` | Exits 0 only when the deployed sha is `origin/master`, `/health` is ok, and the smoke run, the direct LLM call and the gateway calls each land a `done` run with priced usage. |
-| `make live-routes` | One real call per route. Costs cents. |
+| `make verify` | Exits 0 only when the deployed sha is `origin/master`, `/health` is ok, and the smoke run and `agw llm title` each land a `done` run with priced usage, the gateway calls land their usage rows, and the doors, the hdx allowlist and the OpenCode build pass (all checks: `scripts/verify.sh`). |
+| `make live-routes` | One real call per text or agent route; media routes and `decide` are not covered. Costs cents. |
 | `make live-opencode` | The OpenCode live suites in one slot, stopped at the first failed test. Costs cents. |
 | `make hyperdx-apply` | Upserts the prod dashboard and alerts. A definition change is not live until it runs. |
 | `make install-opencode` | Pinned OpenCode build. Run it in the main checkout: refused from a worktree. |
@@ -81,8 +71,8 @@ A model call's caching is its caller's to arrange.
 - Fixed instructions go in `system`, per-request data in the prompt.
 - Stable parts first, cut with `cacheBreaks`; no per-call random value or timestamp ahead of a break.
 - Minimum cacheable prefix: 512 tokens on Claude, 1,024 on OpenAI.
-- A GPT-5.6 or later model (Terra, Luna: every route's fallback) caches only at a breakpoint: the end of the latest user
-  message or one marked in the request. A prefix that ends mid-message reads nothing, so a call that sends `cacheBreaks`
+- A GPT-5.6 or later model (Terra, Luna: the Claude tiers' fallback) caches only at a breakpoint: the end of the latest user
+  message, the end of an initial system block of 1,024 tokens or more, or one marked in the request. A prefix that ends mid-message reads nothing, so a call that sends `cacheBreaks`
   gets them on the `iu-openai` wire as `prompt_cache_breakpoint` parts in explicit-only mode.
 - Enforced by `packages/capabilities/src/cache-shape.test.ts` (every `anthropic` route) and usage-tracker's health check
   (calls with long prompts and zero cache reads).

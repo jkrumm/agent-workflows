@@ -1,9 +1,10 @@
 # agent-workflows: platform concept
 
-**TLDR.** `agent-workflows` is a fresh monorepo. It replaces agent-gateway, research-gateway and audio-gateway in a hard rewrite. The unit is the **workflow**: typed in and out, versioned, evaluated. Every workflow runs inside the same middleware, so journaling, cost, telemetry, spend gates and scoring are global standards, not per-service code. Claude Code and Hermes reach the platform through one `agw` CLI, and chrome-devtools is the only MCP left. The factory is re-planned afterwards, on top of this.
+**TLDR.** `agent-workflows` is a fresh monorepo. It replaces agent-gateway, research-gateway and audio-gateway in a hard rewrite. The unit is the **workflow**: typed in and out, versioned, evaluated. Every workflow runs inside the same middleware, so journaling, cost, telemetry, spend gates and scoring are global standards, not per-service code. Claude Code and Hermes reach the platform through one `agw` CLI, and chrome-devtools is the only MCP left. The factory (`software-factory`) runs on top of this.
 
 **Where to look:** workflow shape §3, middleware §4, porting a skill or a Hermes path §10, phase order §11.
 
+> **v3.24, 2026-12-25:** docs brought to the code, no design change: §3 the API is `defineWorkflow` (the `continue` call names its step), §4 the OpenCode server exports no spans, §5 the fingerprint's inputs, §10 the migration table is gone (§Retro log). No decision reversed.
 > **v3.23, 2026-12-25:** §4 Control: `steer` is removed; `cancel` and the concurrency limit stay (§Retro log). No decision reversed: nothing in production ever sent a steer.
 > **v3.22, 2026-12-25:** docs brought to the code: the review v2 and v3 designs and three factory-judge eval write-ups are deleted (§Retro log). No decision reversed.
 > **v3.21, 2026-12-20:** §10 prose: `prose-gate` judges a new text with no original, `prose-polish` is a sheet, a fresh writer and the gate, `prose.write` has no fallback, and `agw prose`, `prose-critique`, the `prose.review` route and the writer brief are deleted (§Retro log). No decision reversed: the owner chose the fresh writer subagent on 20 December, and the rewrite never ran on the platform for a Claude Code session.
@@ -41,7 +42,7 @@
 > **Inputs:** owner voice note dotfiles `docs/factory/feedback/2026-10-27-owner-voice-note-platform-first.md`
 > and the chat that followed; `docs/research/2026-10-27-{deepseek-harness,setup-inventory}.md`; the
 > 2026-10-26 research and spike 7 cited in concept v2.
-> **Next:** P1 (Wave 2, core runtime). §12 is resolved (owner 2026-10-27: name, Postgres, budget; the rest are my defaults).
+> **Status: built, P0 to P6 done 2026-10-30. Canonical here.** §12 is resolved (owner 2026-10-27: name, Postgres, budget; the rest are my defaults).
 
 ## 0. Principles
 
@@ -74,7 +75,7 @@ New on 2026-10-27:
 | N5 | **Middleware wraps every workflow and every step** (§4) |
 | N6 | **The platform is the system of record for its own runs.** The usage projection lands in the shared `usage` schema in Postgres (v3.11; Argo no longer receives usage); usage-tracker keeps only runtimes outside the platform |
 | N7 | **otel needs no MCP.** HyperDX has an HTTP API; `/otel` already uses it |
-| N8 | **IU budget is tight.** OCR stays gated (off while IU 30-day spend ≥ $400; the launch pause to 2026-11-02 is gone). The rebuild spends what it needs, tagged `purpose=build` for visibility, without a cap of its own |
+| N8 | **IU budget is tight.** The wallet gate refuses a workflow declared optional-expensive while IU 30-day spend ≥ $400; none declares it today. The rebuild spends what it needs, tagged `purpose=build` for visibility, without a cap of its own |
 | N9 | **Postgres on the mini is a maintained instance**, not a dev mirror: the vps repo's local Postgres grows prod-like roles, schemas, backups and upgrades (P0b). agent-workflows first; the factory and Argo later |
 
 ## 2. Vocabulary
@@ -82,7 +83,7 @@ New on 2026-10-27:
 | Term | Meaning |
 |-|-|
 | **workflow** | the unit: `id`, typed `input` and `output`, a `run` procedure, a scorer, an eval set. Called as `agw <workflow>` |
-| **step** | one journaled unit inside a run. Three kinds: `code`, `agent`, `workflow` |
+| **step** | one journaled unit inside a run. Four kinds: `code`, `effect` (a step with an outside effect and an idempotency key), `agent`, `workflow` |
 | **agent** | a reusable definition: `AGENTS.md`, skills, route. Several workflows reference the same agent (`brain` serves research and podcast) |
 | **capability** | a typed function defined once, exposed as import, HTTP and CLI. Used by code steps directly and by agents through `agw` |
 | **run** | one execution of a workflow; owns a run record (§5) |
@@ -91,7 +92,7 @@ A former "station" is a workflow with one agent step. A former "engine" is a wor
 
 ## 3. A workflow
 
-Target API, not built yet. The shape is the owner's: prepare → agent → score → nudge → finish → post-process.
+The API is `defineWorkflow` (`packages/runtime/src/workflow.ts`) with the `Ctx` type in `packages/runtime/src/types.ts`: `ctx.agent(id, spec)` runs an agent step; `ctx.continue(id, from, prompt)` re-prompts the same agent session as a new step, where `from` is an earlier value or step id. The shape is the owner's: prepare → agent → score → nudge → finish → post-process.
 
 ```ts
 export default defineWorkflow({
@@ -103,7 +104,7 @@ export default defineWorkflow({
     const plan = await ctx.step("plan", () => caps.decide({ question, options: PLAN_OPTIONS }));
     let draft = await ctx.agent("research", { prompt: brief(question, plan), output: Draft });
     const verdict = await ctx.score("gate", draft);
-    if (!verdict.pass) draft = await ctx.continue(draft, verdict.feedback);
+    if (!verdict.pass) draft = await ctx.continue("revise", draft, verdict.feedback);
     const title = await ctx.step("title", () => caps.title({ text: draft.body }));
     return { ...draft, title };
   },
@@ -111,7 +112,7 @@ export default defineWorkflow({
 ```
 
 - **Journal.** Each step's result is stored under `(runId, stepId)`. After a restart or deploy, the run resumes at the first unfinished step. Completed steps are not re-run.
-- **Agent steps re-attach.** An agent step's durable handle is its OpenCode session id. A restarted workflow process re-attaches to the session instead of re-prompting. This replaces today's 30-minute drain on research-gateway deploys.
+- **Agent steps re-attach.** An agent step's durable handle is its OpenCode session id. A restarted workflow process re-attaches to the session instead of re-prompting.
 - **Effects need keys.** A step with an outside effect (send, publish, write) carries an idempotency key derived from `(runId, stepId)`. No recovery can prove an interrupted effect didn't happen.
 - **Bounded runs only.** A workflow run lasts seconds to tens of minutes. Anything that lives for days, such as a factory Issue, is an entity state machine that *starts* workflows, never one long run. This is the lesson behind rejecting DBOS for the factory. It does not argue against durable steps here.
 - **Failure split** (from DeepSeek Harness): a failing step is fatal. A failing child workflow in a fan-out returns `null`, and the parent decides.
@@ -141,22 +142,24 @@ Interception points follow DeepSeek Harness's taxonomy, before and after each ru
 - Packages: `@opentelemetry/sdk-trace` 3.x with `exporter-trace-otlp-proto` and `context-async-hooks`, http/protobuf. `sdk-trace-base` is the dead 2.x line. Context nests across `await` on Bun without explicit parents.
 - The host owns signals: `installLifecycle` handles SIGTERM, SIGINT and uncaught exceptions and its shutdown calls `telemetry.shutdown()` (open spans end as suspended, flush). Without that flush, spans are lost on exit and on SIGTERM. Export failures and dropped spans are logged, never silent.
 - Receiver is deployment config, not code: the unauthed loopback `:4319` locally, the authed tier (`OTEL_EXPORTER_OTLP_HEADERS` from `secrets-run`) for anything leaving the host.
-- OpenCode 2.0.32 exports its own spans when `OTEL_EXPORTER_OTLP_ENDPOINT` is set and parents its `http.server` spans to an inbound `traceparent`. Model and tool-call spans were not observed. **Tokens, cost and tool calls come from the OpenCode message API**, not from spans; spans are for latency and joining, linked by `opencode.session.id` on the step span.
+- The OpenCode server exports no spans (`OTEL_SDK_DISABLED=true`, `packages/opencode-host/src/server.ts`). **Tokens, cost and tool calls come from the OpenCode message API**, not from spans; spans are for latency and joining, linked by `opencode.session.id` on the step span.
 
 ## 5. Run record and fingerprint
 
 Every run writes one record: workflow id, input hash, output, outcome, wall time, steps, tokens (input, output, cache read, reasoning), cost, tool calls, friction counters, scores, trace id.
 
-The **fingerprint** is a hash over everything that can change behaviour:
+The **fingerprint** is a hash over (`packages/middleware/src/fingerprint.ts`):
 
-- the workflow code version
-- each referenced agent's `AGENTS.md` and skills
-- route (model + effort)
+- the workflow code version and the run's arm
+- for each agent it runs: `AGENTS.md`, `agent.json`, skills, plugins, active learnings and route (model + effort)
+- for a workflow with agents: OpenCode version and the host's session policy
+
+The route of a single model call is not in it.
 - OpenCode version
 
 "Did the change help?" becomes a query: score, cost, latency, tokens and tool calls grouped by fingerprint.
 
-**Usage projection (S2, sink moved in v3.11; narrowed in v3.14: the gateway writes token-priced inference, one row per request, and what follows holds for the calls agw prices itself and for charges outside the gateway).** One `usage.records` row per agent step and model in the shared usage schema (usage-tracker owns the DDL: `migrations/pg`, `docs/usage-schema.md`): `source` `agent-workflows`, `source_id` `<runId>:<stepId>:<model>`, grain `session`, lane `agw_workflow` with `lane_detail` `{workflow, step, caller, purpose}`, step start as `ts`, plus one `usage.sessions` row per run; run-level facts (fingerprint, scores, friction, trace id) ride in `raw`. Cost is `cost_reported_usd` (what agw measured, NULL when unpriced) and the database's `usage.compute_cost` makes it final. Two rules the projection must hold:
+**Usage projection (S2, sink moved in v3.11; narrowed in v3.14: the gateway writes token-priced inference, one row per request, and what follows holds for the calls agw prices itself and for charges outside the gateway).** One `usage.records` row per agent step and model in the shared usage schema (usage-tracker owns the DDL: `migrations/pg`, `docs/usage-schema.md`): `source` `agent-workflows`, `source_id` `<runId>:<stepId>:<model>`, grain `session`, lane `agw_workflow` (`hermes` when Hermes is the caller) with `lane_detail` `{workflow, step, caller, purpose}`, step start as `ts`, plus one `usage.sessions` row per run; run-level facts (fingerprint, scores, friction, trace id) ride in `raw`. Cost is `cost_reported_usd` (what agw measured, NULL when unpriced) and the database's `usage.compute_cost` makes it final. Two rules the projection must hold:
 
 - **Tokens are normalised to the additive contract** before the row (input minus cache read and cache write, output minus reasoning); provider usage is not additive, and getting it wrong double-counts reasoning.
 - **Rows leave through an outbox** (a sync column on the step row, retried by the host; it is still named `argo_synced_at`, `packages/middleware/src/usage.ts`, though the sink is Postgres `usage.records` since v3.11), because the platform is the system of record and the usage database may be down. Both tables are upserted on their unique keys, so a re-post (after a crash, or a rescore) is free. No usage-tracker collector reads the platform's OpenCode store (P4 order).
@@ -171,7 +174,7 @@ One scorer per workflow, used three ways:
 
 `agw eval compare <workflow> --a <fp> --b <fp>` answers model, effort and prompt questions with numbers: better, cheaper, faster, fewer tokens, fewer tool calls. Eval replays spend IU money under N8.
 
-Eval sets today: research-gateway has 28 regex-checked golden questions. Review, check, research, digest and factory-classify have suites built from recorded past runs since (`packages/host/src/workflows/*/module.ts`).
+Eval sets today: research-gateway has 28 regex-checked golden questions. Eval sets: every module that declares a suite (`packages/host/src/workflows/*/module.ts`); where a suite finds its cases: `packages/host/src/workflows/eval/README.md`.
 
 ## 7. Self-improvement
 
@@ -230,37 +233,13 @@ Contract (ADR-004, proven in spike 7):
 - long runs exit `pending` with the exact resume command
 - offline `agw schema`
 
-Today's `agw` (1,557 hand-written lines in agent-gateway) is renamed `agw-legacy` for the transition, so the new binary owns the final name from day one.
-
 ## 10. Claude Code and Hermes target picture
 
-Facts in `docs/research/2026-10-27-setup-inventory.md`.
-
-| Item | Today | Target |
-|-|-|-|
-| `check`, `review` skills | MCP + `job_wait` | `agw check` / `agw review`; skill shrinks to when-to-use (P1) |
-| `research` skill | research-gateway MCP | `agw research` (P3) |
-| `otel` skill | agw MCP `otel` + `hdx.py` / `query.py` | `agw otel` workflow; `hdx` becomes a capability in the repo (P3) |
-| `excalidraw-diagram` | agw MCP | `agw diagram` (P3) |
-| `prose` | `agw prose`: lint → cross-lab review → Opus rewrite → keep gate, all on IU (~$0.05/call) | the calling Claude Code session writes a sheet, a fresh `writer` subagent on Max writes from it, `agw prose-gate` decides; `agw prose-polish` does the same on API credit for Hermes (v3.21) |
-| `podcast` | `bun run podcast` in audio-gateway | `agw podcast` (P4) |
-| `img` | `imgcli` | `agw image` (P4); icon sets are `agw image-icon` (the host refuses `agw image icon`: `agw image` takes a positional prompt, and a command with positionals may not prefix another) |
-| `implement`, `wave`, `remote-dev` | name `mcp__agent-gateway__dispatch` | dropped: `dispatch` is unused (v3.9) |
-| `browse` | chrome-devtools MCP | unchanged |
-| agw MCP server | 16 tools | deleted per tool as ported; server gone at P5 |
-| research-gateway MCP | `/mcp` | deleted at P3 |
-| Unused agw tools (`triage`, `decide`, `update_pr`, `read_image`, `read_drawing`) | MCP, no caller by name | ported only when a caller appears; `decide` returns as a capability |
-| hooks, rules, `@implementer`, `@verifier` | — | unchanged |
-| CLAUDE.md lanes | four, incl. `warden run` | three after P0 |
-| CLAUDE.md "Async jobs" | `mcp__…` → `job_wait` | one line: `agw` waits itself; on `pending`, run the printed resume command |
-| Hermes → warden | `hermes-cc.sh`, `warden` skill | deleted at P0 |
-| Hermes → gateways | HTTP from scripts and skills; HyperDX via `/api/mcp` | `agw` commands via `terminal` (P5) |
-| Hermes TTS/STT | audio-gateway OpenAI-compatible URL | an OpenAI-compatible door on the new audio process (P4) |
-| Hermes narratives, overview | agw HTTP | ported workflows (P5) |
+Moved to the `agw` CLI (P5, 2026-10-29); no MCP gateway tool is left. What each skill calls is in the skill.
 
 ## 11. Order
 
-Every phase moves at least one real caller and deletes the old path. A phase with no caller moved is not done.
+All phases (P0 to P6) were done by 2026-10-30; the table is in git history.
 
 | Phase | Builds | Caller moved / deleted | Gate |
 |-|-|-|-|
@@ -286,7 +265,7 @@ Owner-decided:
 Defaults I set (open to a flip, revisited at each phase retro):
 
 4. **Workflow runtime:** our own journal on Postgres (S1, 2026-10-27; §3). Vercel Workflow and DBOS TypeScript measured and rejected on deploy and crash behaviour.
-5. **Processes:** `host` plus research and audio; split more only on evidence.
+5. **Processes:** `host` (research included), `audio` and the gateway; split more only on evidence.
 6. **`dispatch`:** unused, not ported; agent-gateway retires completely (v3.9).
 7. **Factory in the same monorepo:** decided at the factory re-plan; bias yes.
 8. **email-gateway:** stays on the VPS, consumes the packages, moves last or never.
@@ -695,7 +674,7 @@ One entry per phase: what we learned, what changed on this page, and why.
 - **Learned.** Asked for intent, fit and domain rules, a plain reviewer agent with context by pointer (intent, path
   history, prior findings, REVIEW.md) reached 4 of 5 known defects at deep; v1 reached 1 of 4. Opus matched Sonnet high
   at ~1.9x, so Opus is not a tier. Path rules over-route: the first cut sent 5 of 7 PoC PRs deep.
-- **Changed.** Nothing deployed; spike in `docs/spikes/review-v4/`, mining job paused.
+- **Changed.** Nothing deployed; spike in git history (`docs/spikes/review-v4/`), mining job paused.
 - **Process.** v3 copied the article's machinery and missed its point (intent first); start a design from the owner's
   goal and the source's core question, not its mechanics.
 - **Does the page hold?** Pending the owner's sign-off; quota (~25-40 % of a Max 5x week) is the open cost.
@@ -752,3 +731,9 @@ One entry per phase: what we learned, what changed on this page, and why.
 
 - **Changed.** v3.23: `Runtime.steer`, its delivery tick and `AgentHost.steer` are deleted. No CLI verb, host operation or workflow ever called them, yet every live run asked Postgres for pending steers twice a second. The `signals` table stays, and so does the reading of steer inputs in stored sessions.
 - **Fixed.** A run whose workflow a deploy removed was ended by the sweep, but its closing hooks went only to processes that serve the workflow: its tokens and cost were never written. The host now delivers them after the sweep's grace period, with the usual retries. Only the host does: the friction hook reads OpenCode sessions, and those live in the host's state directory.
+
+### Docs corrected to the code, 2026-12-25
+
+- **Changed.** Corrections and deletions only: the docs sweep's corrections to AGENTS.md, this file, `docs/shop.md`, `docs/review-v4.md` and `docs/validate-deploy-verify.md`; the spike pages `docs/spikes/review-v3`, `docs/spikes/review-v4` and `docs/spikes/gateway/REPORT.md` are deleted (git history), and the Admin-key finding of the gateway spike is in `docs/gateway.md` §Open. The owner's dated decisions keep their words, with the note that supersedes them behind.
+- **Process.** A correction whose quote is a dated decision of the owner keeps the decision's words and stands behind it, so the record of what was decided stays readable.
+- **Does the page hold?** Yes, as v3.23, with the corrections above.

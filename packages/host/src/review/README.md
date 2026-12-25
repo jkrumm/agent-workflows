@@ -1,7 +1,7 @@
 # Review v4 (agw's side)
 
 One routed reviewer agent on the Max subscriptions; agw only prepares the job, ingests the agent's JSON reply and keeps
-the ledger. **No LLM call anywhere in this module.** Design: `docs/spikes/review-v4/wiring.md`; the agent: the dotfiles
+the ledger. **No LLM call anywhere in this module.** The agent: the dotfiles
 `agents/reviewer.md` (installed at `~/.claude/agents/reviewer.md`, the file `prepare` fingerprints). Review v1 (the LLM `agw review` workflow) is deleted; the process helpers live in
 `src/process.ts`, the clone helpers (`cloneForRef`, `removeEscapingSymlinks`, `sweepStaleClones`) in `clone.ts` and the
 scope checks in `scope.ts`.
