@@ -68,21 +68,27 @@ export function snapBoundaries(
   return boundaries
 }
 
+/** The scope's cancellation as a media option: it kills the ffmpeg/ffprobe of a cancelled step. */
+export const signalOf = (scope: AudioScope): { signal?: AbortSignal } => (scope.signal ? { signal: scope.signal } : {})
+
 /** Make `file` fit the upstream's size AND duration limits (see the module note). */
 export async function prepareSttInput(scope: AudioScope, file: File): Promise<PreparedSttInput> {
   const { config } = scope
   const { media } = scope.deps
   if (file.size <= config.sttMaxUploadBytes) {
-    const duration = await media.duration(file)
+    const duration = await media.duration(file, signalOf(scope))
     if (duration <= config.sttMaxChunkSeconds)
       return { parts: [file], partSeconds: [duration], compressed: false, totalSeconds: duration }
   }
 
   const original = new Uint8Array(await file.arrayBuffer())
-  const compressedBytes = await media.compressForStt(original, { bitrateKbps: config.sttCompressBitrateKbps })
+  const compressedBytes = await media.compressForStt(original, {
+    bitrateKbps: config.sttCompressBitrateKbps,
+    ...signalOf(scope),
+  })
   const compressed = new Uint8Array(compressedBytes)
   const compressedName = withMp3Extension(file.name)
-  const totalSeconds = await media.duration(compressedBytes)
+  const totalSeconds = await media.duration(compressedBytes, signalOf(scope))
 
   const sizeChunks = Math.ceil((compressedBytes.byteLength / config.sttMaxUploadBytes) * CHUNK_COUNT_SLACK)
   const durationChunks = Math.ceil(totalSeconds / config.sttMaxChunkSeconds)
@@ -105,6 +111,7 @@ export async function prepareSttInput(scope: AudioScope, file: File): Promise<Pr
   const silences = await media.detectSilence(compressed, {
     noiseDb: config.sttSilenceNoiseDb,
     minDurationSec: config.sttSilenceMinSec,
+    ...signalOf(scope),
   })
   const boundaries = snapBoundaries(targets, silences, {
     windowSec: config.sttSilenceWindowSec,
@@ -124,7 +131,10 @@ export async function prepareSttInput(scope: AudioScope, file: File): Promise<Pr
     const durationSec = endSec - startSec + (i === chunkCount - 1 ? TAIL_OVERSHOOT_SEC : 0)
     // Slice the COMPRESSED buffer, not the original: "cut from the original container AND encode to EOF" gave a final
     // chunk the upstream decoded as near-silence (measured 2026-09-10: 99/99 sentences vs 0).
-    const slice = await media.slice(compressed, startSec, durationSec, { bitrateKbps: config.sttCompressBitrateKbps })
+    const slice = await media.slice(compressed, startSec, durationSec, {
+      bitrateKbps: config.sttCompressBitrateKbps,
+      ...signalOf(scope),
+    })
     if (slice.byteLength > config.sttMaxUploadBytes) {
       throw new SttChunkTooLargeError(
         `chunk ${i + 1}/${chunkCount} is still ${slice.byteLength} bytes, over the ${config.sttMaxUploadBytes}-byte upload limit`,

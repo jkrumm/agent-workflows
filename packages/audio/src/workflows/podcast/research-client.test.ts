@@ -62,7 +62,8 @@ describe('researchClient', () => {
     expect(headers['idempotency-key']).toBe(KEY)
     expect(headers.authorization).toBe(`Bearer ${OPTIONS.secret}`)
     expect(headers['x-agw-purpose']).toBe('eval')
-    expect(headers.prefer).toBe('wait=240')
+    expect(headers.prefer).toBe('wait=0')
+    expect((host.calls[1]?.init.headers as Record<string, string>).prefer).toBe('wait=240')
     expect(progress).toBe(2)
   })
 
@@ -108,6 +109,24 @@ describe('researchClient', () => {
       .catch((e: unknown) => e)
     expect(error).toBeInstanceOf(Cancelled)
     expect(host.calls).toEqual(['/workflows/research', '/runs/r9/wait', '/runs/r9/cancel'])
+  })
+
+  test('a cancel while the run goes reaches it: the start is not held, so the run id is known', async () => {
+    // A host that holds every request asking for a wait, as a run that takes minutes does.
+    const abort = new AbortController()
+    const calls: string[] = []
+    const fetch = async (url: string, init: RequestInit) => {
+      calls.push(url.replace(OPTIONS.url, ''))
+      if (url.endsWith('/cancel')) return Response.json({ runId: 'r9', status: 'cancelled' })
+      if ((init.headers as Record<string, string>).prefer === 'wait=0')
+        return Response.json({ runId: 'r9', status: 'running' }, { status: 202 })
+      abort.abort(new Cancelled('podcast-run'))
+      throw (init.signal as AbortSignal).reason
+    }
+    await researchClient({ ...OPTIONS, fetch })
+      .run('q?', 'quick', call(abort.signal))
+      .catch(() => {})
+    expect(calls).toEqual(['/workflows/research', '/runs/r9/wait', '/runs/r9/cancel'])
   })
 
   test('a shutdown, lease loss or step timeout leaves the host run going: the resume re-attaches by key', async () => {

@@ -1,3 +1,4 @@
+import { raceAbort } from '@agent-workflows/runtime'
 import { fileSafePartLabel } from '../podcast/series.ts'
 import { log } from './log.ts'
 
@@ -23,6 +24,8 @@ export interface AbsConfig {
 
 export interface AbsDeps {
   config: AbsConfig
+  /** The run's cancellation: it ends a request in flight and the scan poll, and nothing is sent after it. */
+  signal?: AbortSignal
   fetch?: typeof fetch
   sleep?: (ms: number) => Promise<void>
   now?: () => number
@@ -154,14 +157,17 @@ async function absFetch(deps: AbsDeps, path: string, init: RequestInit = {}): Pr
   const method = init.method ?? 'GET'
   let res: Response
   let body: string
+  deps.signal?.throwIfAborted()
+  const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS)
   try {
     res = await doFetch(`${config.url}${path}`, {
       ...init,
       headers: { Authorization: `Bearer ${config.apiKey}`, ...(init.headers as Record<string, string> | undefined) },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      signal: deps.signal ? AbortSignal.any([deps.signal, timeout]) : timeout,
     })
     body = await res.text()
   } catch (error) {
+    deps.signal?.throwIfAborted()
     throw new AbsError(`ABS ${method} ${path} failed: ${error instanceof Error ? error.message : String(error)}`)
   }
   if (res.status < 200 || res.status >= 300) {
@@ -240,7 +246,8 @@ async function waitForEpisode(deps: AbsDeps, libraryId: string, filename: string
   while (now() < deadline) {
     const found = await pollOnce(deps, libraryId, filename, series)
     if (found) return found
-    await sleep(deps.pollIntervalMs ?? POLL_INTERVAL_MS)
+    const pause = sleep(deps.pollIntervalMs ?? POLL_INTERVAL_MS)
+    await (deps.signal ? raceAbort(pause, deps.signal) : pause)
   }
   throw new AbsError(`Timed out waiting for ABS to scan episode file "${filename}" into library "${series}"`)
 }

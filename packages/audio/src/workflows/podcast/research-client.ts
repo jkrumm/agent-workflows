@@ -2,7 +2,7 @@ import { Cancelled } from '../../../../runtime/src/index.ts'
 import type { ResearchAnswer, ResearchPort } from './ports.ts'
 
 // The host's `research` workflow over its HTTP API (host `operations.ts`): `POST /workflows/research` starts a run under
-// an `Idempotency-Key` and holds the request up to `Prefer: wait`; `POST /runs/{id}/wait` keeps waiting. The key makes
+// an `Idempotency-Key` and answers at once (`Prefer: wait=0`); `POST /runs/{id}/wait` holds up to `Prefer: wait`. The key makes
 // the start re-attachable: a resumed or retried podcast step that asks the same question gets the run it already
 // started (and paid for), never a second one. No time cap on the wait: a research run ends on its own (the host's
 // watchdog turns a stalled one into a failure). A transient failure of a start or a wait (network, 5xx) is retried on
@@ -113,7 +113,8 @@ export function researchClient(options: ResearchClientOptions): ResearchPort {
       let runId: string | undefined
       try {
         let state = await retrying(signal, () =>
-          post('/workflows/research', { query, depth }, signal, { 'idempotency-key': key }),
+          // Not held: the run id must be known before a cancel can name the run.
+          post('/workflows/research', { query, depth }, signal, { 'idempotency-key': key, prefer: 'wait=0' }),
         )
         runId = state.runId
         if (!runId) return { ok: false, error: 'error: research start returned no run id' }
