@@ -1,12 +1,14 @@
 title: "web fetch reads an x.com status through api.fxtwitter.com first"
 kind: feature
 prio: 10
-after: [sw-agw-web-read]
+after: [ sw-agw-web-read ]
 paths:
   - packages/capabilities/src/web/xstatus.ts
   - packages/capabilities/src/web/fetch.ts
   - packages/capabilities/src/web/xstatus.test.ts
   - packages/capabilities/README.md
+issue: 10988
+outcome: done
 facts:
   why: |-
     agw web fetch on an x.com status returns the author's thread with long posts cut, through the headed browser (5 of 5 reads in 7 days, p50 5.1 s). The FixTweet API returns it whole without a login: checked on 2026-12-24 with status 2136193752117252340, HTTP 200.
