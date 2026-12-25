@@ -1,7 +1,7 @@
 import { BIN } from './args.ts'
 import { type Credentials, credentials, type Env } from './config.ts'
 import { AgwError } from './exit.ts'
-import { type CallOptions, Host, type Reply, Unreachable } from './host.ts'
+import { answerLost, type CallOptions, Host, type Reply, repeatable, Unreachable } from './host.ts'
 import { type Command, canonical } from './spec.ts'
 
 /** One process's declaration of a command. */
@@ -196,7 +196,8 @@ export class Platform {
   /**
    * Sends the command to the process that declared it. A shared run command tries the next process only when the last
    * ran nothing (`Unreachable`: a connection never opened, or a refusal as not run): the journal answers for every run,
-   * so any process gives the same answer, and a request that may have landed is never sent twice. Only the last owner waits out a restart (`rideRestart`):
+   * so any process gives the same answer. A request that may have landed goes to the next process only when sending it
+   * twice changes nothing and it is no GET ({@link repeatable}: `run wait`; `run status` fails at once). Only the last owner waits out a restart (`rideRestart`):
    * before that, another process that is up answers sooner than the one being restarted comes back.
    */
   async call(
@@ -210,7 +211,8 @@ export class Platform {
         const last = i === owners.length - 1
         return { reply: await host.call(own, values, last ? options : { ...options, rideRestart: false }), host }
       } catch (error) {
-        if (error instanceof Unreachable && i < owners.length - 1) continue
+        const elsewhere = error instanceof Unreachable || (own.method !== 'GET' && repeatable(own) && answerLost(error))
+        if (elsewhere && i < owners.length - 1 && !options.signal?.aborted) continue
         if (error !== null && typeof error === 'object') this.#sentTo.set(error, host)
         throw error
       }
