@@ -194,9 +194,10 @@ live-routes:
 # The OpenCode live suites (packages/opencode-host/README.md §Tests): the real binary, the gateway, cents. Each test waits up to
 # 300 s for its model turn, so a red environment (a spent credit pool, a binary that does not start) used to cost a quarter of an
 # hour a run: --bail=1 stops at the first failed test, and timeout caps the whole run. Mini only (secrets-run reads .env.tpl).
+# The gateway door token is not in .env.tpl: scripts/with-door-token.sh reads it from the door-tokens file when unset.
 LIVE_TIMEOUT ?= 600
 live-opencode:
-	@$(call slot,opencode live) env AGW_LIVE=1 secrets-run run --env-file=.env.tpl -- timeout $(LIVE_TIMEOUT) bun test --bail=1 packages/opencode-host/test/live
+	@sh scripts/with-door-token.sh $(call slot,opencode live) env AGW_LIVE=1 secrets-run run --env-file=.env.tpl -- timeout $(LIVE_TIMEOUT) bun test --bail=1 packages/opencode-host/test/live
 
 # The machine's one OpenCode build (packages/opencode-host/README.md §Pinned build). Run from
 # the main checkout: ~/.local/bin/opencode and opencode-safe link to this checkout's scripts, so a linked worktree is
