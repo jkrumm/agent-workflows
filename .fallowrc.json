@@ -8,7 +8,11 @@
     "packages/runtime/test/kill/worker.ts",
     "packages/gateway/test/cut-child.ts",
     "packages/host/test/fixtures/**/*.ts",
-    "packages/audio/test/fixtures/**/*.ts"
+    "packages/audio/test/fixtures/**/*.ts",
+    "docs/pictures/overview.ts",
+    "oxfmt.config.ts",
+    "scripts/live-probe.ts",
+    "scripts/live-session.ts"
   ],
   "ignorePatterns": ["docs/spikes/**", "packages/host/src/workflows/*/eval/fixture/**"],
   "ignoreDependencies": ["@effect/tsgo"]
