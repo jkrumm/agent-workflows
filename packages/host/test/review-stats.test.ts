@@ -297,7 +297,7 @@ describe('review stats through the real flow', () => {
       reply: fakeReviewer(jobDir, [
         { tag: 'important', file: 'src/a.ts', line: 61, message: 'one' },
         { tag: 'important', file: 'src/a.ts', line: 1, message: 'two' },
-        { tag: 'nit', file: 'src/a.ts', line: 61, message: 'three' },
+        { tag: 'nit', class: 'domain', file: 'src/a.ts', line: 61, message: 'three' },
       ]),
     })
     await service.dispose({ jobId, findingId: `${thread}-1`, disposition: 'fixed' })

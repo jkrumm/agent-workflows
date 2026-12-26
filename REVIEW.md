@@ -6,7 +6,7 @@ none:        [docs/waves/**, docs/concept.md, bun.lock]
 sensitive:   [packages/runtime/**, packages/middleware/**, packages/gateway/**, packages/limits/**,
               packages/cli/src/spec.ts, packages/host/src/door-tokens.ts,
               scripts/deploy.sh, scripts/launch*.sh, .env*.tpl, .github/**, "**/*.sql"]
-nits: 1
+nits: 0
 ---
 # REVIEW.md — agent-workflows
 

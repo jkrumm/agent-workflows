@@ -303,6 +303,9 @@ function reviewOutput(input: {
   }
 }
 
+/** A nit of these classes is a security finding or a broken written rule: the `nits` cap neither drops nor counts it. */
+const isUncappedNit = (f: { class: string }) => f.class === 'security' || f.class === 'domain'
+
 function assemble(
   job: Job,
   reply: ReviewerReplyValue,
@@ -332,7 +335,8 @@ function assemble(
       dropped.repeats++
       continue
     }
-    if (f.tag === 'nit' && kept.filter((k) => k.tag === 'nit').length >= job.reviewConfig.nits) {
+    const capped = f.tag === 'nit' && !isUncappedNit(f)
+    if (capped && kept.filter((k) => k.tag === 'nit' && !isUncappedNit(k)).length >= job.reviewConfig.nits) {
       dropped.nits++
       continue
     }

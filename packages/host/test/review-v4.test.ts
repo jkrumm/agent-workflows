@@ -982,6 +982,24 @@ describe('submit', () => {
     expect((await findingRows(job.thread)).length).toBe(2)
   })
 
+  test.each([0, 1])('nits %i: a security and a domain nit are kept past the cap and do not count', async (nits) => {
+    const s = service()
+    const root = repo({ 'src/a.ts': lines(2), 'REVIEW.md': `---\nnits: ${nits}\n---\n` })
+    write(root, 'src/a.ts', lines(4))
+    const job = await ready(s.prepare({ cwd: root }))
+    const reply = fakeReviewer(job.jobDir, [
+      { tag: 'nit', class: 'security', file: 'src/a.ts', message: 'secret in a log' },
+      { tag: 'nit', class: 'domain', file: 'src/a.ts', message: 'breaks a written rule' },
+      { tag: 'nit', file: 'src/a.ts', message: 'first bug nit' },
+      { tag: 'nit', file: 'src/a.ts', message: 'second bug nit' },
+    ])
+    const out = await s.submit({ jobId: job.jobId, attempt: 1, reply })
+    expect(out.findings.map((f) => f.message)).toEqual(
+      ['secret in a log', 'breaks a written rule', 'first bug nit'].slice(0, 2 + nits),
+    )
+    expect(out).toMatchObject({ outcome: 'clean', dropped: { repeats: 0, nits: 2 - nits } })
+  })
+
   test('a clean reply is clean; a malformed one is refused; an unknown job is refused', async () => {
     const job = await prepareChange()
     await rejects(s.submit({ jobId: job.jobId, attempt: 1, reply: 'no json here' }), /no JSON object/)
@@ -2119,7 +2137,7 @@ describe('anchoring at submit', () => {
         { tag: 'important', file: 'src/a.ts', line: 1, message: 'far from the change' },
         { tag: 'important', file: 'src/a.ts', line: 999, message: 'beyond the end' },
         { tag: 'important', file: 'src/ghost.ts', line: 1, message: 'no such file' },
-        { tag: 'nit', file: 'src/a.ts', line: null, message: 'no line' },
+        { tag: 'nit', class: 'domain', file: 'src/a.ts', line: null, message: 'no line' },
       ]),
     })
     expect(out.findings.map((f) => [f.message, f.lineValid, f.anchored])).toEqual([
@@ -2250,7 +2268,7 @@ describe('dispose several findings', () => {
       reply: fakeReviewer(job.jobDir, [
         { tag: 'important', file: 'src/a.ts', message: 'one' },
         { tag: 'important', file: 'src/a.ts', message: 'two' },
-        { tag: 'nit', file: 'src/a.ts', message: 'three' },
+        { tag: 'nit', class: 'domain', file: 'src/a.ts', message: 'three' },
       ]),
     })
     return { s, job }
