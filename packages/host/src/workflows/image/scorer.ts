@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
-import { decodeAlphaStats, readPng, snapSize } from '@agent-workflows/capabilities'
+import { readPng, snapSize } from '@agent-workflows/capabilities'
 import type { Scorer, Verdict } from '@agent-workflows/runtime'
+import sharp from 'sharp'
 import { ImageOutput, type ImageInputValue } from './schema.ts'
 
 /** Bump on any change to what a score means: compare refuses to mix scorer versions silently. */
-const IMAGE_SCORER_VERSION = '2026-10-29.2'
+const IMAGE_SCORER_VERSION = '2026-12-26.1'
 
 /** The share of pixels that must be below, and at, full opacity for a cutout to count as one (the pre-registered thresholds). */
 const ALPHA_MIN_SHARE = 0.05
@@ -14,6 +15,25 @@ function readBytes(path: string): Uint8Array | null {
   if (!isAbsolute(path)) return null
   try {
     return new Uint8Array(readFileSync(path))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The decoded pixels of an output PNG, counted: an alpha channel alone says nothing (recraft's "transparent" background can
+ * come back at alpha 1, and a model can paint a fake checkerboard). Null when the file does not decode within the pixel cap.
+ */
+async function alphaCounts(bytes: Uint8Array) {
+  try {
+    const { data, info } = await sharp(bytes, { limitInputPixels: 64_000_000 })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true })
+    const total = info.width * info.height
+    let opaque = 0
+    for (let at = info.channels - 1; at < data.length; at += info.channels) if (data[at] === 255) opaque++
+    return { translucent: total - opaque, opaque, total }
   } catch {
     return null
   }
@@ -75,7 +95,7 @@ export const imageScorer: Scorer<ImageInputValue> = {
         problems.push(`${label} is missing or not a PNG`)
         continue
       }
-      const stats = await decodeAlphaStats(bytes)
+      const stats = await alphaCounts(bytes)
       if (!stats) problems.push(`${label} does not decode`)
       if (header.width !== file.width || header.height !== file.height || bytes.length !== file.bytes) {
         problems.push(`${label} differs from what the output lists`)
@@ -88,7 +108,7 @@ export const imageScorer: Scorer<ImageInputValue> = {
           `${label} is ${header.width}x${header.height}, the input is ${inputSize.width}x${inputSize.height}`,
         )
       }
-      if (stats) alpha.push({ translucent: stats.translucent, opaque: stats.opaque, total: stats.width * stats.height })
+      if (stats) alpha.push(stats)
     }
     if (run.files.length === 0) problems.push('the run listed no files')
 

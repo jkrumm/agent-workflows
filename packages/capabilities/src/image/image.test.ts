@@ -7,15 +7,18 @@ import type { Usage } from '../context.ts'
 import { createRegistry } from '../registry.ts'
 import { CapabilityCallError } from '../errors.ts'
 import { createImageCapabilities } from './index.ts'
-import { magicBytesValid, readPng, decodeAlphaStats } from './png.ts'
+import { magicBytesValid, readPng } from './png.ts'
 import { SIZE_PRESETS, snapSize, validateSize } from './size.ts'
 import { pickRoute } from './generate.ts'
 import {
   b64,
+  exifSegment,
   type FakeHandler,
+  jpegHeaderOnly,
   pngFixture,
   startFakeImageServer,
   webpFixture,
+  withSegments,
 } from '@agent-workflows/testing/image-server'
 
 // A fake IU endpoint on a real socket answering the images API and Replicate; Replicate's CDN is a map inside `fetch`.
@@ -121,6 +124,11 @@ function slowPrediction(id: string, output: string, skew: { ms: number }) {
     return Response.json({ id, status: 'processing' })
   }
 }
+
+/** The registry over a `fetch` of the test's own, to make the transport fail the way a network does. */
+const withFetch = (impl: (url: string, init: RequestInit) => Promise<Response>) =>
+  createRegistry(createImageCapabilities({ env: env(), retry: { backoffMs: 0 }, pollMs: 1, fetch: impl }))
+const refused = () => Object.assign(new Error('Unable to connect'), { code: 'ConnectionRefused' })
 
 describe('image.generate', () => {
   test('a prompt: the request names the routed model, snapped size and png; images come back decoded, the call is priced', async () => {
@@ -304,6 +312,46 @@ describe('image.generate', () => {
     const error = await bare.call('image.generate', { prompt: 'x' }).catch((e: unknown) => e)
     expect(error).toMatchObject({ code: 'NOT_CONFIGURED' })
   })
+
+  test('one bad image among n does not discard the valid, billed ones; it is reported', async () => {
+    handlers[POST_GEN] = () =>
+      Response.json({
+        data: [{ b64_json: b64(png) }, { b64_json: b64(new TextEncoder().encode('<html>')) }, { b64_json: b64(png) }],
+        usage,
+      })
+    const { result, usage: reported } = await call('image.generate', { prompt: 'x', n: 3 })
+    expect(result.images).toHaveLength(2)
+    expect(result.rejected).toEqual([{ index: 1, reason: 'not a valid png (bad magic bytes)' }])
+    expect(reported).toHaveLength(1)
+  })
+
+  test('image answers are read within a bound; an entry over the per-image cap is rejected, not decoded; redirects are errors', async () => {
+    handlers[POST_GEN] = () => new Response(' '.repeat(46_000_000))
+    expect((await failure('image.generate', { prompt: 'x' })).error.message).toContain('body is over')
+    fake.reset()
+    handlers[POST_GEN] = () =>
+      Response.json({ data: [{ b64_json: b64(png) }, { b64_json: 'A'.repeat(44_800_000) }], usage })
+    const { result } = await call('image.generate', { prompt: 'x', n: 2 })
+    expect(result.images).toHaveLength(1)
+    expect(result.rejected).toEqual([{ index: 1, reason: 'over the 33554432 byte cap for one image' }])
+    fake.reset()
+    handlers[POST_GEN] = () => new Response(null, { status: 302, headers: { location: `${fake.url}/` } })
+    expect((await failure('image.generate', { prompt: 'x' })).error.code).toBe('UPSTREAM_ERROR')
+    expect(fake.seen).toHaveLength(1)
+  })
+
+  test('a billed generation is not sent again after a dropped connection or a garbled 200; an error status still retries', async () => {
+    let sent = 0
+    const dropped = withFetch(async () => {
+      sent++
+      throw new Error('socket hang up')
+    })
+    await dropped.call('image.generate', { prompt: 'x' }).catch(() => undefined)
+    expect(sent).toBe(1)
+    handlers[POST_GEN] = () => new Response('{"data":', { status: 200 })
+    expect((await failure('image.generate', { prompt: 'x' })).usage).toEqual([])
+    expect(fake.seen).toHaveLength(1)
+  })
 })
 
 describe('image.cutout', () => {
@@ -352,49 +400,6 @@ describe('image.cutout', () => {
     expect(result).toMatchObject({ model: BRIA, cost: { usd: 0.018, source: 'rate' } })
   })
 
-  test('a prediction still running is polled on the flat /predictions/{id} path until it succeeds', async () => {
-    cdn[DELIVERED] = pngFixture(300, 280)
-    handlers[POST_PREDICT(RECRAFT)] = () => Response.json({ id: 'p9', status: 'starting' })
-    handlers['/replicate/v1/predictions/p9'] = (_s, attempt) =>
-      Response.json(
-        attempt < 2 ? { id: 'p9', status: 'processing' } : { id: 'p9', status: 'succeeded', output: DELIVERED },
-      )
-    await call('image.cutout', { file: source() })
-    expect(fake.attempts['/replicate/v1/predictions/p9']).toBe(3)
-  })
-
-  test('a failed prediction is an upstream error with Replicate message and costs nothing', async () => {
-    handlers[POST_PREDICT(RECRAFT)] = () => Response.json({ status: 'failed', error: 'NSFW content detected' })
-    const { error, usage: reported } = await failure('image.cutout', { file: source() })
-    expect(error.message).toContain('failed: NSFW content detected')
-    expect(reported).toEqual([])
-  })
-
-  test('an output URL outside replicate.delivery is refused and never fetched; the succeeded call was billed', async () => {
-    cdn['https://evil.example/out.png'] = pngFixture(300, 280)
-    handlers[POST_PREDICT(RECRAFT)] = () =>
-      Response.json({ status: 'succeeded', output: 'https://evil.example/out.png' })
-    const { error, usage: reported } = await failure('image.cutout', { file: source() })
-    expect(error.message).toContain('not a replicate.delivery URL')
-    expect(reported).toHaveLength(1)
-  })
-
-  test('a delivery that is neither PNG nor WebP is rejected', async () => {
-    cdn[DELIVERED] = new TextEncoder().encode('<html>')
-    handlers[POST_PREDICT(RECRAFT)] = () => Response.json({ status: 'succeeded', output: DELIVERED })
-    expect((await failure('image.cutout', { file: source() })).error.message).toContain('neither png nor webp')
-  })
-
-  test('a 503-wrapped 400 on create is not retried', async () => {
-    handlers[POST_PREDICT(RECRAFT)] = () =>
-      new Response(
-        '[OpenAI Vendor Group Key StatusCode: BadRequest] {"error":{"message":"bad input","type":"invalid_request_error"}}',
-        { status: 503 },
-      )
-    await failure('image.cutout', { file: source() })
-    expect(fake.seen).toHaveLength(1)
-  })
-
   test("recraft's limits are enforced before the call: sides under 256, a JPEG that cannot be decoded, a non-image", async () => {
     handlers[POST_PREDICT(RECRAFT)] = () => Response.json({ status: 'failed' })
     const small = file('small.png', pngFixture(100, 100))
@@ -410,6 +415,68 @@ describe('image.cutout', () => {
       expect(error.message).toContain(message)
     }
     expect(fake.seen).toEqual([])
+  })
+
+  const sentImage = () => String((fake.seen[0]?.json?.input as { image?: string } | undefined)?.image)
+
+  test('a crafted header claiming 60000x60000 is refused on its numbers, before anything decodes or is sent', async () => {
+    const { error } = await failure('image.cutout', { file: file('huge.jpg', jpegHeaderOnly(60_000, 60_000)) })
+    expect(error.code).toBe('INVALID_INPUT')
+    expect(error.message).toContain('at most 4096px')
+    expect(fake.seen).toEqual([])
+  })
+
+  test('an ordinary JPEG is sent as it is: the 5 MB limit is on the file, not on a PNG re-encode of it', async () => {
+    const jpeg = await new Bun.Image(pngFixture(1600, 1200, { kind: 'rgb' })).jpeg({ quality: 90 }).bytes()
+    cdn[DELIVERED] = pngFixture(1600, 1200)
+    handlers[POST_PREDICT(RECRAFT)] = () => Response.json({ status: 'succeeded', output: DELIVERED })
+    await call('image.cutout', { file: file('camera.jpg', jpeg) })
+    const sent = sentImage()
+    expect(sent).toStartWith('data:image/jpeg;base64,')
+    expect(Buffer.from(sent.split(',')[1] ?? '', 'base64').equals(Buffer.from(jpeg))).toBe(true)
+  })
+
+  test('a source over the limit says so', async () => {
+    const big = new Uint8Array(5 * 1024 * 1024 + 1)
+    big.set(pngFixture(300, 280, { kind: 'rgb' }))
+    const { error } = await failure('image.cutout', { file: file('big.png', big) })
+    expect(error.message).toContain('over the 5242880 byte limit')
+  })
+
+  test('a JPEG with an EXIF rotation is re-encoded upright, and its displayed size is what the limits see', async () => {
+    const jpeg = await new Bun.Image(pngFixture(300, 280, { kind: 'rgb' })).jpeg({ quality: 90 }).bytes()
+    // an APP1/Exif segment with orientation 6 right after SOI
+    const rotated = withSegments(jpeg, exifSegment(6))
+    cdn[DELIVERED] = pngFixture(280, 300)
+    handlers[POST_PREDICT(RECRAFT)] = () => Response.json({ status: 'succeeded', output: DELIVERED })
+    await call('image.cutout', { file: file('rotated.jpg', rotated) })
+    const sent = Buffer.from(sentImage().split(',')[1] ?? '', 'base64')
+    expect(sent.equals(Buffer.from(rotated))).toBe(false)
+    const meta = await new Bun.Image(sent, { autoOrient: false }).metadata()
+    expect(meta.format).toBe('jpeg')
+  })
+
+  test('an output body over the bound is refused, declared or not', async () => {
+    handlers[POST_PREDICT(RECRAFT)] = () => Response.json({ status: 'succeeded', output: DELIVERED })
+    cdn[DELIVERED] = () => new Response('x', { headers: { 'content-length': String(65 * 1024 * 1024) } })
+    expect((await failure('image.cutout', { file: source() })).error.message).toContain('over 67108864 bytes')
+    expect(delivered).toHaveLength(1)
+  })
+
+  test('a delivery whose header claims too many pixels is refused before it decodes, PNG or WebP', async () => {
+    handlers[POST_PREDICT(RECRAFT)] = () => Response.json({ status: 'succeeded', output: DELIVERED })
+    const huge = pngFixture(300, 280)
+    new DataView(huge.buffer).setUint32(16, 20_000)
+    new DataView(huge.buffer).setUint32(20, 20_000)
+    // RIFF....WEBPVP8X, 20000 x 20000
+    const webp = new Uint8Array(30)
+    webp.set(new TextEncoder().encode('RIFF'), 0)
+    webp.set(new TextEncoder().encode('WEBPVP8X'), 8)
+    webp.set([19_999 & 255, (19_999 >> 8) & 255, 0, 19_999 & 255, (19_999 >> 8) & 255, 0], 24)
+    for (const bytes of [huge, webp]) {
+      cdn[DELIVERED] = bytes
+      expect((await failure('image.cutout', { file: source() })).error.message).toContain('pixels, over the bound')
+    }
   })
 })
 
@@ -470,17 +537,6 @@ describe('image.upscale', () => {
     expect(result.image).toMatchObject({ width: 480, height: 400, hasAlpha: true })
   })
 
-  test('a prediction still running is polled on the flat /predictions/{id} path until it succeeds', async () => {
-    cdn[DELIVERED] = pngFixture(480, 400)
-    handlers[PREDICT] = () => Response.json({ id: 'u9', status: 'starting' })
-    handlers['/replicate/v1/predictions/u9'] = (_s, attempt) =>
-      Response.json(
-        attempt < 2 ? { id: 'u9', status: 'processing' } : { id: 'u9', status: 'succeeded', output: DELIVERED },
-      )
-    await call('image.upscale', { file: source() })
-    expect(fake.attempts['/replicate/v1/predictions/u9']).toBe(3)
-  })
-
   test('the poll waits up to 180 s for an upscale: one that takes 100 s is still delivered', async () => {
     cdn[DELIVERED] = pngFixture(480, 400)
     const skew = { ms: 0 }
@@ -490,35 +546,8 @@ describe('image.upscale', () => {
     expect(fake.attempts['/replicate/v1/predictions/us']).toBe(2)
   })
 
-  test('a started prediction is on the run even when polling then fails; one that fails on create is not billed', async () => {
-    handlers[PREDICT] = () => Response.json({ id: 'ux', status: 'starting' })
-    handlers['/replicate/v1/predictions/ux'] = () => new Response('{"detail":"bad request"}', { status: 400 })
-    const polled = await failure('image.upscale', { file: source() })
-    expect(polled.error.code).toBe('UPSTREAM_ERROR')
-    expect(polled.usage).toHaveLength(1)
-    expect(polled.usage[0]).toMatchObject({ model: REAL_ESRGAN, cost: 0.002, costSource: 'rate' })
-
-    handlers[PREDICT] = () => Response.json({ status: 'failed', error: 'out of memory' })
-    const failed = await failure('image.upscale', { file: source() })
-    expect(failed.error.message).toContain('failed: out of memory')
-    expect(failed.usage).toEqual([])
-  })
-
-  test('an output URL outside replicate.delivery is refused and never fetched; the succeeded call was billed', async () => {
-    cdn['https://evil.example/out.png'] = pngFixture(480, 400)
-    handlers[PREDICT] = () => Response.json({ status: 'succeeded', output: 'https://evil.example/out.png' })
-    const { error, usage: reported } = await failure('image.upscale', { file: source() })
-    expect(error.message).toContain('not a replicate.delivery URL')
-    expect(delivered).toEqual([])
-    expect(reported).toHaveLength(1)
-  })
-
-  test('the delivery is fetched without following redirects; a body over the bound, a non-image and a huge claimed canvas are refused', async () => {
+  test('a delivery body over the bound, a non-image and a huge claimed canvas are refused', async () => {
     handlers[PREDICT] = () => Response.json({ status: 'succeeded', output: DELIVERED })
-    cdn[DELIVERED] = () => new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } })
-    expect((await failure('image.upscale', { file: source() })).error.message).toContain('could not be fetched (302)')
-    expect(delivered[0]?.init.redirect).toBe('manual')
-
     cdn[DELIVERED] = () => new Response('x', { headers: { 'content-length': String(65 * 1024 * 1024) } })
     expect((await failure('image.upscale', { file: source() })).error.message).toContain('over 67108864 bytes')
 
@@ -561,32 +590,6 @@ describe('image.upscale', () => {
       expect(error.status).toBe(400)
     }
     expect(fake.seen).toEqual([])
-  })
-
-  test('the billed create POST is not sent again after a dropped connection, a 503 or a garbled 200', async () => {
-    let sent = 0
-    const dropped = createRegistry(
-      createImageCapabilities({
-        env: env(),
-        retry: { backoffMs: 0 },
-        pollMs: 1,
-        fetch: async () => {
-          sent++
-          throw new Error('socket hang up')
-        },
-      }),
-    )
-    await dropped.call('image.upscale', { file: source() }).catch(() => undefined)
-    expect(sent).toBe(1)
-
-    handlers[PREDICT] = () => new Response('upstream busy', { status: 503 })
-    expect((await failure('image.upscale', { file: source() })).error.code).toBe('UPSTREAM_ERROR')
-    expect(fake.seen).toHaveLength(1)
-
-    fake.reset()
-    handlers[PREDICT] = () => new Response('not json', { status: 200 })
-    expect((await failure('image.upscale', { file: source() })).usage).toEqual([])
-    expect(fake.seen).toHaveLength(1)
   })
 })
 
@@ -658,44 +661,6 @@ describe('image.vectorize', () => {
     expect((await failure('image.vectorize', { file: source() })).error.message).toContain('over 8388608 bytes')
   })
 
-  test('a prediction still running is polled on the flat path; the price is recorded even when polling then fails', async () => {
-    cdn[DELIVERED] = text(SVG)
-    handlers[PREDICT] = () => Response.json({ id: 'v9', status: 'starting' })
-    handlers['/replicate/v1/predictions/v9'] = (_s, attempt) =>
-      Response.json(
-        attempt < 1 ? { id: 'v9', status: 'processing' } : { id: 'v9', status: 'succeeded', output: DELIVERED },
-      )
-    const ok = await call('image.vectorize', { file: source() })
-    expect(fake.attempts['/replicate/v1/predictions/v9']).toBe(2)
-    expect(ok.usage).toHaveLength(1)
-
-    handlers[PREDICT] = () => Response.json({ id: 'vx', status: 'starting' })
-    handlers['/replicate/v1/predictions/vx'] = () => new Response('{"detail":"bad request"}', { status: 400 })
-    const { error, usage: reported } = await failure('image.vectorize', { file: source() })
-    expect(error.code).toBe('UPSTREAM_ERROR')
-    expect(reported).toHaveLength(1)
-    expect(reported[0]).toMatchObject({ model: RECRAFT_VECTORIZE, cost: 0.01, costSource: 'rate' })
-
-    handlers[PREDICT] = () => Response.json({ status: 'failed', error: 'boom' })
-    expect((await failure('image.vectorize', { file: source() })).usage).toEqual([])
-  })
-
-  test('an output URL outside replicate.delivery is refused and never fetched', async () => {
-    cdn['https://evil.example/out.svg'] = text(SVG)
-    handlers[PREDICT] = () => Response.json({ status: 'succeeded', output: 'https://evil.example/out.svg' })
-    const { error, usage: reported } = await failure('image.vectorize', { file: source() })
-    expect(error.message).toContain('not a replicate.delivery URL')
-    expect(delivered).toEqual([])
-    expect(reported).toHaveLength(1)
-  })
-
-  test('the delivery is fetched without following redirects', async () => {
-    cdn[DELIVERED] = () => new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } })
-    handlers[PREDICT] = () => Response.json({ status: 'succeeded', output: DELIVERED })
-    expect((await failure('image.vectorize', { file: source() })).error.message).toContain('could not be fetched (302)')
-    expect(delivered[0]?.init.redirect).toBe('manual')
-  })
-
   test("recraft's input limits are enforced before the call, and name the capability", async () => {
     handlers[PREDICT] = () => Response.json({ status: 'failed' })
     const cases = [
@@ -714,158 +679,48 @@ describe('image.vectorize', () => {
     )
     expect(fake.seen).toEqual([])
   })
-
-  test('the billed create POST is not sent again after a dropped connection, a 503 or a garbled 200', async () => {
-    let sent = 0
-    const dropped = createRegistry(
-      createImageCapabilities({
-        env: env(),
-        retry: { backoffMs: 0 },
-        pollMs: 1,
-        fetch: async () => {
-          sent++
-          throw new Error('socket hang up')
-        },
-      }),
-    )
-    await dropped.call('image.vectorize', { file: source() }).catch(() => undefined)
-    expect(sent).toBe(1)
-
-    handlers[PREDICT] = () => new Response('upstream busy', { status: 503 })
-    expect((await failure('image.vectorize', { file: source() })).error.code).toBe('UPSTREAM_ERROR')
-    expect(fake.seen).toHaveLength(1)
-
-    fake.reset()
-    handlers[PREDICT] = () => new Response('not json', { status: 200 })
-    expect((await failure('image.vectorize', { file: source() })).usage).toEqual([])
-    expect(fake.seen).toHaveLength(1)
-  })
 })
 
-describe('review fixes', () => {
-  const sentImage = () => String((fake.seen[0]?.json?.input as { image?: string } | undefined)?.image)
-  const DELIVERED = 'https://replicate.delivery/out/cutout.png'
+/** The create, poll and fetch path cutout, upscale and vectorize share (`replicate.ts`), tested once, through cutout. */
+describe('the Replicate flow', () => {
   const RECRAFT = IMAGE_ROUTES['image.cutout.recraft'].model
-  const PREDICT = `/replicate/v1/models/${RECRAFT}/predictions`
-  const u16 = (n: number) => [(n >> 8) & 255, n & 255]
-  /** A JPEG that is only headers, claiming a huge canvas. */
-  const hugeJpeg = () =>
-    new Uint8Array([
-      0xff,
-      0xd8,
-      0xff,
-      0xe0,
-      0,
-      4,
-      0,
-      0,
-      0xff,
-      0xc0,
-      0,
-      17,
-      8,
-      ...u16(60_000),
-      ...u16(60_000),
-      3,
-      1,
-      0x22,
-      0,
-      2,
-      0x11,
-      1,
-      3,
-      0x11,
-      1,
-      0xff,
-      0xd9,
-    ])
-  const subject = () => file('review-subject.png', pngFixture(300, 280, { kind: 'rgb' }))
-
-  test('a crafted header claiming 60000x60000 is refused on its numbers, before anything decodes or is sent', async () => {
-    const { error } = await failure('image.cutout', { file: file('huge.jpg', hugeJpeg()) })
-    expect(error.code).toBe('INVALID_INPUT')
-    expect(error.message).toContain('at most 4096px')
-    expect(fake.seen).toEqual([])
+  const PREDICT = POST_PREDICT(RECRAFT)
+  const DELIVERED = 'https://replicate.delivery/out/cutout.png'
+  const source = () => file('subject.png', pngFixture(300, 280, { kind: 'rgb' }))
+  test('a prediction still running is polled on the flat /predictions/{id} path until it succeeds', async () => {
+    cdn[DELIVERED] = pngFixture(300, 280)
+    handlers[PREDICT] = () => Response.json({ id: 'p9', status: 'starting' })
+    handlers['/replicate/v1/predictions/p9'] = (_s, attempt) =>
+      Response.json(
+        attempt < 2 ? { id: 'p9', status: 'processing' } : { id: 'p9', status: 'succeeded', output: DELIVERED },
+      )
+    await call('image.cutout', { file: source() })
+    expect(fake.attempts['/replicate/v1/predictions/p9']).toBe(3)
   })
 
-  test('an ordinary JPEG is sent as it is: the 5 MB limit is on the file, not on a PNG re-encode of it', async () => {
-    const jpeg = await new Bun.Image(pngFixture(1600, 1200, { kind: 'rgb' })).jpeg({ quality: 90 }).bytes()
-    cdn[DELIVERED] = pngFixture(1600, 1200)
-    handlers[PREDICT] = () => Response.json({ status: 'succeeded', output: DELIVERED })
-    await call('image.cutout', { file: file('camera.jpg', jpeg) })
-    const sent = sentImage()
-    expect(sent).toStartWith('data:image/jpeg;base64,')
-    expect(Buffer.from(sent.split(',')[1] ?? '', 'base64').equals(Buffer.from(jpeg))).toBe(true)
+  test('a failed prediction is an upstream error with Replicate message and costs nothing', async () => {
+    handlers[PREDICT] = () => Response.json({ status: 'failed', error: 'NSFW content detected' })
+    const { error, usage: reported } = await failure('image.cutout', { file: source() })
+    expect(error.message).toContain('failed: NSFW content detected')
+    expect(reported).toEqual([])
   })
 
-  test('a source over the limit says so', async () => {
-    const big = new Uint8Array(5 * 1024 * 1024 + 1)
-    big.set(pngFixture(300, 280, { kind: 'rgb' }))
-    const { error } = await failure('image.cutout', { file: file('big.png', big) })
-    expect(error.message).toContain('over the 5242880 byte limit')
-  })
-
-  test('a JPEG with an EXIF rotation is re-encoded upright, and its displayed size is what the limits see', async () => {
-    const jpeg = await new Bun.Image(pngFixture(300, 280, { kind: 'rgb' })).jpeg({ quality: 90 }).bytes()
-    // insert an APP1/Exif segment with orientation 6 right after SOI
-    const exif = [
-      0xff,
-      0xe1,
-      ...u16(2 + 6 + 8 + 2 + 12 + 4),
-      0x45,
-      0x78,
-      0x69,
-      0x66,
-      0,
-      0,
-      0x4d,
-      0x4d,
-      0,
-      0x2a,
-      0,
-      0,
-      0,
-      8,
-      0,
-      1,
-      0x01,
-      0x12,
-      0,
-      3,
-      0,
-      0,
-      0,
-      1,
-      ...u16(6),
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-    ]
-    const rotated = new Uint8Array([0xff, 0xd8, ...exif, ...jpeg.slice(2)])
-    cdn[DELIVERED] = pngFixture(280, 300)
-    handlers[PREDICT] = () => Response.json({ status: 'succeeded', output: DELIVERED })
-    await call('image.cutout', { file: file('rotated.jpg', rotated) })
-    const sent = Buffer.from(sentImage().split(',')[1] ?? '', 'base64')
-    expect(sent.equals(Buffer.from(rotated))).toBe(false)
-    const meta = await new Bun.Image(sent, { autoOrient: false }).metadata()
-    expect(meta.format).toBe('jpeg')
+  test('an output URL outside replicate.delivery is refused and never fetched; the succeeded call was billed', async () => {
+    cdn['https://evil.example/out.png'] = pngFixture(300, 280)
+    handlers[PREDICT] = () => Response.json({ status: 'succeeded', output: 'https://evil.example/out.png' })
+    const { error, usage: reported } = await failure('image.cutout', { file: source() })
+    expect(error.message).toContain('not a replicate.delivery URL')
+    expect(delivered).toEqual([])
+    expect(reported).toHaveLength(1)
   })
 
   test('a started prediction is on the run even when polling then fails', async () => {
     handlers[PREDICT] = () => Response.json({ id: 'px', status: 'starting' })
     handlers['/replicate/v1/predictions/px'] = () => new Response('{"detail":"bad request"}', { status: 400 })
-    const { error, usage } = await failure('image.cutout', { file: subject() })
+    const { error, usage } = await failure('image.cutout', { file: source() })
     expect(error.code).toBe('UPSTREAM_ERROR')
     expect(usage).toHaveLength(1)
     expect(usage[0]).toMatchObject({ model: RECRAFT, cost: 0.01, costSource: 'rate' })
-  })
-
-  test('a prediction that fails on create is not billed', async () => {
-    handlers[PREDICT] = () => Response.json({ status: 'failed', error: 'boom' })
-    expect((await failure('image.cutout', { file: subject() })).usage).toEqual([])
   })
 
   test('a transient failure of one poll is retried, and the price is recorded once', async () => {
@@ -875,7 +730,7 @@ describe('review fixes', () => {
       attempt === 0
         ? new Response('busy', { status: 503 })
         : Response.json({ id: 'py', status: 'succeeded', output: DELIVERED })
-    const { usage } = await call('image.cutout', { file: subject() })
+    const { usage } = await call('image.cutout', { file: source() })
     expect(fake.attempts['/replicate/v1/predictions/py']).toBe(2)
     expect(usage).toHaveLength(1)
   })
@@ -883,45 +738,21 @@ describe('review fixes', () => {
   test('the output is fetched without following redirects, and a redirect is an error', async () => {
     cdn[DELIVERED] = () => new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } })
     handlers[PREDICT] = () => Response.json({ status: 'succeeded', output: DELIVERED })
-    const { error, usage } = await failure('image.cutout', { file: subject() })
+    const { error, usage } = await failure('image.cutout', { file: source() })
     expect(error.message).toContain('could not be fetched (302)')
     expect(delivered[0]?.init.redirect).toBe('manual')
     expect(usage).toHaveLength(1)
   })
 
-  test('an output body over the bound is refused, declared or not', async () => {
-    handlers[PREDICT] = () => Response.json({ status: 'succeeded', output: DELIVERED })
-    cdn[DELIVERED] = () => new Response('x', { headers: { 'content-length': String(65 * 1024 * 1024) } })
-    expect((await failure('image.cutout', { file: subject() })).error.message).toContain('over 67108864 bytes')
-    expect(delivered).toHaveLength(1)
-  })
-
-  test('one bad image among n does not discard the valid, billed ones; it is reported', async () => {
-    handlers[POST_GEN] = () =>
-      Response.json({
-        data: [{ b64_json: b64(png) }, { b64_json: b64(new TextEncoder().encode('<html>')) }, { b64_json: b64(png) }],
-        usage,
-      })
-    const { result, usage: reported } = await call('image.generate', { prompt: 'x', n: 3 })
-    expect(result.images).toHaveLength(2)
-    expect(result.rejected).toEqual([{ index: 1, reason: 'not a valid png (bad magic bytes)' }])
-    expect(reported).toHaveLength(1)
-  })
-
-  /** The registry over a `fetch` of the test's own, to make the transport fail the way a network does. */
-  const withFetch = (impl: (url: string, init: RequestInit) => Promise<Response>) =>
-    createRegistry(createImageCapabilities({ env: env(), retry: { backoffMs: 0 }, pollMs: 1, fetch: impl }))
-  const refused = () => Object.assign(new Error('Unable to connect'), { code: 'ConnectionRefused' })
-
   test('the billed create POST is not sent again after it may have landed: a 503, a dropped connection, a garbled 200', async () => {
     handlers[PREDICT] = () => new Response('upstream busy', { status: 503 })
-    const { error } = await failure('image.cutout', { file: subject() })
+    const { error } = await failure('image.cutout', { file: source() })
     expect(error.code).toBe('UPSTREAM_ERROR')
     expect(fake.seen).toHaveLength(1)
 
     fake.reset()
     handlers[PREDICT] = () => new Response('not json', { status: 200 })
-    expect((await failure('image.cutout', { file: subject() })).usage).toEqual([])
+    expect((await failure('image.cutout', { file: source() })).usage).toEqual([])
     expect(fake.seen).toHaveLength(1)
 
     fake.reset()
@@ -930,7 +761,7 @@ describe('review fixes', () => {
       sent++
       throw new Error('socket hang up')
     })
-    await dropped.call('image.cutout', { file: subject() }).then(
+    await dropped.call('image.cutout', { file: source() }).then(
       () => undefined,
       () => undefined,
     )
@@ -949,7 +780,7 @@ describe('review fixes', () => {
     const usage: Usage[] = []
     // the delivery URL is the CDN map's, which `refusedOnce` does not have: it goes to the real fetch and fails after the create succeeded
     await refusedOnce
-      .call('image.cutout', { file: subject() }, { addUsage: (u) => usage.push(u) })
+      .call('image.cutout', { file: source() }, { addUsage: (u) => usage.push(u) })
       .catch(() => undefined)
     expect(fake.seen).toHaveLength(1)
     expect(usage).toHaveLength(1)
@@ -959,7 +790,7 @@ describe('review fixes', () => {
       attempt === 0
         ? new Response('slow down', { status: 429 })
         : Response.json({ status: 'succeeded', output: DELIVERED })
-    const { usage: after429 } = await call('image.cutout', { file: subject() })
+    const { usage: after429 } = await call('image.cutout', { file: source() })
     expect(fake.seen).toHaveLength(2)
     expect(after429).toHaveLength(1)
   })
@@ -973,7 +804,7 @@ describe('review fixes', () => {
       if (++sent <= 4) throw refused()
       return fetch(url, init)
     })
-    await restarting.call('image.cutout', { file: subject() })
+    await restarting.call('image.cutout', { file: source() })
     expect(sent).toBe(5)
     expect(fake.seen).toHaveLength(1)
   })
@@ -986,7 +817,7 @@ describe('review fixes', () => {
       return fetched === 2 ? new Response('busy', { status: 503 }) : new Response(pngFixture(300, 280))
     }
     handlers[PREDICT] = () => Response.json({ status: 'succeeded', output: DELIVERED })
-    const { usage } = await call('image.cutout', { file: subject() })
+    const { usage } = await call('image.cutout', { file: source() })
     expect(fetched).toBe(3)
     expect(fake.seen).toHaveLength(1)
     expect(usage).toHaveLength(1)
@@ -995,69 +826,20 @@ describe('review fixes', () => {
   test('a create body that does not fit, or a status Replicate does not have, is not billed', async () => {
     for (const body of [{}, { status: 'warming' }, { status: 7 }, []]) {
       handlers[PREDICT] = () => Response.json(body)
-      const { error, usage } = await failure('image.cutout', { file: subject() })
+      const { error, usage } = await failure('image.cutout', { file: source() })
       expect(error.message).toContain('does not fit')
       expect(usage).toEqual([])
     }
   })
 
-  test('a delivery whose header claims too many pixels is refused before it decodes, PNG or WebP', async () => {
-    handlers[PREDICT] = () => Response.json({ status: 'succeeded', output: DELIVERED })
-    const huge = pngFixture(300, 280)
-    new DataView(huge.buffer).setUint32(16, 20_000)
-    new DataView(huge.buffer).setUint32(20, 20_000)
-    // RIFF....WEBPVP8X, 20000 x 20000
-    const webp = new Uint8Array(30)
-    webp.set(new TextEncoder().encode('RIFF'), 0)
-    webp.set(new TextEncoder().encode('WEBPVP8X'), 8)
-    webp.set([19_999 & 255, (19_999 >> 8) & 255, 0, 19_999 & 255, (19_999 >> 8) & 255, 0], 24)
-    for (const bytes of [huge, webp]) {
-      cdn[DELIVERED] = bytes
-      expect((await failure('image.cutout', { file: subject() })).error.message).toContain('pixels, over the bound')
-    }
-  })
-
   test('the create and poll answers are read within a bound, and redirects are not followed', async () => {
     handlers[PREDICT] = () => new Response(`${' '.repeat(1_100_000)}{}`)
-    expect((await failure('image.cutout', { file: subject() })).error.message).toContain('is over 1048576 bytes')
+    expect((await failure('image.cutout', { file: source() })).error.message).toContain('is over 1048576 bytes')
     fake.reset()
     handlers[PREDICT] = () => new Response(null, { status: 302, headers: { location: 'http://127.0.0.1:1/' } })
-    const { error } = await failure('image.cutout', { file: subject() })
+    const { error } = await failure('image.cutout', { file: source() })
     expect(error.code).toBe('UPSTREAM_ERROR')
     expect(fake.seen).toHaveLength(1)
-  })
-
-  test('image answers are read within a bound; an entry over the per-image cap is rejected, not decoded; redirects are errors', async () => {
-    handlers[POST_GEN] = () => new Response(' '.repeat(46_000_000))
-    expect((await failure('image.generate', { prompt: 'x' })).error.message).toContain('body is over')
-    fake.reset()
-    handlers[POST_GEN] = () =>
-      Response.json({ data: [{ b64_json: b64(png) }, { b64_json: 'A'.repeat(44_800_000) }], usage })
-    const { result } = await call('image.generate', { prompt: 'x', n: 2 })
-    expect(result.images).toHaveLength(1)
-    expect(result.rejected).toEqual([{ index: 1, reason: 'over the 33554432 byte cap for one image' }])
-    fake.reset()
-    handlers[POST_GEN] = () => new Response(null, { status: 302, headers: { location: `${fake.url}/` } })
-    expect((await failure('image.generate', { prompt: 'x' })).error.code).toBe('UPSTREAM_ERROR')
-    expect(fake.seen).toHaveLength(1)
-  })
-
-  test('a billed generation is not sent again after a dropped connection or a garbled 200; an error status still retries', async () => {
-    let sent = 0
-    const dropped = withFetch(async () => {
-      sent++
-      throw new Error('socket hang up')
-    })
-    await dropped.call('image.generate', { prompt: 'x' }).catch(() => undefined)
-    expect(sent).toBe(1)
-    handlers[POST_GEN] = () => new Response('{"data":', { status: 200 })
-    expect((await failure('image.generate', { prompt: 'x' })).usage).toEqual([])
-    expect(fake.seen).toHaveLength(1)
-  })
-
-  test('a cutout of a real alpha matte decodes to the shares the rule needs', async () => {
-    const matte = pngFixture(300, 280, { alphaAt: (x) => (x < 150 ? 0 : 255) })
-    expect(await decodeAlphaStats(matte)).toMatchObject({ translucent: 150 * 280, opaque: 150 * 280 })
   })
 })
 

@@ -301,11 +301,14 @@ function planMessages(input: EnhanceInput, applied: ModeApplied) {
   return { system: `${composePlaybook(loaded)}\n\n---\n\n${OUTPUT_CONTRACT}`, user }
 }
 
+/** A single quote opens or closes only off a word: an apostrophe inside one (lighthouse's) is no quote. */
+const SINGLE_QUOTED = /(?<![\p{L}\p{N}])'((?:[^']|(?<=[\p{L}\p{N}])'(?=[\p{L}\p{N}]))+)'(?![\p{L}\p{N}])/gu
+
 /** Every quoted string and concrete token (numbers, hex colours, capitalised names) of a text; the first word is only sentence case. */
 export function verbatimTokens(text: string): string[] {
   const tokens = new Set<string>()
   for (const match of text.matchAll(/"([^"]+)"/g)) if (match[1]) tokens.add(match[1])
-  for (const match of text.matchAll(/'([^']+)'/g)) if (match[1]) tokens.add(match[1])
+  for (const match of text.matchAll(SINGLE_QUOTED)) if (match[1]) tokens.add(match[1])
   for (const match of text.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) tokens.add(match[0])
   for (const match of text.matchAll(/\b\d+(?:\.\d+)?\b/g)) tokens.add(match[0])
   text.split(/\s+/).forEach((word, index) => {
