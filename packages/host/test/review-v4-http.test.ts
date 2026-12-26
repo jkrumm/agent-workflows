@@ -106,7 +106,7 @@ describe('agw review prepare → submit through the host', () => {
     const reply = fakeReviewer(jobDir, [
       { tag: 'important', file: 'src/a.ts', message: 'first problem' },
       { tag: 'important', file: 'src/a.ts', message: 'second problem' },
-      { tag: 'nit', file: 'src/a.ts', message: 'a nit' },
+      { tag: 'nit', class: 'domain', file: 'src/a.ts', message: 'a nit' },
     ])
     const submitted = await agw(['review', 'submit', '--cwd', root, jobId, '--attempt', '1'], reply)
     expect(submitted.status).toBe(200)

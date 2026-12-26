@@ -254,10 +254,10 @@ describe('parseReviewMd', () => {
     expect(parseReviewMd('# no frontmatter')).toEqual({ config: DEFAULT_REVIEW_CONFIG })
   })
 
-  test('defaults: standard on Haiku at high, nits capped at 1', () => {
+  test('defaults: standard on Haiku at high, no nits', () => {
     expect(SEATS.standard).toEqual({ model: 'haiku', effort: 'high' })
-    expect(DEFAULT_REVIEW_CONFIG.nits).toBe(1)
-    expect(parseReviewMd('# no frontmatter').config.nits).toBe(1)
+    expect(DEFAULT_REVIEW_CONFIG.nits).toBe(0)
+    expect(parseReviewMd('# no frontmatter').config.nits).toBe(0)
   })
 
   test('missing keys default', () => {

@@ -42,7 +42,7 @@ export interface ReviewConfig {
   sensitive: string[]
   nits: number
 }
-export const DEFAULT_REVIEW_CONFIG: ReviewConfig = { none: [], sensitive: [], nits: 1 }
+export const DEFAULT_REVIEW_CONFIG: ReviewConfig = { none: [], sensitive: [], nits: 0 }
 
 const isGlobList = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((g) => typeof g === 'string')
