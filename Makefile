@@ -1,10 +1,11 @@
 .DEFAULT_GOAL := help
-.PHONY: help eval-mine-iris check check-fast static test test-fast test-fast-steps test-steps first-steps usage test-timings fmt deploy verify version live-routes live-opencode install-opencode research-chrome shop-watch-setup shop-watch-teardown vault-steward-setup vault-steward-teardown hyperdx-apply hyperdx-export
+.PHONY: help eval-mine-iris check check-fast static test test-files test-fast test-fast-steps test-steps first-steps usage test-timings fmt deploy verify version live-routes live-opencode install-opencode research-chrome shop-watch-setup shop-watch-teardown vault-steward-setup vault-steward-teardown hyperdx-apply hyperdx-export
 
 help:
 	@echo "make check   install, mini-registry lint (when the dotfiles checkout is present), then make static and make test (the merge gate; TEST_WORKERS=n sets the workers; the files of .heavy-tests run after, HEAVY_WORKERS=n)"
 	@echo "make check-fast  the lead tier: install, registry lint, make static, make test-fast, make usage; CI runs make check (the full gate) on the pull request head"
 	@echo "make test-fast  first the repo scans and the tests near the change, then the tests the branch touches (bun test --changed against the merge base with origin/master; the whole suite when a change is outside the import graph), stopping at the first failed file: one test slot, which the factory may place on its step host"
+	@echo "make test-files FILES='<paths or name filters>'  only those tests, with their Postgres: one test slot, which the factory may place on its step host"
 	@echo "make static  basalt-config pin compare, bun fmt check, bun lint type-aware (zero warnings), the Effect lint, bun check, the README picture check (basalt-ui diagram --check): no test slot"
 	@echo "make test    bun test --parallel against a private Postgres cluster (CI: its service): one test slot, which the factory may place on its step host"
 	@echo "make usage   the suites that apply usage-tracker's vendored migrations, and the copy's drift check (USAGE_TESTS); they run where this target runs, never on the step host"
@@ -109,6 +110,14 @@ static:
 # see the caller's make variables; BUN_TEST_BASE is not (`make test-timings` writes a file on this machine, so it stays here).
 test:
 	@$(call slot,test) sh scripts/test-env.sh make --no-print-directory test-steps TEST_WORKERS=$(TEST_WORKERS) HEAVY_WORKERS=$(HEAVY_WORKERS)
+
+# A focused run while building. Its step (project.yaml `steps.tests`) is why a lead needs no slot label of its own: a label
+# the file does not name keeps the run on the mini. A typed `factory slot run` whose label has the word `tests` is read as
+# this step too, and may leave the mini on trial.
+FILES ?=
+test-files:
+	@[ -n "$(FILES)" ] || { echo "usage: make test-files FILES='<paths or name filters>'"; exit 2; }
+	@$(call slot,tests) sh scripts/test-env.sh bun test --parallel=$(TEST_WORKERS) $(BUN_TEST_BASE) $(FILES)
 
 # The lead tier (project.yaml `checks`): what a lead runs before each push. CI runs `make check` on the pull request head and the
 # merge waits for it, so what ships is covered by the full gate; this tier catches what the branch broke without the whole suite
