@@ -120,6 +120,11 @@ describe('image scorer: cutout', () => {
     expect((await score(cutInput(), cut(made('h3.png', 300, 280, matte(300, 0.96))))).scores.alpha).toBe(0)
   })
 
+  test('alpha 254 counts as below full opacity', async () => {
+    const nearly = { alphaAt: (x: number) => (x < 150 ? 254 : 255) }
+    expect((await score(cutInput(), cut(made('h4.png', 300, 280, nearly)))).scores.alpha).toBe(1)
+  })
+
   test('an alpha channel that is all opaque, or all transparent, or absent, is not a cutout', async () => {
     expect((await score(cutInput(), cut(made('i1.png', 300, 280)))).scores.alpha).toBe(0)
     expect((await score(cutInput(), cut(made('i2.png', 300, 280, { alpha: 0 })))).scores.alpha).toBe(0)
@@ -165,6 +170,15 @@ describe('image scorer: files that are not what they say', () => {
         valid: 0,
       })
     }
+  })
+
+  test('a truncated PNG does not decode', async () => {
+    const bytes = pngFixture(16, 16)
+    const path = join(dir, 'm1.png')
+    const cut = bytes.slice(0, bytes.length - 40)
+    writeFileSync(path, cut)
+    const listed = { path, bytes: cut.length, width: 16, height: 16, hasAlpha: true }
+    expect((await score(input({}), output([listed]))).feedback).toContain('file 1 does not decode')
   })
 
   test('a failed run (null) and an output that does not fit the schema score valid 0', async () => {

@@ -171,11 +171,9 @@ export {
 export type { GatewayTransports } from './transports/port.ts'
 // The image capabilities and the vocabulary the `image` workflow's input is built from.
 export {
-  type AlphaStats,
   CUTOUT_LIMITS,
   CUTOUT_MODELS,
   createImageCapabilities,
-  decodeAlphaStats,
   type EnhanceOutput,
   type EnhanceParams,
   GENERATE_MODELS,

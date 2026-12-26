@@ -217,6 +217,11 @@ describe('image.enhance', () => {
     expect(checkVerbatim(brief, 'A logo with stars').missing.sort()).toEqual(['#1A2B3C', '3', 'Anna', 'Nordlicht'])
   })
 
+  test('an apostrophe inside a word is no quote', () => {
+    expect(verbatimTokens("the lighthouse's lamp and the keeper's hut")).toEqual([])
+    expect(verbatimTokens("a sign reading 'Bob's bar' at night")).toContain("Bob's bar")
+  })
+
   test('a brief-only call is unchanged: no iteration, style, series or pin sections, and the new settings take their defaults', async () => {
     const { run, transports } = enhance([reply(plan())], { brief: 'a lighthouse at dusk' })
     const out = await run()

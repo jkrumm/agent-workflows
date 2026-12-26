@@ -9,20 +9,10 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   return Buffer.concat([u32(data.length), body, u32(Bun.hash.crc32(body))])
 }
 
-export type PngFilter = 0 | 1 | 2 | 3 | 4
-
-const paeth = (a: number, b: number, c: number) => {
-  const p = a + b - c
-  const pa = Math.abs(p - a)
-  const pb = Math.abs(p - b)
-  const pc = Math.abs(p - c)
-  return pa <= pb && pa <= pc ? a : pb <= pc ? b : c
-}
-
 /**
  * A real, decodable PNG for tests: `width` x `height`. `rgba` has an alpha channel (colour type 6) whose value is `alpha`
  * everywhere or `alphaAt(x, y)`, otherwise it is RGB (type 2). `palette` makes a one-colour indexed PNG with a `tRNS` chunk
- * (type 3). `filter` encodes every row with that PNG row filter (0 none, 1 sub, 2 up, 3 average, 4 paeth).
+ * (type 3).
  */
 export function pngFixture(
   width: number,
@@ -31,12 +21,10 @@ export function pngFixture(
     kind?: 'rgba' | 'rgb' | 'palette'
     alpha?: number
     alphaAt?: (x: number, y: number) => number
-    filter?: PngFilter
   } = {},
 ): Uint8Array<ArrayBuffer> {
   const kind = options.kind ?? 'rgba'
   const colorType = kind === 'rgba' ? 6 : kind === 'rgb' ? 2 : 3
-  const channels = kind === 'rgba' ? 4 : kind === 'rgb' ? 3 : 1
   const pixel = (x: number, y: number) =>
     kind === 'rgba'
       ? [
@@ -48,23 +36,10 @@ export function pngFixture(
       : kind === 'rgb'
         ? [200 - ((x * 7 + y * 3) % 50), 40 + ((x + y) % 60), 40]
         : [0]
-  const filter = options.filter ?? 0
-  const stride = width * channels
   const rows: Buffer[] = []
-  let previous = Buffer.alloc(stride)
   for (let y = 0; y < height; y++) {
-    const row = Buffer.from(Array.from({ length: width }, (_, x) => pixel(x, y)).flat())
-    const filtered = Buffer.alloc(stride + 1)
-    filtered[0] = filter
-    for (let i = 0; i < stride; i++) {
-      const a = i >= channels ? (row[i - channels] ?? 0) : 0
-      const b = previous[i] ?? 0
-      const c = i >= channels ? (previous[i - channels] ?? 0) : 0
-      const predictor = [0, a, b, (a + b) >> 1, paeth(a, b, c)][filter] ?? 0
-      filtered[i + 1] = ((row[i] ?? 0) - predictor) & 255
-    }
-    rows.push(filtered)
-    previous = row
+    // each row starts with its filter byte: 0, none
+    rows.push(Buffer.from([0, ...Array.from({ length: width }, (_, x) => pixel(x, y)).flat()]))
   }
   const ihdr = Buffer.concat([u32(width), u32(height), Buffer.from([8, colorType, 0, 0, 0])])
   const parts: Uint8Array[] = [
@@ -87,6 +62,29 @@ export async function webpFixture(
 ): Promise<Uint8Array<ArrayBuffer>> {
   const bytes = await new Bun.Image(pngFixture(width, height, { alphaAt })).webp({ lossless: true }).bytes()
   return new Uint8Array(bytes)
+}
+
+const u16 = (n: number) => [(n >> 8) & 255, n & 255]
+
+/** An Exif APP1 segment that sets `orientation` and nothing else. */
+export const exifSegment = (orientation: number): number[] => {
+  const head = [0xff, 0xe1, ...u16(2 + 6 + 8 + 2 + 12 + 4)]
+  const exifName = [0x45, 0x78, 0x69, 0x66, 0, 0] // "Exif\0\0"
+  const tiff = [0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8] // big endian
+  const tag = [0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, ...u16(orientation), 0, 0] // one tag: Orientation
+  return head.concat(exifName, tiff, tag, [0, 0, 0, 0])
+}
+
+/** `jpeg` with `segments` inserted right after SOI. */
+export const withSegments = (jpeg: Uint8Array, ...segments: number[][]): Uint8Array<ArrayBuffer> =>
+  new Uint8Array([0xff, 0xd8, ...segments.flat(), ...jpeg.slice(2)])
+
+/** A JPEG that is only headers: SOI, optional EXIF orientation, SOF0 claiming `width` x `height`. No pixel data. */
+export function jpegHeaderOnly(width: number, height: number, orientation?: number): Uint8Array<ArrayBuffer> {
+  const soiApp0 = [0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0]
+  const exif = orientation === undefined ? [] : exifSegment(orientation)
+  const sof0 = [0xff, 0xc0, 0, 17, 8, ...u16(height), ...u16(width), 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]
+  return new Uint8Array(soiApp0.concat(exif, sof0, [0xff, 0xd9]))
 }
 
 export const b64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString('base64')
