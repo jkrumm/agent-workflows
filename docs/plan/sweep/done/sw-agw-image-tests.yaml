@@ -1,11 +1,13 @@
 title: "Image tests cover the shared Replicate flow once"
 kind: chore
 prio: 0
-after: [sw-agw-media-wires, sw-agw-agent-steps]
+after: [ sw-agw-media-wires, sw-agw-agent-steps ]
 paths:
   - packages/capabilities/src/image
   - packages/host/src/workflows/image/scorer.ts
   - packages/host/test/image-scorer.test.ts
+issue: 11556
+outcome: done
 facts:
   why: |-
     Cutout, upscale and vectorize share one request flow, but its polling, billing and refusal cases are tested two to four times. A hand-written PNG decoder has one user, which already depends on sharp.
