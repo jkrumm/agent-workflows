@@ -20,7 +20,7 @@ serve agent steps inside workflows and research, and the gateway holds them: agw
 
 ## Review flow (every change)
 
-1. A cheap check while building (`bun test <path>`).
+1. A cheap check while building: `make test-files FILES='<paths>'`, bare. Never type a `factory slot run` label for tests.
 2. Read the diff, including a subagent's: a report is a claim, the diff is the proof.
 3. `/review` — review v4 (below): `agw review prepare` → the reviewer agent → `agw review submit` → `dispose` every
    important finding. The router picks the tier from the diff and `REVIEW.md`'s globs (rules: `packages/host/src/review/README.md` §Routing); `--min deep` for the runtime, middleware, CLI contract
@@ -53,6 +53,7 @@ Bun workspaces (`packages/*`). `docs/spikes/**` is excluded from every tool. Lin
 | Command | Does |
 |-|-|
 | `make check` | Frozen install, mini-registry lint, `make static` (no test slot: the basalt-config pin compare, `bun fmt`, `bun lint` type-aware at `--deny-warnings`, the Effect lint of `.claude/rules/effect.md`, `bun check`, the README picture check `basalt-ui diagram --check`), `make test` (the merge train's gate), `make usage`. Needs Postgres: `AGW_TEST_PG_URL`, else a private cluster it starts (`scripts/test-env.sh`). |
+| `make test-files FILES='…'` | Only those tests, with their Postgres, in the `tests` step (step host when the mini would make them wait). |
 | `make check-fast` | The lead tier (`project.yaml` `checks`): install, registry lint, `make static`, `make test-fast` (the repo scans and the tests near the change first; then `bun test --changed` against the merge base for the tests the branch's TypeScript reaches, none for docs and package READMEs only, the whole suite for any other change; stops at the first failed file), `make usage`. CI runs `make check` on the pull request head and the merge waits for it. |
 | `make deploy` | Releases `origin/master` to `~/.agent-workflows/releases/<sha>` and restarts the LaunchAgents from it. A release that never turns healthy rolls back. |
 | `make verify` | Exits 0 only when the deployed sha is `origin/master`, `/health` is ok, and the smoke run and `agw llm title` each land a `done` run with priced usage, the gateway calls land their usage rows, and the doors, the hdx allowlist and the OpenCode build pass (all checks: `scripts/verify.sh`). |

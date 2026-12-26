@@ -20,6 +20,8 @@ checks: { fast: make check-fast, full: make check, ci: true, ownSlots: true }
 steps:
   test: { make: test, remote: true, dockerfile: tools/step-image/Dockerfile }
   test-fast: { make: test-fast, remote: true, dockerfile: tools/step-image/Dockerfile }
+  # a focused run (Makefile `test-files FILES=…`); also what a typed slot label with the word `tests` is read as
+  tests: { make: test-files, remote: true, dockerfile: tools/step-image/Dockerfile }
   # the lead's wrapper takes no slot (checks.ownSlots), so test-fast is placed on its own; the wrapper's own step stays on the mini
   check-fast: { make: check-fast, remote: false }
 signals:
