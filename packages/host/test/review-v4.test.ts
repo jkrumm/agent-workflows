@@ -1309,7 +1309,7 @@ describe('covered', () => {
   describe('open important findings', () => {
     const reviewed = async (findings: { tag: 'important' | 'nit'; file: string; message: string }[]) => {
       const s = service()
-      const root = repo({ 'REVIEW.md': '---\nnone: [docs/**]\n---\n', 'src/a.ts': lines(2) })
+      const root = repo({ 'REVIEW.md': '---\nnone: [docs/**]\nnits: 1\n---\n', 'src/a.ts': lines(2) })
       const start = git(root, 'rev-parse', 'HEAD')
       write(root, 'src/a.ts', lines(3))
       const job = await ready(s.prepare({ cwd: root }))
