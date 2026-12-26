@@ -1,8 +1,7 @@
 # @agent-workflows/middleware
 
-The platform layer every workflow runs inside (concept §4 rows Record and Telemetry, §5): purpose, fingerprint,
-run record and telemetry as runtime `Middleware`, plus the usage outbox the host flushes. Built on the S2 verdicts
-(`docs/spikes/s2-telemetry/REPORT.md`).
+The platform layer every workflow runs inside: purpose, fingerprint,
+run record and telemetry as runtime `Middleware`, plus the usage outbox the host flushes.
 
 ## Shape
 
@@ -15,7 +14,7 @@ const platform = platformMiddleware({
 })
 const runtime = new Runtime({ connectionString, workflows, host, logger, middleware: platform.middleware })
 await runtime.open()
-setInterval(() => void platform.outbox?.flush(), 30_000) // the host's tick (Wave 3)
+setInterval(() => void platform.outbox?.flush(), 30_000) // the host's tick
 ```
 
 `platform.middleware` is the ordered list `purpose → fingerprint → friction → record → telemetry`. The friction
@@ -55,12 +54,12 @@ span before telemetry ends it. `platform.close()` comes after
 - **Purpose.** On the run span (`agw.purpose`) and in every usage row's `raw.purpose`. The projection refuses a run
   without one.
 - **Tokens.** `usageFromOpenCodeMessages(messages, { model })` turns an agent session's
-  `GET /api/session/:id/message` page into the runtime's `Usage`. The Wave 3 OpenCode host returns it as
-  `AgentResult.usage`. Spans are never the token source: OpenCode 2.0.32 emits no model or token spans (S2).
+  `GET /api/session/:id/message` page into the runtime's `Usage`. The OpenCode host returns it as
+  `AgentResult.usage`. Spans are never the token source: OpenCode 2.0.32 emits no model or token spans.
 
 ### Friction
 
-Concept §7 tier 1: counters on every run, no LLM. `runs.friction` is a versioned document (`v: 1`), written for every
+Counters on every run, no LLM. `runs.friction` is a versioned document (`v: 1`), written for every
 run (zeros included) at `runPost`:
 
 | Counter | Counts | Source |
@@ -133,7 +132,7 @@ host could not answer in full.
   pending, or a run refused before telemetry's `runPre`. A short span carries the outcome (`agw.run.outcome_only`),
   linked to the admission span.
 - **`telemetry.traceparent(runId, stepId)`** gives the step span's W3C header. The OpenCode host sends it on every
-  request, so OpenCode's `http.server` spans join the step (S2 §5). The host also wires it as the runtime's
+  request, so OpenCode's `http.server` spans join the step. The host also wires it as the runtime's
   `stepTraceparent`, so a model call inside a step sends it and the gateway's span hangs under that step.
 
 ## Flush contract
@@ -142,7 +141,7 @@ The middleware does not install process handlers. Signals and crashes belong to 
 `installLifecycle` (`packages/host/src/lifecycle.ts`) shuts down on the first SIGTERM or SIGINT (a second one exits at
 once) and on an uncaught exception (exit 1), with an unref'd backstop timer; the host's shutdown calls
 `telemetry.shutdown()` (open spans end as suspended, flush, provider shutdown) through `platform.close()`. Without that
-call, spans still queued are lost on `process.exit`, on a natural exit and on SIGTERM (S2 flush matrix).
+call, spans still queued are lost on `process.exit`, on a natural exit and on SIGTERM.
 
 - **Bounded.** Every flush and shutdown is capped at `flushTimeoutMs` (default 5 s). A timeout is logged.
 - **Span text is redacted.** Error messages and tool errors on spans have bearer and basic credentials, `sk-` keys,
@@ -158,7 +157,7 @@ call, spans still queued are lost on `process.exit`, on a natural exit and on SI
 - **Receiver is env.** The default exporter is OTLP http/protobuf, configured only by the standard env.
   - Local: `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4319` (unauthed loopback).
   - On the mini (every deployed process): the host agent's loopback receiver, `http://127.0.0.1:4417`, no key; it queues on disk and holds the ClickStack key.
-- **S2's open question, answered.** On Bun 1.4.3, `exporter-trace-otlp-proto` 0.300.0 reads
+- On Bun 1.4.3, `exporter-trace-otlp-proto` 0.300.0 reads
   `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS` itself.
 
 Packages, pinned exactly: `@opentelemetry/sdk-trace` 3.1.2, `exporter-trace-otlp-proto` 0.302.0,
@@ -336,6 +335,6 @@ reaches DDL.
 | `telemetry.test.ts` | steps ended without `stepPost`, session id from the handle, redaction, the diag sink |
 | `fingerprint.test.ts`, `opencode-usage.test.ts`, `usage-rows.test.ts`, `usage-caller.test.ts` | pure: stability, each input changes the hash, the OpenCode conversion, the additive projection and the row mapping (incl. no reported cost for a row with unpriced calls; no row for what the gateway records: a prep-plus-TTS step writes the TTS row, a text-only step none, `tavily-search` and a model outside the table keep theirs) |
 
-The OpenCode message fixtures are shaped from the measured sources S2 points at, not from S2 itself. Every S2
-prompt wedged, so it captured no session. The sources are usage-tracker's live-schema message and agent-gateway's
+The OpenCode message fixtures are shaped from the measured sources, not from a capture: every prompt
+wedged, so no session was captured. The sources are usage-tracker's live-schema message and agent-gateway's
 v2 probe (`test/fixtures/opencode-messages.ts`).

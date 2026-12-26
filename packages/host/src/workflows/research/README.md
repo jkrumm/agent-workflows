@@ -1,4 +1,4 @@
-# Research (concept P3)
+# Research
 
 `src/workflows/research/`: `agw research <query> [--depth quick|standard|deep] [--context …] [--follow-up <runId>]`
 answers research-gateway's report shape (`report`, `citations [{claim, url, confidence}]`, `sources`,
@@ -86,10 +86,9 @@ agent's `tools` counts. `--depth` defaults to `standard`. A long run waits like 
   `research.followup` workflow: one workflow keeps one run record, one scorer and one fingerprint, and the CLI shows
   `--follow-up <runId>` where an object would be a JSON flag. A follow-up of a follow-up continues from the latter's
   own report only (the chain is not walked).
-- **Process.** Concept §8 sends heavy pipelines to their own process. Research has no in-process pipeline: the agent
+- **Process.** Research has no in-process pipeline: the agent
   loop runs in the OpenCode server (already its own process, shared with review and check), and the host only serves
-  the gate's calls (an HTTP hop to `web.*` capabilities, bodies capped at 64 KiB) and the scorer's reads. A separate
-  research process would add a second gate and a second ledger writer for nothing; it is not built.
+  the gate's calls (an HTTP hop to `web.*` capabilities, bodies capped at 64 KiB) and the scorer's reads.
 - **Scorer** (`scorer.ts`): `valid`, `complete`, `grounded` (code), `golden` (the case's `expect`, research-gateway
   `evals/lib.ts` semantics; `live:` via `web.package`), `supported` (judged: `web.fetch` + `decide` on up to 3 cited
   pages), `judgedShare`; each is also written as `<score>.<depth>` (`supported.deep`). Cases are plain eval cases in
@@ -103,7 +102,7 @@ Model and rate: `packages/routes/src/table/research.ts` (the only home of model 
 
 | Route | Source seat | Wire |
 |-|-|-|
-| `research.agent` | research-gateway's `IU_LEAD_MODEL` / `IU_WORKER_MODEL` (not agent-gateway); DeepSeek flash until Wave 6, then the HARD tier, the EASY tier (Haiku high) since the owner override of 2026-11-03 (docs/evals/2026-11-02-claude-seats.md) | opencode |
+| `research.agent` | research-gateway's `IU_LEAD_MODEL` / `IU_WORKER_MODEL` (not agent-gateway); Haiku high (EASY tier) | opencode |
 
 ## Token effect / cache effect
 
