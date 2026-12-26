@@ -4,6 +4,9 @@ repo: dotfiles
 prio: 10
 paths:
   - skills/factory/SKILL.md
+issue: 10867
+outcome: done
+closed: 2026-12-25T11:50:03.669Z
 facts:
   why: |-
     Open plan rows still file Opus at high. In 35 blind-graded runs of 19 real cases, high met as many proven facts as medium (84 and 86 %; difference per case 1.9 points in favour of medium, standard error 1.8) and used 22 to 27 % more weighted tokens. The skill forbids Sonnet at high but says nothing on Opus at high.

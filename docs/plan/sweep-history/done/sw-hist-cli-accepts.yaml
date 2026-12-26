@@ -9,6 +9,9 @@ paths:
   - apps/server/src/domains/errands/errand.ts
   - apps/cli/test
   - apps/server/test/checkpoints/domain.test.ts
+issue: 10767
+outcome: done
+closed: 2026-12-26T01:27:33.076Z
 facts:
   why: |-
     Refusals that a lead answers by sending the same thing again. In 7 days, sample times five: about 60 ships with an empty --idea or --not-met or a value that starts with a dash, about 45 lands stopped by a network or 5xx answer of GitHub, and raises of a step done by hand (a battery, a permission) that has no command to give. A stopped land also sends the lead to check the gh account.

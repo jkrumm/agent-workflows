@@ -2,11 +2,14 @@ title: "Long threads compact at 400,000 tokens instead of 600,000"
 kind: chore
 repo: dotfiles
 prio: 20
-after: [sw-hist-listing, dotfiles:sw-dot-statusline]
+after: [ sw-hist-listing, dotfiles:sw-dot-statusline ]
 paths:
   - config/settings.template.json
   - docs/statusline.md
   - docs/writing-for-agents.md
+issue: 11258
+outcome: done
+closed: 2026-12-25T11:44:56.108Z
 facts:
   why: |-
     In 7 days 5,152 interactive requests ran on more than 300,000 tokens of context, in 71 of 189 main threads. They carried 266 M of 849 M weighted tokens; 2,188 of them wrote under 600 tokens. A replay of the same threads with a 400,000 window saves 62 to 75 M a week with 92 compactions. 300,000 would save 88 to 114 M with 260, near break-even if reading in again is dear.

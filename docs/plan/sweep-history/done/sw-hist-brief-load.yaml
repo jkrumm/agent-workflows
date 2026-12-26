@@ -2,10 +2,13 @@ title: "A lead loads the review skill while its fast gate runs"
 kind: chore
 repo: software-factory
 prio: 10
-after: [software-factory:sw-sf-brief-notes]
+after: [ software-factory:sw-sf-brief-notes ]
 paths:
   - apps/server/src/domains/leads/brief.ts
   - apps/server/test/leads/domain.test.ts
+issue: 11390
+outcome: done
+closed: 2026-12-25T14:48:35.957Z
 facts:
   why: |-
     Loading the review skill costs leads a request of its own: 276 in the 1-in-5 sample of 7 days, 4.3 M weighted tokens there, about 22 M a week over all leads. The gate before it takes minutes in which the skill could arrive.

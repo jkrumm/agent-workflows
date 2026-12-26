@@ -2,13 +2,16 @@ title: "A changed agent text is replayed on cases before it ships"
 kind: feature
 repo: dotfiles
 prio: 10
-after: [sw-hist-review-text]
+after: [ sw-hist-review-text ]
 paths:
   - evals/habits/cases.jsonl
   - evals/habits/run.js
   - evals/habits/score.ts
   - evals/habits/README.md
   - rules/writing-for-agents.md
+issue: 10951
+outcome: done
+closed: 2026-12-25T12:55:31.866Z
 facts:
   why: |-
     Until now a rule, skill or brief changed on opinion. Cases built from real failures of 7 days told the texts apart in minutes.

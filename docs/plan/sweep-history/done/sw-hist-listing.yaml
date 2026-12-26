@@ -2,13 +2,16 @@ title: "Sessions start without the skill and agent texts nobody uses"
 kind: chore
 repo: dotfiles
 prio: 20
-after: [dotfiles:sw-dot-session-start]
+after: [ dotfiles:sw-dot-session-start ]
 paths:
   - config/settings.template.json
   - agents/general-purpose.md
   - rules/browser.md
   - docs/writing-for-agents.md
   - rules/clis.md
+issue: 11231
+outcome: done
+closed: 2026-12-25T11:16:32.848Z
 facts:
   why: |-
     Every session and subagent pays for listings at its start and again as cache on each request. In 7 days five bundled skills cost about 10 M weighted tokens (sample, leads not multiplied) and were called twice; the web-fetch and claude-code-guide agents about 9 M, and all 5 web-fetch spawns failed on the hook that denies WebFetch; the skill listing of general-purpose subagents 5 M, for one skill call in 236 threads.
