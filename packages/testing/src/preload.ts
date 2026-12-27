@@ -1,10 +1,11 @@
-// bunfig.toml [test] preload. Under `bun test --isolate` this runs once per test file, as the file starts, so each
-// file samples the host load itself. Bun binds a test's timeout when the test is registered, so nothing finer is possible.
-import { applyLoadScaledTimeout } from './load-timeout.ts'
+// bunfig.toml [test] preload. Under `bun test --isolate` this runs once per test file, without it once per run;
+// `timeEveryTestFile` gives each file the load-scaled timeout either way. Bun binds a test's timeout when the test is
+// registered, so nothing finer than a file is possible.
+import { timeEveryTestFile } from './per-file-timeout.ts'
 import { removeTempDirs } from './tmp.ts'
 import { startWatchdog } from './watchdog.ts'
 
-applyLoadScaledTimeout()
+timeEveryTestFile()
 startWatchdog()
 
 import { afterAll } from 'bun:test'
