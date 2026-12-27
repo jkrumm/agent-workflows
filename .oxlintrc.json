@@ -144,8 +144,6 @@
     "typescript/no-unnecessary-type-parameters": "off",
     // 4 findings on 2026-12-01: OTLP export result codes passed as numbers; signalled on basalt-server
     "typescript/no-unsafe-enum-assignment": "off",
-    // 5 findings on 2026-12-01: tests assign structural error doubles; signalled on basalt-server
-    "typescript/no-unsafe-class-instance-assignment": "off",
     // 7 findings on 2026-12-01: tests share one fill value on purpose; signalled on basalt-server
     "unicorn/no-array-fill-with-reference-type": "off",
     // 2 findings on 2026-12-01: worker postMessage has no origin; signalled on basalt-server
