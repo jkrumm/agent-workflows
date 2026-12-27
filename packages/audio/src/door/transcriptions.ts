@@ -23,7 +23,7 @@ const isOk = (status: number): boolean => status >= 200 && status < 300
  * The STT route for a requested model: honoured only when the table has it on the STT wire; anything else (an OpenAI
  * name IU lists but does not serve here, a realtime-only model, a typo) is the default.
  */
-export function resolveSttRoute(scope: AudioScope, requested: string): { routeId: string; overridden: boolean } {
+function resolveSttRoute(scope: AudioScope, requested: string): { routeId: string; overridden: boolean } {
   const routeId = scope.routeIdForModel(requested, ['stt'])
   if (routeId) return { routeId, overridden: false }
   return { routeId: AUDIO_DEFAULT_ROUTES.stt, overridden: requested.length > 0 }

@@ -66,7 +66,7 @@ function canonical(value: unknown): unknown {
 }
 
 /** Contract v1: sha256 hex of the canonical JSON of the document without `info['x-contract-sha']`. */
-export function hostSha(doc: Json): string {
+function hostSha(doc: Json): string {
   const { 'x-contract-sha': _, ...info } = (doc.info ?? {}) as Json
   return createHash('sha256')
     .update(JSON.stringify(canonical({ ...doc, info })))

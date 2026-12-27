@@ -69,7 +69,7 @@ export interface AudioConfig extends AudioTuning {
 
 export class AudioConfigError extends Error {}
 
-export const AUDIO_TUNING_DEFAULTS: Readonly<AudioTuning> = Object.freeze({
+const AUDIO_TUNING_DEFAULTS: Readonly<AudioTuning> = Object.freeze({
   ttsPrep: 'always',
   ttsAutoSummarizeMinChars: 120,
   ttsMaxInputChars: 4096,

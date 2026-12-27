@@ -17,7 +17,7 @@ import { callPrepLlm, fallbackTitle, listed, SUMMARY_SYSTEM_PROMPT } from './pre
 // ElevenLabs on IU's Replicate route: create prediction, poll if not immediately `succeeded`, fetch the delivery MP3.
 
 /** ElevenLabs' fixed voice enum (identical across flash/turbo/v3). */
-export const ELEVENLABS_VOICES = new Set([
+const ELEVENLABS_VOICES = new Set([
   'Rachel',
   'Drew',
   'Clyde',

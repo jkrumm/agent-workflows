@@ -66,7 +66,7 @@ export interface UpstreamReply {
 }
 
 /** A 2xx whose body never arrived whole: the call may be billed. */
-export class ReplyLost extends Error {}
+class ReplyLost extends Error {}
 
 export interface PostOptions {
   routeId: string

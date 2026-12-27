@@ -27,7 +27,7 @@ const MAX_DETAIL_CHARS = 8_000
 const MAX_COMMAND_CHARS = 2_000
 
 /** The card the owner reads before he stands up: the limits of each field, for a given one and for one written here. */
-export const ERRAND_CARD_CHARS = 200
+const ERRAND_CARD_CHARS = 200
 const MAX_CARD_STEPS = 7
 const MAX_CARD_MINUTES = 240
 const ERRAND_WANTS = ['verdict', 'words'] as const
@@ -141,7 +141,7 @@ function guardCard(written: unknown): FactoryErrandCard {
   return Object.fromEntries(Object.entries(card).filter(([, value]) => value !== undefined))
 }
 
-export const WORDS_ONLY_REASON = 'words only'
+const WORDS_ONLY_REASON = 'words only'
 
 /** The submitted answer: the verdict and reason, or with `want: 'words'` neither. */
 export type FactoryErrandSubmitted = { verdict?: (typeof ERRAND_VERDICTS)[number]; reason?: string; card?: unknown }

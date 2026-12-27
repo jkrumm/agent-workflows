@@ -29,7 +29,7 @@ import {
 // and traps: modelpick `docs/gemini-tts.md` (IU-proven; do not re-probe).
 
 /** The 30 prebuilt Gemini voices. Anything else falls back to Charon. */
-export const GEMINI_VOICES = new Set([
+const GEMINI_VOICES = new Set([
   'Charon',
   'Schedar',
   'Iapetus',

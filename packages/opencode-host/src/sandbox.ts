@@ -146,7 +146,7 @@ export type ProfileInput = {
 }
 
 /** The profile (SBPL). Later rules win. */
-export function sandboxProfile(input: ProfileInput): string {
+function sandboxProfile(input: ProfileInput): string {
   const { kind } = input
   const home = real(input.ownerHome ?? homedir())
   const root = real(input.root)

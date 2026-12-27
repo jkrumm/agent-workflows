@@ -97,7 +97,7 @@ export function locationHash(def: AgentDefinition): string {
 }
 
 /** Throws when any ancestor of `directory` holds an `AGENTS.md`, a `CLAUDE.md` or a `.git` (concept §8). */
-export function assertNoAncestorLeak(directory: string): void {
+function assertNoAncestorLeak(directory: string): void {
   let dir = dirname(resolve(directory))
   for (;;) {
     for (const leak of LEAKS) {

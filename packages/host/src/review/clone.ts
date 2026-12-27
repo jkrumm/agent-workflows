@@ -46,7 +46,7 @@ function cloneRoot(ports: ReviewPorts, create: boolean): string {
 }
 
 /** A review's clones, one directory per `prepare` step key. */
-export function cloneDirFor(ports: ReviewPorts, key: string): { root: string; dir: string } {
+function cloneDirFor(ports: ReviewPorts, key: string): { root: string; dir: string } {
   const root = cloneRoot(ports, false)
   return { root, dir: join(root, createHash('sha256').update(key).digest('hex').slice(0, 16)) }
 }

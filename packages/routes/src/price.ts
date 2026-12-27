@@ -11,7 +11,7 @@ import type { Cost } from './cost.ts'
  *   `match` entries all equal the call's attributes wins, no match falls back to `usd`.
  * - `image-tokens`: a token-billed image model, whose input splits into text and image tokens at different rates.
  */
-export const UNITS = ['image', 'character', 'second', 'call'] as const
+const UNITS = ['image', 'character', 'second', 'call'] as const
 export type Unit = (typeof UNITS)[number]
 
 const attributeValue = z.union([z.string(), z.number(), z.boolean()])
