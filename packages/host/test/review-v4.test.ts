@@ -169,7 +169,8 @@ describe('clones.txt', () => {
     expect(await prepared(`${listed}; process.exit(2)`)).toBeNull()
     expect(await prepared('process.stdout.write("not json")')).toBeNull()
     expect(await prepared('setInterval(() => {}, 1000)', { timeoutMs: 200 })).toBeNull()
-  })
+    // Seven prepares, each a bun and a git spawn: a slow shared host needs more than the default timeout.
+  }, 60_000)
 
   test('the default bin is the pinned dependency', () => {
     expect(existsSync(DUPES_DEFAULTS.bin)).toBe(true)
