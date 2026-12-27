@@ -19,9 +19,8 @@ import {
 // and size is a new Issue? The factory never calls a model (SF2). Titles and texts are untrusted data; the candidates are
 // the only Issues the answer may name, and the guard refuses any other.
 
-export const TRIAGE_MODES = ['amend', 'settle'] as const
-export const TRIAGE_KINDS = ['feature', 'bug', 'chore', 'docs', 'incident'] as const
-export const TRIAGE_SIZES = ['small', 'medium', 'large'] as const
+const TRIAGE_KINDS = ['feature', 'bug', 'chore', 'docs', 'incident'] as const
+const TRIAGE_SIZES = ['small', 'medium', 'large'] as const
 
 const MAX_CANDIDATES = 40
 const MAX_SETTLED = 20
@@ -242,7 +241,7 @@ export function buildFactoryTriagePrompt(
 }
 
 /** The capability's input is an object: the request is its one property (a union cannot be the root of an input). */
-export const factoryTriageCall = z.object({ request: factoryTriageInput })
+const factoryTriageCall = z.object({ request: factoryTriageInput })
 
 export const createFactoryTriage = (deps: LlmDeps) =>
   defineCapability({

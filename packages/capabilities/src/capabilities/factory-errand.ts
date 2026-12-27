@@ -17,7 +17,7 @@ import {
 // time) or turn_away (a call a token or CLI can make, or not worth a minute). The factory never calls a model (SF2). The
 // judgment is an agent step with a shell (`agents/factory-errand`); the Errand's words are untrusted data.
 
-export const ERRAND_VERDICTS = ['pass', 'turn_away'] as const
+const ERRAND_VERDICTS = ['pass', 'turn_away'] as const
 /** Where the owner runs the step, and what kind of need the lead named; both are the lead's own flags on `factory errand raise`. */
 const ERRAND_HOSTS = ['mini', 'macbook'] as const
 const ERRAND_NEEDS = ['secret', 'hands', 'place', 'approval'] as const
@@ -34,7 +34,7 @@ const ERRAND_WANTS = ['verdict', 'words'] as const
 export const ERRAND_CARD_FIELDS = ['minutes', 'whyHim', 'ifHeLeavesIt', 'steps', 'doneWhen'] as const
 
 const cardLine = z.string().min(1).max(ERRAND_CARD_CHARS)
-export const factoryErrandCard = z.object({
+const factoryErrandCard = z.object({
   minutes: z.number().int().min(1).max(MAX_CARD_MINUTES).optional().describe('How long it takes him'),
   whyHim: cardLine.optional().describe('Why it must be him'),
   ifHeLeavesIt: cardLine.optional().describe('What happens if he leaves it'),

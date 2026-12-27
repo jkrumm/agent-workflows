@@ -23,19 +23,14 @@ export {
   type ImageResult,
   type ImageResultImage,
   type ImageUsage,
-  INPUT_FIDELITIES,
   MAX_MASK_BYTES,
-  MAX_PARTIAL_IMAGES,
   MODEL_CAPABILITIES,
-  MODERATIONS,
-  OUTPUT_FORMATS,
   requestImages,
   routingWhy,
 } from './studio.ts'
 export { readPng } from './png.ts'
 export { snapSize, validateSize } from './size.ts'
 export type { UpscaleOutput } from './upscale.ts'
-export { UPSCALE_LIMITS } from './upscale.ts'
 export type { VectorizeOutput } from './vectorize.ts'
 
 /**

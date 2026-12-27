@@ -22,7 +22,7 @@ const normalPath = (path: string) =>
     .replace(/^\/+/, '')
 
 /** Same file (normalised) and the line ranges, each widened by `LOCATION_SLACK`, touch. */
-export function locationsOverlap(a: GtLocation, b: GtLocation): boolean {
+function locationsOverlap(a: GtLocation, b: GtLocation): boolean {
   return (
     normalPath(a.file) === normalPath(b.file) &&
     a.startLine <= b.endLine + LOCATION_SLACK &&

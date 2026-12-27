@@ -1,7 +1,7 @@
 import type { PatchInput } from '@agent-workflows/routes'
 import { z } from 'zod'
 
-export const usageSchema = z.object({
+const usageSchema = z.object({
   /** The canonical model id (`canonicalModel`), not the provider's echo. */
   model: z.string(),
   /** The route id the call was resolved from (a fallback call keeps the primary's); absent for a call with no route. */

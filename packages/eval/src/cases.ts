@@ -24,7 +24,7 @@ const Spend = {
   wallMs: z.number().int().nonnegative().nullable(),
 }
 
-export const CheckStepName = z.enum(['format', 'lint', 'typecheck', 'test', 'fallow', 'check'])
+const CheckStepName = z.enum(['format', 'lint', 'typecheck', 'test', 'fallow', 'check'])
 
 export const CheckCase = z
   .object({

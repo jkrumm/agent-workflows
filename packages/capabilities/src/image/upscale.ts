@@ -9,7 +9,7 @@ import { MIME } from './png.ts'
 import { deliveredPng, replicateAccess, runPrediction } from './replicate.ts'
 
 /** What real-esrgan is sent: a source past these is refused before any request (image-gateway's upscale limits). */
-export const UPSCALE_LIMITS = {
+const UPSCALE_LIMITS = {
   maxImageBytes: 10 * 1024 * 1024,
   maxEdge: 1440,
   maxPixels: 16_000_000,

@@ -8,7 +8,7 @@ import { z } from 'zod'
 /** What the factory's parsers take for a reason: one line, at most this many characters. */
 export const REASON_MAX_CHARS = 240
 /** What a prompt asks for: below the cap, so a model that overshoots a little still fits without a clip. */
-export const REASON_ASK_CHARS = 200
+const REASON_ASK_CHARS = 200
 /** What a model's reason may carry before it is clipped: a sanity cap, not the contract. */
 const RAW_REASON_MAX_CHARS = 2_000
 

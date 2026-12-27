@@ -9,7 +9,7 @@ import { evalDir } from './cases.ts'
  * Every file lives under `$AGW_EVAL_DIR/review-gt/` (mode 0600): cases name private repos, so none of it enters this
  * public repo. No human checks any of it: every report states `GT_LIMIT`.
  */
-export const GT_DIR = 'review-gt'
+const GT_DIR = 'review-gt'
 
 /** The limit of this ground truth, carried by every report that rests on it (mine, the scorer's notes). */
 export const GT_LIMIT = 'LLM consensus (labellers a/b, judges a/b), no human check'
@@ -29,15 +29,15 @@ export const gtPath = (file: GtFile, env: Record<string, string | undefined> = p
  */
 export type GtFile = 'candidates.jsonl' | 'labels.jsonl' | 'cases.jsonl' | 'rejected.jsonl' | 'report.json'
 
-export const Sha = z.string().regex(/^[0-9a-f]{40}$/)
+const Sha = z.string().regex(/^[0-9a-f]{40}$/)
 /** A repo path relative to `$HOME`. `SourceRoot` only: IU repos stay out of the cases (owner decision, 2026-11-01). */
-export const GtRepo = z.string().regex(/^SourceRoot\/[^/]+$/)
+const GtRepo = z.string().regex(/^SourceRoot\/[^/]+$/)
 export const GtSplit = z.enum(['dev', 'test'])
 /** Share of cases in `dev` (40 of 200): prompts iterate on `dev`, arms are decided on `test`. */
 export const DEV_SHARE = 0.2
 
 /** A bug's class: the vocabulary of labelers, finders and the judge alike. */
-export const BugClass = z.enum([
+const BugClass = z.enum([
   'logic',
   'edge-case',
   'error-handling',
@@ -52,10 +52,10 @@ export const BugClass = z.enum([
   'other',
 ])
 export type BugClass = z.infer<typeof BugClass>
-export const BugSeverity = z.enum(['critical', 'major', 'minor'])
+const BugSeverity = z.enum(['critical', 'major', 'minor'])
 
 /** Lines in the introducing commit's post-image (the file as that commit left it), 1-based, inclusive. */
-export const GtLocation = z
+const GtLocation = z
   .object({
     file: z.string().min(1),
     startLine: z.int().positive(),
@@ -108,7 +108,7 @@ export type GtLabel = z.infer<typeof GtLabel>
 const LabelerSeat = z.enum(['a', 'b'])
 export type LabelerSeat = z.infer<typeof LabelerSeat>
 
-export const GtLabelResult = z.union([
+const GtLabelResult = z.union([
   GtLabel.extend({ model: z.string() }).strict(),
   z.object({ error: z.string() }).strict(),
 ])
@@ -198,7 +198,7 @@ export const GtRejected = z
   .strict()
 
 /** A review finding as the judge and the scorer see it, whatever the arm's output version. */
-export const GtFinding = z
+const GtFinding = z
   .object({
     /** Stable within one review output: its index as a string when the arm has no ids. */
     id: z.string(),
@@ -239,7 +239,7 @@ export const LabelOutput = GtLabel.extend({ model: z.string() }).strict()
 export type LabelOutput = z.infer<typeof LabelOutput>
 
 /** The judges: `a` on Claude, `b` on GPT. The same capability and prompt, two vendors; their agreement is the κ. */
-export const JudgeSeat = z.enum(['a', 'b'])
+const JudgeSeat = z.enum(['a', 'b'])
 export type JudgeSeat = z.infer<typeof JudgeSeat>
 
 /**

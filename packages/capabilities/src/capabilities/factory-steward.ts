@@ -19,7 +19,7 @@ import {
 // the owner and a signal wrote them); the rules, the fence and the output contract are built in this file, so nothing
 // reachable over HTTP is a free prompt.
 
-export const STALL_CAUSES = ['wall', 'unreported', 'blocked', 'lead_gone', 'regressed'] as const
+const STALL_CAUSES = ['wall', 'unreported', 'blocked', 'lead_gone', 'regressed'] as const
 /** What may end a stall: software-factory's `STEWARD_ACTIONS`. None of them asks the owner a question. */
 export const STEWARD_ACTIONS = ['wake', 'requeue', 'backoff', 'drop', 'errand', 'none'] as const
 /** What an Errand needs from the owner: software-factory's `StewardErrand.need`. */

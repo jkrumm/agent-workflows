@@ -13,13 +13,11 @@ export {
   blockedReason,
   type FetchFacts,
   fetchFacts,
-  hostOf,
   sourceRefused,
   type Leg,
 } from './fetch.ts'
 export { cleanUrl } from './pages.ts'
 export { videoGone } from './youtube.ts'
-export { TAVILY_USD_PER_CREDIT } from './search.ts'
 
 /** The research tools as capabilities: `web.search`, `web.fetch`, `web.docs`, `web.package`, `web.youtube`, `web.ask`. */
 export function createWebCapabilities(deps: WebDeps = {}) {
