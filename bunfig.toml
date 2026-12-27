@@ -5,5 +5,5 @@ minimumReleaseAgeExcludes = ["basalt-config", "basalt-server", "basalt-ui"]
 [test]
 # Packages live under packages/; docs/spikes carry their own package.json and are never run from here.
 root = "packages"
-# Each test file samples the host load as it starts and sets its default timeout from it (packages/testing).
+# Sets the default test timeout and removes each file's temp directories (packages/testing).
 preload = ["./packages/testing/src/preload.ts"]

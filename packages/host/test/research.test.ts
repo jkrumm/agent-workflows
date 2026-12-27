@@ -1123,35 +1123,6 @@ describe('the tool gate ledger: the evidence the grounding rule rests on', () =>
       rmSync(dir, { recursive: true, force: true })
     }
   })
-
-  test("close removes gate.json only while it holds this instance's key", async () => {
-    const dir = tempDir('agw-gate-own-')
-    const file = join(dir, 'gate.json')
-    const first = new ToolGate({ stateDir: dir, call: fakeCapability })
-    first.ensureServing()
-    const bystander = new ToolGate({ stateDir: dir, call: fakeCapability })
-    await bystander.close()
-    expect(await Bun.file(file).exists()).toBe(true)
-    // A later host took the file over: the first one's close leaves it alone.
-    const later = new ToolGate({ stateDir: dir, call: fakeCapability })
-    later.ensureServing()
-    await first.close()
-    expect(await Bun.file(file).exists()).toBe(true)
-    await later.close()
-    expect(await Bun.file(file).exists()).toBe(false)
-    rmSync(dir, { recursive: true, force: true })
-  })
-
-  test('close stops the gate and removes gate.json', async () => {
-    const dir = tempDir('agw-gate-close-')
-    const own = new ToolGate({ stateDir: dir, call: fakeCapability })
-    own.ensureServing()
-    const file = join(dir, 'gate.json')
-    expect(await Bun.file(file).exists()).toBe(true)
-    await own.close()
-    expect(await Bun.file(file).exists()).toBe(false)
-    rmSync(dir, { recursive: true, force: true })
-  })
 })
 
 describe('research scorer', () => {

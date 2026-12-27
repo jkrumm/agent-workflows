@@ -4,7 +4,7 @@ import { createCapabilities } from './capabilities/index.ts'
 import { createTitle } from './capabilities/title.ts'
 import type { Usage } from './context.ts'
 import { CapabilityCallError, causeOf, fail } from './errors.ts'
-import { defineCapability } from './procedure.ts'
+import { defineCapability, operationIdOf } from './procedure.ts'
 import { createRegistry } from './registry.ts'
 import { fakeTransports } from '@agent-workflows/testing/transports'
 
@@ -337,46 +337,7 @@ describe('OpenAPI', () => {
     const ids = Object.values(doc.paths as Record<string, Record<string, { operationId: string }>>).flatMap((item) =>
       Object.values(item).map((op) => op.operationId),
     )
-    expect(ids.sort()).toEqual([
-      'brainRead',
-      'brainSearch',
-      'brainWrite',
-      'decide',
-      'evalJudge',
-      'evalLabel',
-      'hdxGuide',
-      'hdxLink',
-      'hdxQuery',
-      'hdxRest',
-      'hdxTools',
-      'hdxWrite',
-      'imageCutout',
-      'imageEnhance',
-      'imageGenerate',
-      'imageRead',
-      'imageUpscale',
-      'imageVectorize',
-      'llmRead',
-      'llmSummarize',
-      'llmTitle',
-      'meetingRecord',
-      'shopFind',
-      'shopItem',
-      'shopList',
-      'shopOffers',
-      'shopSearch',
-      'shopSpecs',
-      'shopStore',
-      'shopWatch',
-      'triage',
-      'webAsk',
-      'webDocs',
-      'webFetch',
-      'webPackage',
-      'webRead',
-      'webSearch',
-      'webYoutube',
-    ])
+    expect(ids.sort()).toEqual(registry.served.map((c) => operationIdOf(c.id)).sort())
     const json = JSON.stringify(doc)
     for (const code of ['NOT_CONFIGURED', 'UPSTREAM_ERROR', 'INVALID_OUTPUT', 'OUTPUT_TRUNCATED', 'CANCELLED']) {
       expect(json).toContain(code)

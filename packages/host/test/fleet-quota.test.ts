@@ -85,7 +85,7 @@ function fakeCli() {
   return { state, cli }
 }
 
-/** These tests spawn real processes: on a loaded host the load-scaled default timeout (capped at 30 s) is too little. */
+/** These tests spawn real processes: on a loaded host the 30 s default timeout is too little. */
 const REAL_SCRIPT_TIMEOUT_MS = 60_000
 
 describe('claudeAccountCli (a real script)', () => {

@@ -155,9 +155,6 @@ export const RejectReason = z.enum([
   'c-error',
   'no-location',
 ])
-/** The pair of seats that agreed on an accepted case. `a+c` and `b+c` are legacy values, only read, never written. */
-export const AcceptPath = z.enum(['a+b', 'a+c', 'b+c'])
-export type AcceptPath = z.infer<typeof AcceptPath>
 
 const caseBase = {
   id: z.string().min(1),

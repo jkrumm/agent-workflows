@@ -1,5 +1,6 @@
 // The live-session door against the loopback replay: create, the attach relay both ways, close, the two caps and the cost
 // record. No provider is reached and nothing is spent.
+import { until as poll } from '@agent-workflows/testing/until'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { audioRoutes } from '../routes.ts'
 import { createLiveDoor } from './door.ts'
@@ -27,13 +28,7 @@ class Caller implements Downstream {
   types = () => this.got.map((event) => event['type'])
 }
 
-const until = async (check: () => boolean, label: string, ms = 2000) => {
-  const end = Date.now() + ms
-  while (!check()) {
-    if (Date.now() > end) throw new Error(`timed out waiting for ${label}`)
-    await Bun.sleep(5)
-  }
-}
+const until = (check: () => boolean | Promise<boolean>, label: string) => poll(check, label, 2000)
 
 const managers: Array<ReturnType<typeof createLiveManager>> = []
 function setup(input: { loopback?: LoopbackOptions; limits?: Partial<LiveLimits>; upstream?: LiveUpstream } = {}) {

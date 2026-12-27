@@ -21,7 +21,7 @@ import { join } from 'node:path'
 
 const ROOT = join(import.meta.dir, '../../..')
 // Each test runs the real deploy.sh under zsh up to three times with stand-in launchctl and curl: seconds when idle, over
-// 80 s at a load average of 40 on the mini. A hang guard, not a budget, far above the preload's load-scaled cap and with no
+// 80 s at a load average of 40 on the mini. A hang guard, not a budget, far above the preload's 30 s default and with no
 // shorter per-test override: a timeout kills the deploy mid-run, which fails as exit 143.
 setDefaultTimeout(180_000)
 import { describeZsh, ZSH } from '@agent-workflows/testing/zsh'

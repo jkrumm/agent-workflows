@@ -14,6 +14,7 @@
     "./platform": "./src/platform.ts",
     "./transports": "./src/transports.ts",
     "./tmp": "./src/tmp.ts",
+    "./until": "./src/until.ts",
     "./usage-migrations": "./src/usage-migrations.ts",
     "./zsh": "./src/zsh.ts"
   },

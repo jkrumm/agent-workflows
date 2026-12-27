@@ -1,7 +1,8 @@
 import { Pool } from 'pg'
 import { type Logger, Runtime, type RuntimeOptions } from '@agent-workflows/runtime'
-import { loadScaledTimeoutMs } from './load-timeout.ts'
 import { schemaName } from './sweep.ts'
+
+export { until } from './until.ts'
 
 /** Tests need a real Postgres; an unset URL is a loud failure, never a skip. */
 export function testPgUrl(): string {
@@ -92,24 +93,5 @@ export function inspector(schema: string) {
       return rows as Record<string, unknown>[]
     },
     close: () => pool.end(),
-  }
-}
-
-/**
- * Polls `check` until it returns a truthy value. The default deadline is a hang guard like the test timeout and scales with
- * it (a fixed 5 s failed a child process that was only slow to start on a busy step host), ending just before it so the
- * failure still names `label`.
- */
-export async function until<T>(
-  check: () => T | Promise<T>,
-  label: string,
-  timeoutMs = loadScaledTimeoutMs() - 2000,
-): Promise<NonNullable<T>> {
-  const deadline = Date.now() + timeoutMs
-  for (;;) {
-    const value = await check()
-    if (value) return value
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`)
-    await Bun.sleep(20)
   }
 }

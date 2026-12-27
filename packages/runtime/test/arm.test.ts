@@ -2,7 +2,15 @@
 // step (`scope.arm`), every agent session (`AgentOpenSpec.arm`), the middleware (`RunInfo.arm`) and `ctx.param`.
 import { afterAll, describe, expect, test } from 'bun:test'
 import { z } from 'zod'
-import { type Arm, defineWorkflow, type Json, type Middleware, type RunPreArgs, WorkflowError } from '../src/index.ts'
+import {
+  type Arm,
+  type Ctx,
+  defineWorkflow,
+  type Json,
+  type Middleware,
+  type RunPreArgs,
+  WorkflowError,
+} from '../src/index.ts'
 import { FakeAgentHost } from '@agent-workflows/testing/agent-host'
 import { freshSchema, inspector, testRuntime } from '@agent-workflows/testing/pg'
 
@@ -237,9 +245,11 @@ describe('ctx.param', () => {
   }
 
   test("returns the arm's value, else the default; typed as the default's type", async () => {
-    const typed = (ctx: { param<T extends Json>(name: string, fallback: T): T extends number ? number : T }) => {
-      const finders: number = ctx.param('finders', 3)
-      return finders
+    // Checked by `bun check`: the literal default widens, so another number can be assigned.
+    const typed = (ctx: Ctx) => {
+      let n = ctx.param('finders', 3)
+      n = 4
+      return n
     }
     expect(typeof typed).toBe('function')
     expect((await run(ARM, (param) => param('finders', 3))).output).toEqual({ value: 5 })

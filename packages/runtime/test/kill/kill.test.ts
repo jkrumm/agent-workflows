@@ -2,7 +2,7 @@
 // themselves at every step boundary (b-*) and mid-step (m-*), SIGTERM-deploy onto changed code, and drive 12
 // concurrent runs through a kill (each concurrent run holds a lease connection: 12 are more than the journal
 // pool's 3 connections, the case that matters, and leave the suite room under the server's connection limit, see the Makefile). The ledger proves: every run done, 0 completed steps re-run, each effect
-// inserted exactly once, each agent session prompted exactly once.
+// inserted exactly once, each agent session prompted exactly once, each run's output as if nothing had been killed.
 import { afterAll, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { Pool } from 'pg'
@@ -77,6 +77,8 @@ type Ledger = {
   promptedSessions: number
   sessionsPromptedTwice: number
   auditsRun: number
+  /** Per done run: what it returned, and the session that answered it. */
+  returned: { output: unknown; session: string }[]
   wallMs: number
 }
 
@@ -167,6 +169,10 @@ async function readLedger(schema: string, s: Scenario, runs: number, workers: nu
   const { rows: versions } = await pool.query<{ v: string }>(
     `select distinct version_finished as v from ${t('runs')} where parent_id is null order by 1`,
   )
+  const { rows: returned } = await pool.query<Ledger['returned'][number]>(
+    `select r.output, s.id as session from ${t('runs')} r join ${t('h_sessions')} s on s.run_id = r.id
+     where r.parent_id is null and r.status = 'done' and s.prompted_at is not null`,
+  )
   // A completed step re-ran when its body started again after its journal commit.
   const reRuns = (committed: boolean) => `
     select count(*)::int as n from ${t('h_probes')} p
@@ -194,6 +200,7 @@ async function readLedger(schema: string, s: Scenario, runs: number, workers: nu
        group by session_id having count(*) > 1) x`,
     ),
     auditsRun: await q(`select count(*)::int as n from ${t('h_probes')} where step = 'audit' and ev = 'end'`),
+    returned,
     wallMs,
   }
 }
@@ -232,6 +239,15 @@ test('kill harness: no completed step re-runs, effects once, sessions prompted o
     if (s.kill) expect(l.workers, label).toBeGreaterThanOrEqual(2)
     if (s.runs) expect(l.peak, label).toBeGreaterThanOrEqual(s.runs)
     expect(l.auditsRun, label).toBe(s.restart?.audit ? 1 : 0)
+    expect(l.returned, label).toHaveLength(l.runs)
+    // Built from the journaled outputs of the steps before the kill: a replay that changes one shows here.
+    for (const { output, session } of l.returned)
+      expect(output, label).toEqual({
+        version: s.expectVersion,
+        n: 42,
+        answer: `answer from ${session}`,
+        children: [{ child: 0, value: 0 }, null, { child: 2, value: 20 }],
+      })
   }
 }, 90_000)
 

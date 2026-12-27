@@ -7,7 +7,7 @@ import { Worker } from 'node:worker_threads'
  * process stays busy.
  */
 
-/** Busy seconds without a turn: twice the longest default test timeout (./load-timeout.ts CAP_MS). */
+/** Busy seconds without a turn: twice the default test timeout (./per-file-timeout.ts). */
 const STALL_SECONDS = 60
 
 /** Watches this event loop from now on; under `bun test --isolate` the thread ends with the file that started it. */

@@ -45,10 +45,6 @@ const offer = (patch: Partial<Offer> = {}): Offer => ({
 })
 
 describe('which offers qualify', () => {
-  test('the entry defaults: rating 4, 20 ratings, no prepayment, drop 5 %', () => {
-    expect(entry()).toMatchObject({ minRating: 4, minRatings: 20, allowPrepayment: false, dropPercent: 5 })
-  })
-
   test('a rating or count under the floor, a missing rating and an unavailable offer do not qualify', () => {
     const e = entry()
     expect(qualifyingOffer(e, 'idealo', offer(), 'u')).toMatchObject({

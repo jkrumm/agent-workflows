@@ -392,7 +392,7 @@ The HyperDX / ClickStack HTTP API (concept N7), ported from `hdx.py`: the MCP en
 | `hdx.tools`, `hdx.guide`, `hdx.query`, `hdx.link` | **agent-safe**: may be granted through the tool gate | `hdx.query` runs the 20 tools of `AGENT_READ_TOOLS` and nothing else |
 | `hdx.rest`, `hdx.write` | **CLI only**: never granted to an agent | `hdx.write` is `cli.mutating`; `hdx.rest` is a generic GET of the REST API, whose reads the MCP tools already cover |
 
-The grantable set is a constant, not prose: `AGENT_SAFE_HDX` (and `CLI_ONLY_HDX`) are exported from `src/hdx/allowlist.ts` and the package root, and a grant must draw from `AGENT_SAFE_HDX`. A test pins that every `hdx.*` capability is in exactly one of the two lists (a new one cannot ship unclassified) and that every grantable one is non-mutating. A gate-level refusal of mutating capabilities is the otel PR's.
+The grantable set is a constant, not prose: `AGENT_SAFE_HDX` in `src/hdx/allowlist.ts` (also exported from the package root; its counterpart `CLI_ONLY_HDX` is not), and a grant must draw from `AGENT_SAFE_HDX`. A test pins that every `hdx.*` capability is in exactly one of the two lists (a new one cannot ship unclassified) and that every grantable one is non-mutating. A gate-level refusal of mutating capabilities is the otel PR's.
 
 An agent-facing read boundary that rests on a server annotation alone is too thin, so it is narrowed by name:
 

@@ -4,7 +4,6 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { dirname, join } from 'node:path'
 import {
   acceptRecord,
-  DEV_SHARE,
   type Exec,
   exec,
   type GtCandidate,
@@ -12,12 +11,13 @@ import {
   GtLabelRecord,
   GtRejected,
   mine,
-  discoverRepos,
-  splitOf,
   writeFileAtomic,
 } from '../src/index.ts'
+import { DEV_SHARE } from '../src/gt.ts'
 import { controlCase, type MineControl, pickControls } from '../src/mine/controls.ts'
 import { removedLines } from '../src/mine/patch.ts'
+import { discoverRepos } from '../src/mine/repos.ts'
+import { splitOf } from '../src/mine/split.ts'
 import { isBugFixSubject, isCodeFile, isFixSubject, isWeakSubject } from '../src/mine/subjects.ts'
 
 const OWNER = 'me@example.com'

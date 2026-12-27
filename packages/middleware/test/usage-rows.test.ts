@@ -10,6 +10,7 @@ import {
   type UsageRow,
   usageRowsForStep,
 } from '../src/index.ts'
+import { callerOf } from '../src/usage.ts'
 
 // Models whose rows agw writes (`callerRecords` true), and one the gateway records (TEXT).
 const TTS = 'gemini-3.8-flash-tts'
@@ -107,9 +108,17 @@ describe('usage rows', () => {
 
   test('a run Hermes asked for is on the hermes lane, every other caller on agw_workflow', () => {
     const [row] = usageRowsForStep(step({}, { caller: 'hermes' }), opts)
-    expect(row).toMatchObject({ lane: 'hermes', lane_detail: { caller: 'hermes' } })
+    expect(row).toMatchObject({ lane: 'hermes', lane_detail: { caller: 'hermes' }, raw: { caller: 'hermes' } })
     expect(sessionsOf([row as UsageRow])[0]).toMatchObject({ lane: 'hermes' })
     expect(usageRowsForStep(step({}, { caller: 'iris' }), opts)[0]).toMatchObject({ lane: 'agw_workflow' })
+  })
+
+  test('a run no door admitted is the host, or the eval harness for eval and drift', () => {
+    expect(callerOf({ caller: null, purpose: 'retro' })).toBe('host')
+    expect(callerOf({ caller: undefined, purpose: 'prod' })).toBe('host')
+    expect(callerOf({ caller: null, purpose: 'eval' })).toBe('eval')
+    expect(callerOf({ caller: null, purpose: 'drift' })).toBe('eval')
+    expect(callerOf({ caller: 'agw', purpose: 'eval' })).toBe('agw')
   })
 
   test('the five token kinds, additive: reasoning and cache are each counted once', () => {
