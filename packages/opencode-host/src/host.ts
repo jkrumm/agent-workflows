@@ -345,6 +345,11 @@ function allowedDirectories(agent: string, raw: unknown): string[] {
   })
 }
 
+/** The platform's retention for run output, the artifact store's too: a transcript older than this is deleted. */
+export const RUN_OUTPUT_RETENTION_MS = 30 * 24 * 3_600_000
+const SESSION_PRUNE_EVERY_MS = 3_600_000
+const SESSION_PRUNE_PAGE = 100
+
 /**
  * The runtime's `AgentHost` on one OpenCode server (concept §3, §8). One session per agent step attempt, in the
  * agent's compiled location; its id is derived from the step key, so a re-open after a crash finds it. Every input
@@ -360,6 +365,7 @@ export class OpenCodeHost implements AgentHost {
   private readonly cutoffGraceMs: number
   private readonly logger: Logger
   private readonly timer: ReturnType<typeof setInterval>
+  private sessionsPrunedAt = 0
   /** Hash directory per agent compiled by this process: always kept by pruning. */
   private readonly current = new Map<string, string>()
   /** The location use `open` took for a session, handed to its `wait`: no eviction gap between the two. */
@@ -379,6 +385,11 @@ export class OpenCodeHost implements AgentHost {
     this.timer = setInterval(() => {
       this.maintain().catch((err: unknown) => {
         this.logger.warn('opencode location maintenance failed', { error: (err as Error).name })
+      })
+      if (Date.now() - this.sessionsPrunedAt < SESSION_PRUNE_EVERY_MS) return
+      this.sessionsPrunedAt = Date.now()
+      this.pruneSessions().catch((err: unknown) => {
+        this.logger.warn('opencode session retention failed', { error: (err as Error).name })
       })
     }, options.locations?.tickMs ?? 60_000)
     this.timer.unref?.()
@@ -416,6 +427,22 @@ export class OpenCodeHost implements AgentHost {
       retentionMs: this.options.locations?.retentionMs ?? 24 * 3_600_000,
     })
     return [...pruned, ...swept]
+  }
+
+  /**
+   * Deletes the sessions not updated for `RUN_OUTPUT_RETENTION_MS` (README §Session retention), but none the server runs.
+   * The server never removes one itself, so without this its database only grows.
+   */
+  async pruneSessions(now = Date.now()): Promise<string[]> {
+    const removed: string[] = []
+    const active = await this.client.active()
+    for (;;) {
+      const page = await this.client.oldestSessions(SESSION_PRUNE_PAGE)
+      const expired = page.filter((s) => now - s.time.updated > RUN_OUTPUT_RETENTION_MS && !active.has(s.id))
+      if (expired.length === 0) return removed
+      for (const { id } of expired) await this.client.removeSession(id)
+      removed.push(...expired.map((s) => s.id))
+    }
   }
 
   close(): void {

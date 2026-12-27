@@ -96,7 +96,8 @@ host could not answer in full.
   job that still comes out incomplete counts one attempt (`recountAttempts`); after `MAX_RECOUNT_ATTEMPTS` (3) the
   document says `incomplete: 'gave-up'` and the job leaves the run alone, so a run that keeps failing neither blocks
   the cap nor is retried forever. Merging keeps the larger of the counters that only grow; `nudgesMissed` can fall (a
-  late note that landed), so it comes from the newest answer.
+  late note that landed), so it comes from the newest answer. One exception to replacing: a complete answer that finds no
+  session for a step that had some keeps the stored entries, because the host deletes transcripts after 30 days.
 - **Known gap: retried attempts are invisible.** The journal keeps only the last attempt of a step, so a schema miss on
   an attempt that a retry then overcame is not counted (its session's tool counters are). The runtime has no
   per-attempt hook.

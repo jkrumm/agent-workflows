@@ -360,14 +360,19 @@ describe('podcast.produce', () => {
     'audio an interrupted attempt already stored is reused from the artifact store, not synthesized again',
     async () => {
       const tts = fakeTts()
+      const input = episodeInput({ publish: false, brainNote: false, cover: false })
+      // The first run fails after mastering, so its audio stays in the store.
+      const failing = produceWith(tts, {
+        config: { abs: null },
+        journal: { ...journal, runCost: async () => Promise.reject(new Error('connection terminated')) },
+      })
+      const first = await runOnce(failing, input)
+      expect(first.status).toBe('failed')
+      const synthesized = tts.total()
       const produce = produceWith(tts, { config: { abs: null } })
       const rt = testRuntime({ schema: db.schema, workflows: [produce] })
       await rt.open()
       try {
-        const input = episodeInput({ publish: false, brainNote: false, cover: false })
-        const first = await rt.wait((await rt.start(produce, input, { purpose: 'build' })).runId)
-        expect(first.status).toBe('done')
-        const synthesized = tts.total()
         // A second run of the same episode: every unit's audio is on disk for the same request, so no TTS call.
         const { runId } = await rt.start(produce, input, { purpose: 'build', idempotencyKey: 'second' })
         expect((await rt.wait(runId)).status).toBe('done')
@@ -377,9 +382,10 @@ describe('podcast.produce', () => {
         expect(reused.every((s) => (s.output as { reused: boolean }).reused)).toBe(true)
         // Another run paid for that audio: this one records no cost for it.
         expect(reused.every((s) => Number(s.cost ?? 0) === 0)).toBe(true)
-        // The journal's hashes are what is on disk: pcm and sidecar per unit, nothing else in `units/`.
+        // A production that finished keeps the sidecars and drops the raw audio.
         const dir = join(artifactRoot, 'podcast', input.episode.id, 'units')
-        expect(readdirSync(dir).filter((f) => f.endsWith('.pcm'))).toHaveLength(reused.length)
+        expect(readdirSync(dir).filter((f) => f.endsWith('.pcm'))).toHaveLength(0)
+        expect(readdirSync(dir).filter((f) => f.endsWith('.json'))).toHaveLength(reused.length)
       } finally {
         await rt.close()
         tts.iu.stop()

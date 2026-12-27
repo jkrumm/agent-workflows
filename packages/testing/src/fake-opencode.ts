@@ -57,6 +57,8 @@ type Session = {
   id: string
   title: string
   directory: string
+  /** Epoch ms of the last change the list orders by; a test ages a session by setting it. */
+  updated: number
   model: { id: string; providerID: string; variant?: string }
   metadata?: Record<string, unknown>
   permissions?: unknown[]
@@ -351,6 +353,7 @@ export function startFake(options: FakeOptions) {
           permissions: body.permissions as unknown[],
           title: String(body.title ?? ''),
           directory: loc,
+          updated: Date.now(),
           model: body.model as Session['model'],
           metadata: body.metadata as Record<string, unknown>,
           messages: [],
@@ -360,6 +363,11 @@ export function startFake(options: FakeOptions) {
         save()
         return json({ data: { id: s.id, location: { directory: loc }, model: s.model, metadata: s.metadata } })
       }
+      if (path === '/api/session' && req.method === 'GET') {
+        const oldest = Object.values(state.sessions).toSorted((a, b) => a.updated - b.updated)
+        const page = oldest.slice(0, Number(url.searchParams.get('limit') ?? 50))
+        return json({ data: page.map((s) => ({ id: s.id, time: { updated: s.updated } })), cursor: {} })
+      }
       const shellMatch = /^\/api\/shell\/([^/]+)\/output$/.exec(path)
       if (shellMatch) return json({ data: { size: shells.get(shellMatch[1] as string) ?? 0 } })
 
@@ -368,6 +376,11 @@ export function startFake(options: FakeOptions) {
       const s = state.sessions[m[1] as string]
       if (!s) return notFound(m[1] as string)
       const tail = m[2] ?? ''
+      if (tail === '' && req.method === 'DELETE') {
+        delete state.sessions[s.id]
+        save()
+        return new Response(null, { status: 204 })
+      }
       if (tail === '' && req.method === 'GET') {
         if (failSessionGet) return json({ message: 'boom' }, 500)
         return json({

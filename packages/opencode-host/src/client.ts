@@ -155,6 +155,19 @@ export function createClient(endpoint: () => Endpoint, options: ClientOptions = 
       await ok(await call('PATCH', session(id), { body, headers }), 'PATCH /api/session/{id}')
     },
 
+    /** Up to `limit` sessions, least recently updated first; children included. */
+    async oldestSessions(limit: number): Promise<{ id: string; time: { updated: number } }[]> {
+      const res = await call('GET', `/api/session?order=asc&limit=${limit}`)
+      return (await json<{ data: { id: string; time: { updated: number } }[] }>(res, 'GET /api/session')).data
+    },
+
+    /** Deletes the session and its children. A session already gone (404) is no error. */
+    async removeSession(id: string): Promise<void> {
+      const res = await call('DELETE', session(id))
+      await res.body?.cancel()
+      if (!res.ok && res.status !== 404) throw new OpenCodeHttpError(res.status, 'DELETE /api/session/{id}')
+    },
+
     /** The session, or null when the server does not know it (404). */
     async getSession(id: string, headers?: Record<string, string>): Promise<StoredSession | null> {
       const res = await call('GET', session(id), { headers })
