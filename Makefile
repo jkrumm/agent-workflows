@@ -2,8 +2,8 @@
 .PHONY: help eval-mine-iris check check-fast static test test-files test-fast test-fast-steps test-steps first-steps usage test-timings fmt deploy verify version live-routes live-opencode install-opencode research-chrome shop-watch-setup shop-watch-teardown vault-steward-setup vault-steward-teardown hyperdx-apply hyperdx-export
 
 help:
-	@echo "make check   install, mini-registry lint (when the dotfiles checkout is present), then make static and make test (the merge gate; TEST_WORKERS=n sets the workers; the files of .heavy-tests run after, HEAVY_WORKERS=n)"
-	@echo "make check-fast  the lead tier: install, registry lint, make static, make test-fast, make usage; CI runs make check (the full gate) on the pull request head"
+	@echo "make check   install, mini-registry lint (when the dotfiles checkout is present), then make static, make usage and make test (the merge gate; TEST_WORKERS=n sets the workers; the files of .heavy-tests run after, HEAVY_WORKERS=n)"
+	@echo "make check-fast  the lead tier: install, registry lint, make static, make usage, make test-fast; CI runs make check (the full gate) on the pull request head"
 	@echo "make test-fast  first the repo scans and the tests near the change, then the tests the branch touches (bun test --changed against the merge base with origin/master; the whole suite when a change is outside the import graph), stopping at the first failed file: one test slot, which the factory may place on its step host"
 	@echo "make test-files FILES='<paths or name filters>'  only those tests, with their Postgres: one test slot, which the factory may place on its step host"
 	@echo "make static  basalt-config pin compare, bun fmt check, bun lint type-aware (zero warnings), the Effect lint, bun check, the README picture check (basalt-ui diagram --check): no test slot"
@@ -85,8 +85,8 @@ check:
 	@echo "==> registry (mini-registry lint: this repo's mini-services.yaml against every other registry; skipped without the dotfiles checkout, as on CI)"
 	@[ ! -f "$$HOME/SourceRoot/dotfiles/scripts/mini-registry.ts" ] || bun "$$HOME/SourceRoot/dotfiles/scripts/mini-registry.ts" lint
 	@$(MAKE) --no-print-directory static
-	@$(MAKE) --no-print-directory test
 	@$(MAKE) --no-print-directory usage
+	@$(MAKE) --no-print-directory test
 	@echo "==> check passed"
 
 # No test slot and no step host: `bun check`, `bun lint` and `bun fmt` take seconds and a few hundred MiB. Always --no-script:
@@ -119,6 +119,8 @@ test-files:
 	@[ -n "$(FILES)" ] || { echo "usage: make test-files FILES='<paths or name filters>'"; exit 2; }
 	@$(call slot,tests) sh scripts/test-env.sh bun test --parallel=$(TEST_WORKERS) $(BUN_TEST_BASE) $(FILES)
 
+# `usage` runs before the suite in both tiers: its drift check goes red whenever usage-tracker ships a migration, whatever the
+# branch changed, and after the suite that red cost the whole run first. It takes seconds and no slot.
 # The lead tier (project.yaml `checks`): what a lead runs before each push. CI runs `make check` on the pull request head and the
 # merge waits for it, so what ships is covered by the full gate; this tier catches what the branch broke without the whole suite
 # (the suite ran on every change of every Issue, which was most of this repo's slot minutes). Static runs whole (seconds).
@@ -128,8 +130,8 @@ check-fast:
 	@echo "==> registry (mini-registry lint: this repo's mini-services.yaml against every other registry; skipped without the dotfiles checkout, as on CI)"
 	@[ ! -f "$$HOME/SourceRoot/dotfiles/scripts/mini-registry.ts" ] || bun "$$HOME/SourceRoot/dotfiles/scripts/mini-registry.ts" lint
 	@$(MAKE) --no-print-directory static
-	@$(MAKE) --no-print-directory test-fast
 	@$(MAKE) --no-print-directory usage
+	@$(MAKE) --no-print-directory test-fast
 	@echo "==> check-fast passed (the full gate is CI's: make check)"
 
 # The step may run on the step host (project.yaml `steps.test-fast`, the image of `test`): the snapshot there carries the history
@@ -141,7 +143,7 @@ test-fast:
 
 test-fast-steps:
 	@out="$$(bun packages/testing/src/fast-tier.ts)" || exit 1; sel="$$(echo "$$out" | sed -n 1p)"; near="$$(echo "$$out" | sed -n 2p)"; echo "==> test-fast: $$sel"; \
-		$(MAKE) --no-print-directory first-steps NEAR="$$near" || exit $$?; \
+		$(MAKE) --no-print-directory first-steps NEAR="$$near" TEST_BAIL=1 || exit $$?; \
 		case "$$sel" in \
 			none) ;; \
 			full*) $(MAKE) --no-print-directory test-steps NEAR="$$near" AFTER_FIRST=1 TEST_BAIL=1 ;; \

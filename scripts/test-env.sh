@@ -9,6 +9,9 @@
 #      with the live processes, and a run next to a busy host failed one random test with "too many connections for role".
 # POSIX sh: the step image's /bin/sh is dash. Its exit code is the command's.
 set -u
+# No core dumps: a crashed helper on an emulating step host left a 376 MB `core` in the tree, which is copied back to the
+# worktree, and an untracked file makes `make test-fast` run the whole suite.
+ulimit -c 0
 
 if [ -n "${AGW_TEST_PG_URL:-}" ]; then exec "$@"; fi
 
