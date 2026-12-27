@@ -19,6 +19,7 @@ import type { AgentDefinition } from '../src/locations.ts'
 import { resultTool, resultValue } from '../src/result.ts'
 import { sessionState } from '../src/session.ts'
 import { type FakeServer, startFake } from '@agent-workflows/testing/opencode'
+import { until as poll } from '@agent-workflows/testing/until'
 import { attributionOf } from './attribution.ts'
 
 const AGENT: AgentDefinition = { name: 'tester', agentsMd: '# tester\n', route: 'check' }
@@ -126,13 +127,7 @@ const userMessages = async (t: ReturnType<typeof setup>, handle: Json) =>
   (await t.client.messages(sid(handle))).filter((m) => m.type === 'user')
 
 /** Polls a condition on a short tick; the condition, not a duration, decides when the test goes on. */
-async function until(check: () => boolean | Promise<boolean>, label: string, ms = 10_000) {
-  const deadline = Date.now() + ms
-  while (!(await check())) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`)
-    await Bun.sleep(10)
-  }
-}
+const until = (check: () => boolean | Promise<boolean>, label: string) => poll(check, label, 10_000)
 
 /** `host.wait` reads the session's messages on every poll: once the fake has seen one more, the wait is in flight. */
 const messageReads = (t: ReturnType<typeof setup>, handle: Json) =>

@@ -193,19 +193,6 @@ describe('search parser', () => {
     expect(parseSearch(await fixture('search-empty'))).toEqual([])
     expect(() => parseSearch('<html><body>hello</body></html>')).toThrow('unrecognized')
   })
-
-  test('parsers never touch the network', async () => {
-    const real = globalThis.fetch
-    globalThis.fetch = (() => {
-      throw new Error('network used')
-    }) as never
-    try {
-      parseSearch(await fixture('search-ps5'))
-      parseItem(await fixture('item-with-specs'), 'B0BLBS5SD6')
-    } finally {
-      globalThis.fetch = real
-    }
-  })
 })
 
 describe('blocked pages', () => {

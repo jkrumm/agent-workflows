@@ -156,7 +156,7 @@ describe('buildFfmetadata', () => {
   })
 })
 
-// Real ffmpeg on a slow, shared host ran past the 15 s load-scaled default (one test took 16.3 s): a hang guard, not a budget.
+// Real ffmpeg is slow on a shared host (one test took 16.3 s): a hang guard, not a budget.
 const FFMPEG_TEST_MS = 60_000
 
 describe('masterPodcastMp3 (real ffmpeg)', () => {

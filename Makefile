@@ -26,8 +26,7 @@ help:
 # docs/spikes/** is excluded from every tool (see oxfmt.config.ts, .oxlintrc.json, tsconfig.json, bunfig.toml).
 # Tests need Postgres via AGW_TEST_PG_URL (and USAGE_TEST_PG_URL, admin, for the usage suites' scratch database); unset,
 # scripts/test-env.sh starts a private throwaway cluster for the run and sets both.
-# The test timeout scales with host load, sampled as each test file starts (bunfig.toml preload, packages/testing); tests that
-# pass their own timeout keep it.
+# The default test timeout is a fixed 30 s (bunfig.toml preload, packages/testing); tests that pass their own timeout keep it.
 # Before the tests, packages/testing/src/sweep.ts drops test schemas (agw_t_*) older than a day: what a failed or interrupted run left.
 # Test files run in TEST_WORKERS parallel processes (bun test --parallel, which implies --isolate; see
 # bun.com/docs/test/parallel). Every file brings its own Postgres schema, so files do not collide, but each holds
@@ -161,7 +160,7 @@ usage:
 	@USAGE_REQUIRED=1 sh scripts/test-env.sh bun test --parallel=1 $(BUN_TEST_BASE) $(USAGE_TESTS)
 
 test-steps:
-	@echo "==> test (bun test --parallel=$(TEST_WORKERS), slowest files first, load-scaled timeout per test file; then the files of .heavy-tests with --parallel=$(HEAVY_WORKERS))"
+	@echo "==> test (bun test --parallel=$(TEST_WORKERS), slowest files first; then the files of .heavy-tests with --parallel=$(HEAVY_WORKERS))"
 	@for f in $(HEAVY_TESTS); do [ -f "$$f" ] || { echo ".heavy-tests names $$f, which is not a file"; exit 1; }; done
 	@bun packages/testing/src/sweep.ts && sh -c '$(TEST_CMD)'
 

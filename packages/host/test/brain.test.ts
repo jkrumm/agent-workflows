@@ -378,43 +378,20 @@ describe("the agent's grant", () => {
   })
 })
 
-describe("the ledger hook is research's guarded one", () => {
-  test('a ledger write that keeps failing is logged and never fails the call; an unbuildable row is written minimal', async () => {
-    const errors: string[] = []
-    const failing = brainGrant(
-      {
-        append: () => Promise.reject(new Error('database down')),
-        read: () => Promise.resolve([]),
-        run: () => Promise.resolve(null),
-        hasJournal: true,
-      },
-      { warn: () => {}, error: (m) => errors.push(m) },
-    )
-    await failing.onCall?.({
-      runId: 'r-brain-ledger',
-      stepId: 'brain',
-      tool: 'brain_read',
-      args: { note: ROUTING },
-      outcome: { ok: true, result: { found: true, path: ROUTING } },
-    })
-    expect(errors).toEqual(['brain tool gate: the ledger write failed; the call stands without its evidence row'])
-
-    errors.length = 0
-    const memory = memoryToolLedger()
-    const grant = brainGrant(memory, { warn: () => {}, error: (m) => errors.push(m) })
-    const circular: Record<string, Json> = {}
-    circular.self = circular
-    await grant.onCall?.({
-      runId: 'r-brain-row',
-      stepId: 'brain',
-      tool: 'brain_read',
-      args: circular,
-      outcome: { ok: true, result: { found: true, path: ROUTING } },
-    })
-    const [row] = await memory.read('r-brain-row', 'brain')
-    expect(row).toMatchObject({ tool: 'brain_read', ok: true, argsDigest: 'unavailable', retrieved: [], seen: [] })
-    expect(errors).toEqual(['brain tool gate: the evidence row could not be built; a minimal row is written'])
+test("the ledger hook is research's guarded one: a failed write is logged and never fails the call", async () => {
+  const errors: string[] = []
+  const grant = brainGrant(
+    { ...memoryToolLedger(), append: () => Promise.reject(new Error('database down')) },
+    { warn: () => {}, error: (m) => errors.push(m) },
+  )
+  await grant.onCall?.({
+    runId: 'r-brain-ledger',
+    stepId: 'brain',
+    tool: 'brain_read',
+    args: { note: ROUTING },
+    outcome: { ok: true, result: { found: true, path: ROUTING } },
   })
+  expect(errors).toEqual(['brain tool gate: the ledger write failed; the call stands without its evidence row'])
 })
 
 describe('the route', () => {

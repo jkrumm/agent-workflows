@@ -1,69 +1,25 @@
-export { CheckCase, CheckStepName, casesPath, evalDir, PlainCase, readCases, writeCases } from './cases.ts'
-export {
-  type ArmRun,
-  bootstrapMeanCI,
-  type Comparison,
-  compareArms,
-  type MetricComparison,
-  MIN_PAIRS,
-  SPEND_METRICS,
-  type Winner,
-} from './compare.ts'
+export { CheckCase, casesPath, PlainCase, readCases, writeCases } from './cases.ts'
+export { type ArmRun, type Comparison, compareArms, MIN_PAIRS } from './compare.ts'
 export { privateDir, writeFileAtomic } from './cases.ts'
 export { type Exec, exec } from './exec.ts'
-export { cleanup, type Materialized, type MaterializeInput, materialize } from './materialize.ts'
-export { bootstrapMedianCI, median, seededRandom } from './stats.ts'
+export { type MaterializeInput, materialize } from './materialize.ts'
+export { median } from './stats.ts'
 export {
-  AcceptPath,
-  BugClass,
-  BugSeverity,
-  DEV_SHARE,
-  GT_DIR,
   GT_LIMIT,
   type GtBugCase,
   GtCandidate,
   GtCase,
   GtControlCase,
   type GtFile,
-  GtFinding,
   GtLabel,
   GtLabelRecord,
-  GtLabelResult,
-  GtLocation,
   GtRejected,
-  GtRepo,
-  GtSplit,
   gtPath,
   JudgeClass,
   JudgeInput,
   JudgeOutput,
-  JudgeSeat,
   type LabelerSeat,
   LabelInput,
   LabelOutput,
-  LOCATION_SLACK,
-  RejectReason,
-  Sha,
 } from './gt.ts'
-export {
-  type Acceptance,
-  acceptRecord,
-  controlCase,
-  DEFAULT_CONTROLS,
-  discoverRepos,
-  EXCLUDED_REPOS,
-  type Git,
-  gitIn,
-  locationsOverlap,
-  MAX_CHANGED_LINES,
-  MAX_INTRO_AGE_DAYS,
-  MINER_VERSION,
-  type MineControl,
-  type MineFunnel,
-  type MineOptions,
-  type MineRepo,
-  type MineResult,
-  mine,
-  seededShuffle,
-  splitOf,
-} from './mine/index.ts'
+export { acceptRecord, controlCase, DEFAULT_CONTROLS, gitIn, MINER_VERSION, mine, seededShuffle } from './mine/index.ts'

@@ -9,12 +9,13 @@ The fakes that more than one package's tests use, and the `bun test` preload. Pr
 | `/image-server` | `startFakeImageServer` and the `pngFixture` / `webpFixture` bytes |
 | `/agent-host` | `FakeAgentHost`, `FakeSession`: the runtime's agent host driven by a script |
 | `/opencode`, `/opencode-bin` | the fake OpenCode server, and the same as a spawnable `opencode` stand-in |
-| `/pg` | the Postgres test support every database-backed suite shares: `PG_URL`, `freshSchema`, `testRuntime`, `inspector`, `captureLogger`, `silentLogger`, `until` |
+| `/pg` | the Postgres test support every database-backed suite shares: `PG_URL`, `freshSchema`, `testRuntime`, `inspector`, `captureLogger`, `silentLogger`, and `until` again |
+| `/until` | `until(check, label, timeoutMs)`: polls until `check` is truthy, by default until just before the test timeout; needs no Postgres |
 | `/platform` | `FakeUsage`, `testPlatform` (needs `AGW_TEST_PG_URL`) |
 | `/tmp` | `tempDir(prefix)`: a directory under `TMPDIR` that the preload removes when the test file ends. Use it rather than a bare `mkdtempSync` |
 | `/usage-migrations` | `usageMigrations`: the vendored copy of usage-tracker's migrations (`fixtures/usage-migrations`), and why the suites that apply it skip (or fail, under `make usage`). `make usage` also checks the copy against the sibling checkout's `origin/master`; `bun packages/testing/src/usage-migrations.ts` copies it again |
 
-`src/preload.ts` (bunfig `[test] preload`) scales each test file's default timeout to the host load (`src/load-timeout.ts` is its logic, `src/per-file-timeout.ts` applies it to every file also without `--isolate`) and removes the `tempDir` directories after each file.
+`src/preload.ts` (bunfig `[test] preload`) gives every file the default test timeout, 30 s (a hang guard, not a budget; a test's own timeout wins; `src/per-file-timeout.ts` applies it, also without `--isolate`), and removes the `tempDir` directories after each file.
 
 ## Stays in its package
 

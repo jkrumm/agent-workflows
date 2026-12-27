@@ -18,6 +18,7 @@ import {
   type ToolPart,
 } from '../src/session.ts'
 import { type FakeServer, startFake } from '@agent-workflows/testing/opencode'
+import { until as poll } from '@agent-workflows/testing/until'
 import { attributionOf } from './attribution.ts'
 
 const AGENT: AgentDefinition = { name: 'tester', agentsMd: '# tester\n', route: 'check' }
@@ -329,13 +330,7 @@ async function settle(t: ReturnType<typeof setup>) {
   const from = polls(t)
   await until(() => polls(t) >= from + 3, 'three more polls of the wait')
 }
-async function until(check: () => boolean, label: string, ms = 10_000) {
-  const deadline = Date.now() + ms
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`)
-    await Bun.sleep(10)
-  }
-}
+const until = (check: () => boolean | Promise<boolean>, label: string) => poll(check, label, 10_000)
 /** Nudge notes in the session: admitted ones wait in the inbox while the turn is held, then become messages. */
 const nudges = async (t: ReturnType<typeof setup>, sessionId: string) => {
   const session = t.fake.state.sessions[sessionId]

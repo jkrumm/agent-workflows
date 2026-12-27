@@ -1,4 +1,5 @@
 import { tempDir } from '@agent-workflows/testing/tmp'
+import { until as poll } from '@agent-workflows/testing/until'
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
   chmodSync,
@@ -155,14 +156,7 @@ const alive = (pid: number) => {
   }
 }
 
-async function until(check: () => boolean | Promise<boolean>, ms = 10_000) {
-  const deadline = Date.now() + ms
-  while (Date.now() < deadline) {
-    if (await check()) return
-    await Bun.sleep(50)
-  }
-  throw new Error('condition not reached')
-}
+const until = (check: () => boolean | Promise<boolean>, label: string) => poll(check, label, 10_000)
 
 describe('OpenCodeServer', () => {
   test('spawns with the env allow-list only, its own HOME, the file-watcher off, state 0600', async () => {
@@ -249,7 +243,7 @@ describe('OpenCodeServer', () => {
     const { baseUrl } = s.endpoint()
     const before = s.pid as number
     await fetch(`${baseUrl}/__fake/hang`)
-    await until(() => s.restartCount === 1)
+    await until(() => s.restartCount === 1, 'the restart')
     expect(alive(before)).toBe(false)
     expect(s.pid).not.toBe(before)
     expect(s.endpoint().baseUrl).toBe(baseUrl)
@@ -262,7 +256,7 @@ describe('OpenCodeServer', () => {
     await s.start()
     const before = s.pid as number
     process.kill(before, 'SIGKILL')
-    await until(() => s.restartCount === 1)
+    await until(() => s.restartCount === 1, 'the restart')
     await s.ready()
     expect(s.pid).not.toBe(before)
   })
@@ -284,7 +278,7 @@ describe('OpenCodeServer', () => {
       await s.start()
       writeFileSync(b.down, '')
       process.kill(s.pid as number, 'SIGKILL')
-      await until(() => warnings.includes('opencode server restart')) // the gate is closed from here
+      await until(() => warnings.includes('opencode server restart'), 'the restart warning') // the gate is closed from here
       expect(await failure(s.ready())).toContain('failed to start 2 times in a row')
       rmSync(b.down)
       await s.restart('operator')
@@ -298,7 +292,7 @@ describe('OpenCodeServer', () => {
       await s.start()
       writeFileSync(b.down, '')
       process.kill(s.pid as number, 'SIGKILL')
-      await until(() => failedStarts(warnings) >= 1)
+      await until(() => failedStarts(warnings) >= 1, 'a failed start')
       const ctl = new AbortController()
       const waiting = s.ready(ctl.signal)
       ctl.abort(new Error('cancelled'))
@@ -314,7 +308,7 @@ describe('OpenCodeServer', () => {
       await s.start()
       writeFileSync(b.down, '')
       process.kill(s.pid as number, 'SIGKILL')
-      await until(() => failedStarts(warnings) >= 1) // now in the 1 s backoff
+      await until(() => failedStarts(warnings) >= 1, 'a failed start') // now in the 1 s backoff
       rmSync(b.down) // a boot after the backoff would succeed
       const started = Date.now()
       await s.close()
@@ -419,7 +413,7 @@ describe('OpenCodeServer', () => {
     await fetch(`${baseUrl}/__fake/hang`)
     const { s, warnings } = server(dir, { livenessTimeoutMs: 100, livenessIntervalMs: 60_000 })
     const starting = failure(s.start())
-    await until(() => warnings.length > 0)
+    await until(() => warnings.length > 0, 'a warning')
     await s.close()
     expect(await starting).toContain('closed')
     expect(alive(pid)).toBe(true)
@@ -488,7 +482,7 @@ describe('OpenCodeServer', () => {
         onTool: async () => {},
       }
       const waiting = host.wait(handle, options)
-      await until(() => polls >= 2)
+      await until(() => polls >= 2, 'two polls')
       await fetch(`${s.endpoint().baseUrl}/__fake/hang`)
       const result = await waiting
       expect(s.restartCount).toBe(1)

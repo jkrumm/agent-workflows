@@ -43,9 +43,10 @@ describe('migrations', () => {
 })
 
 describe('lease keys', () => {
-  test('are 64-bit and stable', () => {
+  // Stored in `runs.lock_key` and taken by releases side by side: a changed key locks nothing the old one did.
+  test('are 64-bit and stable across releases', () => {
     const key = lockKey('agw:run-1')
-    expect(lockKey('agw:run-1')).toBe(key)
+    expect(key).toBe('7470985492192218929')
     expect(BigInt(key) > 2n ** 31n || BigInt(key) < -(2n ** 31n)).toBe(true)
   })
 })

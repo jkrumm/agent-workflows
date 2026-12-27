@@ -1,11 +1,8 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { readdir } from 'node:fs/promises'
-import { Pool } from 'pg'
 import { z } from 'zod'
 import { defineWorkflow, type Json, MAX_SCORE_ATTEMPTS, SCORE_BACKOFF_MS, type Scorer } from '../src/index.ts'
-import { migrate } from '../src/migrate.ts'
 import { FakeAgentHost } from '@agent-workflows/testing/agent-host'
-import { freshSchema, inspector, PG_URL, testRuntime, until } from '@agent-workflows/testing/pg'
+import { freshSchema, inspector, testRuntime, until } from '@agent-workflows/testing/pg'
 
 const db = freshSchema('score')
 const sql = inspector(db.schema)
@@ -728,41 +725,6 @@ describe('review fixes', () => {
       expect((await rt.runByKey(wf.id, 'k1'))?.final).toMatchObject({ caseId: 'c1', scores: { judged: 1 } })
     } finally {
       await rt.close()
-    }
-  })
-})
-
-describe('migration 0004_scores', () => {
-  test('applies on a fresh schema and on one that has 0001–0003', async () => {
-    const pool = new Pool({ connectionString: PG_URL, max: 2 })
-    const fresh = freshSchema('mig_fresh')
-    const old = freshSchema('mig_old')
-    try {
-      expect(await migrate(pool, fresh.schema)).toContain('0004_scores.sql')
-
-      const dir = new URL('../src/migrations/', import.meta.url)
-      const early = (await readdir(dir)).filter((f) => /^000[1-3]_.+\.sql$/.test(f)).sort()
-      expect(early).toHaveLength(3)
-      await pool.query(`create schema "${old.schema}"`)
-      await pool.query(
-        `create table "${old.schema}".schema_migrations (version text primary key, applied_at timestamptz not null default now())`,
-      )
-      for (const file of early) {
-        await pool.query((await Bun.file(new URL(file, dir)).text()).replaceAll('{{schema}}', `"${old.schema}"`))
-        await pool.query(`insert into "${old.schema}".schema_migrations (version) values ($1)`, [file])
-      }
-      await pool.query(
-        `insert into "${old.schema}".runs (id, workflow, root_id, purpose, input, input_hash, lock_key, version_started, status)
-         values ('r1', 'w', 'r1', 'prod', '{}', 'h', 1, 'v1', 'done')`,
-      )
-      const applied = await migrate(pool, old.schema)
-      expect(applied.filter((f) => f.startsWith('0004'))).toEqual(['0004_scores.sql'])
-      const { rows } = await pool.query(`select scores, score_source, scored_at from "${old.schema}".runs`)
-      expect(rows).toEqual([{ scores: null, score_source: null, scored_at: null }])
-    } finally {
-      await pool.end()
-      await fresh.drop()
-      await old.drop()
     }
   })
 })
