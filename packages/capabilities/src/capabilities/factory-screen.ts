@@ -19,7 +19,7 @@ import {
 // the signal's repo looks into it). The factory never calls a model (SF2). The signal's words are untrusted data; the repo and the duplicate id are claims the guard and the factory
 // re-check, so a wrong claim only downgrades to leave.
 
-export const SCREEN_VERDICTS = ['promote', 'dismiss', 'leave'] as const
+const SCREEN_VERDICTS = ['promote', 'dismiss', 'leave'] as const
 
 const MAX_OPEN_ISSUES = 40
 const MAX_PROJECTS = 60
@@ -181,7 +181,7 @@ export function buildFactoryScreenPrompt(request: FactoryScreenInput, nonce: str
 }
 
 /** The capability's input is an object: the request is its one property. */
-export const factoryScreenCall = z.object({ request: factoryScreenInput })
+const factoryScreenCall = z.object({ request: factoryScreenInput })
 
 export const createFactoryScreen = (deps: LlmDeps) =>
   defineCapability({

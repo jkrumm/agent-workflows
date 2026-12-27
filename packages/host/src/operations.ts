@@ -17,7 +17,7 @@ import { WhoHeaderError, whoFromHeaders } from './auth.ts'
 import { isTerminal, type RunState, type RunStore, type StoredRun } from './store.ts'
 
 /** The most one request waits: Bun's `idleTimeout` ceiling is 255 s, so a held request must answer before it. */
-export const MAX_WAIT_S = 240
+const MAX_WAIT_S = 240
 export const IDLE_TIMEOUT_S = 255
 /**
  * The largest request body any route of a process accepts: Bun's own default, set explicitly so the number is on record.

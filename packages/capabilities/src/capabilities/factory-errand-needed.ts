@@ -18,8 +18,8 @@ import {
 // has no `check` command, whether it is still needed. The factory closes the request only on `not_needed` with a reason.
 // The factory never calls a model (SF2). The request's words and the evidence are untrusted data.
 
-export const ERRAND_NEEDED_VERDICTS = ['needed', 'not_needed', 'unsure'] as const
-export const ERRAND_HOSTS = ['macbook', 'iphone', 'portal', 'any'] as const
+const ERRAND_NEEDED_VERDICTS = ['needed', 'not_needed', 'unsure'] as const
+const ERRAND_HOSTS = ['macbook', 'iphone', 'portal', 'any'] as const
 
 const MAX_SUMMARY_CHARS = 200
 const MAX_DETAIL_CHARS = 4_000
@@ -146,7 +146,7 @@ export function buildFactoryErrandNeededPrompt(request: FactoryErrandNeededInput
 }
 
 /** The capability's input is an object: the request is its one property. */
-export const factoryErrandNeededCall = z.object({ request: factoryErrandNeededInput })
+const factoryErrandNeededCall = z.object({ request: factoryErrandNeededInput })
 
 export const createFactoryErrandNeeded = (deps: LlmDeps) =>
   defineCapability({

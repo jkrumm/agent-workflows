@@ -15,7 +15,7 @@ const MAX_LINE = 2_000
 const MAX_ITEMS = 200
 
 /** What became of an earlier answer of the same judge: it stood, the owner overruled it, the same thing came back, or unknown. */
-export const CASE_OUTCOMES = ['stood', 'overruled', 'raised_again', 'unknown'] as const
+const CASE_OUTCOMES = ['stood', 'overruled', 'raised_again', 'unknown'] as const
 
 const issuePart = z.object({
   text: z.string().max(MAX_TEXT).describe('The Issue as filed: its title and words'),

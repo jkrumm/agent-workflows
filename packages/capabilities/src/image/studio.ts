@@ -17,7 +17,7 @@ import { readJsonBounded, send } from './wire.ts'
 export const QUALITIES = ['low', 'medium', 'high', 'xhigh', 'max', 'auto'] as const
 export const GENERATE_MODELS = ['flare', 'sunburst'] as const
 export const MODELS = ['auto', ...GENERATE_MODELS] as const
-export const OUTPUT_FORMATS = ['png', 'webp', 'jpeg'] as const
+const OUTPUT_FORMATS = ['png', 'webp', 'jpeg'] as const
 export const MODERATIONS = ['auto', 'low'] as const
 export const INPUT_FIDELITIES = ['high', 'low'] as const
 export const BACKGROUNDS = ['transparent', 'opaque', 'auto'] as const

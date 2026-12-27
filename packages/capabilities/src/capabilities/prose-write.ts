@@ -34,7 +34,7 @@ import {
 
 // ── The voice guide ─────────────────────────────────────────────────────────────────────────
 
-export const VOICE_PATH_ENV = 'AGW_VOICE_PATH'
+const VOICE_PATH_ENV = 'AGW_VOICE_PATH'
 /** Cap on the voice guide read into a prompt: the guide is ~13 KB; a file past the cap is cut (agent-gateway's cap). */
 export const VOICE_MAX_BYTES = 16 * 1024
 

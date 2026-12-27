@@ -325,7 +325,7 @@ interface Read {
 }
 
 /** The hostname of a URL, lowercased; never its path, query or credentials (a URL can carry secrets). Undefined for text that is no URL. */
-export function hostOf(url: unknown): string | undefined {
+function hostOf(url: unknown): string | undefined {
   if (typeof url !== 'string') return undefined
   try {
     return new URL(url.trim()).hostname.toLowerCase() || undefined
