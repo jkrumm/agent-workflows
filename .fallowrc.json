@@ -15,5 +15,5 @@
     "scripts/live-session.ts"
   ],
   "ignorePatterns": ["docs/spikes/**", "packages/host/src/workflows/*/eval/fixture/**"],
-  "ignoreDependencies": ["@effect/tsgo"]
+  "ignoreDependencies": ["@effect/tsgo", "fallow"]
 }
