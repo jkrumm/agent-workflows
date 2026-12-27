@@ -381,6 +381,11 @@ during a deploy. The same pass sweeps leftovers of crashed writes older than 10 
 builds and `opencode/server.json.tmp-*`. Only directories are walked (a `.DS_Store` is ignored). When a running
 session's lookup fails, pruning is skipped for that tick: its directory is unknown.
 
+**Session retention** (`pruneSessions()`, on the first tick of a host and hourly after): a session not updated for
+30 days is deleted with its children (`DELETE /api/session/{id}`), except one the server runs. 30 days is the artifact
+store's retention: a run's result and its friction counters live in its run record (a recount keeps them), the transcript is history. The database file keeps its
+size after a delete and reuses the free pages.
+
 **Warm and evict** (`WarmCache`):
 
 - The first use boots a location (`GET /api/location`). Single-flight: concurrent first uses share one warm and one

@@ -27,6 +27,7 @@ holds their TTS requests to `ttsConcurrency` (4), as legacy's `synthConcurrent` 
 | `notify` | effect | best-effort | the ntfy message (`POST <NTFY_URL>/updates`), only with `NTFY_URL` and `NTFY_TOKEN` set and never for purpose `eval` |
 | `brain-note` | effect | best-effort | `Records/Podcasts/<date> <title>.md` and the regenerated `Podcasts.md`, `git add`/`commit`/`push` in `AGW_BRAIN_DIR` under the brain-sync lock; none for purpose `eval` (records null) |
 | `cost` | code | fatal | this run's spend (its steps and its unit children's) as the journal recorded it |
+| `drop-raw-audio` | effect | fatal | removes the units' PCM (sidecars, cover and MP3 stay). Last, so a production that failed anywhere keeps it; a second production of a finished episode synthesizes again |
 
 Output: `{ mp3Path, coverPath, durationSeconds, turns, chapters [{title, startMs}], abs, publish, brainNote,
 segmentation, cost {usd, unpriced, complete} }`. The room reads `durationSeconds` and `chapters`. Legacy's names where it

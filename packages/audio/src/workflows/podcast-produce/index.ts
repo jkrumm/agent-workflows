@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { artifactDir } from '@agent-workflows/host/artifacts'
@@ -501,6 +502,13 @@ export function createProduceWorkflows(deps: ProduceDeps) {
     const cost = await as<{ usd: number; unpriced: number }>(
       ctx.step('cost', async () => json(await deps.journal.runCost(ctx.runId))),
     )
+
+    // 8. The units' raw audio goes (about 85 % of the episode's bytes in the store): only mastering reads it, and its
+    // result is journaled. Last, so a production that failed anywhere keeps it for a retry.
+    await ctx.effect('drop-raw-audio', async () => {
+      await Promise.all(units.map((u) => rm(u.path, { force: true })))
+      return null
+    })
     return {
       mp3Path: mastered.mp3.path,
       coverPath: cover?.path ?? null,

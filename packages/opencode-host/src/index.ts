@@ -1,5 +1,5 @@
 export { createClient } from './client.ts'
-export { isStepSession, type OpenCodeHandle, OpenCodeHost } from './host.ts'
+export { isStepSession, type OpenCodeHandle, OpenCodeHost, RUN_OUTPUT_RETENTION_MS } from './host.ts'
 export { type AgentDefinition, basePolicyDigest, compileLocation, DEFAULT_STATE_DIR } from './locations.ts'
 export { SANDBOX_KINDS, TOOL_GATE_FILE } from './sandbox.ts'
 export { OPENCODE_VERSION, OpenCodeServer, resolveOpencodeBinary } from './server.ts'

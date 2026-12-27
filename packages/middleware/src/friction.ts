@@ -244,7 +244,9 @@ export function frictionRecounter(options: {
             const answered = fresh.get(step.step_id)
             const kept = previous.sessions?.[step.step_id]
             if (answered && !answered.incomplete) {
-              sessions[step.step_id] = answered.sessions // complete: replaces
+              // No session at all for a step that had some: retention deleted them, so the stored counters stay.
+              const forgotten = kept !== undefined && Object.keys(answered.sessions).length === 0
+              sessions[step.step_id] = forgotten ? kept : answered.sessions // complete: replaces
               continue
             }
             // Not answered, or answered partly: the earlier entries stay, the fuller entry of a session wins.

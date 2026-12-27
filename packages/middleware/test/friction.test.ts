@@ -459,6 +459,21 @@ describe('a host that cannot answer completely', () => {
     await finish(x)
   })
 
+  test('a step whose sessions retention deleted keeps its stored counters on a recount', async () => {
+    sessions.clear()
+    sessions.set('one', answer({ ses_1: { toolErrors: 4 } }))
+    const x = setup(new FakeAgentHost(async () => ({ output: {} })))
+    await x.rt.open()
+    const { runId } = await x.rt.start(twoAgents, {}, { purpose: 'prod' })
+    await x.rt.wait(runId)
+    sessions.set('one', answer({}))
+    await manual().runPost?.(postArgs(runId, 'f.two'))
+    const f = (await runOf(runId)).friction as Record<string, unknown>
+    expect(f).toMatchObject({ toolErrors: 4 })
+    expect(f.incomplete).toBeUndefined()
+    await finish(x)
+  })
+
   test('a recount with a complete answer replaces the step and clears the flag', async () => {
     sessions.clear()
     sessions.set('one', answer({ ses_1: { toolErrors: 4 } }))

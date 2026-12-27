@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, rmdirSync, rmSync, statSync } from 'node:fs'
 import { rename } from 'node:fs/promises'
 import { join } from 'node:path'
-import { DEFAULT_STATE_DIR } from '@agent-workflows/opencode-host'
+import { DEFAULT_STATE_DIR, RUN_OUTPUT_RETENTION_MS } from '@agent-workflows/opencode-host'
 
 /**
  * The platform's artifact store: files a run produces for its caller (images, audio). The host writes no caller path: a
@@ -17,8 +17,8 @@ import { DEFAULT_STATE_DIR } from '@agent-workflows/opencode-host'
  * is exported for a caller that wants one. A file a caller wants to keep is copied out of the store. The sweep only
  * removes `<workflow>/<runId>` directories whose names match the patterns `artifactDir` accepts.
  */
-export const RETENTION_DAYS = 30
-export const RETENTION_MS = RETENTION_DAYS * 24 * 60 * 60 * 1000
+export const RETENTION_MS = RUN_OUTPUT_RETENTION_MS
+export const RETENTION_DAYS = RETENTION_MS / (24 * 60 * 60 * 1000)
 const SWEEP_EVERY_MS = 60 * 60 * 1000
 
 /** The store's root: not configurable. */

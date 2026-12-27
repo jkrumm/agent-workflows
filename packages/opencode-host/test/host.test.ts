@@ -13,6 +13,7 @@ import {
   OpenCodeHost,
   priceOpenCodeMessages,
   type ServerPort,
+  RUN_OUTPUT_RETENTION_MS,
   sessionPermissions,
 } from '../src/host.ts'
 import type { AgentDefinition } from '../src/locations.ts'
@@ -1372,6 +1373,24 @@ describe('locations', () => {
     expect(existsSync(first.directory)).toBe(true)
     expect(t.warnings).toContain('opencode session lookup failed; pruning skipped this tick')
     await t.host.wait(first, waitOptions())
+  })
+
+  test('sessions not updated for the retention are deleted, the running and the recent ones kept', async () => {
+    const t = setup({ turnMs: 600 })
+    const open = async (key: string) => (await t.host.open(spec('x', undefined, key))) as OpenCodeHandle
+    const [running, stale, recent] = [await open('a:1'), await open('b:1'), await open('c:1')]
+    await t.host.prompt(running, 'x')
+    const age = (h: OpenCodeHandle, ms: number) => {
+      const s = t.fake.state.sessions[h.sessionId]
+      if (s) s.updated = Date.now() - ms
+    }
+    age(running, RUN_OUTPUT_RETENTION_MS * 2)
+    age(stale, RUN_OUTPUT_RETENTION_MS + 60_000)
+    age(recent, RUN_OUTPUT_RETENTION_MS - 60_000)
+
+    expect(await t.host.pruneSessions()).toEqual([stale.sessionId])
+    expect(Object.keys(t.fake.state.sessions).toSorted()).toEqual([running.sessionId, recent.sessionId].toSorted())
+    await t.host.wait(running, waitOptions())
   })
 
   test('a changed agent runs in a new hash directory; the old one is pruned only when nothing uses it', async () => {
