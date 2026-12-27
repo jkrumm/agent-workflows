@@ -165,9 +165,13 @@ async function agentFiles(dir: string): Promise<[string, number, number][]> {
   return out.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
 }
 
-// The probe is not a run: with the SDK on, each `--version` logged a row as environment dev.
+// The probe is not a run: each `--version` with an OTLP endpoint set made the CLI export a log row, as environment dev.
+// OTEL_SDK_DISABLED stops the SDK's spans, not the CLI's log exporter, so the OTLP endpoint variables stay out of the child.
 async function readOpencodeVersion(bin: string): Promise<string> {
-  const env = { ...process.env, OTEL_SDK_DISABLED: 'true' }
+  const env = {
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('OTEL_EXPORTER_OTLP_'))),
+    OTEL_SDK_DISABLED: 'true',
+  }
   const proc = Bun.spawn([bin, '--version'], { stdout: 'pipe', stderr: 'pipe', timeout: 15_000, env, detached: true })
   const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
   const version = stdout.trim()

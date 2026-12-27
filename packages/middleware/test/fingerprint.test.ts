@@ -228,4 +228,23 @@ describe('fsFingerprintSource', () => {
     })
     expect((await s.inputs({ id: 'w', version: 'v1' })).opencodeVersion).toBe('2.0.32')
   })
+
+  test('the --version probe gets no OTLP endpoint, so the CLI exports no log row', async () => {
+    const endpoint = join(dir, 'opencode-endpoint')
+    writeFileSync(endpoint, '#!/bin/sh\n[ -z "$OTEL_EXPORTER_OTLP_ENDPOINT" ] || exit 5\necho "2.0.32"\n')
+    chmodSync(endpoint, 0o755)
+    const s = fsFingerprintSource({
+      agentsDir: agents,
+      workflows: { w: [{ agent: 'brain', route: 'cheap.title' }] },
+      opencodeBin: endpoint,
+    })
+    const before = process.env.OTEL_EXPORTER_OTLP_ENDPOINT
+    process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'http://127.0.0.1:4318'
+    try {
+      expect((await s.inputs({ id: 'w', version: 'v1' })).opencodeVersion).toBe('2.0.32')
+    } finally {
+      if (before === undefined) delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT
+      else process.env.OTEL_EXPORTER_OTLP_ENDPOINT = before
+    }
+  })
 })
