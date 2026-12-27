@@ -6,7 +6,7 @@ import { describe, failedResponse, readJson, withRetries } from '../transports/h
 import { keyOf, type ResolvedWebDeps, requireKey, webUsage, within } from './deps.ts'
 import { dedupe, type Hit, searchResult, sonarRequest } from './sonar.ts'
 
-export const searchInput = z.object({
+const searchInput = z.object({
   query: z.string().min(1),
   maxResults: z.int().min(1).max(20).default(8).describe('Results returned, at most 20'),
   depth: z
@@ -15,7 +15,7 @@ export const searchInput = z.object({
     .describe('Tavily search depth; for Sonar the snippet size (basic = low, advanced = medium)'),
 })
 
-export const searchOutput = z.object({
+const searchOutput = z.object({
   results: z.array(searchResult),
   provider: z.enum(['sonar', 'tavily']).describe('The backend that answered'),
 })

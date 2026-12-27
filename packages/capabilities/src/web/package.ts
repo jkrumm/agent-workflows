@@ -16,7 +16,7 @@ const NAME_PATTERN: Record<(typeof REGISTRIES)[number], RegExp> = {
   'github-release': /^[\w.-]+\/[\w.-]+$/,
 }
 
-export const packageInput = z
+const packageInput = z
   .object({
     registry: z.enum(REGISTRIES),
     name: z.string().min(1).describe('npm: "hono" or "@scope/pkg"; github-release: "owner/repo"'),
@@ -26,7 +26,7 @@ export const packageInput = z
     path: ['name'],
   })
 
-export const packageOutput = z.object({
+const packageOutput = z.object({
   name: z.string(),
   latest: z
     .string()

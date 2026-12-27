@@ -4,7 +4,7 @@ import { defineCapability } from '../procedure.ts'
 import type { ResolvedWebDeps } from './deps.ts'
 import { dedupe, searchResult, sonarRequest } from './sonar.ts'
 
-export const askInput = z.object({
+const askInput = z.object({
   query: z.string().min(1),
   depth: z
     .enum(['basic', 'advanced'])
@@ -12,7 +12,7 @@ export const askInput = z.object({
     .describe('Snippet size of the search behind the answer (basic = low, advanced = medium)'),
 })
 
-export const askOutput = z.object({
+const askOutput = z.object({
   answer: z.string().describe('Synthesized by a model from web results; unverified, a lead and never a source'),
   citations: z.array(searchResult).describe('The pages the answer rests on; read them before citing anything'),
   provider: z.literal('sonar'),

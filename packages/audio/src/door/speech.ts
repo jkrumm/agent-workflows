@@ -13,7 +13,7 @@ const TTS_LANES: readonly AudioLane[] = ['gemini', 'replicate']
  * The TTS lane for a requested model: its route when the table has one on a TTS wire; anything else (empty, a typo,
  * an unknown id) is the default route. The door owns model choice, so a caller's wrong model never reaches upstream.
  */
-export function resolveTtsRoute(scope: AudioScope, requested: string): { routeId: string; overridden: boolean } {
+function resolveTtsRoute(scope: AudioScope, requested: string): { routeId: string; overridden: boolean } {
   const routeId = scope.routeIdForModel(requested, TTS_LANES)
   if (routeId) return { routeId, overridden: false }
   return { routeId: AUDIO_DEFAULT_ROUTES.tts, overridden: requested.length > 0 }

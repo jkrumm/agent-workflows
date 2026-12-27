@@ -21,7 +21,7 @@ const HELPER_TIMEOUT_MS = 60_000
 const GH_TOKEN_VARS = ['GITHUB_TOKEN', 'GH_TOKEN']
 
 /** The environment gh runs with: the parent's, without the token variables, so gh uses its stored login. */
-export function ghEnv(parent: Record<string, string | undefined> = process.env): Record<string, string> {
+function ghEnv(parent: Record<string, string | undefined> = process.env): Record<string, string> {
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(parent)) {
     if (value !== undefined && !GH_TOKEN_VARS.includes(key)) env[key] = value

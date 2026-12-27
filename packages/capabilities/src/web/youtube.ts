@@ -5,7 +5,7 @@ import { describe, isAbort } from '../transports/http.ts'
 import { type ResolvedWebDeps, webUsage, within } from './deps.ts'
 import { cut } from './text.ts'
 
-export const youtubeInput = z.object({
+const youtubeInput = z.object({
   url: z.string().min(1).describe('A YouTube video URL (watch, youtu.be, shorts, embed, live) or the 11-character id'),
   lang: z
     .string()
@@ -15,7 +15,7 @@ export const youtubeInput = z.object({
   maxChars: z.int().min(1).max(200_000).default(30_000).describe('Transcript is cut to this many characters'),
 })
 
-export const youtubeOutput = z.object({
+const youtubeOutput = z.object({
   url: z.string().describe('The canonical watch URL to cite'),
   videoId: z.string(),
   title: z.string(),

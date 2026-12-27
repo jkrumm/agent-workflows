@@ -13,7 +13,7 @@ export interface LoopbackStep {
 }
 
 /** What the loopback says after `session.started`: the user asks, the model delegates to the client, then speaks. */
-export const LOOPBACK_SCRIPT: readonly LoopbackStep[] = [
+const LOOPBACK_SCRIPT: readonly LoopbackStep[] = [
   {
     afterMs: 20,
     event: { type: 'session.input_transcript.delta', delta: 'Wie wird das Wetter morgen?', start_ms: 0, end_ms: 1800 },

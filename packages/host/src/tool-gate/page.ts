@@ -8,7 +8,7 @@ import type { Json } from '@agent-workflows/runtime'
 export const ANSWER_BYTES = 50_000
 
 /** The long field of each tool whose answer is paged. Its agent's plugin takes `offset` (characters into the field). */
-export const PAGED_FIELDS: Readonly<Record<string, string>> = {
+const PAGED_FIELDS: Readonly<Record<string, string>> = {
   web_fetch: 'text',
   web_youtube: 'transcript',
 }

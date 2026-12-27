@@ -86,7 +86,7 @@ const legSchema = z.object({
 })
 export type Leg = z.infer<typeof legSchema>
 
-export const fetchOutput = z.object({
+const fetchOutput = z.object({
   url: z.string().describe('The URL as asked'),
   finalUrl: z.string().describe('Where the text came from, after redirects'),
   title: z.string().optional(),
