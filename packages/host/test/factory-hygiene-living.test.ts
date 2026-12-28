@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { isRecord } from '../src/workflows/factory-hygiene/living.ts'
@@ -68,6 +68,12 @@ describe('isRecord', () => {
     })
     expect(await isRecord(root, 'skills/theirs/references/actors.md')).toBe(true)
     expect(await isRecord(root, 'skills/ours/SKILL.md')).toBe(false)
+  })
+
+  test('a candidate that cannot be opened is left to the agent, not failing the run', async () => {
+    const root = tree({ 'docs/a.md': '# A' })
+    chmodSync(join(root, 'docs/a.md'), 0o000)
+    expect(await isRecord(root, 'docs/a.md')).toBe(false)
   })
 
   test('every stale candidate of the eval set is living, so no case loses a plant', async () => {

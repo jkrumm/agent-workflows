@@ -37,7 +37,7 @@ async function review(ctx: Ctx, input: HygieneInput): Promise<FactoryHygieneOutp
 /**
  * `factory-hygiene`: software-factory's hygiene loop sweeps each project weekly. The deterministic part stays in the factory;
  * this is the judgment that needs a model reading files: which living documents went stale against the code, and which
- * recently edited ones carry filler. One scan step (no link may leave the checkout), one agent step with read-only tools
+ * recently edited ones carry filler. One scan step (no link may leave the checkout), one step that drops records from the stale list, one agent step with read-only tools
  * over the request's `cwd`; the answer is schema-checked and held to `guardHygiene`. A failing step fails the run; a link that leaves the checkout is
  * refused with no findings before any session opens.
  */
