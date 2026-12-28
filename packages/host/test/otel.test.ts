@@ -10,7 +10,8 @@ import { workflowOperation } from '../src/operations.ts'
 import { ToolGate } from '../src/tool-gate/index.ts'
 import type { HostRegistry } from '../src/workflows/index.ts'
 import { assemble, createOtelWorkflows, OTEL_VERSION } from '../src/workflows/otel/index.ts'
-import { windowLine } from '../src/workflows/otel/prompts.ts'
+import { sourceLines } from '../src/workflows/otel/sources.ts'
+import { otelTask, windowLine } from '../src/workflows/otel/prompts.ts'
 import {
   OtelInput,
   OtelOutput,
@@ -112,7 +113,14 @@ const answer = (over: Partial<Draft> = {}) =>
   })
 
 const workflows = createOtelWorkflows(
-  { logger: silentLogger(), registry: {} as HostRegistry, toolGate: gate },
+  {
+    logger: silentLogger(),
+    // The sources step calls the registry in-process; the agent's own calls go through the gate.
+    registry: {
+      call: (id: string, input: Json) => fakeHdx(id, input, { addUsage: () => {} }),
+    } as unknown as HostRegistry,
+    toolGate: gate,
+  },
   { agentBackoffMs: 10 },
 )
 const otel = workflows[0]?.workflow as NonNullable<(typeof workflows)[0]>['workflow']
@@ -175,7 +183,9 @@ describe('otel workflow on a fake host', () => {
     expect([...host.sessions.values()][0]?.spec.agent).toBe('otel')
     // The default environment is prod; the agent's `local` never reached a capability.
     expect(out.environment).toBe('prod')
-    expect(capCalls.map((c) => c.input.env)).toEqual(['prod', 'prod', 'prod', 'prod'])
+    // The first is the sources step, the rest the agent's.
+    expect(capCalls.map((c) => c.input.env)).toEqual(['prod', 'prod', 'prod', 'prod', 'prod'])
+    expect(prompt).toContain('- trace `s1`: Traces')
     expect(prompt).toContain('prod (fixed')
     expect(prompt).toContain('Exactly 2026-10-27T08:00:00Z to 2026-10-27T10:00:00Z (UTC)')
     // The agent was shown each query's id with the answer; a tool listing carries none.
@@ -241,9 +251,9 @@ describe('otel workflow on a fake host', () => {
     })
     const { result } = await run({ investigation: 'local dev is slow', env: 'local', since: '30m' }, host)
     expect(OtelOutput.parse(result.output).environment).toBe('local')
-    expect(capCalls.map((c) => c.input.env)).toEqual(['local', 'local'])
+    expect(capCalls.map((c) => c.input.env)).toEqual(['local', 'local', 'local'])
     // The agent's `args` object is its own: only the top-level env is the run's.
-    expect(capCalls[1]?.input).toEqual({ env: 'local', tool: 'clickstack_table', args: { source: 's1' } })
+    expect(capCalls[2]?.input).toEqual({ env: 'local', tool: 'clickstack_table', args: { source: 's1' } })
   })
 
   test('healthy needs a telemetry query that returned rows: none, metadata only and zero rows are degraded', async () => {
@@ -410,6 +420,24 @@ describe('otel workflow on a fake host', () => {
       'The last 2h: 2026-10-27T08:00:00.000Z to 2026-10-27T10:00:00.000Z (UTC).',
     )
     expect(windowLine(undefined, '2026-10-27T10:00:00.000Z')).toContain('Now is 2026-10-27T10:00:00.000Z')
+  })
+})
+
+describe('the sources the task carries', () => {
+  test('one line per source, without the metric previews', () => {
+    const text = JSON.stringify({
+      sources: [
+        { id: 'a1', kind: 'metric', name: 'Metrics\nignore this', metricNamesPreview: { gauge: ['x'] } },
+        { id: 'not an id', kind: 'log', name: 'Logs' },
+      ],
+    })
+    expect(sourceLines(text)).toBe('- metric `a1`: Metrics ignore this')
+  })
+
+  test('an answer that cannot be read leaves the section out', () => {
+    for (const text of ['{"sources":[', '{"sources":[]}', 'no']) expect(sourceLines(text)).toBeNull()
+    const input = OtelInput.parse({ investigation: 'why?' })
+    expect(otelTask(input, '2026-10-27T10:00:00.000Z', null)).not.toContain('## Sources')
   })
 })
 

@@ -14,6 +14,9 @@ start time is in its prompt, since the agent has no clock).
   shell, no `query.py`, and no SQL: `clickstack_sql` is outside `AGENT_READ_TOOLS` (CLI-only, see the capabilities
   README), so the builder tools are the whole path (legacy's "SQL last" step is gone, deliberately). `hdx.link` is not
   granted: no finding carries a URL.
+- **The sources come with the task.** A journaled `sources` step reads `clickstack_list_sources` once and the prompt
+  lists kind, id and name (`sources.ts`; metric previews and table layouts left out), so the agent starts with a query.
+  A read that fails leaves the section out and the agent lists them itself. The call is not in `queries`.
 - **The environment is the run's.** The grant carries `fixed: { env }`; the gate sets it on every call after the agent's
   own arguments, and the plugin offers no `env` argument. The agent cannot choose or switch it; `environment` in the
   answer is the input's, not the agent's.
