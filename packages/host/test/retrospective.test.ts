@@ -164,6 +164,10 @@ describe('sampling', () => {
     ])
     expect(step('plain')?.tools).toEqual([])
     expect(renderSample(run ? [run] : [])).toContain('tools 2 (fetch ×3 (1 failed, 1 repeated), search ×1)')
+    // One identical call is no repeat: the agent is not shown the counter until a call came twice.
+    const counted = (repeatToolCalls: number) => renderSample(run ? [{ ...run, friction: { repeatToolCalls } }] : [])
+    expect(counted(1)).toContain('friction: {}')
+    expect(counted(3)).toContain('friction: {"mostIdenticalCalls":3}')
   })
 
   test('step outputs are cut to a preview', async () => {

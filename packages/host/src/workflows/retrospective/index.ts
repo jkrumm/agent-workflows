@@ -56,7 +56,7 @@ export function createRetrospective(deps: RetrospectiveDeps): HostWorkflow {
   const now = deps.now ?? (() => new Date())
   const workflow = defineWorkflow({
     id: RETRO_WORKFLOW_ID,
-    version: '2026-12-21.1',
+    version: '2026-12-28.1',
     scorer: retroScorer,
     input: RETRO_INPUT,
     output: RETRO_OUTPUT,
