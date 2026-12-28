@@ -393,22 +393,36 @@ type Received = { type?: string; frameId?: string; response: { status: number; r
 const NO_WEBSOCKET =
   'Object.defineProperty(window, "WebSocket", { value: function () { throw new Error("WebSocket is disabled") }, configurable: false })'
 
-/** A new blank tab of the browser: its id and the DevTools address of its page. */
+/**
+ * A new blank tab of the browser, opened behind whatever is in front: its id and the DevTools address of its page.
+ * `Target.createTarget` with `background` over the browser's own socket, not `PUT /json/new`, which activates the
+ * Chrome app on macOS and takes the front window from whoever uses the mini's console (measured 2026-12-28).
+ */
 async function openTab(base: string, signal: AbortSignal): Promise<{ id: string; webSocketDebuggerUrl: string }> {
+  const limit = within(signal, TAB_REQUEST_MS)
+  let browser: Session | undefined
+  const onAbort = () => browser?.close()
   try {
-    const res = await fetch(`${base}/json/new?about:blank`, { method: 'PUT', signal: within(signal, TAB_REQUEST_MS) })
+    const res = await fetch(`${base}/json/version`, { signal: limit })
     if (!res.ok) throw new BrowserFailure(`the browser answered HTTP ${res.status}`)
-    const body = (await res.json()) as Partial<{ id: string; webSocketDebuggerUrl: string }>
-    if (
-      typeof body.id !== 'string' ||
-      typeof body.webSocketDebuggerUrl !== 'string' ||
-      !body.webSocketDebuggerUrl.startsWith('ws://')
-    )
-      throw new BrowserFailure('the browser opened a tab without a DevTools address')
-    return { id: body.id, webSocketDebuggerUrl: body.webSocketDebuggerUrl }
+    const { webSocketDebuggerUrl } = (await res.json()) as { webSocketDebuggerUrl?: unknown }
+    if (typeof webSocketDebuggerUrl !== 'string' || !webSocketDebuggerUrl.startsWith('ws://'))
+      throw new BrowserFailure('the browser has no DevTools address')
+    browser = await Session.open(webSocketDebuggerUrl, limit)
+    limit.addEventListener('abort', onAbort, { once: true })
+    limit.throwIfAborted()
+    const { targetId } = await browser.send<{ targetId?: unknown }>('Target.createTarget', {
+      url: 'about:blank',
+      background: true,
+    })
+    if (typeof targetId !== 'string') throw new BrowserFailure('the browser opened a tab without an id')
+    return { id: targetId, webSocketDebuggerUrl: new URL(`/devtools/page/${targetId}`, webSocketDebuggerUrl).href }
   } catch (error) {
-    if (signal.aborted) throw error
+    if (signal.aborted) throw signal.reason
     throw error instanceof BrowserFailure ? error : new BrowserFailure(`the browser is unreachable: ${describe(error)}`)
+  } finally {
+    limit.removeEventListener('abort', onAbort)
+    browser?.close()
   }
 }
 

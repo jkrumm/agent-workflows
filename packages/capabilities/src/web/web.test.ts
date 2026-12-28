@@ -1711,7 +1711,8 @@ describe('isPrivateAddress', () => {
 })
 
 /**
- * A fake Chrome DevTools endpoint: `/json/new`, `/json/close/<id>`, and a page WebSocket answering the commands the reader
+ * A fake Chrome DevTools endpoint: `/json/version`, `/json/close/<id>`, the browser WebSocket's
+ * `Target.createTarget`, and a page WebSocket answering the commands the reader
  * sends. On `Page.navigate` it pauses the scripted `requests` the way Chrome's Fetch domain does and records what the
  * reader decided for each.
  */
@@ -1733,6 +1734,8 @@ function fakeBrowser(
   const fronted: string[] = []
   /** Every CDP command the reader sent, in order. */
   const methods: string[] = []
+  /** What each tab was asked to be opened with. */
+  const created: object[] = []
   let opened = 0
   let peak = 0
   let polls = 0
@@ -1742,11 +1745,8 @@ function fakeBrowser(
     hostname: '127.0.0.1',
     fetch(req, srv) {
       const { pathname } = new URL(req.url)
-      if (pathname === '/json/new') {
-        opened++
-        peak = Math.max(peak, opened - closed.length)
-        return Response.json({ id: `tab-${opened}`, webSocketDebuggerUrl: `ws://127.0.0.1:${self.port}/page` })
-      }
+      if (pathname === '/json/version')
+        return Response.json({ webSocketDebuggerUrl: `ws://127.0.0.1:${self.port}/devtools/browser/fake` })
       if (pathname.startsWith('/json/close/')) {
         closed.push(pathname.split('/').pop()!)
         return new Response('Target is closing')
@@ -1757,7 +1757,12 @@ function fakeBrowser(
       message(ws, raw) {
         const { id, method, params } = JSON.parse(String(raw))
         methods.push(method)
-        if (method === 'Page.navigate') {
+        if (method === 'Target.createTarget') {
+          created.push(params)
+          opened++
+          peak = Math.max(peak, opened - closed.length)
+          ws.send(JSON.stringify({ id, result: { targetId: `tab-${opened}` } }))
+        } else if (method === 'Page.navigate') {
           navigated.push(params.url)
           ws.send(JSON.stringify({ id, result: { frameId: 'main' } }))
           ws.send(
@@ -1829,6 +1834,7 @@ function fakeBrowser(
     decisions,
     scripts,
     methods,
+    created,
     /** The most tabs this browser had open at once. */
     peak: () => peak,
     stop: () => void server.stop(true),
@@ -1838,25 +1844,28 @@ function fakeBrowser(
 /** A DevTools endpoint whose tab WebSocket accepts the TCP connection and never answers the handshake. */
 function hungBrowser() {
   const closed: string[] = []
-  const tcp = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
   const http = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',
-    fetch(req) {
-      const { pathname } = new URL(req.url)
-      if (pathname === '/json/new')
-        return Response.json({ id: 'hung-tab', webSocketDebuggerUrl: `ws://127.0.0.1:${tcp.port}/page` })
+    fetch(req, srv) {
+      const { pathname, host } = new URL(req.url)
+      if (pathname === '/json/version') return Response.json({ webSocketDebuggerUrl: `ws://${host}/browser` })
+      if (pathname === '/browser') return srv.upgrade(req) ? undefined : new Response('no', { status: 400 })
+      // The tab's handshake is never answered.
+      if (pathname.startsWith('/devtools/page/')) return new Promise<Response>(() => {})
       closed.push(pathname.split('/').pop()!)
       return new Response('Target is closing')
+    },
+    websocket: {
+      message(ws, raw) {
+        ws.send(JSON.stringify({ id: JSON.parse(String(raw)).id, result: { targetId: 'hung-tab' } }))
+      },
     },
   })
   return {
     base: `http://127.0.0.1:${http.port}`,
     closed,
-    stop: () => {
-      void http.stop(true)
-      tcp.stop(true)
-    },
+    stop: () => void http.stop(true),
   }
 }
 
@@ -1945,6 +1954,8 @@ describe('web.fetch through a real browser', () => {
       expect(out).toMatchObject({ via: 'browser', title: 'Jura E4' })
       expect(out.text).toStartWith('Die Jura E4')
       expect(browser.navigated).toEqual(['https://shop.example.com/jura-e4'])
+      // Behind the front app: a foreground tab takes the console's front window.
+      expect(browser.created).toEqual([{ url: 'about:blank', background: true }])
       expect(browser.closed).toEqual(['tab-1'])
       expect(n.to('https://api.tavily.com')).toHaveLength(0)
       expect(usage.map((u) => [u.model, u.cost])).toEqual([
