@@ -65,7 +65,7 @@ run (zeros included) at `runPost`:
 | Counter | Counts | Source |
 |-|-|-|
 | `toolErrors` | tool parts that ended in `error`, summed over every session the run's agent steps opened | the OpenCode sessions, via the `FrictionSource` port |
-| `repeatToolCalls` | the highest number of identical tool calls (same tool, same canonical input) in any one session | same |
+| `repeatToolCalls` | the highest number of identical tool calls (same tool, same canonical input) in any one session: 1 means no call repeated, 0 no tool call | same |
 | `nudges` | repeat-tool notes the host sent (at the 3rd, 5th, 8th identical call; opencode-host README) | same |
 | `schemaReasks` | agent steps whose last attempt failed `invalid_output`, once each, whatever re-asks follow | the step rows |
 | `overBudget` | runs the wallet gate refused (`admission_refused`, message `wallet gate: …`) plus steps the runaway cap failed (`middleware`, message `runaway cap: …`) | the step rows and the run's outcome |
