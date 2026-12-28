@@ -9,7 +9,7 @@ import { loadAgentDefinitions } from '../src/agents.ts'
 import { guardHygiene } from '../src/workflows/factory-hygiene/guard.ts'
 import { createFactoryHygiene } from '../src/workflows/factory-hygiene/index.ts'
 import hygieneModule from '../src/workflows/factory-hygiene/module.ts'
-import { findEscapingLink } from '../src/workflows/factory-hygiene/scan.ts'
+import { findEscapingLink, presentCandidates } from '../src/workflows/factory-hygiene/scan.ts'
 import { FactoryHygieneInput, FactoryHygieneOutput } from '../src/workflows/factory-hygiene/schema.ts'
 import fixture from './fixtures/software-factory-loops.json'
 import { startTestHost } from './support.ts'
@@ -77,7 +77,7 @@ describe('factory-hygiene workflow', () => {
     for (const c of [...fixture.hygiene.input.stale, ...fixture.hygiene.input.slop])
       expect(prompt).toContain(`- ${c.path}: ${c.why}`)
     expect(prompt).toMatch(/<<<CANDIDATES_[0-9a-f]{32}_BEGIN>>>/)
-    expect((await sql.steps(runId)).map((s) => s.step_id)).toEqual(['scan', 'living', 'review'])
+    expect((await sql.steps(runId)).map((s) => s.step_id)).toEqual(['scan', 'living', 'candidates', 'review', 'intact'])
   })
 
   test('a candidate path cannot close the fence', async () => {
@@ -141,6 +141,52 @@ describe('factory-hygiene workflow', () => {
     const { result } = await run(host, input)
     expect(result.status).toBe('failed')
     expect(result.output ?? null).toBeNull()
+  })
+
+  test('a checkout removed during the review fails the run instead of passing as clean', async () => {
+    const { cwd, input } = checkout()
+    const host = new FakeAgentHost(async () => {
+      rmSync(cwd, { recursive: true, force: true })
+      return { output: { findings: [], read: 1, reason: 'the checkout became unreadable' } }
+    })
+    const { result } = await run(host, input)
+    expect(result.status).toBe('failed')
+    expect(result.error?.message).toContain('step "intact" failed')
+  })
+
+  test('a candidate removed during the review is named an incomplete review', async () => {
+    const { cwd, input } = checkout()
+    const host = new FakeAgentHost(async () => {
+      rmSync(join(cwd, 'README.md'))
+      return { output: { findings: [], read: 1, reason: 'clean' } }
+    })
+    const { result } = await run(host, input)
+    expect(result.error?.message).toContain('incomplete review')
+  })
+
+  test('a candidate that never existed does not fail the review', async () => {
+    const { input } = checkout()
+    const host = new FakeAgentHost(async () => ({ output: { findings: [], read: 1, reason: 'clean' } }))
+    const listed = { ...input, stale: [...input.stale, { path: 'docs/never.md', why: 'moved' }] }
+    const { result } = await run(host, listed)
+    expect(result.status).toBe('done')
+  })
+
+  test('a removed checkout with no listed file present still fails the run', async () => {
+    const { cwd, input } = checkout()
+    const host = new FakeAgentHost(async () => {
+      rmSync(cwd, { recursive: true, force: true })
+      return { output: { findings: [], read: 0, reason: 'nothing to read' } }
+    })
+    const none = { ...input, stale: [{ path: 'docs/never.md', why: 'moved' }], slop: [] }
+    const { result } = await run(host, none)
+    expect(result.status).toBe('failed')
+  })
+
+  test('a checkout already removed is no empty candidate list', async () => {
+    const { cwd } = checkout()
+    rmSync(cwd, { recursive: true, force: true })
+    await expect(presentCandidates(cwd, ['README.md'])).rejects.toThrow('ENOENT')
   })
 
   test('a link that leaves the checkout: no agent session opens', async () => {
