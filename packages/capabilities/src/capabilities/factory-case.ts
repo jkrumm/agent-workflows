@@ -65,10 +65,14 @@ const caseShape = {
     .describe("This judge's earlier answers in this repo, each with what became of it"),
 }
 
-/** The steward's case also carries the last lines of the lead's terminal. */
+/** The steward's case also carries the lead's last words. `pane` is the factory's field name; it is no screen. */
 const stewardCaseShape = {
   ...caseShape,
-  pane: z.string().max(MAX_TEXT).optional().describe("The last lines of the lead's terminal"),
+  pane: z
+    .string()
+    .max(MAX_TEXT)
+    .optional()
+    .describe("The lead's last words, the end of its transcript; never its terminal screen"),
 }
 
 export type CasePart = keyof typeof stewardCaseShape
@@ -149,7 +153,11 @@ function caseSections(value: FactoryCase, safe: (t: string) => string): Array<[C
         )
         .join('\n')}`,
     ])
-  if (value.pane) sections.push(['pane', `### The last lines of the lead's terminal\n${safe(value.pane)}`])
+  if (value.pane)
+    sections.push([
+      'pane',
+      `### The lead's last words (from its transcript, not its terminal screen)\n${safe(value.pane)}`,
+    ])
   return sections
 }
 

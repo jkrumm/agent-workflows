@@ -42,7 +42,7 @@ optional input, `case`: what the factory holds about the judgment beyond the req
 | `open` | `[{id, title, summary, state, after[], before[]}]`: the repo's open Issues with their edges |
 | `plan` | the plan rows of the Issue and its neighbours, as text |
 | `precedents` | `[{at, subject, answer, outcome}]`: this judge's earlier answers in the repo, newest first; `outcome` is `stood`, `overruled`, `raised_again` or `unknown` |
-| `pane` | steward only: the last lines of the lead's terminal (stripped from every other judge's input) |
+| `pane` | steward only: the lead's last words, the end of its transcript and no terminal screen (stripped from every other judge's input) |
 
 The parts go into the prompt as their own CASE block under the prompt's fence nonce, after the request, with one line per
 present part saying what it is for in that judge's work (`factory-triage` puts `repo` and `open` ahead of the request, for

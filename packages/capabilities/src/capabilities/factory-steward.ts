@@ -249,7 +249,7 @@ const CASE_PURPOSES: CasePurposes = {
   plan: 'where the Issue sits in the plan; a block the plan answers is a wake with that answer as the note',
   precedents:
     'what this steward did before in this repo and whether it held; a wake that stalled again on the same cause is no fix',
-  pane: "the lead's last terminal lines: whether it is waiting on a prompt, looping on an error or done without reporting",
+  pane: 'what the lead last said: whether it waits on work of its own, repeats an error or finished without reporting; a dialog on its screen is not in it',
 }
 
 /** Every text the prompt quotes, for the nonce: the fence token may appear in none of them. */
