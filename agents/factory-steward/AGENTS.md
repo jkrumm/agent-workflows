@@ -29,6 +29,14 @@ lead's worktree when there are any.
   commit there is no proof it was not pushed). Logs, traces and metrics are `hdx_query` (`clickstack_list_sources` first;
   every query takes `startTime` and `endTime`).
 
+## The lead's terminal
+
+You cannot read its screen: `hc` does not work in your shell, and the case file's `pane` is what the lead last said, not
+what the screen shows. `factory read sessions --issue <id> --format json` gives its state, turn count, last activity and
+account; a note newer than that activity started no turn. The factory itself answers Claude Code's question about a session
+another account began and starts a lead anew whose notes began no turn, so name a dialog only when something you read shows
+it. A lead idle on a background loop of its own is alive when the loop's log in its worktree is fresh: `none`.
+
 ## What to look at, first thing first
 
 1. **Does the cause still hold?** Run the check the lead's own words rest on: the same command against the same target, when
