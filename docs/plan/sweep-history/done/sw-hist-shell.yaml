@@ -2,10 +2,13 @@ title: "Agent shells pass an unmatched pattern on, and gh prints clean JSON"
 kind: chore
 repo: dotfiles
 prio: 0
-after: [dotfiles:sw-dot-session-start, dotfiles:sw-dot-setup-loud, dotfiles:sw-dot-dead-make, dotfiles:sw-dot-weak-tests, dotfiles:sw-dot-red-record]
+after: [ dotfiles:sw-dot-session-start, dotfiles:sw-dot-setup-loud, dotfiles:sw-dot-dead-make, dotfiles:sw-dot-weak-tests, dotfiles:sw-dot-red-record ]
 paths:
   - Makefile
   - config/zsh/secrets.zsh
+issue: 12170
+outcome: done
+closed: 2026-12-27T16:01:04.911Z
 facts:
   why: |-
     In 7 days zsh ended 260 interactive and 49 sampled lead commands with "no matches found", because agents write bash: an unquoted ?per_page or --include=*.ts. About 115 were sent again. gh 2.107 adds a hint line when it sees an agent, so JSON.parse of `gh ... --json` fails, and it refuses job logs that hold colour codes (26 requests).

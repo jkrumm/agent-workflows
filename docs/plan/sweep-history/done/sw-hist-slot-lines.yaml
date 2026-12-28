@@ -2,10 +2,13 @@ title: "A queued step says why it waits once per reason, not once per figure"
 kind: bug
 repo: software-factory
 prio: 0
-after: [software-factory:sw-sf-slot-renew, software-factory:sw-sf-slot-held]
+after: [ software-factory:sw-sf-slot-renew, software-factory:sw-sf-slot-held ]
 paths:
   - apps/cli/src/slot.ts
   - apps/cli/test
+issue: 11693
+outcome: done
+closed: 2026-12-27T08:55:08.098Z
 facts:
   why: |-
     `factory slot run` prints its waiting line again whenever the reason text changes, and the reason carries live load and memory figures, so it changes on nearly every poll. 468 results in the sampled leads and the interactive sessions of 7 days held such repeats, about 3 M weighted tokens a week over the fleet.
