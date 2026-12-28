@@ -13,7 +13,7 @@ echo '{"repo":"app","cwd":"/path/to/checkout","ref":"3f9c2ab41d7e","stale":[{"pa
 |-|-|
 | Input (stdin JSON) | `{repo, cwd, ref, stale[], slop[], max}`. `cwd` is an absolute, read-only checkout of `ref`; a candidate is `{path, why}` with `path` relative to `cwd` (at most 20 of each kind), `max` 1 to 10. The CLI reads it as the workflow's one `hygiene` property, so the HTTP body is `{"hygiene": {…}}`. Paths and reasons are untrusted data |
 | Output | the run envelope's `output`: `{findings[{kind, path, title, evidence, fix}], read, reason}`. `kind` is `stale` or `slop`; `title` is a stable one-liner (no counts, dates or line numbers); `evidence` names `path:line` on both sides (stale) or quotes the lines (slop); `findings: []` is the common answer; `read` is the number of candidates the agent read |
-| Shape | three journaled steps: `scan` and `living` (code) and `review` (one agent step, one retry on an invalid answer) |
+| Shape | five journaled steps: `scan`, `living` and `candidates` (code), `review` (one agent step, one retry on an invalid answer), `intact` (code) |
 | Pending | exit 10 like every workflow (`agw run wait <runId>`) |
 
 ## Decisions
@@ -39,6 +39,9 @@ echo '{"repo":"app","cwd":"/path/to/checkout","ref":"3f9c2ab41d7e","stale":[{"pa
   link out of the checkout included), and a repeat of a kind and path (the first stays); the rest is cut to `max`. It drops
   and never rewrites.
 - **When unsure, nothing.** The instructions say so and `[]` is the expected answer.
+- **A partial review is no clean one.** The caller owns `cwd` and can remove it mid-run (software-factory's boot reaps
+  its checkouts, a deploy during a sweep). `candidates` records which candidate files exist before the review, `intact`
+  checks them after it; one gone, or a `cwd` that cannot be read at either step, fails the run.
 - **A failure fails the run.** A step that fails after its retries (two invalid answers included), a cancel and a shutdown
   (`InfraError`) end the run as failed or cancelled; there is no neutral answer, so the factory can tell an outage from `[]`.
 - **No ceiling.** The agent step has no wall-clock limit and no turn limit: the idle watchdog only.
