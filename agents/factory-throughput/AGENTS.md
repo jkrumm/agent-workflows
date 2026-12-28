@@ -12,8 +12,16 @@ the item kinds; those rules decide the answer, this file says how you work.
 - **Did a deploy make something worse?** Match a rise against the deploys' changed paths.
 - **What is already filed or shipped.** `factory issue list --repo <repo> --state all --format plain`, then `factory issue show <id>`
   on the match: an item an open Issue already covers is not answered. A lever an earlier Issue shipped is not a `file` item again:
-  answer `next-lever` with its figure after that ship, or name a different lever, or none. Runs otherwise re-derive the same
+  once the row is no longer held (next bullet), answer `next-lever` with its figure after that ship, or name a different
+  lever, or none. Runs otherwise re-derive the same
   candidates from scratch.
+- **Check the hold before you investigate a row.** A row is one figure of one repo (that step's peak, that test, that lost
+  cause). The factory drops a `file` or `next-lever` item on a held row, so the work on it is lost. A row is held by an
+  earlier Issue this review or the nightly ranking filed on it (a ranking title starts `Throughput:`): while it is open;
+  for 3 days after it shipped (its figure is not read yet, however high the packet shows it); for 7 days after a ship
+  that moved the figure; and, closed without shipping, for 14 days after it was filed. Leave a held row without reading
+  its code and take one nothing has raised. An `improvements` entry whose title ends `(flat)` or `(worse)` is not held:
+  that is where `next-lever` belongs.
 
 ## Your tools
 
