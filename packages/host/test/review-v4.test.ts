@@ -1141,6 +1141,85 @@ describe('the round cap is for a fix loop', () => {
   })
 })
 
+describe('the verify round at the cap', () => {
+  const stuck = async () => {
+    const s = service()
+    const root = repo({ 'src/a.ts': lines(2) })
+    const run = async (n: number, messages: string[]) => {
+      write(root, 'src/a.ts', `${lines(2)}export const round${n} = ${n}\n`)
+      const r = await ready(s.prepare({ cwd: root }))
+      const reply = fakeReviewer(
+        r.jobDir,
+        messages.map((message) => ({ tag: 'important' as const, file: 'src/a.ts', message })),
+      )
+      return { job: r, out: await s.submit({ jobId: r.jobId, attempt: 1, reply }) }
+    }
+    const fix = async (jobId: string, findingId: string) => s.dispose({ jobId, findingId, disposition: 'fixed' })
+    for (const n of [1, 2]) {
+      const { job, out } = await run(n, [`Problem ${n}`])
+      await fix(job.jobId, out.findings[0]!.id)
+    }
+    const third = await run(3, ['Problem 3'])
+    expect(third.out.outcome).toBe('needs-human')
+    return { s, root, run, fix, third }
+  }
+
+  test('a fixed last finding gets one round that reads only the fix, and a clean one covers the range', async () => {
+    const { s, root, run, fix, third } = await stuck()
+    write(root, 'src/a.ts', `${lines(2)}export const round4 = 4\n`)
+    expect(await s.prepare({ cwd: root })).toMatchObject({ status: 'needs-human', round: 4 })
+    await fix(third.job.jobId, third.out.findings[0]!.id)
+
+    const { job, out } = await run(4, [])
+    expect(job).toMatchObject({ round: 4, thread: third.job.thread, diffBase: third.job.head })
+    expect(out.outcome).toBe('clean')
+  })
+
+  test('on commits, the range is covered after the verify round and not before', async () => {
+    const s = service()
+    const root = repo({ 'src/a.ts': lines(2) })
+    const start = git(root, 'rev-parse', 'HEAD')
+    const thread = 'verify-range'
+    let last = { jobId: '', findingId: '' }
+    for (const n of [1, 2, 3, 4]) {
+      if (last.findingId) await s.dispose({ ...last, disposition: 'fixed' })
+      commit(root, { 'src/a.ts': `${lines(2)}export const round${n} = ${n}\n` }, `round ${n}`)
+      const range = { cwd: root, range: `${start}..HEAD` }
+      expect((await s.covered(range)).covered).toBe(false)
+      const r = await ready(s.prepare({ cwd: root, scope: start, thread }))
+      const findings = n < 4 ? [{ tag: 'important' as const, file: 'src/a.ts', message: `Problem ${n}` }] : []
+      const out = await s.submit({ jobId: r.jobId, attempt: 1, reply: fakeReviewer(r.jobDir, findings) })
+      last = { jobId: r.jobId, findingId: out.findings[0]?.id ?? '' }
+    }
+    expect((await s.covered({ cwd: root, range: `${start}..HEAD` })).covered).toBe(true)
+  })
+
+  test('an important finding in the verify round ends the thread', async () => {
+    const { s, root, run, fix, third } = await stuck()
+    await fix(third.job.jobId, third.out.findings[0]!.id)
+    const { job, out } = await run(4, ['Problem 4'])
+    expect(out.outcome).toBe('needs-human')
+    expect(out.stepBack).toMatch(/verify round did not hold/)
+    await fix(job.jobId, out.findings[0]!.id)
+    write(root, 'src/a.ts', `${lines(2)}export const round5 = 5\n`)
+    const r = await s.prepare({ cwd: root })
+    expect(r).toMatchObject({ status: 'needs-human' })
+    expect(r.reason).toMatch(/4 rounds on thread/)
+  })
+
+  test('a finding answered without a fix gets no verify round', async () => {
+    const { s, root, third } = await stuck()
+    await s.dispose({
+      jobId: third.job.jobId,
+      findingId: third.out.findings[0]!.id,
+      disposition: 'wrong',
+      reason: 'no',
+    })
+    write(root, 'src/a.ts', `${lines(2)}export const round4 = 4\n`)
+    expect(await s.prepare({ cwd: root })).toMatchObject({ status: 'needs-human' })
+  })
+})
+
 describe('convergence by disposition', () => {
   const round1 = async (s: ReturnType<typeof service>, root: string, message: string) => {
     write(root, 'src/a.ts', `${lines(2)}export const roundOne = 1\n`)

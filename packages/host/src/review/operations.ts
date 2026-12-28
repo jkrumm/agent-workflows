@@ -125,7 +125,7 @@ export function reviewOperations(
         summary:
           'Prepare one review job: route the change, record the account quota reading, write the job dir the reviewer agent reads',
         description:
-          'status ready: run the reviewer agent with `prompt` (also in the file `promptFile`) on `seat`, then `agw review submit`; a repeat prepare of the same thread, head tree and tier returns the same prepared job (`reused`). skipped: tier none. held: the deep cap only (wait, never downgrade); the account quota is recorded, not judged. needs-human: three rounds in a row on the thread ended with an important finding (a clean round resets the count).',
+          'status ready: run the reviewer agent with `prompt` (also in the file `promptFile`) on `seat`, then `agw review submit`; a repeat prepare of the same thread, head tree and tier returns the same prepared job (`reused`). skipped: tier none. held: the deep cap only (wait, never downgrade); the account quota is recorded, not judged. needs-human: three rounds in a row on the thread ended with an important finding (a clean round resets the count); one verify round follows once the findings are fixed and disposed.',
         cli: { mutating: true },
         input: PrepareInput,
         output: PrepareOutput,
