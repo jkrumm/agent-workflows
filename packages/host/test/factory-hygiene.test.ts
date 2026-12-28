@@ -77,7 +77,7 @@ describe('factory-hygiene workflow', () => {
     for (const c of [...fixture.hygiene.input.stale, ...fixture.hygiene.input.slop])
       expect(prompt).toContain(`- ${c.path}: ${c.why}`)
     expect(prompt).toMatch(/<<<CANDIDATES_[0-9a-f]{32}_BEGIN>>>/)
-    expect((await sql.steps(runId)).map((s) => s.step_id)).toEqual(['scan', 'review'])
+    expect((await sql.steps(runId)).map((s) => s.step_id)).toEqual(['scan', 'living', 'review'])
   })
 
   test('a candidate path cannot close the fence', async () => {
@@ -149,6 +149,26 @@ describe('factory-hygiene workflow', () => {
     const host = new FakeAgentHost(async () => ({ output }))
     const { result } = await run(host, input)
     expect(result.output).toEqual({ findings: [], read: 0, reason: 'hygiene unavailable: a link leaves the checkout' })
+    expect(host.sessions.size).toBe(0)
+  })
+
+  test('a record among the stale candidates is not sent to the agent, and a finding on it is dropped', async () => {
+    const { cwd, input } = checkout()
+    writeFileSync(join(cwd, 'CHANGELOG.md'), '# Changelog')
+    const stale = [...input.stale, { path: 'CHANGELOG.md', why: 'old' }]
+    const host = new FakeAgentHost(async () => ({
+      output: { ...output, findings: [...output.findings, finding({ path: 'CHANGELOG.md' })] },
+    }))
+    const { result } = await run(host, { ...input, stale })
+    expect(result.output).toEqual(output)
+    expect(host.sessions.get('ses_1')?.spec.prompt).not.toContain('CHANGELOG.md')
+  })
+
+  test('only records and no slop candidate: no agent session opens', async () => {
+    const { input } = checkout()
+    const host = new FakeAgentHost(async () => ({ output }))
+    const { result } = await run(host, { ...input, stale: [{ path: '.changes/1.0.0.md', why: 'old' }], slop: [] })
+    expect(result.output).toEqual({ findings: [], read: 0, reason: 'no living document among the candidates' })
     expect(host.sessions.size).toBe(0)
   })
 

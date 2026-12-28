@@ -2,6 +2,7 @@ import { defineWorkflow, type Ctx } from '@agent-workflows/runtime'
 import type { HostWorkflow } from '../../operations.ts'
 import { retryInvalid } from '../agent-steps.ts'
 import { guardHygiene } from './guard.ts'
+import { isRecord } from './living.ts'
 import { buildHygienePrompt, hygieneNonce, SUBMIT_RESULT_RETRY } from './prompt.ts'
 import { findEscapingLink } from './scan.ts'
 import { factoryHygieneScorer } from './scorer.ts'
@@ -14,7 +15,7 @@ import {
 } from './schema.ts'
 
 const FACTORY_HYGIENE_WORKFLOW_ID = 'factory-hygiene'
-const FACTORY_HYGIENE_VERSION = '2026-12-25.1'
+const FACTORY_HYGIENE_VERSION = '2026-12-28.1'
 const HYGIENE_AGENT = 'factory-hygiene'
 
 /** One agent step and one retry with a `submit_result` directive; two invalid answers fail the call (and so close). */
@@ -50,9 +51,18 @@ export function createFactoryHygiene(): HostWorkflow {
     async run(ctx, { hygiene }) {
       const escape = await ctx.step('scan', async () => ({ link: await findEscapingLink(hygiene.cwd) }))
       if (escape.link !== null) return hygieneNone('hygiene unavailable: a link leaves the checkout')
-      const answer = await review(ctx, hygiene)
+      // A record cannot be stale, so the agent is not sent to read one; the slop list is read as it came.
+      const { records } = await ctx.step('living', async () => ({
+        records: await Promise.all(
+          hygiene.stale.map(async (c) => ((await isRecord(hygiene.cwd, c.path)) ? c.path : null)),
+        ),
+      }))
+      const living = { ...hygiene, stale: hygiene.stale.filter((c) => !records.includes(c.path)) }
+      if (living.stale.length === 0 && living.slop.length === 0)
+        return hygieneNone('no living document among the candidates')
+      const answer = await review(ctx, living)
       // Outside the step: an answer journaled before the guard existed is held to it on replay too.
-      return guardHygiene(answer, hygiene)
+      return guardHygiene(answer, living)
     },
   })
   return {

@@ -13,7 +13,7 @@ echo '{"repo":"app","cwd":"/path/to/checkout","ref":"3f9c2ab41d7e","stale":[{"pa
 |-|-|
 | Input (stdin JSON) | `{repo, cwd, ref, stale[], slop[], max}`. `cwd` is an absolute, read-only checkout of `ref`; a candidate is `{path, why}` with `path` relative to `cwd` (at most 20 of each kind), `max` 1 to 10. The CLI reads it as the workflow's one `hygiene` property, so the HTTP body is `{"hygiene": {…}}`. Paths and reasons are untrusted data |
 | Output | the run envelope's `output`: `{findings[{kind, path, title, evidence, fix}], read, reason}`. `kind` is `stale` or `slop`; `title` is a stable one-liner (no counts, dates or line numbers); `evidence` names `path:line` on both sides (stale) or quotes the lines (slop); `findings: []` is the common answer; `read` is the number of candidates the agent read |
-| Shape | two journaled steps: `scan` (code) and `review` (one agent step, one retry on an invalid answer) |
+| Shape | three journaled steps: `scan` and `living` (code) and `review` (one agent step, one retry on an invalid answer) |
 | Pending | exit 10 like every workflow (`agw run wait <runId>`) |
 
 ## Decisions
@@ -21,6 +21,12 @@ echo '{"repo":"app","cwd":"/path/to/checkout","ref":"3f9c2ab41d7e","stale":[{"pa
 - **Read-only by construction.** The agent (`agents/factory-hygiene`) has `read`, `glob` and `grep` and no `agent.json`
   permissions: no shell, no edit, no write, no network, no subagent. The step's `allowDirectories` is `[cwd]`, so the
   checkout is the only directory outside its own location it may read (`packages/opencode-host/README.md` §Permissions).
+- **Records are not read for staleness.** The `living` step (`living.ts`) drops a `stale` candidate that describes no
+  current code: release notes and changelogs, a dated file or directory, `docs/{archive,history,research,audits}/`, a
+  vendored copy (by path, a `VENDORED.md` above a licensed directory, or a `source: owner/repo@sha` frontmatter line) and
+  a document whose first lines mark it historical or a snapshot. The `slop` list is untouched. With nothing left in
+  either list the run answers `[]` without a session. The factory's picker filled its slots before this, so a dropped
+  record is not replaced.
 - **A link cannot lead out.** The host matches the grant against the path the agent names, not where a link points, so the
   `scan` step walks `cwd` (not `.git`, not `node_modules`) and a symlink whose target leaves it gives
   `hygiene unavailable: a link leaves the checkout` before any session opens. A tree of more than 200,000 entries fails the run.
