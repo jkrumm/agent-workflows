@@ -7,9 +7,10 @@ import type { HostDeps } from '../index.ts'
 import { Draft, OtelInput, OtelOutput, type OtelResult, type Query, UNTRUSTED } from './schema.ts'
 import { JSON_ONLY_REASK, otelTask } from './prompts.ts'
 import { otelScorer } from './scorer.ts'
+import { readSources } from './sources.ts'
 import { Calls, isGrounded, otelGrant, returnedRows, runCalls } from './tools.ts'
 
-export const OTEL_VERSION = '2026-10-29.1'
+export const OTEL_VERSION = '2026-12-28.1'
 
 /** The agent's definition (`agents/otel`) allows exactly the gate's tools. */
 const AGENT = 'otel'
@@ -81,6 +82,7 @@ export function createOtelWorkflows(deps: HostDeps, options: OtelOptions = {}): 
 
   async function runAgent(ctx: Ctx, input: z.output<typeof OtelInput>): Promise<OtelResult> {
     const startedAt = await ctx.step('clock', () => new Date().toISOString())
+    const sources = await readSources(ctx, deps, input.env)
     const calls = runCalls()
     try {
       const { draft, failure, recorded } = await runGrantedAgent(ctx, {
@@ -98,7 +100,7 @@ export function createOtelWorkflows(deps: HostDeps, options: OtelOptions = {}): 
         agent: () =>
           ctx.agent('otel', {
             agent: AGENT,
-            prompt: otelTask(input, startedAt),
+            prompt: otelTask(input, startedAt, sources),
             output: z.string(),
             options: { output: 'text' },
             retry: { attempts: AGENT_ATTEMPTS, backoffMs: options.agentBackoffMs ?? 1_000 },

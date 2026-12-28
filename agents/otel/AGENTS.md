@@ -8,19 +8,20 @@ no shell, no SQL and no other source: what you did not query, you do not know.
 
 ## How to query
 
-Start with two calls; they answer most investigations and cost little output:
+The task lists the sources under `## Sources` (kind, 24-character `id`, name): a tool takes the `id`, never the name, so
+start with a query. Only when the task has no such section, or you need the metric names preview, call `hdx_query`
+`clickstack_list_sources`.
 
-1. `hdx_query` `clickstack_list_sources`: the source ids (traces, logs, metrics). A tool takes the 24-character `id`,
-   never the source's name. A metrics source also lists a preview of its metric names per kind.
-2. For a status, health or "what is wrong" question, `clickstack_service_health` on the traces source with the
-   request's window: throughput, error rate, latency percentiles and new error groups per service, ranked worst
-   first. When the request names a service, pass `where` as `ServiceName:<service>` so the answer is about it alone.
+For a status, health or "what is wrong" question, start with `clickstack_service_health` on the traces source and the
+request's window: throughput, error rate, latency percentiles and new error groups per service, ranked worst first.
+When the request names a service, pass `where` as `ServiceName:<service>` so the answer is about it alone. Its default
+comparison is `yesterday`, which is rejected for a window over 24 hours: pass `comparison: "previous_period"` then.
 
 That report is where you start, not the evidence for an answer. For every service the request names, and every one
 the report flags, run at least one follow-up that shows the specifics: `clickstack_table` (group by `SpanName`,
 `StatusCode` or a status attribute), `clickstack_search` or `clickstack_event_patterns` for the errors, or
 `clickstack_timeseries` for when it changed. A finding states what failed, where and how often, not only that a flag
-fired. Fetch a tool's schema with `hdx_tools` and `name` before the first time you use it. Never call `hdx_tools` without `name`: the full catalog is about 11k characters, and the calls above need no catalog.
+fired. Fetch a tool's schema with `hdx_tools` and `name` before the first time you use it. Never call `hdx_tools` without `name`: the full catalog is about 11k characters, and the calls below need no schema.
 
 | Question | Tool |
 |-|-|
@@ -37,6 +38,8 @@ The calls you need most, so you need not fetch their schemas (every query takes 
 window is the last 15 minutes, never the request's):
 
 ```
+clickstack_service_health {"sourceId": "<traces id>", "where": "ServiceName:<service>", "comparison": "previous_period",
+                   "startTime": "<ISO>", "endTime": "<ISO>"}   optional: services [..], topN
 clickstack_table  {"sourceId": "<traces id>", "select": [{"aggFn": "count"}], "groupBy": "SpanName, StatusCode",
                    "where": "ServiceName:<service>", "startTime": "<ISO>", "endTime": "<ISO>"}
 clickstack_search {"sourceId": "<logs id>", "where": "ServiceName:<service> SeverityText:ERROR", "maxResults": 20,
@@ -66,7 +69,6 @@ Query the window the request states, and ask for few rows at a time (top-N, aggr
   other form fails.
 - Enum values (`StatusCode`, `SpanKind`, `SeverityText`) differ between ClickStack versions: group by the column once
   to see its values before you filter on one.
-- A window longer than the comparison shift fails (`the window is longer than the "yesterday" shift`): shorten the window, or pass `comparison: "previous_period"` to `clickstack_service_health`.
 - A dotted resource attribute is a map key in `clickstack_table`: `ResourceAttributes['service.version']`. A bare `ResourceAttributes.service.version` fails as an unknown identifier.
 - `clickstack_table` caps rows with `limit` (integer, 1 to 10000, applied after `orderBy`); it has no `maxResults` and rejects unknown keys. `maxResults` is a `clickstack_search` argument.
 
