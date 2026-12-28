@@ -12,12 +12,15 @@
        The agent is a supervisor, not the browser: Chrome hands a second launch over to a running instance on the same
        profile and the launch exits 0, so a plain agent would end the moment someone else's Chrome held the port and
        watch nothing afterwards. The loop stays resident, does nothing while 9222 answers (whoever owns it), and starts
-       Chrome when it does not, again after every exit. -->
+       Chrome when it does not, again after every exit.
+       --no-startup-window: a launch with a window takes the front from whoever uses the mini's console (Chrome
+       activates itself, also under `open -g`). Without one, the first background tab makes the window and the front
+       stays. -->
   <key>ProgramArguments</key>
   <array>
     <string>/bin/zsh</string>
     <string>-c</string>
-    <string>while true; do if /usr/bin/curl -fs -m 2 http://127.0.0.1:9222/json/version >/dev/null; then sleep 15; else "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 --user-data-dir="$HOME/.local/share/research-chrome" --no-first-run --no-default-browser-check about:blank; sleep 5; fi; done</string>
+    <string>while true; do if /usr/bin/curl -fs -m 2 http://127.0.0.1:9222/json/version >/dev/null; then sleep 15; else "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 --user-data-dir="$HOME/.local/share/research-chrome" --no-first-run --no-default-browser-check --no-startup-window; sleep 5; fi; done</string>
   </array>
 
   <key>RunAtLoad</key>

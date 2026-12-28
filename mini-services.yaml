@@ -36,7 +36,7 @@ services:
       memory_mib: 1024,
       exception:
         {
-          keepalive-poll: 'the loop supervises a GUI Chrome, not a schedule: Chrome hands a second launch on the same profile to the running instance and exits 0, so a plain KeepAlive agent would respawn and open a tab every ThrottleInterval while another Chrome holds 9222',
+          keepalive-poll: 'the loop supervises a GUI Chrome, not a schedule: Chrome hands a second launch on the same profile to the running instance and exits 0, so a plain KeepAlive agent would respawn every ThrottleInterval while another Chrome holds 9222',
         },
     }
   - {
