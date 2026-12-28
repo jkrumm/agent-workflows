@@ -372,6 +372,28 @@ async function writeJobDir(
 /** The predicate `covered` applies (ledger.ts COUNTED): a round whose reviewer is self or unknown proves no review ran. */
 const counts = (job: Job): boolean => !(UNCOUNTED_REVIEWERS as readonly string[]).includes(job.reviewer ?? '')
 
+/**
+ * Why the fix loop of a thread takes no further round, or null. At the cap one more round is allowed: the verify round, after
+ * the third one's important findings were fixed (none still open, one of the last round's disposed `fixed`). It counts too,
+ * so an important finding in it ends the thread.
+ */
+async function roundCap(
+  ledger: ReviewContext['ledger'],
+  repo: string,
+  thread: string,
+  last: Job | null,
+): Promise<string | null> {
+  const rounds = await ledger.fixLoopRounds(repo, thread)
+  if (rounds < MAX_ROUNDS) return null
+  const cap = `${rounds} rounds on thread ${thread}`
+  const rethink = `${cap}: step back and reconsider the approach`
+  if (rounds > MAX_ROUNDS || !last) return rethink
+  const important = (await ledger.threadFindings(repo, thread)).filter((f) => f.tag === 'important')
+  if (important.some((f) => f.disposition === 'open'))
+    return `${cap}: fix the open important findings, dispose each, and prepare again for one verify round; else step back and reconsider the approach`
+  return important.some((f) => f.lastJobId === last.id && f.disposition === 'fixed') ? null : rethink
+}
+
 async function prepareResolved(
   ctx: ReviewContext,
   input: PrepareInputValue,
@@ -385,13 +407,8 @@ async function prepareResolved(
   const last = await ledger.lastSubmitted(repo, thread)
   const round = last ? last.round + 1 : 1
   const common = { thread, round, base, head, account }
-  if ((await ledger.fixLoopRounds(repo, thread)) >= MAX_ROUNDS) {
-    return {
-      status: 'needs-human',
-      reason: `${MAX_ROUNDS} rounds on thread ${thread}: step back and reconsider the approach`,
-      ...common,
-    }
-  }
+  const refusal = await roundCap(ledger, repo, thread, last)
+  if (refusal) return { status: 'needs-human', reason: refusal, ...common }
 
   // The last head already landed on the asked base (a strict ancestor of it): the new base is the diff's start, never that head.
   const landed = last !== null && last.head !== base && (await isAncestor(git, gitDir, last.head, base))

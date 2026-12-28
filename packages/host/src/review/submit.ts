@@ -18,7 +18,9 @@ import {
 } from './schema.ts'
 
 const DEFAULT_STEP_BACK =
-  'Three rounds have not converged on this change. Step back and ask whether the approach itself is right before another fix.'
+  'Three rounds have not converged on this change. Ask whether the approach itself is right. If the findings are plain fixes, fix them, dispose each and prepare once more: one verify round reads the fix.'
+const VERIFY_FAILED_STEP_BACK =
+  'The verify round did not hold: step back, reconsider the approach and review it on a new thread.'
 
 /** The one JSON object in the reply, fenced or wrapped in prose: from its first `{` to its last `}`. */
 function parseReply(text: string): ReviewerReplyValue {
@@ -293,7 +295,9 @@ function reviewOutput(input: {
     findings: kept,
     checked: reply.checked,
     ...(reply.criteria?.length ? { criteria: reply.criteria } : {}),
-    stepBack: reply.stepBack?.trim() || (stuck ? DEFAULT_STEP_BACK : null),
+    stepBack:
+      reply.stepBack?.trim() ||
+      (stuck ? (input.priorFixRounds >= MAX_ROUNDS ? VERIFY_FAILED_STEP_BACK : DEFAULT_STEP_BACK) : null),
     files: job.files,
     ...(unreviewed.length ? { unreviewed } : {}),
     dropped: input.dropped,
