@@ -47,13 +47,19 @@ async function head(file: string): Promise<string[]> {
 
 /**
  * True when the document at `path` (relative to `root`) does not describe the current code: release notes, a dated or
- * archived record, a vendored copy. Such a document cannot be stale. A path that is no file below `root` answers false and
- * is left to the agent and the guard.
+ * archived record, a vendored copy. Such a document cannot be stale. A path that is no file below `root`, or cannot be
+ * opened, is not known to be a record: it answers false and is left to the agent and the guard.
  */
 export async function isRecord(root: string, path: string): Promise<boolean> {
   if (RECORD_PATHS.some((pattern) => pattern.test(path))) return true
   if (!isFileUnder(root, path)) return false
   if (isVendoredCopy(root, path)) return true
-  const lines = await head(join(root, path))
+  let lines: string[]
+  try {
+    lines = await head(join(root, path))
+  } catch {
+    // One unreadable candidate must not fail the sweep of the others.
+    return false
+  }
   return lines.some((line) => RECORD_MARKERS.some((marker) => marker.test(line)))
 }
