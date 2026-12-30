@@ -93,16 +93,10 @@ shapes, not captured: no real session has run yet (below). A loopback session is
 answer still says what its seconds would have cost. Tests: `packages/audio/src/live/live.test.ts`; `make verify` creates
 and closes a loopback session on the deployed door.
 
-### Status: IU refuses the Live API
+### Status: the upstream is open
 
-The door is built for the provider's documented API, and a real session cannot run until IU changes two things
-(`docs/spikes/live.md`, rerun 2026-12-19, same answers):
-
-1. Route `POST /openai/v1/live/sessions` by `session.model`. Today IU wants a top-level `model` and OpenAI refuses it, so
-   a WebRTC create is a 400 `upstream_error` naming IU's refusal, and a websocket create a 502 (its socket does not open).
-   A WebRTC create also needs change 2, for the door's sideband.
-2. Enable WebSocket upgrades for `/openai/v1/live/sessions` and `…/attach`, and give the gateway an upgrade path for them
-   (it forwards with `fetch`, which drops the upgrade: 501). The door's sideband, the websocket transport and the attach relay need it.
+IU serves the Live API since 2026-12-30, and the gateway forwards its WebSocket paths (`docs/gateway.md` §Live voice,
+`docs/spikes/live.md`), so nothing outside the door blocks a real session. None has been driven through the door yet.
 
 The wire shapes the door sends and reads (`session.start`, the `audio.format` object, the delegation events, `session.closed`'s
 `usage`) come from the provider's reference pages; the spike saw none of them. Check them against the first real session.

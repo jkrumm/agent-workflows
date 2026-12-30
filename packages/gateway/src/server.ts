@@ -1,4 +1,5 @@
 import type { Ledger } from './ledger.ts'
+import type { Relay } from './live.ts'
 import type { Logger } from './log.ts'
 import { errorMessage } from './log.ts'
 import type { Outbox } from './outbox.ts'
@@ -100,7 +101,7 @@ export function startGateway(options: GatewayServerOptions): GatewayServer {
     )
   }
 
-  const server = Bun.serve({
+  const server = Bun.serve<Relay>({
     hostname: '127.0.0.1',
     port: options.port,
     idleTimeout: IDLE_TIMEOUT_S,
@@ -114,6 +115,7 @@ export function startGateway(options: GatewayServerOptions): GatewayServer {
           { status: 503, headers: { connection: 'close' } },
         )
       }
+      if (request.headers.get('upgrade')?.toLowerCase() === 'websocket') return proxy.upgrade(request, bunServer)
       const response = await proxy.handle(request, bunServer)
       return (
         response ??
@@ -125,6 +127,7 @@ export function startGateway(options: GatewayServerOptions): GatewayServer {
         )
       )
     },
+    websocket: proxy.websocket,
     error(error) {
       logger.error('request failed', { error: error.message })
       return Response.json({ type: 'error', error: { type: 'api_error', message: 'gateway error' } }, { status: 500 })

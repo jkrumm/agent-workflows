@@ -19,6 +19,7 @@ from the subscriptions' API credit before IU, and records every request. Design 
 | `/openai/v1/*`, `/gemini/v1beta/*`, `/replicate/v1/*` | IU root + the same path; with an encoded slash or backslash (here or on `/decisions/v1/*`) a 404 | `authorization: Bearer <IU key>` |
 | `GET` on one of these paths or `/decisions/v1/*` ending in `/models` or `/models/<one segment>` | IU, the same path; a catalog read: no ledger row, no `gateway_picks` row | `authorization: Bearer <IU key>` |
 | `/decisions/v1/*` | IU origin + the same path | `authorization: Bearer <IU key>` |
+| WebSocket upgrade of `/openai/v1/live/sessions`, `/openai/v1/live/sessions/<id>/attach` or `/gemini/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent` | IU root + the same path, no query; any other upgrade is a 404 (docs/gateway.md §Live voice) | `authorization: Bearer <IU key>` |
 | `GET /health` | the gateway, no auth | none |
 
 Callers send a door token as `authorization: Bearer <t>`, `x-api-key`, `x-goog-api-key`, `api-key` or a `key` query
@@ -43,7 +44,7 @@ which is re-serialised with the concrete id. **Not forwarded:** every credential
 | `x-agw-route-fallback` | `lane_detail.routeFallback`, when it is a request id as the gateway mints them (a UUIDv7) or `unknown`; else dropped. Set by the caller on the route-fallback call after a balance refusal: the id is the 402's `x-agw-request-id`, the `request_id` of its `refused` row in `gateway_picks`. Attribution only |
 | `x-agw-fallback: none` | a 402 instead of the IU fallback (`/anthropic` paths). Does not touch an `eval` request: that is refused either way |
 | `x-agw-purpose: eval` | draws only on credit above a pool's eval reserve; with none, the 403 below, never IU (`/anthropic` paths). `probe` from caller `agw` keeps an upstream refusal off the span's Error status (docs/gateway.md §Span status). Any other purpose is attribution only |
-| `x-agw-usage: caller` | from caller `agw` on `/openai/v1/images/`, `/openai/v1/audio/`, `/gemini/v1beta/` or `/replicate/v1/`: no ledger row. Ignored from any other caller or on any other path |
+| `x-agw-usage: caller` | from caller `agw` on `/openai/v1/images/`, `/openai/v1/audio/`, `/openai/v1/live/`, `/gemini/v1beta/`, `/gemini/ws/` or `/replicate/v1/`: no ledger row. Ignored from any other caller or on any other path |
 | `x-agw-upstream: iu` | an `/anthropic` path skips the credit pools, reason `forced` in `gateway_picks`; no effect elsewhere. An `eval` request with it is refused (403) |
 
 Project and workspace values over 200 characters are dropped. `x-agw-fallback`, `x-agw-usage` and
