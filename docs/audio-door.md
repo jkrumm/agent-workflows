@@ -77,7 +77,8 @@ A stopping process closes the session it holds (`shutdown`). Other reasons: `cli
 
 ### Cost record
 
-One `door.live` run per session, started at the create and done when the session ends; its step `session` carries the
+One `door.live` run per session, started at the create and done when the session ends (its runaway cap has a floor above the
+30-minute session cap, `packages/host/src/boot.ts`); its step `session` carries the
 cost as the run's usage. Price: the route's per-second `unit` price, active seconds at 0.05 USD a minute and standby
 (`paused_seconds`) at 0.02 (`state: standby` tier). Not in it: the 15 s a WebRTC create bills up front (credited against the
 running session) and the tokens of whatever model a delegation calls. Output: `sessionId`, `reason`, `startedAt`, `endedAt`,
