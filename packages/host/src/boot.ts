@@ -112,6 +112,9 @@ const RUNAWAY_FLOORS = {
   // One request each, as long as its audio: short uploads must not teach a cap that cuts a long one.
   'door.transcriptions': { wallMs: DOOR_WALL_FLOOR_MS },
   'door.speech': { wallMs: DOOR_WALL_FLOOR_MS },
+  // One run per live session, as long as the call: the door's own 30-minute cap ends it (1.50 USD), and loopback or short
+  // sessions must not teach a cap that fails a long one, which would leave its cost unbooked.
+  'door.live': { cost: 2, wallMs: 40 * 60 * 1000 },
 }
 /** The host's runaway rule, with the ceilings and floors above. */
 export const hostRunawayCap = (options: Pick<RunawayCapOptions, 'connectionString' | 'schema' | 'logger'>) =>

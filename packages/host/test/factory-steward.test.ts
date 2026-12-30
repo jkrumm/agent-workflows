@@ -210,6 +210,23 @@ describe('the runaway cap', () => {
       }
     })
 
+  test('door.live: short sessions do not stop one at the 30-minute cap, so its cost is booked', async () => {
+    await seedRuns(
+      sql.pool,
+      db.schema,
+      'door.live',
+      Array.from({ length: 200 }, () => ({ cost: 0, tokens: 0, wallMs: 6000, steps: 1 })),
+    )
+    const judged = hostRunawayCap({ logger: silentLogger(), connectionString: PG_URL, schema: db.schema })
+    try {
+      const { values } = await judged.caps('door.live')
+      expect(values.wallMs).toBeGreaterThan(30 * 60 * 1000)
+      expect(values.cost).toBeGreaterThan(1.5)
+    } finally {
+      await judged.close()
+    }
+  })
+
   test('podcast: a long series runs under the static caps and under a history of short episodes', async () => {
     // 6 parts of 60 minutes, at the rates measured per minute of audio: no cost cap, and room in the other three.
     const series = { tokens: 360 * 175_000, wallMs: 360 * 2.4 * 60_000, steps: 6 * 45 }
