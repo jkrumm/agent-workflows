@@ -129,7 +129,7 @@ describe('config', () => {
     }
   })
 
-  test("STT_PROMPT is read, the rest is the defaults; prep models are the scope's routes flagged prep, an arm's patch applied", () => {
+  test("STT_PROMPT and STT_CONTEXT_BIAS are read, the rest is the defaults; prep models are the scope's routes flagged prep, an arm's patch applied", () => {
     const env = { AGW_API_SECRET: 'k', AGW_GATEWAY_URL: 'https://gateway.example.com' }
     const config = audioConfig(env)
     const scope = (routes?: PatchInput) =>
@@ -146,6 +146,7 @@ describe('config', () => {
     expect(scope({ 'audio.tts.gemini-flash': { model: lite } }).prepModels('gemini')).toEqual([lite])
     expect(config.sttMaxChunkSeconds).toBe(240)
     expect(config.sttPrompt).toBe('')
+    expect(config.sttContextBias).toEqual([])
     expect(audioConfig({ ...env, STT_PROMPT: 'p' })).toEqual({ ...config, sttPrompt: 'p' })
   })
 

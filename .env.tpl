@@ -38,6 +38,9 @@ AGW_FRICTION_REPO=jkrumm/agent-workflows
 # Audio process (packages/audio): the STT language steer the door's transcriptions send when a client sets none (plain
 # value, as audio-gateway sets it). Its lanes derive the OpenAI, Gemini and Replicate bases from AGW_GATEWAY_URL.
 STT_PROMPT=Die Aufnahme ist auf Deutsch oder Englisch.
+# Product names the transcription model spells as written here (comma separated, one context_bias field each, Voxtral
+# only); a client's own context_bias wins. No names of people: the repo is public.
+STT_CONTEXT_BIAS=Herdr,Claude Code,Codex,Hermes,Iris,Basalt,RollHook,HyperDX,TickTick
 # The podcast notice (ntfy, topic `updates`): the publish token, a required deploy secret like every ref here (unseeded:
 # launch.sh refuses to start). The base URL (NTFY_URL) is deployment config that launch.sh reads from the ntfy server
 # config when unset; only that one missing turns the notice off.

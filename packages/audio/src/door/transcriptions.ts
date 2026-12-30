@@ -176,7 +176,9 @@ async function dispatchTranscription(scope: AudioScope, req: Request): Promise<R
       if (!form.has('prompt') && config.sttPrompt) upstream.append('prompt', config.sttPrompt)
       // `context_bias` is Voxtral-only: injected for it, never forwarded to others (unknown field upstream).
       if (route.contextBias) {
-        if (!form.has('context_bias') && config.sttContextBias) upstream.append('context_bias', config.sttContextBias)
+        if (!form.has('context_bias')) {
+          for (const name of config.sttContextBias) upstream.append('context_bias', name)
+        }
       } else {
         upstream.delete('context_bias')
       }

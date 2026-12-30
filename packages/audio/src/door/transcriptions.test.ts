@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import type { AudioConfig } from '../config.ts'
+import { type AudioConfig, audioConfig } from '../config.ts'
 import { ffmpegMedia, type MediaPort } from '../media/audio.ts'
 import { audioRoutes } from '../routes.ts'
 
@@ -181,11 +181,23 @@ describe.skipIf(!hasFfmpeg)('transcriptions door', () => {
   })
 
   test('context_bias: a client value passes to voxtral, the default is injected, and other models never get it', async () => {
-    const { transcribe } = setup(() => voxtralBody(), { config: { sttContextBias: 'Krumm,Hermes' } })
+    const { transcribe } = setup(() => voxtralBody(), { config: { sttContextBias: ['Hermes'] } })
     await transcribe(post(twoSeconds, { context_bias: 'Agw' }))
     await transcribe(post(twoSeconds))
     await transcribe(post(twoSeconds, { model: WHISPER, context_bias: 'Agw' }))
-    expect(iu.requests.map((r) => r.form?.get('context_bias') ?? null)).toEqual(['Agw', 'Krumm,Hermes', null])
+    expect(iu.requests.map((r) => r.form?.get('context_bias') ?? null)).toEqual(['Agw', 'Hermes', null])
+  })
+
+  test('context_bias: each name of STT_CONTEXT_BIAS is its own field on voxtral, none on the OpenAI fallback', async () => {
+    const env = { AGW_API_SECRET: 'k', AGW_GATEWAY_URL: 'https://gateway.example.com' }
+    const { sttContextBias } = audioConfig({ ...env, STT_CONTEXT_BIAS: 'Herdr, Claude Code,Codex,' })
+    const { transcribe } = setup(
+      (r) => (r.form?.get('model') === VOXTRAL ? new Response('busy', { status: 503 }) : Response.json({ text: 'ok' })),
+      { config: { sttContextBias } },
+    )
+    expect((await transcribe(post(twoSeconds))).status).toBe(200)
+    expect(sentModels()).toEqual([VOXTRAL, GPT_TRANSCRIBE])
+    expect(iu.requests.map((r) => r.form?.getAll('context_bias'))).toEqual([['Herdr', 'Claude Code', 'Codex'], []])
   })
 
   describe('oversize uploads', () => {
