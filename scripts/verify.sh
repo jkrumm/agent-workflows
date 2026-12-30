@@ -206,7 +206,7 @@ ok "door: 401 without a caller token, legacy 400 on a bad body (probe run $probe
 
 # 6a. the live routes on the loopback replay (no provider, no spend): a create is 401 without a token; with one and
 # `x-agw-live-loopback: 1` it answers 201 with a session id, its close answers the record, and its door.live run ends
-# done. A real session is not verified here: it needs the provider's Live API through IU (docs/audio-door.md).
+# done. A real session is not verified here, it costs money: scripts/live-session.ts drives one (docs/audio-door.md).
 live_status=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' \
   --data '{}' "$AUDIO_URL/v1/live/sessions") || fail "no answer from the live door"
 [[ "$live_status" == "401" ]] || fail "an unauthenticated live create got $live_status, not 401"

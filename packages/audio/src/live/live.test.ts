@@ -6,7 +6,7 @@ import { audioRoutes } from '../routes.ts'
 import { createLiveDoor } from './door.ts'
 import { loopbackUpstream, type LoopbackOptions } from './loopback.ts'
 import { createLiveManager, type Downstream, LiveError, type LiveResult } from './manager.ts'
-import { gatewayUpstream, type LiveUpstream } from './upstream.ts'
+import { gatewayUpstream, type LiveUpstream, type UpstreamSocket } from './upstream.ts'
 import { type CreateBody, LIVE_LIMITS, type LiveLimits } from './wire.ts'
 
 const ROUTE = audioRoutes()['audio.live']
@@ -134,7 +134,7 @@ describe('attach relay', () => {
       id,
       JSON.stringify({
         type: 'session.commentary.append',
-        delegation_id: 'deleg_loop_1',
+        delegation_id: 'item_loop_1',
         content: 'Morgen wird es sonnig.',
       }),
     )
@@ -184,6 +184,52 @@ describe('attach relay', () => {
     manager.detach(id, caller)
     await until(() => records.ended.length === 1, 'the end')
     expect(records.ended[0]).toMatchObject({ sessionId: id, reason: 'client-gone' })
+  })
+})
+
+describe('the real sideband', () => {
+  const audio: LoopbackOptions = {
+    script: [
+      { afterMs: 10, event: { type: 'session.input_audio.append', audio: 'AAAA' } },
+      { afterMs: 15, event: { type: 'session.output_audio.delta', delta: 'AAAA' } },
+      { afterMs: 20, event: { type: 'session.output_transcript.delta', delta: 'hallo', start_ms: 0, end_ms: 200 } },
+    ],
+  }
+  async function heard(body: CreateBody) {
+    const { manager } = setup({ loopback: audio })
+    const { id } = await create(manager, body)
+    const caller = new Caller()
+    manager.attach(id, caller)
+    await until(() => caller.types().includes('session.output_transcript.delta'), 'the transcript after the audio')
+    return caller.types().filter((type) => String(type).includes('_audio'))
+  }
+
+  test("a WebRTC caller has the audio already: the sideband's two audio events are not relayed", async () => {
+    expect(await heard(offer)).toEqual([])
+  })
+
+  test("a websocket caller's audio crosses the attach socket: the audio events are relayed", async () => {
+    expect(await heard(socketBody)).toEqual(['session.input_audio.append', 'session.output_audio.delta'])
+  })
+
+  test('session.closed then a 1006 is one end, complete, the caller close it was asked for', async () => {
+    const loop = loopbackUpstream()
+    let port: UpstreamSocket | undefined
+    const { manager, records } = setup({
+      upstream: {
+        ...loop,
+        openSocket: async (input) => (port = await loop.openSocket(input)),
+      },
+    })
+    const { id } = await create(manager)
+    // The provider closes on its own word (the caller asked on its data channel), then drops the sideband.
+    const dropped = port!.onclose
+    port!.onmessage?.(
+      JSON.stringify({ type: 'session.closed', reason: 'close_requested', usage: { seconds: 24, video_seconds: 0 } }),
+    )
+    dropped?.({ code: 1006, reason: '' })
+    expect(records.ended).toHaveLength(1)
+    expect(records.ended[0]).toMatchObject({ sessionId: id, reason: 'client', complete: true, seconds: 24 })
   })
 })
 
@@ -401,7 +447,7 @@ describe('the HTTP and WebSocket door', () => {
       socket.onerror = reject
     })
     await until(() => seen.some((event) => event['type'] === 'session.delegation.created'), 'provider events')
-    socket.send(JSON.stringify({ type: 'session.commentary.append', delegation_id: 'deleg_loop_1', content: 'Sonne' }))
+    socket.send(JSON.stringify({ type: 'session.commentary.append', delegation_id: 'item_loop_1', content: 'Sonne' }))
     await until(() => seen.some((event) => event['delta'] === 'Sonne'), 'the echo')
 
     const closed = await post(`${base}/v1/live/sessions/${body.id}/close`, {})
