@@ -26,7 +26,7 @@ routing by path, `/health` and `/models` are the process's.
 
 | Field | Meaning |
 |-|-|
-| `config` | `audioConfig(env)`: the gateway from `AGW_GATEWAY_URL` (an http(s) origin) and `AGW_API_SECRET`; the Anthropic, OpenAI, Gemini and Replicate bases derive from the origin; `STT_PROMPT`, the one tuning knob read from the environment, the rest being `AUDIO_TUNING_DEFAULTS` |
+| `config` | `audioConfig(env)`: the gateway from `AGW_GATEWAY_URL` (an http(s) origin) and `AGW_API_SECRET`; the Anthropic, OpenAI, Gemini and Replicate bases derive from the origin; `STT_PROMPT` and `STT_CONTEXT_BIAS`, the two tuning knobs read from the environment, the rest being `AUDIO_TUNING_DEFAULTS` |
 | `usage` | the usage port: `record(event)`, may be async or throw; never awaited, failures logged |
 | `clock?` | `{ now, sleep }`; tests pass an instant one |
 | `fetch?` | the upstream transport |
@@ -71,6 +71,8 @@ when that chunk ends.
   `sttChunkConcurrency` (4) wide; a part that hits a 404/5xx retries alone on its route's `fallback` (voxtral →
   `audio.stt.openai` → `audio.stt.openai-legacy`, i.e. the OpenAI transcribe model, then Whisper). verbose_json/srt/vtt
   are synthesized for json-only models and every joined transcript; Whisper's own rich formats pass through raw. An echoed `STT_PROMPT` is stripped.
+  Voxtral gets each name of `STT_CONTEXT_BIAS` (comma separated) as its own `context_bias` field, unless the client
+  sends one; the OpenAI fallback gets none.
   A Voxtral request has a deadline, `sttDeadlineMinSeconds` (120) or a tenth of the audio's length, whichever is
   more: past it the call reads as a 504 of unknown cost, so the retry and the fallback run.
 
@@ -317,8 +319,7 @@ run in the host only, and so does the delivery of post hooks for runs of a workf
 ### Env
 
 `.env.tpl` is shared by both processes (each fail-closed on all of it). The audio process reads `AGW_GATEWAY_URL` and
-`AGW_API_SECRET` (the lanes derive every wire's base from the origin; §The gateway), `STT_PROMPT` (a plain value, as
-audio-gateway set it) and `ABS_URL` / `ABS_API_KEY` (Audiobookshelf, the podcast's publish stage).
+`AGW_API_SECRET` (the lanes derive every wire's base from the origin; §The gateway), `STT_PROMPT` and `STT_CONTEXT_BIAS` (plain values) and `ABS_URL` / `ABS_API_KEY` (Audiobookshelf, the podcast's publish stage).
 
 ## The door on the process
 

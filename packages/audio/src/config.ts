@@ -18,7 +18,7 @@ export interface AudioTransports {
   replicateBase: string
 }
 
-/** Tuning knobs. Only `sttPrompt` is read from the environment (`STT_PROMPT`); the rest are the defaults below. */
+/** Tuning knobs. Only `sttPrompt` (`STT_PROMPT`) and `sttContextBias` (`STT_CONTEXT_BIAS`) are read from the environment; the rest are the defaults below. */
 export interface AudioTuning {
   /** `always`: prep every request of a prep model; `long`: only at or above `ttsChunkCharThreshold`; `off`: never. */
   ttsPrep: 'always' | 'long' | 'off'
@@ -45,8 +45,8 @@ export interface AudioTuning {
   sttLanguage: string
   /** Default STT `prompt` when the client sends none; also stripped when a chunk echoes it. */
   sttPrompt: string
-  /** Default Voxtral `context_bias`. */
-  sttContextBias: string
+  /** Default Voxtral `context_bias`: names to spell as listed, one field each, when the client sends none. */
+  sttContextBias: string[]
   sttMaxUploadBytes: number
   sttCompressBitrateKbps: number
   sttMaxChunks: number
@@ -89,7 +89,7 @@ const AUDIO_TUNING_DEFAULTS: Readonly<AudioTuning> = Object.freeze({
   ttsReplicateChunkMaxWords: 80,
   sttLanguage: '',
   sttPrompt: '',
-  sttContextBias: '',
+  sttContextBias: [],
   sttMaxUploadBytes: 24 * 1024 * 1024,
   sttCompressBitrateKbps: 32,
   sttMaxChunks: 32,
@@ -119,11 +119,15 @@ export function audioTransports(env: Env): AudioTransports {
   return { token, anthropicBase, openaiBase, geminiBase: `${new URL(openaiBase).origin}/gemini/v1beta`, replicateBase }
 }
 
-/** The whole config: the gateway and `STT_PROMPT` from the environment, every other knob its default. */
+/** The whole config: the gateway, `STT_PROMPT` and `STT_CONTEXT_BIAS` (comma separated) from the environment, every other knob its default. */
 export function audioConfig(env: Env): AudioConfig {
   return {
     ...AUDIO_TUNING_DEFAULTS,
     transports: audioTransports(env),
     sttPrompt: env.STT_PROMPT ?? AUDIO_TUNING_DEFAULTS.sttPrompt,
+    sttContextBias: (env.STT_CONTEXT_BIAS ?? '')
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean),
   }
 }
