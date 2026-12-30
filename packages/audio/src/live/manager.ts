@@ -98,6 +98,7 @@ export interface Created {
   limits: { max_seconds: number; idle_seconds: number }
 }
 
+const AUDIO_EVENTS: ReadonlySet<string> = new Set(['session.input_audio.append', 'session.output_audio.delta'])
 const ENDED_KEPT = 20
 const SHUTDOWN_POLL_MS = 500
 
@@ -186,7 +187,9 @@ export function createLiveManager(options: LiveManagerOptions): LiveManager {
     clearTimeout(session.timers.idle)
     clearTimeout(session.timers.grace)
     const endedAtMs = now()
-    const reason = session.closing ?? 'provider'
+    // Asked for past the door (a WebRTC caller's `session.close` on its data channel), it is still the caller's close.
+    const asked = session.closedEvent?.['reason'] === 'close_requested'
+    const reason = session.closing ?? (asked ? 'client' : 'provider')
     const reported = session.closedEvent ? usageOf(session.closedEvent['usage']) : null
     const complete = reported !== null
     // Without the provider's final figure: its last cumulative one when it sent any, else the door's own clock.
@@ -269,8 +272,22 @@ export function createLiveManager(options: LiveManagerOptions): LiveManager {
     session.timers.idle = setTimeout(() => beginClose(session, 'idle'), limits.idleMs)
   }
 
+  function relay(session: Session, data: string | Uint8Array) {
+    try {
+      session.client?.send(data)
+    } catch (error) {
+      logger.warn('live relay to the caller failed', { sessionId: session.id, error: String(error) })
+    }
+  }
+
   function fromUpstream(session: Session, data: string | Uint8Array) {
     const event = parseEvent(data)
+    // Audio changes nothing here (and its ids are not worth keeping). A WebRTC sideband carries both sides' audio, which
+    // the caller has already: it is not relayed.
+    if (event && AUDIO_EVENTS.has(event.type)) {
+      if (session.transport === 'websocket') relay(session, data)
+      return
+    }
     if (event) {
       // The sideband replays the last 3 seconds on attach: an event already seen changes nothing here (it is still relayed).
       const fresh = !event.event_id || !session.seen.has(event.event_id)
@@ -293,11 +310,7 @@ export function createLiveManager(options: LiveManagerOptions): LiveManager {
         }
       }
     }
-    try {
-      session.client?.send(data)
-    } catch (error) {
-      logger.warn('live relay to the caller failed', { sessionId: session.id, error: String(error) })
-    }
+    relay(session, data)
   }
 
   function register(

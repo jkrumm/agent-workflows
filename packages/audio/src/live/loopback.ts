@@ -1,7 +1,7 @@
 // The loopback test mode: a LiveUpstream that replays provider events from a script, so a caller exercises create, attach,
-// delegation, close and the caps without a provider and without spend. The default script is built from the documented
-// event shapes (docs/spikes/live.md §Event shapes), not captured from a real session: none had run through the door when written.
-// Replace it with a recording once one exists. A caller asks for it with `x-agw-live-loopback: 1` on the create.
+// delegation, close and the caps without a provider and without spend. The default script and its shapes follow real
+// sessions run through the door (docs/audio-door.md "Status"). A caller asks for it with `x-agw-live-loopback: 1` on the
+// create.
 import type { LiveEvent, SessionSeconds } from './wire.ts'
 import { parseEvent } from './wire.ts'
 import type { LiveUpstream, UpstreamSocket } from './upstream.ts'
@@ -12,29 +12,38 @@ export interface LoopbackStep {
   event: LiveEvent
 }
 
-/** What the loopback says after `session.started`: the user asks, the model delegates to the client, then speaks. */
+/**
+ * What the loopback says after `session.started`, in the order a real session sends it: the user asks, the model delegates
+ * to the client before the transcript of the question is complete, then speaks.
+ */
 const LOOPBACK_SCRIPT: readonly LoopbackStep[] = [
   {
     afterMs: 20,
-    event: { type: 'session.input_transcript.delta', delta: 'Wie wird das Wetter morgen?', start_ms: 0, end_ms: 1800 },
+    event: { type: 'session.input_transcript.delta', delta: ' Wie wird', start_ms: 600, end_ms: 800 },
+  },
+  {
+    afterMs: 25,
+    event: { type: 'session.input_transcript.delta', delta: ' das Wetter', start_ms: 1000, end_ms: 1200 },
   },
   {
     afterMs: 40,
     event: {
       type: 'session.delegation.created',
-      delegation: { id: 'deleg_loop_1' },
-      target: 'client',
-      offset_ms: 1900,
+      offset_ms: 1400,
+      delegation: { id: 'item_loop_1', type: 'delegation', target: 'client' },
     },
   },
   {
+    afterMs: 50,
+    event: { type: 'session.input_transcript.delta', delta: ' morgen?', start_ms: 1400, end_ms: 1600 },
+  },
+  {
     afterMs: 60,
-    event: {
-      type: 'session.output_transcript.delta',
-      delta: 'Einen Moment, ich schaue nach.',
-      start_ms: 2000,
-      end_ms: 3600,
-    },
+    event: { type: 'session.output_transcript.delta', delta: ' Einen Moment,', start_ms: 2000, end_ms: 2200 },
+  },
+  {
+    afterMs: 70,
+    event: { type: 'session.output_transcript.delta', delta: ' ich schaue nach.', start_ms: 2200, end_ms: 2400 },
   },
 ]
 
@@ -47,12 +56,16 @@ export interface LoopbackOptions {
   now?: () => number
 }
 
-/** The provider events that carry usage use these names on the wire. */
-const usageEvent = (usage: SessionSeconds) => ({
-  seconds: usage.seconds,
-  active_seconds: usage.activeSeconds,
-  paused_seconds: usage.standbySeconds,
-})
+/** `usage` as the wire carries it: a WebRTC session reports every field, a websocket session only its `seconds`. */
+const usageEvent = (usage: SessionSeconds, webrtc: boolean) =>
+  webrtc
+    ? {
+        seconds: usage.seconds,
+        active_seconds: usage.activeSeconds,
+        paused_seconds: usage.standbySeconds,
+        video_seconds: 0,
+      }
+    : { seconds: usage.seconds }
 
 export function loopbackUpstream(options: LoopbackOptions = {}): LiveUpstream {
   const script = options.script ?? LOOPBACK_SCRIPT
@@ -108,12 +121,18 @@ export function loopbackUpstream(options: LoopbackOptions = {}): LiveUpstream {
           if (options.mute) return
           const elapsed = Math.round((now() - opened) / 1000)
           const usage = options.usage ?? { seconds: elapsed, activeSeconds: elapsed, standbySeconds: 0 }
-          emit({ type: 'session.closed', usage: usageEvent(usage) })
+          emit({ type: 'session.usage.updated', usage: usageEvent(usage, sessionId !== undefined) })
+          emit({ type: 'session.closed', reason: 'close_requested', usage: usageEvent(usage, sessionId !== undefined) })
           port.close()
           return
         }
+        // The provider acknowledges appended context.
+        case 'session.thinking.append':
+          emit({ type: 'session.thinking.appended', start_ms: 0, end_ms: 0 })
+          return
         // Appended context comes back as the model's speech: both directions are observable.
         case 'session.commentary.append':
+          emit({ type: 'session.commentary.appended', start_ms: 0, end_ms: 0 })
           emit({
             type: 'session.output_transcript.delta',
             delta: String(event['content'] ?? ''),
