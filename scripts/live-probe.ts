@@ -1,5 +1,6 @@
 // Spike probe for the GPT-Live API through the inference gateway (docs/spikes/live.md): reruns each of the five questions
-// against the gateway and IU and prints what answered. It spends nothing while the upstream refuses a Live session.
+// against the gateway and IU and prints what answered. Where the upstream serves Live it opens short sessions, each closed
+// within seconds (about 0.05 USD a minute).
 //
 //   secrets-run run --env-file=.env.gateway.tpl -- bun scripts/live-probe.ts
 //
@@ -220,11 +221,21 @@ try {
     const answer = await post(`realtime/calls ${model}`, 'gateway', '/openai/v1/realtime/calls', call)
     if (answer.status < 300) await report(connect(answer.text))
   }
+
+  console.log('4. Sideband attach to a session created with a real offer')
+  const created4 = await post('session to attach to', 'gateway', '/openai/v1/live/sessions', {
+    session: live,
+    transport: { type: 'webrtc', sdp: await page.evaluate<string>(OFFER) },
+  })
+  if (created4.status < 300) {
+    const { session, transport } = JSON.parse(created4.text) as { session: { id: string }; transport: { sdp: string } }
+    await upgrade('attach', 'gateway', `/openai/v1/live/sessions/${encodeURIComponent(session.id)}/attach`)
+    // Connects the peer and closes the session over its data channel.
+    await report(connect(transport.sdp))
+  }
 } finally {
   await page.close()
 }
 
-console.log('4. Sideband attach (client delegation needs a session; over WebRTC its events also ride the data channel)')
-await upgrade('attach', 'iu', '/openai/v1/live/sessions/probe/attach')
 
-console.log('5. Barge-in: needs a running session, so it runs only once question 1 or 2 opens')
+console.log('5. Barge-in is not scripted here: scripts/live-session.ts drives a session with speech')

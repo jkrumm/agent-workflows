@@ -336,7 +336,7 @@ Schema changes in usage-tracker (`migrations/pg`, it owns the `usage` schema):
   admin key skips that org.
 
 **Rows without a gateway row.** A request from caller `agw` with `x-agw-usage: caller` on `/openai/v1/images/`,
-`/openai/v1/audio/`, `/openai/v1/live/`, `/gemini/v1beta/` or `/replicate/v1/` writes no `records` row and no ledger row.
+`/openai/v1/audio/`, `/openai/v1/live/`, `/gemini/v1beta/`, `/gemini/ws/` or `/replicate/v1/` writes no `records` row and no ledger row.
 These are agw's media calls, priced per minute, per character, per image or per second of a live session: only agw can
 price them, so agw writes their row itself (a live session is the audio door's `door.live` run, `docs/audio-door.md`). From any
 other caller or on any other path the header is ignored and the row is written, so a Claude call always hits the meter
@@ -447,11 +447,20 @@ what the gateway moves into `usage.records.reasoning_tokens` (`tee.ts`); the cap
 
 ## Live voice
 
-Spike 2026-12-19, `docs/spikes/live.md`: **GPT-Live is not reachable.** IU routes by a top-level `model` that OpenAI's
-Live API refuses, and refuses every WebSocket upgrade; the gateway has no upgrade path either. The Realtime API's WebRTC
-exchange (`POST /openai/v1/realtime/calls`) passes through like any other request. Its media goes from the client to the
-provider directly, so that call's usage row carries no tokens and no cost: a voice door has to record them from the
-session's own events.
+IU serves the Live API since 2026-12-30 (`docs/spikes/live.md`), and the gateway carries all of it. The WebRTC create, `POST /openai/v1/live/sessions`, passes like any request. WebSockets (`live.ts`) run on exactly the paths below, and every other upgrade is a JSON 404, so the gateway stays a list of known doors.
+
+| Path | For |
+|-|-|
+| `/openai/v1/live/sessions` | A WebSocket session |
+| `/openai/v1/live/sessions/<id>/attach` | The sideband of a session |
+| `/gemini/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent` | Gemini Live |
+
+- **Door and upstream:** Auth works as for HTTP, so a missing or wrong token is a 401 and nothing goes upstream. The handshake to IU carries the IU key, with no caller credentials or `sec-websocket-*` headers (a subprotocol can carry a token), and the query string is dropped.
+- **Order:** IU's socket opens before the caller's is accepted, so a refusal is a 502 naming IU's status (`upstream socket answered 429`). Frames pass both ways unchanged and are never logged.
+- **Ends:** A close on one side closes the other with its code (1006 becomes 1011, 1005 becomes 1000). No idle timeout cuts a session: a quiet caller is pinged, but 30 minutes of silence from IU ends it. Shutdown drain waits for open sockets as for streams, then closes both sides with 1001.
+- **Usage:** Caller `agw` with `x-agw-usage: caller` writes its own row. Any other socket gets one gateway row and span with its length (`duration_ms`, `raw.seconds`), without tokens or cost. WebRTC media goes from client to provider, so only an attached server sees its `session.usage` events.
+
+The Realtime API's WebRTC exchange (`POST /openai/v1/realtime/calls`) passes through like any other request.
 
 ## Open
 

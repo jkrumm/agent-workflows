@@ -1,6 +1,6 @@
 // The loopback test mode: a LiveUpstream that replays provider events from a script, so a caller exercises create, attach,
 // delegation, close and the caps without a provider and without spend. The default script is built from the documented
-// event shapes (docs/spikes/live.md §Event shapes), not captured from a real session: none ran (IU refuses the Live API).
+// event shapes (docs/spikes/live.md §Event shapes), not captured from a real session: none had run through the door when written.
 // Replace it with a recording once one exists. A caller asks for it with `x-agw-live-loopback: 1` on the create.
 import type { LiveEvent, SessionSeconds } from './wire.ts'
 import { parseEvent } from './wire.ts'

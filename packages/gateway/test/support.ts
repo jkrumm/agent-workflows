@@ -1,4 +1,5 @@
 import { tempDir as trackedDir } from '@agent-workflows/testing/tmp'
+import type { ServerWebSocket } from 'bun'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { Context } from '@opentelemetry/api'
@@ -75,6 +76,60 @@ export function fakeUpstream(initial: Reply = () => Response.json({ ok: true }))
 }
 
 export type Upstream = ReturnType<typeof fakeUpstream>
+
+export interface FakeSocket {
+  path: string
+  headers: Headers
+  socket: ServerWebSocket<number>
+  received: (string | number[])[]
+  closed: { code: number; reason: string } | null
+}
+
+/** A fake upstream of the live doors: records each handshake and frame; `refuse` answers a handshake with a status. */
+export function fakeSocketUpstream() {
+  const sockets: FakeSocket[] = []
+  const handshakes: { path: string }[] = []
+  const state: { refuse: number | null; onopen: (socket: ServerWebSocket<number>) => void } = {
+    refuse: null,
+    onopen: () => {},
+  }
+  const server = Bun.serve<number>({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch(request, bunServer) {
+      const url = new URL(request.url)
+      const path = `${url.pathname}${url.search}`
+      handshakes.push({ path })
+      if (state.refuse !== null) return new Response('refused', { status: state.refuse })
+      const index = sockets.length
+      sockets.push({ path, headers: request.headers, socket: undefined as never, received: [], closed: null })
+      return bunServer.upgrade(request, { data: index }) ? undefined : new Response('no', { status: 400 })
+    },
+    websocket: {
+      open(socket) {
+        sockets[socket.data]!.socket = socket
+        state.onopen(socket)
+      },
+      message(socket, message) {
+        sockets[socket.data]!.received.push(typeof message === 'string' ? message : [...message])
+      },
+      close(socket, code, reason) {
+        sockets[socket.data]!.closed = { code, reason }
+      },
+    },
+  })
+  return {
+    seen: [] as Seen[],
+    url: `http://127.0.0.1:${server.port}`,
+    sockets,
+    handshakes,
+    state,
+    reply(_next: Reply) {},
+    stop() {
+      void server.stop(true)
+    },
+  }
+}
 
 export const pool = (id: string, over: Partial<RegistryPool> = {}): RegistryPool => ({
   id,

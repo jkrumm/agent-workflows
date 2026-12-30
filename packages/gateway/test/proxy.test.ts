@@ -7,6 +7,7 @@ import { routeRate } from '@agent-workflows/routes/rates'
 import { SpanStatusCode, trace } from '@opentelemetry/api'
 import { InMemorySpanExporter } from '@opentelemetry/sdk-trace'
 import { Ledger } from '../src/ledger.ts'
+import { createLiveRelay } from '../src/live.ts'
 import { routeTemplate } from '../src/proxy.ts'
 import { DRAIN_MS, FLUSH_MS, HARD_EXIT_MS, SPANS_MS } from '../src/server.ts'
 import { createTelemetry } from '../src/telemetry.ts'
@@ -14,8 +15,10 @@ import {
   API_SECRET,
   BALANCE_REFUSAL,
   DOOR_TOKEN,
+  fakeSocketUpstream,
   fakeUpstream,
   harness,
+  type FakeSocket,
   type Harness,
   HERMES_TOKEN,
   MODELPICK_TOKEN,
@@ -2830,5 +2833,204 @@ describe('health and shutdown', () => {
     const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
     expect(stderr).toBe('')
     expect(JSON.parse(stdout)).toEqual({ caller: 'cut', ended: ['aborted'] })
+  })
+})
+
+describe('live sockets', () => {
+  const SESSIONS = '/openai/v1/live/sessions'
+  const ATTACH = `${SESSIONS}/live_abc/attach`
+  const GEMINI = '/gemini/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent'
+  let live: ReturnType<typeof fakeSocketUpstream>
+
+  beforeEach(() => {
+    live = fakeSocketUpstream()
+  })
+  afterEach(async () => {
+    await gateway?.close()
+    live.stop()
+  })
+
+  const startLive = (input: Parameters<typeof start>[0] = {}) => start({ iu: live, ...input })
+
+  const until = async (test: () => boolean) => {
+    for (let i = 0; i < 400 && !test(); i++) await Bun.sleep(5)
+    expect(test()).toBe(true)
+  }
+
+  /** A caller's socket: what it got, and how it closed. */
+  const connect = (gw: Harness, path: string, headers: Record<string, string> = { 'x-api-key': DOOR_TOKEN }) => {
+    const socket = new WebSocket(`${gw.url.replace('http', 'ws')}${path}`, { headers } as never)
+    socket.binaryType = 'arraybuffer'
+    const got: (string | number[])[] = []
+    socket.onmessage = ({ data }) =>
+      got.push(typeof data === 'string' ? data : [...new Uint8Array(data as ArrayBuffer)])
+    const closed = new Promise<{ code: number; reason: string }>((resolve) => {
+      socket.onclose = ({ code, reason }) => resolve({ code, reason })
+    })
+    const opened = new Promise<void>((resolve, reject) => {
+      socket.onopen = () => resolve()
+      socket.onerror = (event) => reject(new Error((event as ErrorEvent).message))
+    })
+    return { socket, got, closed, opened }
+  }
+
+  const upgradeRequest = (gw: Harness, path: string, headers: Record<string, string> = {}) =>
+    fetch(`${gw.url}${path}`, {
+      headers: {
+        connection: 'Upgrade',
+        upgrade: 'websocket',
+        'sec-websocket-version': '13',
+        'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==',
+        ...headers,
+      },
+    })
+
+  test.each([SESSIONS, ATTACH, GEMINI])(
+    '%s: the handshake carries the IU key and nothing of the caller, and frames go both ways in order',
+    async (path) => {
+      // Sent the moment the upstream opens: before the caller's socket is.
+      live.state.onopen = (socket) => {
+        socket.send('first')
+        socket.send(new Uint8Array([1, 2]))
+      }
+      const gw = startLive()
+      const caller = connect(gw, `${path}?key=${DOOR_TOKEN}&x=1`, {
+        'x-goog-api-key': DOOR_TOKEN,
+        'sec-websocket-protocol': `token.${DOOR_TOKEN}`,
+        'x-agw-run-id': 'run-1',
+      })
+      await caller.opened
+      caller.socket.send('one')
+      caller.socket.send(new Uint8Array([3, 4]))
+      caller.socket.send('two')
+      const upstream = live.sockets[0]!
+      await until(() => upstream.received.length === 3 && caller.got.length === 2)
+      upstream.socket.send('last')
+      await until(() => caller.got.length === 3)
+      expect(upstream.received).toEqual(['one', [3, 4], 'two'])
+      expect(caller.got).toEqual(['first', [1, 2], 'last'])
+      expect(upstream.path).toBe(`/prefix${path}`)
+      expect(upstream.headers.get('authorization')).toBe(`Bearer ${IU_KEY}`)
+      expect([...upstream.headers.values()].filter((value) => value.includes(DOOR_TOKEN))).toEqual([])
+      expect(upstream.headers.get('x-agw-run-id')).toBeNull()
+      caller.socket.close(1000)
+      await until(() => upstream.closed !== null)
+    },
+  )
+
+  test('no token or a wrong one is a 401 with no upstream connection', async () => {
+    const gw = startLive()
+    for (const headers of [{}, { 'x-api-key': 'wrong' }] as Record<string, string>[]) {
+      const response = await upgradeRequest(gw, SESSIONS, headers)
+      expect(response.status).toBe(401)
+    }
+    expect(live.handshakes).toEqual([])
+  })
+
+  test.each([
+    '/openai/v1/realtime',
+    '/openai/v1/live/sessions/a/b/attach',
+    '/openai/v1/live/sessions/a%2Fb/attach',
+    '/openai/v1/live/connections',
+    '/anthropic/v1/messages',
+  ])('%s: any other upgrade is a JSON 404', async (path) => {
+    const gw = startLive()
+    const response = await upgradeRequest(gw, path, { 'x-api-key': DOOR_TOKEN })
+    expect(response.status).toBe(404)
+    expect(await response.json()).toMatchObject({ type: 'error', error: { type: 'not_found_error' } })
+    expect(live.handshakes).toEqual([])
+  })
+
+  test('an upstream refusal is a 502 that names its status, with an error row', async () => {
+    live.state.refuse = 429
+    const gw = startLive()
+    const response = await upgradeRequest(gw, SESSIONS, { 'x-api-key': DOOR_TOKEN })
+    expect(response.status).toBe(502)
+    expect(await response.json()).toMatchObject({ error: { message: 'upstream socket answered 429' } })
+    expect(gw.rows().records.map(({ row }) => [row.outcome, row.raw.status])).toEqual([['error', 502]])
+  })
+
+  test.each([
+    [400, false],
+    [429, true],
+  ])('a refused handshake with %i is a span Error: %s', async (status, failed) => {
+    live.state.refuse = status
+    const exporter = new InMemorySpanExporter()
+    const telemetry = createTelemetry({ env: {}, logger: silentLogger(), exporter, scheduledDelayMillis: 1 })
+    const gw = startLive({ telemetry })
+    expect((await upgradeRequest(gw, ATTACH, { 'x-api-key': DOOR_TOKEN })).status).toBe(502)
+    await until(() => exporter.getFinishedSpans().length === 1)
+    expect(exporter.getFinishedSpans()[0]?.status.code === SpanStatusCode.ERROR).toBe(failed)
+  })
+
+  test.each([
+    ['a close code of the upstream reaches the caller', (s: FakeSocket) => s.socket.close(4001, 'why'), 4001, 'why'],
+    ['1001 of the upstream reaches the caller', (s: FakeSocket) => s.socket.close(1001, 'away'), 1001, 'away'],
+    ['an upstream that drops without a close is a 1011', (s: FakeSocket) => s.socket.terminate(), 1011, ''],
+  ])('%s', async (_name, act, code, reason) => {
+    const gw = startLive()
+    const caller = connect(gw, ATTACH)
+    await caller.opened
+    await until(() => live.sockets[0]?.socket !== undefined)
+    act(live.sockets[0]!)
+    expect(await caller.closed).toEqual({ code, reason })
+  })
+
+  test("the caller's close code reaches the upstream", async () => {
+    const gw = startLive()
+    const caller = connect(gw, ATTACH)
+    await caller.opened
+    caller.socket.close(4002, 'done')
+    await until(() => live.sockets[0]?.closed != null)
+    expect(live.sockets[0]?.closed).toEqual({ code: 4002, reason: 'done' })
+  })
+
+  test("a socket writes one gateway row with its seconds and no cost; agw's own marked one writes none", async () => {
+    const gw = startLive()
+    const own = connect(gw, SESSIONS, { authorization: `Bearer ${API_SECRET}`, 'x-agw-usage': 'caller' })
+    await own.opened
+    own.socket.close(1000)
+    await until(() => live.sockets[0]?.closed != null)
+    const other = connect(gw, SESSIONS)
+    await other.opened
+    expect(gw.rows().records).toEqual([])
+    other.socket.close(1000)
+    await until(() => gw.rows().records.length === 1)
+    const row = gw.rows().records[0]!.row
+    expect(row).toMatchObject({ outcome: 'ok', account: null, api_key: 'personal', cost_reported_usd: null })
+    expect(row.raw).toMatchObject({ path: SESSIONS, status: 101, ended: 'complete', seconds: 0 })
+  })
+
+  test('a caller that outruns the upstream is closed on both sides', () => {
+    const closed: number[] = []
+    const socket = { bufferedAmount: 32 * 1024 * 1024, close: (code: number) => void closed.push(code), send: () => {} }
+    const ended: string[] = []
+    const relay = createLiveRelay().relay(
+      { socket: socket as unknown as WebSocket, held: [], onframe: null, onclose: null, closed: null },
+      { guard: { arm: () => {}, disarm: () => {} }, end: (how) => void ended.push(how) },
+    )
+    relay.fromCaller('audio')
+    expect([closed, ended]).toEqual([[1011], ['failed']])
+  })
+
+  test('the drain waits for an open socket and then cuts it on both sides', async () => {
+    const gw = startLive({ drainMs: 150 })
+    const caller = connect(gw, ATTACH)
+    await caller.opened
+    let drained = false
+    void gw.proxy.drained().then(() => {
+      drained = true
+    })
+    const startedAt = Date.now()
+    const shutdown = gw.server.shutdown()
+    await Bun.sleep(50)
+    expect(drained).toBe(false)
+    caller.socket.send('still')
+    await until(() => live.sockets[0]?.received.length === 1)
+    await shutdown
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(140)
+    expect((await caller.closed).code).toBe(1001)
+    await until(() => live.sockets[0]?.closed != null)
+    expect(live.sockets[0]?.closed?.code).toBe(1001)
   })
 })

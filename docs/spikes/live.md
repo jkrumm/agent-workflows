@@ -1,5 +1,12 @@
 # Spike: GPT-Live through the gateway
 
+**Verdict (2026-12-30): reachable.** IU accepts Live sessions since 30 December 2026 (it routes by `session.model` and
+allows WebSockets), and the gateway has an upgrade path (`docs/gateway.md` §Live voice). Measured with
+`scripts/live-probe.ts`: a WebSocket session through the gateway answers `session.started`, a WebRTC create is a 201
+whose peer connects, and the sideband attach to such a session opens. Everything below is the history from before that.
+
+## Before: refused (2026-12-19)
+
 **Verdict (2026-12-19): the Live API cannot be used through IU. No Live session was created.** IU routes a request
 only by a top-level `model`, OpenAI's Live API refuses that field, and IU's front end refuses every WebSocket upgrade.
 Both are IU's to fix (§What IU has to change). WebRTC itself works past the gateway: the same exchange on the Realtime

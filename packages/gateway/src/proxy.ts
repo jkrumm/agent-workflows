@@ -6,6 +6,7 @@ import { BALANCE_MARKER, isBalanceFailure, resolveModelAlias } from '@agent-work
 import { chargeOf, type RequestShape } from './charge.ts'
 import type { IuUpstream } from './config.ts'
 import { isRecord } from './json.ts'
+import { createLiveRelay, type LiveHandlers, type LiveServer } from './live.ts'
 import type { Attribution, Ledger, RecordRow } from './ledger.ts'
 import { errorMessage, type Logger } from './log.ts'
 import { createModelsCache } from './models-cache.ts'
@@ -51,6 +52,7 @@ const CALLER_PRICED_PREFIXES = [
   '/openai/v1/audio/',
   '/openai/v1/live/',
   '/gemini/v1beta/',
+  '/gemini/ws/',
   '/replicate/v1/',
 ] as const
 /** Statuses a credit org's balance or spend-limit refusal can carry; only these are read before they are answered. */
@@ -111,6 +113,10 @@ export interface ProxyOptions {
 export interface GatewayProxy {
   /** Answers a gateway path, undefined for any other. */
   handle(request: Request, server: { timeout(request: Request, seconds: number): void }): Promise<Response | undefined>
+  /** Answers a WebSocket upgrade: undefined once the caller's socket is accepted, else the refusal. */
+  upgrade(request: Request, server: LiveServer): Promise<Response | undefined>
+  /** The relay of the accepted sockets, for `Bun.serve`. */
+  websocket: LiveHandlers
   /** Requests in flight, an upload in progress included: resolves when the last one is settled. */
   drained(): Promise<void>
   /** Cuts every request in flight and finalizes it before returning: row, charge and span, with what it knows. */
@@ -163,6 +169,8 @@ interface Exchange {
   onCut: () => void
   /** Row written, span ended; set once by `close`. */
   closed: boolean
+  /** After a WebSocket upgrade the request's signal fires when the socket closes: its close handler reports that. */
+  ignoreRequestSignal: () => void
   /** Drops the exchange from the in-flight set. */
   settled: () => void
 }
@@ -242,11 +250,23 @@ const GEMINI_MODEL = /^(\/gemini\/v1beta\/models)\/[^/:]+(:[^/]*)?$/
 const REPLICATE_MODEL = /^(\/replicate\/v1\/models)\/[^/]+\/[^/]+(?:\/(.+))?$/
 const REPLICATE_PREDICTION = /^(\/replicate\/v1\/predictions)\/[^/]+(\/cancel)?$/
 
+const LIVE_SESSIONS_PATH = '/openai/v1/live/sessions'
+const LIVE_ATTACH = /^\/openai\/v1\/live\/sessions\/[^/]+\/attach$/
+const GEMINI_LIVE_PATH = '/gemini/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent'
+
+/** The WebSocket doors: these paths only, so the gateway stays a list of known ones. Returns the span's system. */
+function liveSystem(pathname: string): string | null {
+  if (pathname === GEMINI_LIVE_PATH) return 'gcp.gemini'
+  if (pathname === LIVE_SESSIONS_PATH) return 'openai'
+  return LIVE_ATTACH.test(pathname) && !ENCODED_SEPARATOR.test(pathname) ? 'openai' : null
+}
+
 /**
  * The bounded name of a path for the span (`http.route`): a model id or a Replicate owner and name is a placeholder,
  * every other path is its own template. The model stays in `gen_ai.request.model`.
  */
 export function routeTemplate(pathname: string): string {
+  if (LIVE_ATTACH.test(pathname)) return '/openai/v1/live/sessions/{id}/attach'
   const gemini = GEMINI_MODEL.exec(pathname)
   if (gemini !== null) return `${gemini[1]}/{model}${gemini[2] ?? ''}`
   const replicate = REPLICATE_MODEL.exec(pathname)
@@ -411,6 +431,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
   const auth = callerAuth({ tokens: options.doorTokens, secret: options.apiSecret })
   const inflight = new Map<Exchange, Promise<void>>()
   const models = createModelsCache(options.now ?? Date.now)
+  const live = createLiveRelay()
 
   const callerOf = (headers: Headers, query: URLSearchParams): string | null => {
     const bearer = auth(headers.get('authorization'))
@@ -495,7 +516,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
     const { status, answered, pick, tee, ended } = input
     const creditPool = pick.pool !== IU_API
     const { model, model_raw } = rowModel(tee.model, x)
-    const ok = status >= 200 && status < 300
+    const ok = (status >= 200 && status < 300) || status === 101
     const billable = ok || !answered
     const routedModel = x.path.startsWith('/anthropic/') ? null : x.model
     const cost = chargeOf({ tee, model, routedModel, creditPool, billable, request: x.shape })
@@ -550,7 +571,15 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       reasoning_tokens: tokens?.reasoning ?? 0,
       duration_ms: durationMs,
       cost_reported_usd: cost.reportedUsd,
-      raw: { path: x.path, status, ended, usageReported: tokens !== null, usageComplete: tee.complete },
+      raw: {
+        path: x.path,
+        status,
+        ended,
+        usageReported: tokens !== null,
+        usageComplete: tee.complete,
+        // A live socket reports no usage: its length is what there is to count.
+        ...(status === 101 ? { seconds: Math.round(durationMs / 1000) } : {}),
+      },
     }
     x.span.set({
       ...(chargeUsd === null ? {} : { 'agw.cost.usd': chargeUsd }),
@@ -603,6 +632,8 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       record: boolean
       /** The upstream's content-type, to name a 5xx whose body gives no code. */
       contentType?: string | null
+      /** The failure is the request's own: no Error on the span. */
+      excused?: boolean
     },
   ) => {
     return (tee: TeeResult, ended: Ended): void => {
@@ -612,7 +643,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       const refused = input.answered && input.status >= 400 && !CALLER_FAULT_STATUSES.has(input.status) && !isProbe(x)
       // The tee flags a 4xx JSON error body too: only under a success status is it a failure the status does not say.
       const brokenAnswer = input.status < 400 && tee.streamError
-      const failed = refused || (ended !== 'complete' && !callerLeft) || brokenAnswer
+      const failed = !input.excused && (refused || (ended !== 'complete' && !callerLeft) || brokenAnswer)
       if (ended !== 'complete') x.span.set({ 'agw.gateway.ended': ended })
       if (brokenAnswer && tee.streamErrorCode !== undefined) {
         x.span.set({ 'agw.gateway.stream_error': tee.streamErrorCode })
@@ -1003,6 +1034,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
     const span = telemetry.span(`gateway ${request.method} ${route}`, request.headers)
     span.set({ 'http.request.method': request.method, 'http.route': route })
     const abort = new AbortController()
+    const callerGone = () => abort.abort()
     let timer: ReturnType<typeof setTimeout> | undefined
     let settle = () => {}
     const settledPromise = new Promise<void>((resolve) => {
@@ -1039,6 +1071,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
         },
         disarm: () => clearTimeout(timer),
       },
+      ignoreRequestSignal: () => request.signal.removeEventListener('abort', callerGone),
       settled() {
         clearTimeout(timer)
         inflight.delete(x)
@@ -1055,7 +1088,7 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
       },
       { once: true },
     )
-    request.signal.addEventListener('abort', () => abort.abort(), { once: true })
+    request.signal.addEventListener('abort', callerGone, { once: true })
     return x
   }
 
@@ -1094,7 +1127,58 @@ export function createProxy(options: ProxyOptions): GatewayProxy {
     })
   }
 
+  /**
+   * A WebSocket door (`live.ts` relays the frames): the same door auth, IU's socket first, then the caller's. One row
+   * per socket, with its seconds and no cost, unless agw writes its own.
+   */
+  const upgrade = async (request: Request, server: LiveServer): Promise<Response | undefined> => {
+    const url = new URL(request.url)
+    const system = liveSystem(url.pathname)
+    if (system === null) return errorResponse(404, 'not_found_error', 'not found')
+    const caller = callerOf(request.headers, url.searchParams)
+    if (caller === null) return errorResponse(401, 'authentication_error', 'unauthorized', { ...BEARER_CHALLENGE })
+    server.timeout(request, 0)
+    // The caller's query string is not passed on: it can carry a credential, and no door needs one.
+    const x = open(request, url, '', caller, system)
+    prepare(x, undefined, null, false)
+    x.span.set({ 'agw.gateway.pool': IU_API, 'agw.gateway.pick_reason': PASSTHROUGH })
+    const pick: PickLabel = { pool: IU_API, reason: PASSTHROUGH }
+    const record = !callerWritesUsage(x)
+    const answered = { 'x-agw-request-id': x.requestId, 'x-agw-pool': IU_API }
+    awaitingUpstream(x, pick, record)
+    const headers = upstreamHeaders(x.inbound, ['authorization', `Bearer ${iu.apiKey}`])
+    const dialed = await live.dial(`${iu.root.replace(/^http/, 'ws')}${url.pathname}`, headers, x.abort.signal)
+    if (!dialed.open) {
+      if (x.closed) return errorResponse(CALLER_LEFT, 'api_error', 'upstream cut', answered)
+      logger.warn(
+        'upstream refused the socket',
+        { requestId: x.requestId, status: dialed.status, error: dialed.error },
+        x.span.context(),
+      )
+      // As over HTTP, a refusal that is the caller's fault or a probe's result is no failure of the gateway.
+      const excused = dialed.status !== null && (CALLER_FAULT_STATUSES.has(dialed.status) || isProbe(x))
+      finisher(x, { status: 502, answered: false, pick, record, excused })(noUsage, 'failed')
+      const said = dialed.status === null ? 'did not open' : `answered ${dialed.status}`
+      return errorResponse(502, 'api_error', `upstream socket ${said}`, answered)
+    }
+    const finish = finisher(x, { status: 101, answered: true, pick, record })
+    const relay = live.relay(dialed.socket, {
+      guard: x.guard,
+      end: (ended) => finish(noUsage, ended),
+    })
+    x.onCut = () => relay.cut()
+    x.ignoreRequestSignal()
+    if (x.abort.signal.aborted || !server.upgrade(request, { data: relay, headers: answered })) {
+      relay.cut()
+      return errorResponse(400, 'invalid_request_error', 'upgrade failed', answered)
+    }
+    return undefined
+  }
+
   return {
+    upgrade,
+    websocket: live.handlers,
+
     async handle(request, server) {
       const url = new URL(request.url)
       const search = withoutCredential(url.search)
