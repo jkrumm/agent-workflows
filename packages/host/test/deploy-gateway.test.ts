@@ -60,6 +60,8 @@ case "$port" in 7791) label=${HOST} ;; 7792) label=${AUDIO} ;; 7794) label=${GAT
 plist="$HOME/launchd/$label.plist"
 [ -f "$plist" ] || exit 7
 [ ! -f "$HOME/down/$port" ] || exit 22
+# One probe that times out, as on a loaded host: the file is used up by it.
+[ ! -f "$HOME/flaky/$port" ] || { rm "$HOME/flaky/$port"; exit 28; }
 val() { awk -v k="$1" '$0 ~ "<key>" k "</key>" { getline; gsub(/<[^>]*>|[ \\t]/, ""); print }' "$plist"; }
 build=$(val AGW_GATEWAY_BUILD)
 if [ "$port" = 7794 ]; then
@@ -377,10 +379,23 @@ describeZsh('deploy.sh gateway: the restart rule', () => {
     expect(touches(t.launchctlLog(), GATEWAY, 'bootstrap')).toBe(1)
   })
 
-  test('the same build but not loaded, or not healthy, is restarted', () => {
+  test('one failed health probe of the unchanged gateway does not restart it', () => {
+    const t = liveThenNew('v1', 'v1')
+    mkdirSync(join(t.home, 'flaky'), { recursive: true })
+    writeFileSync(join(t.home, 'flaky', '7794'), '')
+    const result = t.deploy(NEW)
+    expect(result.code).toBe(0)
+    expect(existsSync(join(t.home, 'flaky', '7794'))).toBe(false)
+    expect(result.out).toContain(`gateway unchanged (build ${t.oldBuild}), not restarted`)
+    expect(touches(t.launchctlLog(), GATEWAY, 'bootstrap')).toBe(0)
+  })
+
+  test('the same build but not loaded, or not healthy, is restarted and the deploy says which', () => {
     const notLoaded = liveThenNew('v1', 'v1')
     rmSync(join(notLoaded.home, 'launchd', `${GATEWAY}.plist`))
-    expect(notLoaded.deploy(NEW).code).toBe(0)
+    const gone = notLoaded.deploy(NEW)
+    expect(gone.code).toBe(0)
+    expect(gone.out).toContain('restarting the gateway: it is not loaded')
     expect(touches(notLoaded.launchctlLog(), GATEWAY, 'bootstrap')).toBe(1)
 
     const unhealthy = liveThenNew('v1', 'v1')
@@ -389,6 +404,7 @@ describeZsh('deploy.sh gateway: the restart rule', () => {
     const result = unhealthy.deploy(NEW)
     expect(touches(unhealthy.launchctlLog(), GATEWAY, 'bootout')).toBeGreaterThanOrEqual(1)
     expect(result.code).toBe(1)
+    expect(result.out).toContain(`restarting the gateway: no ok /health at build ${unhealthy.oldBuild} in 3 probes`)
   })
 })
 

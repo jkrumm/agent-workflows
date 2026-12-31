@@ -19,7 +19,7 @@
 # one file and installed to ~/.agent-workflows/gateway/<build> (gateway.js, launch-gateway.sh, .env.gateway.tpl, the plist
 # template, a `.complete` marker; immutable once complete). The build id is 16 hex of a sha256 over the bundle, the launcher,
 # the env template, the plist template and `bun --version`. A deploy restarts the gateway only when its build changed (or
-# it is not loaded, or not healthy at its recorded build, or data/door-tokens differs from the one it last started on,
+# it is not loaded, or not healthy at its recorded build in three probes, or data/door-tokens differs from the one it last started on,
 # recorded in data/gateway-door-tokens: it reads the file only at start), so streams are not cut by unrelated deploys; when it does, it is stopped after host and audio,
 # started first and awaited (its /health `build`, not `version`) before they start, and rolled back with the others, to
 # the previous build's directory. A host or audio failure on a deploy that left the gateway running leaves it alone. data/gateway-build
@@ -510,12 +510,20 @@ build_gateway() {  # $1 release dir
 }
 
 # The gateway is left running only if this build is the recorded live one AND it is loaded AND its /health is ok at that
-# build. Anything else restarts it.
+# build. Anything else restarts it, and the log says which. Health gets three probes: on a loaded host one can time out,
+# and a restart over it would cut every stream.
 gateway_unchanged() {  # $1 build
-  [[ -n "$1" && "$(read_sha "$GW_BUILD_FILE")" == "$1" ]] || return 1
-  loaded gateway || return 1
+  local live probe
+  live=$(read_sha "$GW_BUILD_FILE")
+  [[ -n "$1" && "$live" == "$1" ]] || { log "restarting the gateway: build $1, live ${live:-none}"; return 1; }
+  loaded gateway || { log "restarting the gateway: it is not loaded"; return 1; }
   GW_EXPECT="$1"
-  is_healthy "" gateway
+  for probe in 1 2 3; do
+    is_healthy "" gateway && return 0
+    (( probe == 3 )) || sleep 1
+  done
+  log "restarting the gateway: no ok /health at build $1 in 3 probes"
+  return 1
 }
 
 # Keeps the newest $KEEP_GATEWAY_BUILDS complete builds plus the ones named in $@ (the live and the previous build);
