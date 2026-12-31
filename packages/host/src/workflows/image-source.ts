@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises'
-import { downloadImage, type resolveWebDeps } from '@agent-workflows/capabilities'
+import { CapabilityError, downloadImage, type resolveWebDeps } from '@agent-workflows/capabilities'
 import { WorkflowError } from '@agent-workflows/runtime'
 import sharp from 'sharp'
 
@@ -48,7 +48,15 @@ function sniffKind(bytes: Uint8Array): SourceKind | null {
 export async function fetchImageSource(url: string, web: ResolvedWebDeps, signal: AbortSignal): Promise<ImageSource> {
   const bytes = await downloadImage({ web, url, signal, capability: 'image-sheet', maxBytes: MAX_SOURCE_BYTES }).catch(
     (error: unknown) => {
-      throw new WorkflowError('invalid_input', `${error instanceof Error ? error.message : String(error)}: ${url}`, {
+      // A refused address or an oversized file is the caller's; a server that fails or a cancel is not.
+      const code = error instanceof CapabilityError ? error.code : undefined
+      const kind =
+        code === 'URL_REFUSED' || code === 'INVALID_INPUT'
+          ? 'invalid_input'
+          : code === 'CANCELLED'
+            ? 'cancelled'
+            : 'error'
+      throw new WorkflowError(kind, `${error instanceof Error ? error.message : String(error)}: ${url}`, {
         cause: error,
       })
     },
