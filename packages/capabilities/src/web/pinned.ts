@@ -10,6 +10,12 @@ import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
 
 const NO_BODY = new Set([204, 205, 304])
 
+/**
+ * A `Content-Encoding` that compresses nothing: `identity`, or a charset put in the wrong header (an S3 object uploaded
+ * with `Content-Encoding: UTF-8`). The bytes are the body as they are.
+ */
+const PLAIN_ENCODINGS = /^(?:|identity|utf-?8|us-ascii|iso-8859-\d{1,2}|windows-125\d)$/
+
 /** `node:http(s)` request to `url`, connected to one of `addresses`, as a web `Response`. Redirects are not followed. */
 export function pinnedFetch(url: string, init: RequestInit, addresses: string[]): Promise<Response> {
   const target = new URL(url)
@@ -78,7 +84,8 @@ function toResponse(res: IncomingMessage): Response {
     res.destroy() // no body is coming: do not leave the socket open
     return new Response(null, { status, statusText: res.statusMessage ?? '', headers })
   }
-  if (ok && encoding !== 'identity' && encoding !== '' && !Object.hasOwn(DECODERS, encoding)) {
+  if (PLAIN_ENCODINGS.test(encoding)) headers.delete('content-encoding')
+  else if (ok && !Object.hasOwn(DECODERS, encoding)) {
     throw new Error(`unsupported content-encoding "${encoding.slice(0, 40)}"`)
   }
   let source: Readable = res

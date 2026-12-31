@@ -10,7 +10,7 @@ import { type Pin, type ResolvedWebDeps, requireKey, webUsage, within } from './
 import { extractPdfPages, PdfTimeout } from './pdf.ts'
 import { TAVILY_USD_PER_CREDIT } from './search.ts'
 import { assertPublicUrl, HostUnresolved, publicOnlyPolicy } from './ssrf.ts'
-import { alternateUrls, cleanUrl, incompleteReason, isLoginWall, productIdNotice } from './pages.ts'
+import { alternateUrls, cleanUrl, incompleteReason, isCookieWall, isLoginWall, productIdNotice } from './pages.ts'
 import { readStackExchange, StackExchangeQuota, stackExchangeQuestion } from './stackexchange.ts'
 import { readXStatus, xStatusId } from './xstatus.ts'
 import { cut, parseHtml } from './text.ts'
@@ -226,6 +226,7 @@ export const BLOCK_REASONS = [
   'no-text',
   'unsupported-type',
   'needs-human',
+  'cookie-wall',
 ] as const
 export type BlockReason = (typeof BLOCK_REASONS)[number]
 
@@ -282,6 +283,8 @@ const NEXT_STEP: Record<BlockReason, string> = {
   rejected: 'the site turned the plain read away; retry once with render, else use web.search for another source',
   'no-text': 'the page holds no readable text; retry once with render, else use web.search for another source',
   'unsupported-type': 'the page is not text or a PDF; do not retry, use web.search for a text source',
+  'cookie-wall':
+    'the read holds only a cookie notice; retry once with render, else use web.search for another source',
   'needs-human':
     'an interactive check agw cannot pass; retry once with humanAssist (--human-assist) to ask the owner to pass it on the mini, else use web.search for another source',
 }
@@ -466,6 +469,8 @@ async function direct(
   signal: AbortSignal,
   /** The address the page's relative links belong to, when it is not the one read: a raw archive capture keeps the original page's hrefs. */
   linksOf?: string,
+  /** Told of a PDF without a text layer. */
+  scanned?: (pdf: ScannedPdf) => void,
 ): Promise<Read> {
   let current = startUrl
   for (let hop = 0; ; hop++) {
@@ -540,19 +545,21 @@ async function direct(
       type.endsWith('+json') ||
       type.endsWith('+xml') ||
       type === 'application/xml'
-    if (type === 'application/pdf') return pdfRead(res, current, signal)
+    if (type === 'application/pdf') {
+      const { bytes, capped } = await bodyOf(res, signal, MAX_PDF_BYTES)
+      return pdfRead(bytes, capped, current, signal, scanned)
+    }
     // A declared type that is not text is refused before the body is read; a missing one is judged on the bytes.
     if (type !== '' && !isHtml && !isText) {
       await res.body?.cancel().catch(() => undefined)
       throw new DirectFailure(`unsupported content type ${type}`, false, undefined, 'unsupported-type')
     }
-    let bytes: Uint8Array
-    let capped: boolean
-    try {
-      ;({ bytes, capped } = await readBody(res))
-    } catch (error) {
-      if (signal.aborted) throw fail('CANCELLED', 'cancelled')
-      throw new DirectFailure(`body could not be read: ${describe(error)}`)
+    // A missing type may be a PDF (an S3 object uploaded without one), which is read whole.
+    let { bytes, capped } = await bodyOf(res, signal, type === '' ? MAX_PDF_BYTES : MAX_BODY_BYTES)
+    if (type === '' && isPdfBytes(bytes)) return pdfRead(bytes, capped, current, signal, scanned)
+    if (bytes.byteLength > MAX_BODY_BYTES) {
+      bytes = bytes.subarray(0, MAX_BODY_BYTES)
+      capped = true
     }
     if (type === '' && looksBinary(bytes)) throw new DirectFailure('unsupported content (binary, no content type)')
     const body = decodeBody(bytes, contentType)
@@ -568,6 +575,7 @@ async function direct(
     }
     const { title, text, linked } = page
     if (text === '') throw new DirectFailure('no text on the page', false, undefined, 'no-text')
+    if (isCookieWall(text)) throw new DirectFailure(COOKIE_WALL, false, undefined, 'cookie-wall')
     const scriptShell = text.length < THIN_CHARS && text.length * 10 < body.length && /<script\b/i.test(body)
     const incomplete = scriptShell
       ? `only ${text.length} characters of text from a script-built page`
@@ -590,28 +598,54 @@ const controlsToSpaces = (text: string) =>
     return code < 32 && code !== 9 && code !== 10 && code !== 13 ? ' ' : c
   }).join('')
 
-/** A PDF's text, page by page behind `[page N]` markers. A scan without a text layer, an encrypted or a damaged file is a failure the chain moves past. */
-async function pdfRead(res: Response, finalUrl: string, signal: AbortSignal): Promise<Read> {
-  let bytes: Uint8Array
-  let capped: boolean
+/** `readBody` with a body that breaks off as one more failed read. */
+async function bodyOf(res: Response, signal: AbortSignal, limit: number) {
   try {
-    ;({ bytes, capped } = await readBody(res, MAX_PDF_BYTES))
+    return await readBody(res, limit)
   } catch (error) {
     if (signal.aborted) throw fail('CANCELLED', 'cancelled')
     throw new DirectFailure(`body could not be read: ${describe(error)}`)
   }
+}
+
+const isPdfBytes = (bytes: Uint8Array) => new TextDecoder('latin1').decode(bytes.subarray(0, 5)) === '%PDF-'
+
+/** A PDF that parsed and holds no text on any page: its bytes, for a caller that reads the pages as images. */
+export interface ScannedPdf {
+  finalUrl: string
+  bytes: Uint8Array
+  totalPages: number
+}
+
+/** A PDF's text, page by page behind `[page N]` markers. A scan without a text layer, an encrypted or a damaged file is a failure the chain moves past. */
+async function pdfRead(
+  bytes: Uint8Array,
+  capped: boolean,
+  finalUrl: string,
+  signal: AbortSignal,
+  scanned?: (pdf: ScannedPdf) => void,
+): Promise<Read> {
   if (capped)
     throw new DirectFailure(`PDF larger than ${MAX_PDF_BYTES / 1_000_000} MB`, false, undefined, 'unsupported-type')
-  if (new TextDecoder('latin1').decode(bytes.subarray(0, 8)).indexOf('%PDF-') !== 0)
+  if (!isPdfBytes(bytes))
     throw new DirectFailure('the file is not a PDF', false, undefined, 'unsupported-type')
   try {
+    // The parse takes the buffer with it: the copy is what a scan's pages are rendered from.
+    const copy = scanned ? bytes.slice() : undefined
     // Parsed in a worker the host can terminate: pdf.js has no time limit of its own.
     const { pages: read, totalPages } = await extractPdfPages(bytes, { signal, maxPages: MAX_PDF_PAGES })
     // Dot leaders of a table of contents come out as control characters; they carry nothing.
     const clean = (page: string) => controlsToSpaces(page).replace(/ {2,}/g, ' ').trim()
     const text = read.map((page, i) => `[page ${i + 1}]\n${clean(page)}`).join('\n\n')
-    if (read.every((page) => page.trim() === ''))
-      throw new DirectFailure('PDF without a text layer (a scan?)', false, undefined, 'no-text')
+    if (read.every((page) => page.trim() === '')) {
+      if (copy) scanned?.({ finalUrl, bytes: copy, totalPages })
+      throw new DirectFailure(
+        'PDF without a text layer (a scan?; web.read reads its pages as images)',
+        false,
+        undefined,
+        'no-text',
+      )
+    }
     return { finalUrl, text, ...(totalPages > MAX_PDF_PAGES ? { capped: true } : {}) }
   } catch (error) {
     if (error instanceof DirectFailure) throw error
@@ -669,13 +703,20 @@ async function extract(
   const hit = parsed.data.results.find((r) => (r.raw_content ?? '').trim() !== '')
   if (!hit) throw new DirectFailure(`tavily-extract: ${parsed.data.failed_results?.[0]?.error ?? 'no content'}`)
   addUsage(webUsage('tavily-extract', TAVILY_EXTRACT_CREDITS_PER_URL * TAVILY_USD_PER_CREDIT))
+  if (isCookieWall(hit.raw_content!.trim()))
+    throw new DirectFailure(`tavily-extract: ${COOKIE_WALL}`, false, undefined, 'cookie-wall')
   return { finalUrl: hit.url, text: hit.raw_content!.trim() }
 }
+
+const COOKIE_WALL = 'only a cookie notice and navigation'
+
+/** Scans kept for the caller that renders them; the oldest goes first (each is up to `MAX_PDF_BYTES`). */
+const MAX_SCANS = 4
 
 /** The reasons whose verdict is a wall that stays up for a while: remembered per host. */
 const WALL_REASONS: readonly BlockReason[] = ['needs-human', 'cloudflare-challenge', 'bot-protection']
 /** The reasons after which the API and archive legs run: a wall or a refusal of automated reads. A login page, a legal block, a gone or non-text page has nothing an archive can serve. */
-const ARCHIVE_REASONS: readonly BlockReason[] = [...WALL_REASONS, 'forbidden', 'rate-limited', 'rejected']
+const ARCHIVE_REASONS: readonly BlockReason[] = [...WALL_REASONS, 'forbidden', 'rate-limited', 'rejected', 'cookie-wall']
 /**
  * How long a host whose plain read answered `cloudflare-challenge` is read in the browser first. A plain read of such a
  * host is a 403 that costs time, and the repeated 403s from one address are the pattern after which the challenge got slower.
@@ -713,9 +754,11 @@ export const createFetch = (deps: ResolvedWebDeps) => {
   }
   /** What the Stack Exchange API said about the daily quota and its `backoff`, for the whole process (the quota is per address). */
   const stackExchangeQuota = new StackExchangeQuota()
+  /** The PDFs without a text layer met lately, by cache key: what `web.read` renders after the read failed. */
+  const scans = new Map<string, ScannedPdf>()
   /** Reads under way by render flag and URL; a parallel caller of the same page waits on it instead of reading again. */
   const inFlight = new Map<string, Promise<Found>>()
-  return defineCapability({
+  const capability = defineCapability({
     id: 'web.fetch',
     summary:
       'Fetch a public web page as text: the FixTweet API first for an x.com or twitter.com status, else direct read first, Tavily Extract when the page is blocked, thin or not text',
@@ -725,6 +768,14 @@ export const createFetch = (deps: ResolvedWebDeps) => {
     async handler({ url, maxChars, links, fresh, render, humanAssist }, ctx) {
       const cutAt = { maxChars, links }
       const key = ReadCache.key(url)
+      const keepScan = (pdf: ScannedPdf) => {
+        scans.delete(key)
+        scans.set(key, pdf)
+        for (const oldest of scans.keys()) {
+          if (scans.size <= MAX_SCANS) break
+          scans.delete(oldest)
+        }
+      }
       const startedAt = Date.now()
       // A rendered read is not answered by a plain read or an API copy of the same page: that is what it was asked
       // to get past.
@@ -831,7 +882,7 @@ export const createFetch = (deps: ResolvedWebDeps) => {
           const leg = target === url ? 'direct' : 'alternate-direct'
           const began = Date.now()
           try {
-            const read = await direct(deps, target, ctx.signal)
+            const read = await direct(deps, target, ctx.signal, undefined, target === url ? keepScan : undefined)
             free()
             if (!read.incomplete) {
               timeline(leg, began, 'ok')
@@ -915,6 +966,10 @@ export const createFetch = (deps: ResolvedWebDeps) => {
             } else if (page.text === '') {
               outcome = 'incomplete'
               failures.push(`${where('browser', target)}: no text on the page`)
+            } else if (isCookieWall(page.text)) {
+              outcome = 'blocked'
+              if (target === url && blocked !== 'needs-human') blocked = 'cookie-wall'
+              failures.push(`${where('browser', target)}: ${COOKIE_WALL}`)
             } else {
               // Every request was vetted as it went out; where the browser ended is checked once more.
               try {
@@ -1116,6 +1171,7 @@ export const createFetch = (deps: ResolvedWebDeps) => {
             if (!(error instanceof DirectFailure)) throw error
             timeline('tavily-extract', extractBegan, directOutcome(error))
             failures.push(error.message)
+            if (error.blocked === 'cookie-wall') blocked ??= error.blocked
           }
 
         // A kept thin read is still a read: better than an error for a short page. Not after the browser met a wall: the
@@ -1165,6 +1221,10 @@ export const createFetch = (deps: ResolvedWebDeps) => {
         found.tried,
       )
     },
+  })
+  return Object.assign(capability, {
+    /** The PDF a failed read of `url` met that holds no text layer, if any. */
+    scanOf: (url: string) => scans.get(ReadCache.key(url)),
   })
 }
 

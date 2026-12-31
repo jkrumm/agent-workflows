@@ -109,6 +109,32 @@ export function productIdNotice(url: string, text: string): string | undefined {
     : `[agw: this page's product details state ASIN ${stated}; the id in its URL is ${asked}. They differ: the product's ASIN is ${stated}. Name both when you cite it.]`
 }
 
+/** A consent banner's buttons and settings link, English and German. */
+const CONSENT_CONTROL =
+  /(?:accept|reject|allow|decline)\s+(?:all|only|essential|optional|cookies)|cookie[\s-]+(?:preferences|settings|einstellungen)|(?:alle|nur)\b[^\n]{0,40}?(?:akzeptieren|ablehnen|erlauben|zulassen)|cookies\s+(?:akzeptieren|ablehnen|zulassen)/i
+/** A line that belongs to the banner's own text. */
+const CONSENT_LINE =
+  /cookie|consent|privacy|tracking|personali[sz]|datenschutz|einwillig|zustimm|akzeptieren|ablehnen|accept all|reject all/i
+/** A wall is a short read: a longer text holds something besides the banner and the menus. */
+const WALL_MAX_CHARS = 6_000
+/** A line this long is a sentence of the page, not a menu entry. */
+const PROSE_LINE_CHARS = 80
+/** This many lines with a figure are a table, a price list or specifications, not a menu. */
+const FIGURE_LINES = 3
+
+/**
+ * Whether the text of a read is only a consent banner and navigation: it names cookies, offers the banner's controls,
+ * and what is left without the banner's lines holds no sentence and hardly a figure.
+ */
+export function isCookieWall(text: string): boolean {
+  if (text.length > WALL_MAX_CHARS || !/cookie/i.test(text) || !CONSENT_CONTROL.test(text)) return false
+  const rest = text.split('\n').filter((line) => !CONSENT_LINE.test(line))
+  return (
+    rest.every((line) => line.trim().length < PROSE_LINE_CHARS) &&
+    rest.filter((line) => /\d/.test(line)).length < FIGURE_LINES
+  )
+}
+
 /** A page this short that says one of these is an app asking for a browser, or a list that rendered empty. */
 const NOTICE_MAX_CHARS = 1500
 const NOTICE =
