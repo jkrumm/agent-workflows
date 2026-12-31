@@ -32,7 +32,7 @@ const until = (check: () => boolean | Promise<boolean>, label: string) => poll(c
 
 const managers: Array<ReturnType<typeof createLiveManager>> = []
 function setup(input: { loopback?: LoopbackOptions; limits?: Partial<LiveLimits>; upstream?: LiveUpstream } = {}) {
-  const records = { begun: [] as string[], ended: [] as LiveResult[] }
+  const records = { begun: [] as string[], purposes: [] as string[], ended: [] as LiveResult[] }
   const loop = loopbackUpstream(input.loopback)
   const manager = createLiveManager({
     upstream: input.upstream ?? loop,
@@ -41,13 +41,19 @@ function setup(input: { loopback?: LoopbackOptions; limits?: Partial<LiveLimits>
     limits: { closeGraceMs: 50, ...input.limits },
     isOpen: () => true,
     logger,
-    recorder: { begin: (info) => records.begun.push(info.sessionId), end: (result) => records.ended.push(result) },
+    recorder: {
+      begin: (info) => {
+        records.begun.push(info.sessionId)
+        records.purposes.push(info.purpose)
+      },
+      end: (result) => records.ended.push(result),
+    },
   })
   managers.push(manager)
   return { manager, records }
 }
 const create = (manager: ReturnType<typeof setup>['manager'], body: CreateBody = offer, runId = crypto.randomUUID()) =>
-  manager.create({ caller: CALLER, runId, body, loopback: false, headers: {} })
+  manager.create({ caller: CALLER, runId, purpose: 'prod', body, loopback: false, headers: {} })
 
 afterEach(async () => {
   for (const manager of managers.splice(0)) {
@@ -65,6 +71,19 @@ describe('create', () => {
     expect(created.limits).toEqual({ max_seconds: 1800, idle_seconds: 180 })
     expect(records.begun).toEqual([created.id])
     expect(manager.active()).toEqual({ id: created.id, caller: CALLER })
+  })
+
+  test("the run record carries the create's purpose: a verify session is not a production run", async () => {
+    const { manager, records } = setup()
+    await manager.create({
+      caller: CALLER,
+      runId: crypto.randomUUID(),
+      purpose: 'verify',
+      body: offer,
+      loopback: false,
+      headers: {},
+    })
+    expect(records.purposes).toEqual(['verify'])
   })
 
   test('one live session at a time: a second create is a 409 until the first ends', async () => {
@@ -286,6 +305,7 @@ describe('close and the cost record', () => {
     const { id } = await manager.create({
       caller: CALLER,
       runId: crypto.randomUUID(),
+      purpose: 'prod',
       body: offer,
       loopback: false,
       headers: {},

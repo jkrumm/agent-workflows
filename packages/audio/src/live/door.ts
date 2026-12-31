@@ -65,12 +65,16 @@ export function createLiveDoor(options: LiveDoorOptions): LiveDoor {
     }
     const runId = Bun.randomUUIDv7()
     const traceparent = request.headers.get('traceparent')?.trim()
+    // The same rule as the HTTP door's `purposeOf` (host operations): a malformed purpose is the client's 400.
+    const purpose = request.headers.get('x-agw-purpose')?.trim() || 'prod'
+    if (!/^[\w.-]{1,64}$/.test(purpose))
+      return failure(400, 'invalid_request', 'x-agw-purpose must be 1-64 of [A-Za-z0-9_.-]')
     const attribution: Attribution = {
       runId,
       rootId: runId,
       workflow: LIVE_WORKFLOW_ID,
       step: 'session',
-      purpose: request.headers.get('x-agw-purpose')?.trim() || 'prod',
+      purpose,
       origin: caller,
       ...(traceparent ? { traceparent } : {}),
     }
@@ -78,6 +82,7 @@ export function createLiveDoor(options: LiveDoorOptions): LiveDoor {
       const created = await manager.create({
         caller,
         runId,
+        purpose,
         body: parsed.data,
         loopback: request.headers.get(LOOPBACK_HEADER) === '1',
         headers: { ...gatewayHeaders(attribution, { route: options.routeId }), ...CALLER_USAGE },
