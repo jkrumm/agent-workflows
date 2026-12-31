@@ -31,6 +31,8 @@ export const ERRORS = {
         )
         .optional(),
       wallMs: z.number().int().optional(),
+      /** `web.fetch` only: the id of the PDF without a text layer this read met, which `web.read` renders. In-process, short-lived. */
+      scan: z.string().optional(),
       /** A vendor-wrapped 400 or an error frame of a stream: the vendor's own words, structured (a moderation block names its stage and categories). */
       userError: z
         .object({

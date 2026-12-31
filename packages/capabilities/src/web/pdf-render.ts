@@ -39,7 +39,8 @@ export async function renderPdfPages(
         input,
         join(dir, 'page'),
       ],
-      { env: {}, stdout: 'ignore', stderr: 'pipe', signal: limit, killSignal: 'SIGKILL' },
+      // Its own process group: a deploy signals the host's whole group (docs/gotchas.md).
+      { env: {}, detached: true, stdout: 'ignore', stderr: 'pipe', signal: limit, killSignal: 'SIGKILL' },
     )
     const [code, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()])
     if (signal.aborted) throw fail('CANCELLED', 'cancelled')

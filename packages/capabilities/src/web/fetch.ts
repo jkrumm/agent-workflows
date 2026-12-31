@@ -758,7 +758,7 @@ export const createFetch = (deps: ResolvedWebDeps) => {
   }
   /** What the Stack Exchange API said about the daily quota and its `backoff`, for the whole process (the quota is per address). */
   const stackExchangeQuota = new StackExchangeQuota()
-  /** The PDFs without a text layer met lately, by cache key: what `web.read` renders after the read failed. */
+  /** The PDFs without a text layer met lately, each under the id its read's failure data names: what `web.read` renders. */
   const scans = new Map<string, ScannedPdf>()
   /** Reads under way by render flag and URL; a parallel caller of the same page waits on it instead of reading again. */
   const inFlight = new Map<string, Promise<Found>>()
@@ -772,9 +772,11 @@ export const createFetch = (deps: ResolvedWebDeps) => {
     async handler({ url, maxChars, links, fresh, render, humanAssist }, ctx) {
       const cutAt = { maxChars, links }
       const key = ReadCache.key(url)
+      // This read's own scan: its failure names it (joiners share the failure), so no later failure reaches an old one.
+      let scanId: string | undefined
       const keepScan = (pdf: ScannedPdf) => {
-        scans.delete(key)
-        scans.set(key, pdf)
+        scanId = crypto.randomUUID()
+        scans.set(scanId, pdf)
         for (const oldest of scans.keys()) {
           if (scans.size <= MAX_SCANS) break
           scans.delete(oldest)
@@ -840,6 +842,7 @@ export const createFetch = (deps: ResolvedWebDeps) => {
         ...(status === undefined ? {} : { status }),
         legs,
         wallMs: Date.now() - startedAt,
+        ...(scanId === undefined ? {} : { scan: scanId }),
       })
       /** A complete read: kept for the next caller. */
       const done = (read: Read, via: CachedRead['via']): Found => {
@@ -1227,8 +1230,11 @@ export const createFetch = (deps: ResolvedWebDeps) => {
     },
   })
   return Object.assign(capability, {
-    /** The PDF a failed read of `url` met that holds no text layer, if any. */
-    scanOf: (url: string) => scans.get(ReadCache.key(url)),
+    /** The PDF without a text layer that the read behind `failure` met, if any. */
+    scanOf: (failure: unknown) => {
+      const data = (failure as { data?: { scan?: unknown } } | null | undefined)?.data
+      return typeof data?.scan === 'string' ? scans.get(data.scan) : undefined
+    },
   })
 }
 
