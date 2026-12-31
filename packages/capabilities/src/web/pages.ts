@@ -119,19 +119,22 @@ const CONSENT_LINE =
 const WALL_MAX_CHARS = 6_000
 /** A line this long is a sentence of the page, not a menu entry. */
 const PROSE_LINE_CHARS = 80
-/** This many lines with a figure are a table, a price list or specifications, not a menu. */
-const FIGURE_LINES = 3
+/** This many lines with a figure are an address, a price list or specifications, not a menu (a © year line not counted). */
+const FIGURE_LINES = 2
 
 /**
  * Whether the text of a read is only a consent banner and navigation: it names cookies, offers the banner's controls,
- * and what is left without the banner's lines holds no sentence and hardly a figure.
+ * and what is left without the banner's lines is shorter than them, holds no sentence, address or second figure.
  */
 export function isCookieWall(text: string): boolean {
   if (text.length > WALL_MAX_CHARS || !/cookie/i.test(text) || !CONSENT_CONTROL.test(text)) return false
-  const rest = text.split('\n').filter((line) => !CONSENT_LINE.test(line))
+  const lines = text.split('\n').map((line) => line.trim())
+  const rest = lines.filter((line) => !CONSENT_LINE.test(line))
+  const length = (of: string[]) => of.reduce((sum, line) => sum + line.length, 0)
   return (
-    rest.every((line) => line.trim().length < PROSE_LINE_CHARS) &&
-    rest.filter((line) => /\d/.test(line)).length < FIGURE_LINES
+    length(rest) <= length(lines) - length(rest) &&
+    rest.every((line) => line.length < PROSE_LINE_CHARS && !line.includes('@')) &&
+    rest.filter((line) => /\d/.test(line) && !line.includes('©')).length < FIGURE_LINES
   )
 }
 

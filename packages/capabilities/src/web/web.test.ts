@@ -659,6 +659,15 @@ describe('web.fetch', () => {
         ),
       ).toBe(false)
       expect(isCookieWall('Home\nOur cookie recipes\nAbout')).toBe(false)
+      // A short real page: more page than banner, or an address under a long one.
+      const contact = 'Contact\nExample GmbH\nMain Street 5\n12345 Town\ninfo@example.com'
+      expect(isCookieWall(`${contact}\n${banner}`)).toBe(false)
+      expect(isCookieWall(`${contact}\nWe use cookies and similar technologies. ${'x'.repeat(200)}\n${banner}`)).toBe(
+        false,
+      )
+      expect(isCookieWall(`Features\nOffline mode\nDark theme\nShared lists\nWidgets\nExport\nSync\n${banner}`)).toBe(
+        false,
+      )
     })
   })
 
@@ -727,7 +736,10 @@ describe('web.fetch', () => {
     test.skipIf(!Bun.which('pdftoppm'))(
       'web.read answers a PDF without a text layer from its page images',
       async () => {
-        const n = net({ 'https://example.com/scan.pdf': asPdf(pdf('', '')) })
+        let gone = false
+        const n = net({
+          'https://example.com/scan.pdf': (url, init) => (gone ? status(404) : asPdf(pdf('', '')))(url, init),
+        })
         const transports = fakeTransports({ anthropic: [{ text: '65 W on port one.' }] })
         const read = createCapabilities({ transports, env: {} }, { ...n.deps, env: {} }).find(
           (c) => c.id === 'web.read',
@@ -746,6 +758,11 @@ describe('web.fetch', () => {
           new TextEncoder().encode('PNG'),
         )
         await rm(dirname(unasked.pageImages![0]!), { recursive: true })
+        // A later read that fails for another reason is that failure, not the old scan.
+        gone = true
+        expect((await failure(call({ url: 'https://example.com/scan.pdf', fresh: true }))).message).toContain(
+          'HTTP 404',
+        )
       },
     )
 

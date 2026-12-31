@@ -163,7 +163,7 @@ export const createWebRead = (deps: LlmDeps, fetchPage: ReturnType<typeof create
         (page) => ({ page }),
         (error: unknown) => {
           // Only a PDF the chain could not extract has a scan; every other failure is the caller's.
-          const pdf = ctx.signal.aborted ? undefined : fetchPage.scanOf(url)
+          const pdf = ctx.signal.aborted ? undefined : fetchPage.scanOf(error)
           if (!pdf) throw error
           return { pdf }
         },
