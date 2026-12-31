@@ -13,7 +13,7 @@ ARG BUN
 # The package's default cluster would be created at build time: no step reads it.
 RUN mkdir -p /etc/postgresql-common && echo "create_main_cluster = false" > /etc/postgresql-common/createcluster.conf
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl gnupg ffmpeg git jq libatomic1 make unzip zsh \
+ && apt-get install -y --no-install-recommends ca-certificates curl gnupg ffmpeg git jq libatomic1 make poppler-utils unzip zsh \
  && rm -rf /var/lib/apt/lists/*
 
 # PostgreSQL 18 from the PGDG apt repository (Ubuntu 24.04 ships 16 only). The repository's signing key is pinned by its

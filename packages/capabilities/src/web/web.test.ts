@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test'
+import { rm } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import { createCapabilities } from '../capabilities/index.ts'
 import type { Usage } from '../context.ts'
 import { CapabilityCallError } from '../errors.ts'
@@ -19,7 +21,7 @@ import { askHumanAssist, type HumanAnswer, type HumanAssist } from './human-assi
 import { pinnedFetch } from './pinned.ts'
 import { formatTranscript, videoGone, videoIdOf } from './youtube.ts'
 import { isPrivateAddress } from './ssrf.ts'
-import { alternateUrls, cleanUrl, incompleteReason, isLoginWall, productIdNotice } from './pages.ts'
+import { alternateUrls, cleanUrl, incompleteReason, isCookieWall, isLoginWall, productIdNotice } from './pages.ts'
 import { parseHtml } from './text.ts'
 import { linkTarget, MAX_LINKS, renderLinks } from './links.ts'
 
@@ -615,6 +617,47 @@ describe('web.fetch', () => {
     expect(await read('cf', true)).toContain('blocked (cloudflare-challenge) · direct: HTTP 403 (cloudflare-challenge)')
   })
 
+  describe('cookie wall', () => {
+    const BANNER =
+      'We Value Your Privacy</p><p>We use cookies and similar technologies on our website to provide the service you ' +
+      'request and to offer you the best website experience possible. You can set your preference any time.</p>' +
+      '<button>Accept All Cookies</button><button>Accept Only Essential Cookies</button><button>Cookie Preferences</button><p>'
+    const page = (body: string) => `<html><head><title>Support</title></head><body>${body}</body></html>`
+    const WALL = page(`<nav><a href="/">Home</a></nav><ul><li>Support Center</li><li>Contact Us</li></ul><p>${BANNER}</p>`)
+
+    test('a page that is only the notice and navigation ends blocked, with a hint', async () => {
+      const n = net({ 'https://example.com/spec': html(WALL), ...NO_SNAPSHOT })
+      const error = await failure(run({ ...n.deps, env: {} }).call('web.fetch', { url: 'https://example.com/spec' }))
+      expect(blockedReason(error.message)).toBe('cookie-wall')
+      expect(error.message).toContain('retry once with render')
+    })
+
+    test('from Tavily Extract it is no answer either', async () => {
+      const n = net({
+        'https://example.com/spec': status(403),
+        'https://api.tavily.com/extract': json({
+          results: [{ url: 'https://example.com/spec', raw_content: 'Home\nWe use cookies.\nAccept All Cookies' }],
+        }),
+        ...NO_SNAPSHOT,
+      })
+      const error = await failure(
+        run({ ...n.deps, env: { TAVILY_API_KEY: 't' } }).call('web.fetch', { url: 'https://example.com/spec' }),
+      )
+      expect(error.message).toContain('only a cookie notice')
+    })
+
+    test('a page with something to say under the banner is read', () => {
+      const banner = 'We use cookies.\nAccept All Cookies\nCookie Settings'
+      expect(isCookieWall(`Home\n${banner}`)).toBe(true)
+      expect(isCookieWall(`Home\nWir verwenden Cookies.\nAlle akzeptieren\nAlle ablehnen`)).toBe(true)
+      expect(isCookieWall(`Output\nC1: 65 W\nC2: 45 W\nA1: 12 W\n${banner}`)).toBe(false)
+      expect(
+        isCookieWall(`The charger shares its power between the ports, and the laptop port always keeps the largest share.\n${banner}`),
+      ).toBe(false)
+      expect(isCookieWall('Home\nOur cookie recipes\nAbout')).toBe(false)
+    })
+  })
+
   describe('PDF', () => {
     /** A one-page PDF per text, without an xref table (the reader rebuilds it). */
     const pdf = (...pages: string[]) => {
@@ -652,6 +695,50 @@ describe('web.fetch', () => {
       expect(usage.map((u) => u.model)).toEqual(['direct'])
       const scan = await failure(call('web.fetch', { url: 'https://example.com/scan.pdf' }))
       expect(blockedReason(scan.message)).toBe('no-text')
+    })
+
+    test('an object uploaded with a charset as Content-Encoding and no type yields its PDF', async () => {
+      const server = Bun.serve({
+        port: 0,
+        hostname: '127.0.0.1',
+        fetch: () =>
+          new Response(new TextEncoder().encode(pdf('65 Watt am ersten Port')), {
+            headers: { 'content-encoding': 'UTF-8', 'content-type': '' },
+          }),
+      })
+      try {
+        const n = net({})
+        const { call } = run({
+          ...n.deps,
+          env: {},
+          fetch: (_url, init) => pinnedFetch(`http://x.invalid:${server.port}/`, init, ['127.0.0.1']),
+        })
+        const out = (await call('web.fetch', { url: 'https://example.com/000017032.pdf' })) as { text: string }
+        expect(out.text).toContain('[page 1]\n65 Watt am ersten Port')
+      } finally {
+        void server.stop(true)
+      }
+    })
+
+    test.skipIf(!Bun.which('pdftoppm'))('web.read answers a PDF without a text layer from its page images', async () => {
+      const n = net({ 'https://example.com/scan.pdf': asPdf(pdf('', '')) })
+      const transports = fakeTransports({ anthropic: [{ text: '65 W on port one.' }] })
+      const read = createCapabilities({ transports, env: {} }, { ...n.deps, env: {} }).find((c) => c.id === 'web.read')!
+      const call = (input: object) =>
+        read.call(input as never, { addUsage: () => {} }) as Promise<{ extract: string; pageImages?: string[] }>
+
+      const asked = await call({ url: 'https://example.com/scan.pdf', ask: 'watts per port' })
+      expect(asked.extract).toContain('answered from images of all 2 pages')
+      expect(asked.extract).toContain('65 W on port one.')
+      expect(transports.chatCalls[0]!.request.images?.map((i) => i.mime)).toEqual([
+        'image/png',
+        'image/png',
+      ])
+
+      const unasked = await call({ url: 'https://example.com/scan.pdf' })
+      expect(unasked.pageImages).toHaveLength(2)
+      expect((await Bun.file(unasked.pageImages![0]!).bytes()).subarray(1, 4)).toEqual(new TextEncoder().encode('PNG'))
+      await rm(dirname(unasked.pageImages![0]!), { recursive: true })
     })
 
     test('a file that says it is a PDF and is not, and an oversized one, are failures the chain names', async () => {
@@ -1178,6 +1265,7 @@ describe('web.fetch decoding and emptiness', () => {
 
   test('a response without a Content-Type is judged on its bytes: binary is not text, a page is', async () => {
     const n = net({
+      // An untyped PDF is read as one; a damaged one is a failure the chain moves past.
       'https://example.com/pdf': body(latin1('%PDF-1.7\n%binary stuff')),
       'https://example.com/nul': body(bytes(0x50, 0x00, 0x01, 0x02, 0x03)),
       'https://example.com/page': body(
@@ -1195,6 +1283,9 @@ describe('web.fetch decoding and emptiness', () => {
     expect(await call('web.fetch', { url: 'https://example.com/page' })).toMatchObject({ via: 'direct', title: 'P' })
     const keyless = run(n.deps)
     expect((await failure(keyless.call('web.fetch', { url: 'https://example.com/pdf' }))).message).toContain(
+      'PDF could not be read',
+    )
+    expect((await failure(keyless.call('web.fetch', { url: 'https://example.com/nul' }))).message).toContain(
       'binary, no content type',
     )
   })

@@ -96,7 +96,7 @@ jobs:
             sudo apt-get clean
             for attempt in 1 2 3; do
               if sudo timeout 60 apt-get $apt_opts update -q \
-                && sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get $apt_opts install -y -q --download-only --no-install-recommends ffmpeg zsh; then
+                && sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get $apt_opts install -y -q --download-only --no-install-recommends ffmpeg zsh poppler-utils; then
                 mkdir -p "$HOME/apt-debs"
                 cp /var/cache/apt/archives/*.deb "$HOME/apt-debs/"
                 return 0

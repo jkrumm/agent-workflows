@@ -50,7 +50,7 @@ agent's `tools` counts. `--depth` defaults to `standard`. A long run waits like 
   JSON after the re-ask (`invalid_output`) still fail the run.
 - **Blocked pages** (`blocked: [{url, reason}]` in the output): a `web_fetch` that no read could satisfy is classified by
   `web.fetch` (`blocked (<reason>)` at the head of its failure text; reasons `cloudflare-challenge`, `bot-protection`,
-  `login-required`, `forbidden`, `rate-limited`, `legal-block`, `rejected`, `no-text`, `unsupported-type`, `needs-human`). The gate's hook keeps the
+  `login-required`, `forbidden`, `rate-limited`, `legal-block`, `rejected`, `no-text`, `unsupported-type`, `needs-human`, `cookie-wall`). The gate's hook keeps the
   URL and reason on the call's ledger row (`research_tool_calls.blocked`, migration 0012), counted in code, never
   asserted by the agent. A page read on another try is not listed. The caller opens the list in a real browser and
   feeds the text back as `--context` ("Given background") on the next run. A 404 or 5xx is not a block.
