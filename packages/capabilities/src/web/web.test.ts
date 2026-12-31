@@ -623,7 +623,9 @@ describe('web.fetch', () => {
       'request and to offer you the best website experience possible. You can set your preference any time.</p>' +
       '<button>Accept All Cookies</button><button>Accept Only Essential Cookies</button><button>Cookie Preferences</button><p>'
     const page = (body: string) => `<html><head><title>Support</title></head><body>${body}</body></html>`
-    const WALL = page(`<nav><a href="/">Home</a></nav><ul><li>Support Center</li><li>Contact Us</li></ul><p>${BANNER}</p>`)
+    const WALL = page(
+      `<nav><a href="/">Home</a></nav><ul><li>Support Center</li><li>Contact Us</li></ul><p>${BANNER}</p>`,
+    )
 
     test('a page that is only the notice and navigation ends blocked, with a hint', async () => {
       const n = net({ 'https://example.com/spec': html(WALL), ...NO_SNAPSHOT })
@@ -652,7 +654,9 @@ describe('web.fetch', () => {
       expect(isCookieWall(`Home\nWir verwenden Cookies.\nAlle akzeptieren\nAlle ablehnen`)).toBe(true)
       expect(isCookieWall(`Output\nC1: 65 W\nC2: 45 W\nA1: 12 W\n${banner}`)).toBe(false)
       expect(
-        isCookieWall(`The charger shares its power between the ports, and the laptop port always keeps the largest share.\n${banner}`),
+        isCookieWall(
+          `The charger shares its power between the ports, and the laptop port always keeps the largest share.\n${banner}`,
+        ),
       ).toBe(false)
       expect(isCookieWall('Home\nOur cookie recipes\nAbout')).toBe(false)
     })
@@ -720,26 +724,30 @@ describe('web.fetch', () => {
       }
     })
 
-    test.skipIf(!Bun.which('pdftoppm'))('web.read answers a PDF without a text layer from its page images', async () => {
-      const n = net({ 'https://example.com/scan.pdf': asPdf(pdf('', '')) })
-      const transports = fakeTransports({ anthropic: [{ text: '65 W on port one.' }] })
-      const read = createCapabilities({ transports, env: {} }, { ...n.deps, env: {} }).find((c) => c.id === 'web.read')!
-      const call = (input: object) =>
-        read.call(input as never, { addUsage: () => {} }) as Promise<{ extract: string; pageImages?: string[] }>
+    test.skipIf(!Bun.which('pdftoppm'))(
+      'web.read answers a PDF without a text layer from its page images',
+      async () => {
+        const n = net({ 'https://example.com/scan.pdf': asPdf(pdf('', '')) })
+        const transports = fakeTransports({ anthropic: [{ text: '65 W on port one.' }] })
+        const read = createCapabilities({ transports, env: {} }, { ...n.deps, env: {} }).find(
+          (c) => c.id === 'web.read',
+        )!
+        const call = (input: object) =>
+          read.call(input as never, { addUsage: () => {} }) as Promise<{ extract: string; pageImages?: string[] }>
 
-      const asked = await call({ url: 'https://example.com/scan.pdf', ask: 'watts per port' })
-      expect(asked.extract).toContain('answered from images of all 2 pages')
-      expect(asked.extract).toContain('65 W on port one.')
-      expect(transports.chatCalls[0]!.request.images?.map((i) => i.mime)).toEqual([
-        'image/png',
-        'image/png',
-      ])
+        const asked = await call({ url: 'https://example.com/scan.pdf', ask: 'watts per port' })
+        expect(asked.extract).toContain('answered from images of all 2 pages')
+        expect(asked.extract).toContain('65 W on port one.')
+        expect(transports.chatCalls[0]!.request.images?.map((i) => i.mime)).toEqual(['image/png', 'image/png'])
 
-      const unasked = await call({ url: 'https://example.com/scan.pdf' })
-      expect(unasked.pageImages).toHaveLength(2)
-      expect((await Bun.file(unasked.pageImages![0]!).bytes()).subarray(1, 4)).toEqual(new TextEncoder().encode('PNG'))
-      await rm(dirname(unasked.pageImages![0]!), { recursive: true })
-    })
+        const unasked = await call({ url: 'https://example.com/scan.pdf' })
+        expect(unasked.pageImages).toHaveLength(2)
+        expect((await Bun.file(unasked.pageImages![0]!).bytes()).subarray(1, 4)).toEqual(
+          new TextEncoder().encode('PNG'),
+        )
+        await rm(dirname(unasked.pageImages![0]!), { recursive: true })
+      },
+    )
 
     test('a file that says it is a PDF and is not, and an oversized one, are failures the chain names', async () => {
       const n = net({ 'https://example.com/fake.pdf': asPdf('<html>nope</html>') })

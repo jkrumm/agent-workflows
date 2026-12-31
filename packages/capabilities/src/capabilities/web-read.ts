@@ -109,7 +109,8 @@ const SCAN_SYSTEM =
 /** A PDF without a text layer: its pages rendered, then answered from the images, or without a question handed over as files. */
 async function readScan(deps: LlmDeps, url: string, pdf: ScannedPdf, ask: string | undefined, ctx: Ctx) {
   const { dir, pages } = await renderPdfPages(pdf.bytes, ctx.signal)
-  const seen = pages.length < pdf.totalPages ? `pages 1-${pages.length} of ${pdf.totalPages}` : `all ${pages.length} pages`
+  const seen =
+    pages.length < pdf.totalPages ? `pages 1-${pages.length} of ${pdf.totalPages}` : `all ${pages.length} pages`
   const base = {
     url,
     finalUrl: pdf.finalUrl,
