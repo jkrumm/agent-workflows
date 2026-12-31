@@ -294,6 +294,7 @@ describe('OpenAPI', () => {
         'post /llm/summarize',
         'post /llm/title',
         'post /meeting/record',
+        'post /shop/compare',
         'post /shop/find',
         'post /shop/item',
         'post /shop/list',

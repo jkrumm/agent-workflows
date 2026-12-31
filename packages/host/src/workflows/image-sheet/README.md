@@ -9,12 +9,13 @@ agw image-sheet /abs/a.png /abs/b.svg /abs/c.webp
 agw image-sheet /abs/*.svg --labels ember,tide,moss --ground both --cols 3 --cells
 ```
 
-Files are absolute paths (png, jpeg, webp or svg by their first bytes, at most 20 MiB each) and are numbered from 1 in
-the order given. An SVG is rendered at 1024 px and cut down from there, as `image-icon` does.
+Files are absolute paths (png, jpeg, webp or svg by their first bytes) or https image URLs (png, jpeg or webp), at most
+20 MiB each, numbered from 1 in the order given. A URL is fetched like `agw image-read` fetches one (every hop checked and
+pinned, public addresses only); an SVG is taken from a file only. An SVG is rendered at 1024 px and cut down from there, as `image-icon` does.
 
 |Input|Default|Meaning|
 |-|-|-|
-|`files`|required|1 to 24 absolute paths, every argument after the verb|
+|`files`|required|1 to 24 absolute paths or https URLs, every argument after the verb|
 |`labels`|none|`a,b,c`: text after the number, in file order; fewer than files is fine, more is `invalid_input`|
 |`ground`|`dark`|`dark`, `light` or `both` (one sheet per ground)|
 |`cols`|`4`|Cells per row (at most the file count)|

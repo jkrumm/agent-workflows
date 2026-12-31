@@ -117,4 +117,5 @@ export { blockedReason, cleanUrl, fetchFacts, type Leg, sourceRefused, videoGone
 export { resolveWebDeps } from './web/deps.ts'
 export { BrowserFailure } from './web/browser.ts'
 export { assertPublicUrl } from './web/ssrf.ts'
+export { downloadImage } from './web/download-image.ts'
 export { AGENT_SAFE_HDX } from './hdx/allowlist.ts'

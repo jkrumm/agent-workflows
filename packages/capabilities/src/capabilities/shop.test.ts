@@ -111,12 +111,12 @@ function rig({ shopRoutes = {}, anthropic, vision, browser }: Rig = {}) {
     pace: time.pace,
     dir: tempDir('shop-reads-'),
   })
-  const [imageRead, search, item, find] = caps
+  const [imageRead, search, item, find, , , , , , compare] = caps
   const usage: Usage[] = []
   const options = { addUsage: (u: Usage) => usage.push(u) }
   /** The requests that carried a picture, with the wire each went over. */
   const pictureCalls = () => transports.chatCalls.filter((c) => c.request.images)
-  return { net, time, transports, pictureCalls, usage, options, imageRead, search, item, find }
+  return { net, time, transports, pictureCalls, usage, options, imageRead, search, item, find, compare }
 }
 
 async function failure(promise: Promise<unknown>) {
@@ -633,6 +633,94 @@ describe('image.read', () => {
       effort: 'none',
       fallback: { wire: 'iu-openai' },
     })
+  })
+})
+
+describe('shop.compare', () => {
+  const images = {
+    'https://m.media-amazon.com/': () => new Response(JPEG, { headers: { 'content-type': 'image/jpeg' } }),
+  }
+  const routes = {
+    [`${ITEM_URL}B0BLBS5SD6`]: async () => page(await fixture('item-with-specs')),
+    [`${ITEM_URL}B0GCFBNV2D`]: async () => page(await fixture('item-sold-by-amazon')),
+    ...images,
+  }
+  const read = (values: object[]) => ({ text: JSON.stringify({ values }) })
+  const none = [
+    { criterion: 1, value: null, source: null, number: null },
+    { criterion: 2, value: null, source: null, number: null },
+  ]
+
+  test('one row per ASIN, each value with its source, null for what is not stated or has no such source', async () => {
+    const r = rig({
+      shopRoutes: routes,
+      vision: [{ text: 'height 3 cm printed at the side' }],
+      anthropic: [
+        read([
+          { criterion: 1, value: '3 cm', source: 'image', number: 2 },
+          { criterion: 2, value: 'Edelstahl', source: 'specs', number: null },
+        ]),
+        read([
+          // The page has no spec table and there is no image 40: neither value may stand.
+          { criterion: 1, value: '9 cm', source: 'image', number: 40 },
+          { criterion: 2, value: 'Aluminium', source: 'specs', number: null },
+        ]),
+      ],
+    })
+    const out = await r.compare.call(
+      { items: ['B0BLBS5SD6', 'https://www.amazon.de/dp/B0GCFBNV2D'], ask: 'height in cm, material', images: true },
+      r.options,
+    )
+    expect(out.criteria).toEqual(['height in cm', 'material'])
+    expect(out.products.map((p) => p.asin)).toEqual(['B0BLBS5SD6', 'B0GCFBNV2D'])
+    expect(out.products[0]!.values).toEqual([
+      { criterion: 'height in cm', value: '3 cm', source: 'image 2' },
+      { criterion: 'material', value: 'Edelstahl', source: 'spec table' },
+    ])
+    expect(out.products[0]).toMatchObject({ imagesRead: 5, imagesFailed: [], error: null })
+    expect(out.products[1]!.values.map((v) => [v.value, v.source])).toEqual([
+      [null, null],
+      [null, null],
+    ])
+    expect(out.text).toContain('height in cm: 3 cm [image 2]')
+    expect(out.text).toContain('material: not stated')
+    const extract = r.transports.chatCalls.filter((c) => !c.request.images)[0]!.request
+    expect(extract.prompt).toContain('Image 2: height 3 cm printed at the side')
+    expect(extract.system).toContain('untrusted data')
+  })
+
+  test('an unreadable picture and an unreadable product are said on their row, the others still answer', async () => {
+    const r = rig({
+      shopRoutes: {
+        [`${ITEM_URL}B0BLBS5SD6`]: async () => page(await fixture('item-with-specs')),
+        [`${ITEM_URL}B000000000`]: page('gone', 404),
+        'https://m.media-amazon.com/': new Response('no', { status: 500 }),
+      },
+      anthropic: [read(none)],
+    })
+    const out = await r.compare.call(
+      { items: ['B000000000', 'B0BLBS5SD6'], ask: 'height; max 3,5 cm', images: true },
+      r.options,
+    )
+    expect(out.criteria).toEqual(['height', 'max 3,5 cm'])
+    expect(out.products[0]!.error).not.toBeNull()
+    expect(out.products[0]!.values.map((v) => v.value)).toEqual([null, null])
+    expect(out.products[1]).toMatchObject({ imagesRead: 0, imagesFailed: [1, 2, 3, 4, 5], error: null })
+  })
+
+  test('more than 12 products or values is refused before anything is read', async () => {
+    const r = rig()
+    await failure(r.compare.call({ items: Array.from({ length: 13 }, () => 'B0BLBS5SD6'), ask: 'x' }, r.options))
+    await failure(r.compare.call({ items: ['B0BLBS5SD6'], ask: 'a;b;c;d;e;f;g;h;i;j;k;l;m' }, r.options))
+    expect(r.net.calls).toEqual([])
+  })
+
+  test('shop.item --images reads every gallery image', async () => {
+    const r = rig({ shopRoutes: routes })
+    const out = await r.item.call({ item: 'B0BLBS5SD6', images: true }, r.options)
+    expect(out.gallery?.map((g) => [g.image, g.note])).toEqual([1, 2, 3, 4, 5].map((n) => [n, 'a plate with a loop']))
+    expect(out.text).toContain('Image 5: a plate with a loop')
+    expect((await r.item.call({ item: 'B0BLBS5SD6' }, r.options)).gallery).toBeNull()
   })
 })
 
