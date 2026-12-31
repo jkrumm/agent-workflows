@@ -957,6 +957,31 @@ describe('live sessions on the process', () => {
     }
   })
 
+  test('a session the caller marks verify is a verify run: an acceptance probe is not counted as production', async () => {
+    const audio = await startLive()
+    try {
+      const created = await fetch(`${audio.url}/v1/live/sessions`, {
+        method: 'POST',
+        body: offer,
+        headers: { ...bearer(HERMES), 'x-agw-purpose': 'verify' },
+      })
+      expect(created.status).toBe(201)
+      const runId = created.headers.get('agw-run-id') as string
+      const { id } = (await created.json()) as { id: string }
+      await until(async () => ((await sql.run(runId))?.status === 'running' ? true : undefined), 'the running live run')
+      expect(
+        (await fetch(`${audio.url}/v1/live/sessions/${id}/close`, { method: 'POST', headers: bearer(HERMES) })).status,
+      ).toBe(200)
+      const done = await until(async () => {
+        const row = await sql.run(runId)
+        return row?.status === 'done' ? row : undefined
+      }, 'the verify live run')
+      expect(done.purpose).toBe('verify')
+    } finally {
+      await audio.shutdown()
+    }
+  })
+
   test('a loopback session is recorded free: the replay called no provider, whatever its seconds would cost', async () => {
     const audio = await startLive()
     try {

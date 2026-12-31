@@ -63,6 +63,8 @@ export interface LiveRecorder {
   begin(info: {
     runId: string
     caller: string
+    /** The run's purpose, from the create's `x-agw-purpose` (the door's default is `prod`). */
+    purpose: string
     sessionId: string
     transport: 'webrtc' | 'websocket'
     loopback: boolean
@@ -85,6 +87,8 @@ export interface LiveManagerOptions {
 export interface CreateInput {
   caller: string
   runId: string
+  /** The run's purpose: the run record carries it, so an acceptance or probe session is not counted as production. */
+  purpose: string
   body: CreateBody
   loopback: boolean
   /** The gateway's attribution headers for the provider calls. */
@@ -350,6 +354,7 @@ export function createLiveManager(options: LiveManagerOptions): LiveManager {
     options.recorder?.begin({
       runId: input.runId,
       caller: input.caller,
+      purpose: input.purpose,
       sessionId: id,
       transport,
       loopback: input.loopback,

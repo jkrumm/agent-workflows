@@ -80,14 +80,15 @@ export function createLiveRecord(options: { runtime: () => Runtime; logger: Logg
   })
 
   const recorder: LiveRecorder = {
-    begin({ runId, caller, sessionId, transport, loopback }) {
+    begin({ runId, caller, purpose, sessionId, transport, loopback }) {
       let settle: (result: LiveResult) => void = () => {}
       const ended = new Promise<LiveResult>((resolve) => {
         settle = resolve
       })
       pending.set(runId, { ended, settle })
-      // The run's caller is the credential's name (`startRun` reads it from this header), never one the client sent.
-      const headers = new Headers({ 'x-agw-caller': caller })
+      // The run's caller is the credential's name (`startRun` reads it from this header), never one the client sent. Its
+      // purpose is the create's `x-agw-purpose`, which the door has already checked.
+      const headers = new Headers({ 'x-agw-caller': caller, 'x-agw-purpose': purpose })
       startRun({ runtime: options.runtime() }, workflow, { caller, sessionId, transport, loopback }, headers, {
         runId,
       }).catch((error: unknown) => {
