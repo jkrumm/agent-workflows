@@ -77,6 +77,7 @@ export {
   type VaultPatchOutput,
 } from './capabilities/vault-steward.ts'
 export { classOf } from './brain/classes.ts'
+export { isPrivateVaultPath, PRIVATE_VAULT_PREFIXES } from './brain/private.ts'
 export { openVault, readNote } from './brain/vault.ts'
 export type { Attribution, Usage } from './context.ts'
 export type { CallOptions, Capability, CliSpec, ResolvedCliSpec } from './define.ts'

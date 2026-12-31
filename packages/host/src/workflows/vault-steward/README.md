@@ -6,8 +6,8 @@ run that prints each page's diff; `agw vault-steward --commit` writes through th
 
 ## A run
 
-1. `make vault-audit` in the vault checkout (`AGW_BRAIN_DIR`; the target is in the brain repo's Makefile, not this one). Findings on pages outside the `knowledge` class and `retire-due`
-   findings are skipped.
+1. `make vault-audit` in the vault checkout (`AGW_BRAIN_DIR`; the target is in the brain repo's Makefile, not this one). Findings on pages outside the `knowledge` class, `retire-due`
+   findings and findings on the diary and the person notes (`PRIVATE_VAULT_PREFIXES`) are skipped.
 2. `steward.cluster` (route `cheap.extract`) groups and orders the pages. Pages with a `history`, `status` or `repeat`
    finding come first, so pages a single rewrite cannot settle (`length`, `tree`) never starve them. At most 10 pages.
 3. Per page, `steward.patch` (route `prose.write`) returns the whole corrected page; the blob sha of the page as read is

@@ -144,9 +144,11 @@ for the fallback's dialect from their chat fields (`tool_use` → `tool_calls` /
 ## Tools, memory, research
 
 - **Vault, agent side**: `brain_search` / `brain_read` go through the platform's vault capabilities in-process
-  (`brain.ts`): only `wiki/`, `Areas/` and `Projects/`, no dotfiles, real path inside the vault.
+  (`brain.ts`): only `wiki/`, `Areas/` and `Projects/`, no dotfiles, real path inside the vault. Neither the source nor the brain tools
+  read the diary or the person notes (`Areas/Tagebuch/`, `Areas/Personen/`, `PRIVATE_VAULT_PREFIXES`): a search hit there is dropped, a read is "not found".
 - **Vault, source side** (decision): `sourcePaths` keep legacy's contract, read by the podcast's own reader
-  (`source.ts`): any non-hidden `.md` inside the vault (an `Inbox/` draft included), symlink-safe, the path
+  (`source.ts`): any non-hidden `.md` inside the vault (an `Inbox/` draft included) except the diary and the person notes
+  (`Areas/Tagebuch/`, `Areas/Personen/`, `PRIVATE_VAULT_PREFIXES`), refused directly and through a symlink; symlink-safe, the path
   NFC-normalised, raw with frontmatter. The rule holds for the symlink's target as well as the name asked for; a symlink may also resolve to a markdown note under the vault's parent directory (the sibling repos; `~/SourceRoot` by default), nowhere wider. The source is the owner's choice of notes, the agent's reads are the model's,
   so only the agent gets the narrower allowlist. A note above 200k characters fails the run; nothing is cut silently.
 - **Memory** (`history.ts`): finished `podcast` runs of purpose `prod` (title, description, profile from the run's
