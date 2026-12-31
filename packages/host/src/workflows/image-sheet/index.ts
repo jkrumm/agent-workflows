@@ -95,8 +95,8 @@ const pngSize = (png: Buffer): { width: number; height: number } => ({
 /**
  * `image-sheet`: a numbered contact sheet of up to 24 images, each cell the image at 320 px and again at 64, 32 and 16,
  * for choosing between logo candidates; `--cells` also writes each cell as its own picture. sharp and one bundled font
- * only: no model, no cost, and the same inputs give the same bytes. The command is `image-sheet`, a word of its own, so
- * it prefixes nothing and nothing prefixes it (see `image-icon`).
+ * only: no model, no cost, and the same files give the same bytes (a URL is fetched when the run reads it). The command is
+ * `image-sheet`, a word of its own, so it prefixes nothing and nothing prefixes it (see `image-icon`).
  */
 export function createImageSheetWorkflows(
   options: { artifacts?: ArtifactOptions; web?: WebDeps } = {},

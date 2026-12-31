@@ -64,9 +64,11 @@ beforeAll(async () => {
         env: {},
         resolve: async (host) => [host === 'private.example.com' ? '10.0.0.1' : '93.184.216.34'],
         fetch: async (url) =>
-          url.endsWith('.svg')
-            ? new Response(TILE_SVG)
-            : new Response(await solidPng(300, COLORS[0] as string), { headers: { 'content-type': 'image/png' } }),
+          url.endsWith('/down.png')
+            ? new Response('no', { status: 503 })
+            : url.endsWith('.svg')
+              ? new Response(TILE_SVG)
+              : new Response(await solidPng(300, COLORS[0] as string), { headers: { 'content-type': 'image/png' } }),
       },
     }),
   })
@@ -288,6 +290,13 @@ describe('image-sheet', () => {
       expect(refused.status).toBe('failed')
       expect(refused.error.message).toContain('failed (invalid_input)')
     }
+  })
+
+  test('a server that fails is not reported as bad input', async () => {
+    const { body } = await run({ files: ['https://images.example.com/down.png'] })
+    expect(body.status).toBe('failed')
+    expect(body.error.message).not.toContain('invalid_input')
+    expect(body.error.message).toContain('HTTP 503')
   })
 
   test('parseLabels pads to the file count and trims', () => {

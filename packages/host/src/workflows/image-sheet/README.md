@@ -2,7 +2,7 @@
 
 A numbered contact sheet of 1 to 24 images, for choosing between candidates: each cell shows the image at 320 px and
 again at 64, 32 and 16 px (the sizes a favicon, a tab and a dock are seen at) under a readable number. No model, no cost:
-sharp and one bundled font. The same inputs give the same bytes.
+sharp and one bundled font. The same files give the same bytes; a URL is fetched when the run reads it.
 
 ```
 agw image-sheet /abs/a.png /abs/b.svg /abs/c.webp
