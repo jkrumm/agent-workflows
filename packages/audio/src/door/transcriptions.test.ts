@@ -200,6 +200,30 @@ describe.skipIf(!hasFfmpeg)('transcriptions door', () => {
     expect(iu.requests.map((r) => r.form?.getAll('context_bias'))).toEqual([['Herdr', 'Claude Code', 'Codex'], []])
   })
 
+  test('context_bias: the diary names follow STT_CONTEXT_BIAS on voxtral only, and a client value still wins', async () => {
+    const { deps } = setup(
+      (r) => (r.form?.get('model') === VOXTRAL ? new Response('busy', { status: 503 }) : Response.json({ text: 'ok' })),
+      { config: { sttContextBias: ['Hermes'] } },
+    )
+    const transcribe = createTranscriptionsHandler({ ...deps, contextNames: async () => ['Jorunn', 'Hermes', 'Thees'] })
+    await transcribe(post(twoSeconds))
+    await transcribe(post(twoSeconds, { context_bias: 'Agw' }))
+    expect(iu.requests.map((r) => r.form?.getAll('context_bias'))).toEqual([
+      ['Hermes', 'Jorunn', 'Thees'],
+      [],
+      ['Agw'],
+      [],
+    ])
+  })
+
+  test('context_bias: a refusal that quotes a name is recorded and answered without it', async () => {
+    const { deps } = setup(() => new Response('invalid entry "Jorunn" near Jorunnsen', { status: 422 }))
+    const transcribe = createTranscriptionsHandler({ ...deps, contextNames: async () => ['Jorunn'] })
+    const res = await transcribe(post(twoSeconds))
+    expect(await res.text()).toBe('invalid entry "[name]" near Jorunnsen')
+    expect(calls(deps.usage.events).map((e) => e.errorText)).toEqual(['invalid entry "[name]" near Jorunnsen'])
+  })
+
   describe('oversize uploads', () => {
     // A 10 s tone compresses to ~40 KB: an 18 KB limit forces three parts.
     const chunked = { sttMaxUploadBytes: 18_000 }

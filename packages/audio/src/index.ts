@@ -2,6 +2,8 @@
 export { audioConfig } from './config.ts'
 export { createSpeechHandler } from './door/speech.ts'
 export { createTranscriptionsHandler } from './door/transcriptions.ts'
+export { diaryNameSource } from './transcriptions/diary-names.ts'
+export { brainDirFromEnv } from './workflows/podcast/config.ts'
 export { loopbackUpstream } from './live/loopback.ts'
 export { ffmpegMedia } from './media/audio.ts'
 export { audioRoutes } from './routes.ts'

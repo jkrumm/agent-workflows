@@ -68,6 +68,13 @@ export interface UpstreamReply {
 /** A 2xx whose body never arrived whole: the call may be billed. */
 class ReplyLost extends Error {}
 
+const withoutNames = (body: string, names: ReadonlyArray<FormDataEntryValue>): string =>
+  names.reduce<string>(
+    (out, name) =>
+      out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(String(name))}(?![\\p{L}\\p{N}])`, 'gu'), '[name]'),
+    body,
+  )
+
 export interface PostOptions {
   routeId: string
   /** The audio's length, which stretches the deadline; null when unknown. */
@@ -99,10 +106,11 @@ export async function postTranscription(
       ...(deadline && { signal: deadline.signal }),
     })
     answered = res.ok
-    const body = await res.text()
+    const text = await res.text()
     return {
       status: res.status,
-      body,
+      // A provider's refusal can quote the request, and an error body is logged and recorded.
+      body: res.ok ? text : withoutNames(text, form.getAll('context_bias')),
       contentType: res.headers.get('content-type') ?? '',
       latencyMs: scope.deps.clock.now() - start,
     }
