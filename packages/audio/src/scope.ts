@@ -41,6 +41,8 @@ export interface AudioDeps {
    * (the podcast's production stage) resolves its routes with it. Absent (every door request): the table.
    */
   routes?: PatchInput
+  /** More names for the door's default `context_bias`, after `sttContextBias`. They must reach no log. */
+  contextNames?: () => Promise<readonly string[]>
   /** The env the podcast's production stage reads its configuration from (`PODCAST_*`, `ABS_*`). Default `process.env`. */
   env?: Record<string, string | undefined>
   log?: AudioLog

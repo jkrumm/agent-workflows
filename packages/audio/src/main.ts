@@ -6,6 +6,8 @@ import {
   audioRoutes,
   createSpeechHandler,
   createTranscriptionsHandler,
+  brainDirFromEnv,
+  diaryNameSource,
   ffmpegMedia,
 } from './index.ts'
 import { gatewayUpstream } from './live/upstream.ts'
@@ -21,11 +23,14 @@ const logger = processLogger('audio')
 function lanes(env: Record<string, string | undefined>): { audio: Omit<AudioDeps, 'usage'>; handlers: DoorHandlers } {
   const config = audioConfig(env)
   const media = ffmpegMedia({ mp3BitrateKbps: config.ttsBitrateKbps, opusBitrateKbps: config.ttsOpusBitrateKbps })
+  const contextNames = diaryNameSource(brainDirFromEnv(env), {
+    log: { warn: (message, fields) => logger.warn(`${message}: ${JSON.stringify(fields)}`) },
+  })
   return {
     audio: { config, media, env },
     handlers: {
       speech: (deps) => createSpeechHandler({ config, media, env, ...deps }),
-      transcriptions: (deps) => createTranscriptionsHandler({ config, media, env, ...deps }),
+      transcriptions: (deps) => createTranscriptionsHandler({ config, media, env, contextNames, ...deps }),
     },
   }
 }

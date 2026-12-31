@@ -15,6 +15,9 @@ import { callerOf, createSemaphore, internalError, requestIdOf } from './common.
 
 const RICH_FORMATS = new Set(['verbose_json', 'srt', 'vtt'])
 
+/** The most `context_bias` entries sent: Voxtral Transcribe 2's documented limit; version 3 documents no count. */
+const MAX_CONTEXT_BIAS = 100
+
 /** A transient outage of the model/backend (IU 404 "No suitable backend server found", a 5xx), not a bad request. */
 const isModelUnavailable = (status: number): boolean => status === 404 || status >= 500
 const isOk = (status: number): boolean => status >= 200 && status < 300
@@ -54,7 +57,7 @@ export function createTranscriptionsHandler(deps: AudioDeps): (req: Request) => 
     if (!release) return new Response(null, { status: 499 })
     const scope = new AudioScope(resolved, requestIdOf(deps, req), callerOf(deps, req), deps.attribution?.(req))
     try {
-      return await dispatchTranscription(scope, req)
+      return await dispatchTranscription(scope, req, deps.contextNames)
     } catch (error) {
       return internalError(scope, error)
     } finally {
@@ -63,7 +66,11 @@ export function createTranscriptionsHandler(deps: AudioDeps): (req: Request) => 
   }
 }
 
-async function dispatchTranscription(scope: AudioScope, req: Request): Promise<Response> {
+async function dispatchTranscription(
+  scope: AudioScope,
+  req: Request,
+  contextNames: AudioDeps['contextNames'],
+): Promise<Response> {
   const requestStart = scope.deps.clock.now()
   let form: FormData
   try {
@@ -158,6 +165,11 @@ async function dispatchTranscription(scope: AudioScope, req: Request): Promise<R
     }
     scope.meta.chunks = Math.max(1, parts.length)
 
+    // What Voxtral gets when the client names nothing: `STT_CONTEXT_BIAS`, then the diary's people.
+    const bias = form.has('context_bias')
+      ? []
+      : [...new Set([...scope.config.sttContextBias, ...((await contextNames?.()) ?? [])])].slice(0, MAX_CONTEXT_BIAS)
+
     const build = (routeId: string, part: File | undefined, forceJson = false): FormData => {
       const route = scope.route(routeId)
       const synth = forceJson || (route.synthesizeEnvelope === true && RICH_FORMATS.has(clientFormat))
@@ -176,9 +188,7 @@ async function dispatchTranscription(scope: AudioScope, req: Request): Promise<R
       if (!form.has('prompt') && config.sttPrompt) upstream.append('prompt', config.sttPrompt)
       // `context_bias` is Voxtral-only: injected for it, never forwarded to others (unknown field upstream).
       if (route.contextBias) {
-        if (!form.has('context_bias')) {
-          for (const name of config.sttContextBias) upstream.append('context_bias', name)
-        }
+        for (const name of bias) upstream.append('context_bias', name)
       } else {
         upstream.delete('context_bias')
       }

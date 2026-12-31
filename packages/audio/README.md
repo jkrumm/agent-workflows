@@ -71,8 +71,11 @@ when that chunk ends.
   `sttChunkConcurrency` (4) wide; a part that hits a 404/5xx retries alone on its route's `fallback` (voxtral →
   `audio.stt.openai` → `audio.stt.openai-legacy`, i.e. the OpenAI transcribe model, then Whisper). verbose_json/srt/vtt
   are synthesized for json-only models and every joined transcript; Whisper's own rich formats pass through raw. An echoed `STT_PROMPT` is stripped.
-  Voxtral gets each name of `STT_CONTEXT_BIAS` (comma separated) as its own `context_bias` field, unless the client
-  sends one; the OpenAI fallback gets none.
+  Voxtral gets each name of `STT_CONTEXT_BIAS` (comma separated) as its own `context_bias` field, then the diary's
+  people, at most 100 in all, unless the client sends one; the OpenAI fallback gets none. The people are the titles of
+  the vault's person files (`AGW_BRAIN_DIR`, `Areas/Personen`), the ones `Areas/Tagebuch` linked last first, read by the
+  audio process at start and at most once an hour (`src/transcriptions/diary-names.ts`). Names reach no log: an error
+  body that quotes one is recorded with `[name]`.
   A Voxtral request has a deadline, `sttDeadlineMinSeconds` (120) or a tenth of the audio's length, whichever is
   more: past it the call reads as a 504 of unknown cost, so the retry and the fallback run.
 
