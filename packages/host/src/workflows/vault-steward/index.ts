@@ -6,6 +6,7 @@ import {
   type VaultClusterInput,
   type VaultClusterOutput,
   type VaultPatchInput,
+  isPrivateVaultPath,
   type VaultPatchOutput,
 } from '@agent-workflows/capabilities'
 import { defineWorkflow } from '@agent-workflows/runtime'
@@ -176,7 +177,10 @@ export function createVaultSteward(deps: VaultStewardDeps): HostWorkflow[] {
       const findings = await ctx.step('audit', async ({ callContext }) => {
         if (fixture) requireEvalPurpose(callContext, VAULT_STEWARD_ID)
         const all = await ports.audit()
-        return all.filter((f) => !SKIPPED_CHECKS.has(f.check)).slice(0, MAX_STEWARD_FINDINGS)
+        // A finding in the diary or the person notes is skipped whatever the lint says: no rule can send the steward there.
+        return all
+          .filter((f) => !SKIPPED_CHECKS.has(f.check) && !isPrivateVaultPath(f.page))
+          .slice(0, MAX_STEWARD_FINDINGS)
       })
       const clusters = findings.length
         ? await ctx.step('cluster', ({ callContext }) =>

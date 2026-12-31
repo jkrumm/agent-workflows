@@ -148,6 +148,25 @@ describe('vaultSourceReader', () => {
     expect((await caught(reader.read('dir.md'))).message).toContain('not a file')
   })
 
+  test('refuses the diary and the person notes, directly and through a symlink', async () => {
+    mkdirSync(join(vault, 'Areas', 'Tagebuch'), { recursive: true })
+    mkdirSync(join(vault, 'Areas', 'Personen'), { recursive: true })
+    writeFileSync(join(vault, 'Areas', 'Tagebuch', '2026-01-01.md'), 'diary text')
+    writeFileSync(join(vault, 'Areas', 'Personen', 'Anna.md'), 'person text')
+    symlinkSync(join(vault, 'Areas', 'Tagebuch', '2026-01-01.md'), join(vault, 'Inbox', 'to-diary.md'))
+    for (const path of [
+      'Areas/Tagebuch/2026-01-01.md',
+      'Areas/Personen/Anna.md',
+      'areas/tagebuch/2026-01-01.md',
+      'Inbox/to-diary.md',
+    ]) {
+      const error = await caught(reader.read(path))
+      expect(error.message).toContain(path)
+      expect(error.message).toContain('never a podcast source')
+      expect(error.message).not.toContain('text')
+    }
+  })
+
   test('a note above the limit fails naming the path, it is not truncated', async () => {
     writeFileSync(join(vault, 'huge.md'), 'a'.repeat(SOURCE_NOTE_MAX_CHARS + 1))
     const error = await caught(reader.read('huge.md'))

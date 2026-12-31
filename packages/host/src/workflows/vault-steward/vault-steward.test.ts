@@ -205,6 +205,20 @@ describe('vault-steward', () => {
     expect(out.patched[0]?.checks).toEqual(['history'])
   })
 
+  test('a finding in the diary or the person notes is skipped, whatever the lint says', async () => {
+    const diary = 'Areas/Tagebuch/2026-01-01.md'
+    const person = 'Areas/Personen/Anna.md'
+    const vault = makeVault({ [diary]: BEFORE, [person]: BEFORE }, [
+      [diary, 'history'],
+      [person, 'history'],
+    ])
+    const { out, patched } = await run(vault)
+    expect(patched).toEqual([])
+    expect(vault.read(diary)).toBe(BEFORE)
+    expect(vault.read(person)).toBe(BEFORE)
+    expect(digestOf(out)).toBe('vault-steward: patched 0, dropped 0, port-refused 0')
+  })
+
   test('a finding on a missing page creates no note', async () => {
     const missing = 'Areas/Home/Gone.md'
     const vault = makeVault({ [PAGE]: BEFORE }, [[missing, 'history']])
