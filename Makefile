@@ -4,7 +4,7 @@
 help:
 	@echo "make check   install, mini-registry lint (when the dotfiles checkout is present), then make static, make usage and make test (the merge gate; TEST_WORKERS=n sets the workers; the files of .heavy-tests run after, HEAVY_WORKERS=n)"
 	@echo "make check-fast  the lead tier: install, registry lint, make static, make usage, make test-fast; CI runs make check (the full gate) on the pull request head"
-	@echo "make test-fast  first the repo scans and the tests near the change, then the tests the branch's TypeScript reaches (bun test --changed against the merge base with origin/master; none when no TypeScript changed; the whole suite when the test support changed, a path is untracked or there is no merge base), stopping at the first failed file: one test slot, which the factory may place on its step host"
+	@echo "make test-fast  first the repo scans and the tests near the change, then the tests the branch's TypeScript reaches (bun test --changed against the merge base with origin/master; none when no TypeScript under packages/ changed; the whole suite when the test support changed, a path is untracked or there is no merge base), stopping at the first failed file: one test slot, which the factory may place on its step host"
 	@echo "make test-files FILES='<paths or name filters>'  only those tests, with their Postgres: one test slot, which the factory may place on its step host"
 	@echo "make static  basalt-config pin compare, bun fmt check, bun lint type-aware (zero warnings), the Effect lint, bun check, the README picture check (basalt-ui diagram --check): no test slot"
 	@echo "make test    bun test --parallel against a private Postgres cluster (CI: its service): one test slot, which the factory may place on its step host"
