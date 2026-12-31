@@ -4,16 +4,19 @@ import { z } from 'zod'
 /** One sheet holds at most this many images: 24 cells at 320 px are already six rows of four. */
 const MAX_IMAGES = 24
 
-const absolute = z.string().min(1).refine(isAbsolute, 'every file must be an absolute path')
+const source = z
+  .string()
+  .min(1)
+  .refine((v) => isAbsolute(v) || v.startsWith('https://'), 'every file must be an absolute path or an https URL')
 
 export const ImageSheetInput = z
   .object({
     files: z
-      .array(absolute)
+      .array(source)
       .min(1)
       .max(MAX_IMAGES)
       .describe(
-        'Absolute paths of the images on this host (png, jpeg, webp or svg; 1 to 24; at most 20 MiB each), numbered in this order from 1',
+        'Absolute paths of images on this host (png, jpeg, webp or svg) or https image URLs (png, jpeg or webp); 1 to 24, at most 20 MiB each, numbered in this order from 1',
       ),
     labels: z
       .string()

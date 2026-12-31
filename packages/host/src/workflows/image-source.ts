@@ -1,9 +1,12 @@
 import { stat } from 'node:fs/promises'
+import { downloadImage, type resolveWebDeps } from '@agent-workflows/capabilities'
 import { WorkflowError } from '@agent-workflows/runtime'
 import sharp from 'sharp'
 
 /** The largest source image accepted (image-gateway `ICONS_LIMITS.maxImageBytes`). */
 const MAX_SOURCE_BYTES = 20 * 1024 * 1024
+
+type ResolvedWebDeps = ReturnType<typeof resolveWebDeps>
 
 /** An SVG is rasterised to this long edge before any pipeline sees it; a larger source pixel count is `invalid_input`. */
 const SVG_RASTER_EDGE = 1024
@@ -39,6 +42,20 @@ export const isSvg = (bytes: Uint8Array): boolean =>
 function sniffKind(bytes: Uint8Array): SourceKind | null {
   for (const [kind, matches] of Object.entries(MAGIC)) if (matches(bytes)) return kind as SourceKind
   return isSvg(bytes) ? 'svg' : null
+}
+
+/** Downloaded bytes that are a PNG, JPEG or WebP. SVG is refused: only a file on this host is rendered from vectors. */
+export async function fetchImageSource(url: string, web: ResolvedWebDeps, signal: AbortSignal): Promise<ImageSource> {
+  const bytes = await downloadImage({ web, url, signal, capability: 'image-sheet', maxBytes: MAX_SOURCE_BYTES }).catch(
+    (error: unknown) => {
+      throw new WorkflowError('invalid_input', `${error instanceof Error ? error.message : String(error)}: ${url}`, {
+        cause: error,
+      })
+    },
+  )
+  const kind = sniffKind(bytes)
+  if (!kind || kind === 'svg') throw new WorkflowError('invalid_input', `image URL must be png, jpeg or webp: ${url}`)
+  return { kind, bytes }
 }
 
 /** A regular file within the size limit that is a PNG, JPEG, WebP or SVG by its first bytes. */

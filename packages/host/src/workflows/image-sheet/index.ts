@@ -1,13 +1,14 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { resolveWebDeps, type WebDeps } from '@agent-workflows/capabilities'
 import { defineWorkflow, WorkflowError } from '@agent-workflows/runtime'
 import { type ArtifactOptions, artifactDir, writeArtifact } from '../../artifacts.ts'
 import type { HostWorkflow } from '../../operations.ts'
-import { readImageSource } from '../image-source.ts'
+import { fetchImageSource, readImageSource } from '../image-source.ts'
 import { decodeForSheet, type Ground, renderCell, renderSheet } from './render.ts'
 import { ImageSheetInput, type ImageSheetInputValue, ImageSheetOutput, type ImageSheetOutputValue } from './schema.ts'
 
-const IMAGE_SHEET_VERSION = '2026-11-20.1'
+const IMAGE_SHEET_VERSION = '2026-12-31.1'
 
 type Listed = ImageSheetOutputValue['sheets'][number]
 
@@ -27,9 +28,19 @@ const padded = (number: number): string => String(number).padStart(2, '0')
 type Rendered = { sheets: Listed[]; cells: ImageSheetOutputValue['cells']; images: ImageSheetOutputValue['images'] }
 
 /** Reads and decodes every image, renders each cell once per ground, writes the sheets (and the cells on request). */
-async function renderAll(input: ImageSheetInputValue, dir: string): Promise<Rendered> {
+async function renderAll(args: {
+  input: ImageSheetInputValue
+  dir: string
+  web: ReturnType<typeof resolveWebDeps>
+  signal: AbortSignal
+}): Promise<Rendered> {
+  const { input, dir, web, signal } = args
   const labels = parseLabels(input.labels, input.files.length)
-  const sources = await Promise.all(input.files.map((path) => readImageSource(path)))
+  const sources = await Promise.all(
+    input.files.map((file) =>
+      file.startsWith('https://') ? fetchImageSource(file, web, signal) : readImageSource(file),
+    ),
+  )
   const decoded = await Promise.all(sources.map((source) => decodeForSheet(source)))
   const images = sources.map(({ kind }, i) => ({
     number: i + 1,
@@ -87,7 +98,10 @@ const pngSize = (png: Buffer): { width: number; height: number } => ({
  * only: no model, no cost, and the same inputs give the same bytes. The command is `image-sheet`, a word of its own, so
  * it prefixes nothing and nothing prefixes it (see `image-icon`).
  */
-export function createImageSheetWorkflows(options: { artifacts?: ArtifactOptions } = {}): HostWorkflow[] {
+export function createImageSheetWorkflows(
+  options: { artifacts?: ArtifactOptions; web?: WebDeps } = {},
+): HostWorkflow[] {
+  const web = resolveWebDeps(options.web)
   const imageSheet = defineWorkflow({
     id: 'image-sheet',
     version: IMAGE_SHEET_VERSION,
@@ -97,7 +111,7 @@ export function createImageSheetWorkflows(options: { artifacts?: ArtifactOptions
       const started = Date.now()
       const dir = artifactDir('image-sheet', ctx.runId, options.artifacts)
       mkdirSync(dir, { recursive: true, mode: 0o700 })
-      const rendered = await ctx.step('render', () => renderAll(input, dir))
+      const rendered = await ctx.step('render', ({ signal }) => renderAll({ input, dir, web, signal }))
       return ImageSheetOutput.parse({ dir, ...rendered, latencyMs: Date.now() - started })
     },
   })
@@ -106,7 +120,7 @@ export function createImageSheetWorkflows(options: { artifacts?: ArtifactOptions
     {
       workflow: imageSheet,
       summary:
-        'Make a numbered contact sheet png of 1 to 24 images (png, jpeg, webp, svg): each cell shows the image at 320 px and at 64, 32 and 16 px under a readable number (and --labels a,b,c), on a dark ground by default (--ground light|dark|both, --cols N); --cells also writes one png per cell. No model, no cost; the files are in the artifact store',
+        'Make a numbered contact sheet png of 1 to 24 images (png, jpeg, webp, svg files or https image URLs): each cell shows the image at 320 px and at 64, 32 and 16 px under a readable number (and --labels a,b,c), on a dark ground by default (--ground light|dark|both, --cols N); --cells also writes one png per cell. No model, no cost; the files are in the artifact store',
       cli: { positional: ['files'], defaultFormat: 'json' },
     },
   ]

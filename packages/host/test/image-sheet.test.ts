@@ -58,7 +58,17 @@ beforeAll(async () => {
   t = await startTestHost({
     prefix: 'imagesheet',
     platform: true,
-    extra: createImageSheetWorkflows({ artifacts: { root: artifacts } }),
+    extra: createImageSheetWorkflows({
+      artifacts: { root: artifacts },
+      web: {
+        env: {},
+        resolve: async (host) => [host === 'private.example.com' ? '10.0.0.1' : '93.184.216.34'],
+        fetch: async (url) =>
+          url.endsWith('.svg')
+            ? new Response(TILE_SVG)
+            : new Response(await solidPng(300, COLORS[0] as string), { headers: { 'content-type': 'image/png' } }),
+      },
+    }),
   })
 })
 afterAll(async () => {
@@ -258,6 +268,25 @@ describe('image-sheet', () => {
       expect(body.status).toBe('failed')
       expect(body.error.message).toContain('failed (invalid_input)')
       expect(body.error.message).toContain(message)
+    }
+  })
+
+  test('a mix of paths and https URLs makes one sheet; an internal host, an svg URL and http are refused', async () => {
+    const url = 'https://images.example.com/a.png'
+    const { body } = await run({ files: [files[1], url], cells: true })
+    expect(body.status).toBe('done')
+    expect(body.output.images.map((i: { file: string; kind: string }) => [i.file, i.kind])).toEqual([
+      [files[1], 'png'],
+      [url, 'png'],
+    ])
+    // the second cell shows the fetched red solid
+    expect(pixel(await rgba(body.output.cells[1].path), 16 + 160, 16 + 40 + 160)).toEqual([0xc8, 0x3c, 0x28])
+
+    expect((await run({ files: ['http://images.example.com/a.png'] })).status).toBe(400)
+    for (const file of ['https://private.example.com/a.png', 'https://images.example.com/a.svg']) {
+      const refused = (await run({ files: [file] })).body
+      expect(refused.status).toBe('failed')
+      expect(refused.error.message).toContain('failed (invalid_input)')
     }
   })
 

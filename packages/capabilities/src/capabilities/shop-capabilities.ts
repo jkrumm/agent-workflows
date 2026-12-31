@@ -4,6 +4,7 @@ import { createImageRead } from './image-read.ts'
 import { createShopFetch, type ShopPace } from './shop-fetch.ts'
 import { createReadBudget, parseDailyCaps, shopDataDir } from './shop-budget.ts'
 import { createShopNames } from './shop-names.ts'
+import { createShopCompare } from './shop-compare.ts'
 import { createShopFind } from './shop-find.ts'
 import { createShopItem } from './shop-item.ts'
 import { createShopList } from './shop-list.ts'
@@ -24,10 +25,10 @@ export interface ShopDeps {
 }
 
 /**
- * `image.read` (vision, generic), the three amazon.de doors (`shop.search`, `shop.item`, `shop.find`), `shop.offers`
+ * `image.read` (vision, generic), the four amazon.de doors (`shop.search`, `shop.item`, `shop.find`, `shop.compare`), `shop.offers`
  * (idealo.de, geizhals.de, tech-shop and Shopify-store offers by part number), `shop.list` (the products of one idealo category page), `shop.watch` (one run of the price watch), `shop.store` (a Shopify store's collections, collection feed or search) and `shop.specs` (size, weight and volume an idealo product page states). The doors share one
- * fetcher, so one cache, one pause and one request at a time cover all of them; `shop.find` calls the other capabilities in
- * process, `image.read` for its `--images`.
+ * fetcher, so one cache, one pause and one request at a time cover all of them; `shop.find` and `shop.compare` call the
+ * other capabilities in process, `image.read` for every `--images`.
  */
 export function createShopCapabilities(llm: LlmDeps, web: WebDeps = {}, shop: ShopDeps = {}) {
   const resolved = resolveWebDeps(web)
@@ -41,7 +42,7 @@ export function createShopCapabilities(llm: LlmDeps, web: WebDeps = {}, shop: Sh
   const fetcher = createShopFetch(resolved, shop.pace, budget, names)
   const imageRead = createImageRead(llm, resolved)
   const search = createShopSearch(fetcher)
-  const item = createShopItem(llm, fetcher)
+  const item = createShopItem(llm, fetcher, imageRead)
   return [
     imageRead,
     search,
@@ -52,5 +53,6 @@ export function createShopCapabilities(llm: LlmDeps, web: WebDeps = {}, shop: Sh
     createShopWatch(fetcher, resolved, shop.pace?.now ?? Date.now, { dir: shop.dir, ...shop.watch }),
     createShopStore(fetcher),
     createShopSpecs(fetcher),
+    createShopCompare(llm, { item, imageRead }),
   ] as const
 }
