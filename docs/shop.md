@@ -38,7 +38,7 @@ A personal tool at low volume. These rules are code in `shop-fetch.ts`, not inte
 sizes and per-port figures only in bullets or pictures. Pass the values in `--ask`, separated by `;`, a new line or a comma
 followed by a space ("max 3,5 cm" stays one). Add `--images` to read every gallery image, up to 12 per product. A value
 citing a bullet or image the product does not have becomes `null`. An unread image is listed in `imagesFailed`, since it
-may state a value shown as `null`. A wall stops the run; any other failure stays on its row.
+may state a value shown as `null`. When a listing prints a size without saying which side is which, a height is the smallest figure, and the value says so. A wall stops the run; any other failure stays on its row.
 
 ## Decisions
 
