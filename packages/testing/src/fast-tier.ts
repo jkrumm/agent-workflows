@@ -7,20 +7,23 @@ import { posix } from 'node:path'
  * (`make check`) on the pull request head, so the local tier only has to catch what the branch broke early.
  *
  * - `none`: every changed path is test-inert (docs, top-level markdown, a package's README.md outside a fixture directory).
- * - `changed`: every other changed path is TypeScript under a package (a test file under `testing` included, its support
- *   not): `bun test --changed` runs the test files whose import graph reaches one. A change that only a spawned process or a file read reaches is not in that graph, which is why CI stays the gate.
- * - `full`: anything else (a script, a template, JSON or other markdown a package reads, the test support, lockfile, config),
- *   a path git does not track yet, or no base to diff against: the whole suite, as `make check`.
+ * - `changed`: at least one changed path is TypeScript under a package (a test file under `testing` included):
+ *   `bun test --changed` runs the test files whose import graph reaches a change.
+ * - `none` also when no other changed path is such TypeScript (a script, a template, JSON or markdown a package reads, a
+ *   lockfile, config). What only a spawned process or a file read reaches is not in the import graph: CI stays the gate.
+ * - `full`: a changed test support file (`packages/testing/src/`, every test stands on it), a path git does not track
+ *   yet, or no base to diff against: the whole suite, as `make check`.
  *
  * The tests that scan the repo's files (Makefile `SCAN_TESTS`) have no import edge to what they read, a README under a
  * package's `src` among them: `make test-fast` runs them in every mode.
  *
- * With them it runs, before anything else, the tests near the change (`nearTests`): a red run is mostly red there, and a
- * whole suite takes minutes to say so. The rest of the selection follows without them.
+ * With them it runs, before anything else and in every mode, the tests near the change (`nearTests`): a red run is mostly
+ * red there, and a whole suite takes minutes to say so. The rest of the selection follows without them.
  */
 export type Selection = { mode: 'none' } | { mode: 'changed'; base: string } | { mode: 'full'; reason: string }
 
 const INERT = [/^docs\//, /^[^/]+\.md$/, /^packages\/(?!(?:.*\/)?fixtures?\/)(?:.*\/)?README\.md$/]
+const SUPPORT = /^packages\/testing\/src\//
 const SELECTABLE = [/^packages\/(?!testing\/)[^/]+\/.+\.ts$/, /^packages\/testing\/.+\.test\.ts$/]
 
 /** The selection for the changed paths against `base`; `untracked` is the paths git does not track yet. */
@@ -28,26 +31,32 @@ export function select(input: { base: string | null; changed: string[]; untracke
   if (input.base === null) return { mode: 'full', reason: 'no merge base with origin/master' }
   if (input.untracked.length > 0) return { mode: 'full', reason: `untracked: ${input.untracked[0]}` }
   const live = input.changed.filter((path) => !INERT.some((pattern) => pattern.test(path)))
-  if (live.length === 0) return { mode: 'none' }
-  const outside = live.find((path) => !SELECTABLE.some((pattern) => pattern.test(path)))
-  if (outside !== undefined) return { mode: 'full', reason: `${outside} is outside the import graph` }
-  return { mode: 'changed', base: input.base }
+  const support = live.find((path) => SUPPORT.test(path))
+  if (support !== undefined) return { mode: 'full', reason: `${support} is test support` }
+  const reached = live.some((path) => SELECTABLE.some((pattern) => pattern.test(path)))
+  return reached ? { mode: 'changed', base: input.base } : { mode: 'none' }
 }
 
 /** A relative specifier of a static or dynamic import. */
 const IMPORT = /(?:\bfrom\s+|\bimport\s*\(\s*|^import\s+)['"](\.\.?\/[^'"]+)['"]/gm
 
-/** The tests a failure of the change most likely shows in: changed ones, ones beside a changed file, direct importers. */
+/**
+ * The tests a failure of the change most likely shows in: changed ones, ones beside a changed file, direct importers, and
+ * ones whose text names a changed path that is not TypeScript (a script a test spawns, a file it reads).
+ */
 export function nearTests(input: { changed: string[]; tests: string[]; read: (path: string) => string }): string[] {
   const changed = new Set(input.changed)
   // A changed test brings itself, not its directory: a package's `test/` holds most of its suite.
   const dirs = new Set(input.changed.filter((path) => !path.endsWith('.test.ts')).map((path) => posix.dirname(path)))
-  return input.tests.filter(
-    (test) =>
-      changed.has(test) ||
-      dirs.has(posix.dirname(test)) ||
-      [...input.read(test).matchAll(IMPORT)].some((m) => changed.has(posix.join(posix.dirname(test), m[1]!))),
-  )
+  const named = input.changed.filter((path) => !path.endsWith('.ts') && !INERT.some((pattern) => pattern.test(path)))
+  return input.tests.filter((test) => {
+    if (changed.has(test) || dirs.has(posix.dirname(test))) return true
+    const text = input.read(test)
+    return (
+      named.some((path) => text.includes(path)) ||
+      [...text.matchAll(IMPORT)].some((m) => changed.has(posix.join(posix.dirname(test), m[1]!)))
+    )
+  })
 }
 
 function git(args: string[]): string | null {
