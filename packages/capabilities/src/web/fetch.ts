@@ -283,8 +283,7 @@ const NEXT_STEP: Record<BlockReason, string> = {
   rejected: 'the site turned the plain read away; retry once with render, else use web.search for another source',
   'no-text': 'the page holds no readable text; retry once with render, else use web.search for another source',
   'unsupported-type': 'the page is not text or a PDF; do not retry, use web.search for a text source',
-  'cookie-wall':
-    'the read holds only a cookie notice; retry once with render, else use web.search for another source',
+  'cookie-wall': 'the read holds only a cookie notice; retry once with render, else use web.search for another source',
   'needs-human':
     'an interactive check agw cannot pass; retry once with humanAssist (--human-assist) to ask the owner to pass it on the mini, else use web.search for another source',
 }
@@ -627,8 +626,7 @@ async function pdfRead(
 ): Promise<Read> {
   if (capped)
     throw new DirectFailure(`PDF larger than ${MAX_PDF_BYTES / 1_000_000} MB`, false, undefined, 'unsupported-type')
-  if (!isPdfBytes(bytes))
-    throw new DirectFailure('the file is not a PDF', false, undefined, 'unsupported-type')
+  if (!isPdfBytes(bytes)) throw new DirectFailure('the file is not a PDF', false, undefined, 'unsupported-type')
   try {
     // The parse takes the buffer with it: the copy is what a scan's pages are rendered from.
     const copy = scanned ? bytes.slice() : undefined
@@ -716,7 +714,13 @@ const MAX_SCANS = 4
 /** The reasons whose verdict is a wall that stays up for a while: remembered per host. */
 const WALL_REASONS: readonly BlockReason[] = ['needs-human', 'cloudflare-challenge', 'bot-protection']
 /** The reasons after which the API and archive legs run: a wall or a refusal of automated reads. A login page, a legal block, a gone or non-text page has nothing an archive can serve. */
-const ARCHIVE_REASONS: readonly BlockReason[] = [...WALL_REASONS, 'forbidden', 'rate-limited', 'rejected', 'cookie-wall']
+const ARCHIVE_REASONS: readonly BlockReason[] = [
+  ...WALL_REASONS,
+  'forbidden',
+  'rate-limited',
+  'rejected',
+  'cookie-wall',
+]
 /**
  * How long a host whose plain read answered `cloudflare-challenge` is read in the browser first. A plain read of such a
  * host is a 403 that costs time, and the repeated 403s from one address are the pattern after which the challenge got slower.

@@ -14,7 +14,10 @@ const RENDER_MS = 30_000
  * The first pages of a PDF as PNG files, by poppler's `pdftoppm` in its own process (killable, and without the host's
  * environment: it parses a file from the web). The files sit in a new temporary directory the caller owns.
  */
-export async function renderPdfPages(bytes: Uint8Array, signal: AbortSignal): Promise<{ dir: string; pages: string[] }> {
+export async function renderPdfPages(
+  bytes: Uint8Array,
+  signal: AbortSignal,
+): Promise<{ dir: string; pages: string[] }> {
   const binary = Bun.which('pdftoppm')
   if (!binary) throw fail('NOT_CONFIGURED', 'web.read: pdftoppm (poppler) is not on PATH')
   const dir = await mkdtemp(join(tmpdir(), 'agw-pdf-'))
@@ -24,7 +27,18 @@ export async function renderPdfPages(bytes: Uint8Array, signal: AbortSignal): Pr
     const limit = AbortSignal.any([signal, AbortSignal.timeout(RENDER_MS)])
     limit.throwIfAborted()
     const proc = Bun.spawn(
-      [binary, '-png', '-f', '1', '-l', String(MAX_RENDER_PAGES), '-scale-to', String(RENDER_SIDE_PX), input, join(dir, 'page')],
+      [
+        binary,
+        '-png',
+        '-f',
+        '1',
+        '-l',
+        String(MAX_RENDER_PAGES),
+        '-scale-to',
+        String(RENDER_SIDE_PX),
+        input,
+        join(dir, 'page'),
+      ],
       { env: {}, stdout: 'ignore', stderr: 'pipe', signal: limit, killSignal: 'SIGKILL' },
     )
     const [code, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()])
