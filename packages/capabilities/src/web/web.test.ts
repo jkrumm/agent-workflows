@@ -771,7 +771,7 @@ describe('web.fetch', () => {
       'web.read answers a diagram PDF with a question from its page images, a prose one from its text',
       async () => {
         const n = net({
-          'https://example.com/diagram.pdf': asPdf(pdf('65W', '45W')),
+          'https://example.com/diagram.pdf': asPdf(pdf('Six-Port Charging', ...Array<string>(6).fill('65W 45W'))),
           'https://example.com/prose.pdf': asPdf(pdf('The first port keeps 65 W while all six ports are in use.')),
         })
         const transports = fakeTransports({ anthropic: [{ text: '65 W: top left.' }, { text: '45 W: below it.' }] })
@@ -784,22 +784,22 @@ describe('web.fetch', () => {
         const prose = await call({ url: 'https://example.com/prose.pdf', ask: 'which port keeps 65 W' })
         expect(prose.extract).toContain('The first port keeps 65 W')
         const unasked = await call({ url: 'https://example.com/diagram.pdf' })
-        expect(unasked.extract).toContain('45W')
+        expect(unasked.extract).toContain('65W 45W')
         expect(transports.chatCalls).toHaveLength(0)
 
         // The second and third reads come from the cache, which still holds the pages.
         const asked = await call({ url: 'https://example.com/diagram.pdf', ask: 'watts per port' })
         expect(asked.cached).toBe(true)
-        expect(asked.extract).toContain('answered from images of all 2 pages')
+        expect(asked.extract).toContain('answered from images of all 7 pages')
         expect(asked.extract).toContain('65 W: top left.')
         await call({ url: 'https://example.com/diagram.pdf', ask: 'the second port' })
-        expect(transports.chatCalls.map((c) => c.request.images?.length)).toEqual([2, 2])
+        expect(transports.chatCalls.map((c) => c.request.images?.length)).toEqual([7, 7])
       },
     )
 
     test('a diagram text layer is told from a table and from prose', () => {
       expect(
-        isDiagramText(['Six-Port Charging\n12W 12W\n65W\n45W\n45W\n20W\n22.5W 22.5W 100W 100W 100W\n70W\n30W\n12W']),
+        isDiagramText(['Six-Port Charging\n12W 12W\n65W\n45W\n45W\n20W\n22.5W 100W22.5W 100W\n70W 30W\n12W 12W']),
       ).toBe(true)
       expect(isDiagramText(['Port Output Power\nUSB-C1 Single port 100 W\nUSB-C2 Shared port 65 W'])).toBe(false)
       expect(isDiagramText([`Output Voltage Current Power\n${'5V 3A 15W\n'.repeat(20)}`])).toBe(false)

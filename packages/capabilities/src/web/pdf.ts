@@ -8,15 +8,22 @@ const DIAGRAM_WORD_SHARE = 0.15
 /** A line with this many words is a sentence, and a document that holds one is read as text. */
 const SENTENCE_WORDS = 8
 
+/** A table row puts different quantities side by side (`5V 3A`) or bare numbers; a drawing's labels share one unit. */
+function isRow(parts: readonly string[]): boolean {
+  const units = parts.filter((part) => /^\d/.test(part)).map((part) => /[^\d.,]*$/.exec(part)![0])
+  return units.length > 1 && (units.includes('') || new Set(units).size > 1)
+}
+
 /**
- * Whether a PDF's text layer is a diagram: nearly all figures and short labels, most lines one lone label (a table row holds two cells or more), no sentences (a power table drawn as
- * pictures reads back as loose watt numbers). A word is a token with three letters in a row that does not start with a digit.
+ * Whether a PDF's text layer is a diagram: nearly all figures and short labels, no sentences (a power table drawn as
+ * pictures reads back as loose watt numbers). A word is a token with three letters in a row that does not start with a
+ * digit. A table of bare figures is told apart by its rows, which are most of its lines.
  */
 export function isDiagramText(pages: readonly string[]): boolean {
   let tokens = 0
   let words = 0
   let lines = 0
-  let loneLines = 0
+  let rows = 0
   for (const line of pages.flatMap((page) => page.split('\n'))) {
     const parts = line.split(/\s+/).filter(Boolean)
     const inLine = parts.filter((part) => !/^\d/.test(part) && /\p{L}{3}/u.test(part)).length
@@ -25,9 +32,9 @@ export function isDiagramText(pages: readonly string[]): boolean {
     words += inLine
     if (parts.length === 0) continue
     lines += 1
-    if (parts.length === 1) loneLines += 1
+    if (isRow(parts)) rows += 1
   }
-  return tokens > 0 && words / tokens < DIAGRAM_WORD_SHARE && loneLines * 2 > lines
+  return tokens > 0 && words / tokens < DIAGRAM_WORD_SHARE && rows * 2 < lines
 }
 
 /** The parse ran past its time limit and the worker was terminated. */
