@@ -161,8 +161,8 @@ call, spans still queued are lost on `process.exit`, on a natural exit and on SI
 - On Bun 1.4.3, `exporter-trace-otlp-proto` 0.300.0 reads
   `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS` itself.
 
-Packages, pinned exactly: `@opentelemetry/sdk-trace` 3.1.2, `exporter-trace-otlp-proto` 0.302.0,
-`core` 3.1.2, `resources` 3.1.2, `api` 1.10.0. Hosts that want an active context add `context-async-hooks`
+Packages, pinned exactly: `@opentelemetry/sdk-trace` 3.2.0, `exporter-trace-otlp-proto` 0.303.0,
+`core` 3.2.0, `resources` 3.2.0, `api` 1.10.0. Hosts that want an active context add `context-async-hooks`
 themselves. The hooks don't wrap step bodies, so this package parents every span explicitly.
 
 ## Usage outbox

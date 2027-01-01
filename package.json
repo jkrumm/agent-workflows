@@ -7,7 +7,7 @@
     "packages/*"
   ],
   "dependencies": {
-    "effect": "4.2.0"
+    "effect": "4.2.2"
   },
   "devDependencies": {
     "@effect/tsgo": "0.77.1",
