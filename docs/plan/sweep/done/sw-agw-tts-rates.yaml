@@ -7,6 +7,8 @@ paths:
   - packages/routes/src/table/audio.ts
   - packages/audio/src/usage.test.ts
   - packages/audio/src/speech/gemini.test.ts
+issue: 14008
+outcome: done
 facts:
   why: |-
     The two Gemini speech routes carry introductory rates that end on 2026-12-31. From then on every usage row of a podcast or a spoken reply is booked at half its price.
