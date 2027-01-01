@@ -118,7 +118,7 @@ Exactly these three image paths. Every other path under `/door` (`/door`, `/door
 
 ## YouTube door
 
-The browser extension in `packages/youtube-extension` asks the host for a video's summary. `POST /door/youtube/summary` (`src/youtube-door.ts`) takes `{url}` with a bearer from the image door's token file (the caller `youtube-extension`) and answers `{videoId, title, tldr, points: [{text, seconds}], truncated}`. Each request is one `door.youtube.summary` run whose step calls the internal capability `video.summary`: `web.youtube` in the video's own language, cut at 200,000 characters, then one `cheap.summarize` call. The usage row of that call is the gateway's; its `lane_detail.origin` names the caller.
+The browser extension in `packages/youtube-extension` asks the host for a video's summary. `POST /door/youtube/summary` (`src/youtube-door.ts`) takes `{url}` with a bearer from the image door's token file (the caller `youtube-extension`) and answers `{videoId, title, tldr, points: [{emoji, heading, text, seconds}], truncated}`. Each request is one `door.youtube.summary` run whose step calls the internal capability `video.summary`: `web.youtube` in the video's own language, cut at 200,000 characters, then one `cheap.summarize` call. The usage row of that call is the gateway's; its `lane_detail.origin` names the caller.
 
 A failure is `{error: {type, message}}`: `unauthorized` 401, `invalid_request` 400/404/405, `no_captions` 422, `video_unavailable` 404, `youtube_refused` or `summary_failed` 502, `unavailable` 503, `internal_error` 500. **A run longer than 20 s answers its headers as a 200** and the body when it ends (an extension's service worker is stopped when headers take over 30 s), so a client reads `error` from the body.
 

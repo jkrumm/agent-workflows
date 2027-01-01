@@ -29,20 +29,30 @@ function youtube(tracks: ReturnType<typeof track>[]) {
 }
 
 const model = (answer: unknown) => fakeTransports({ anthropic: [{ text: JSON.stringify(answer) }] })
-const GOOD = { tldr: 'It says something.', points: [{ text: 'First', at: '1:05' }] }
+const GOOD = { tldr: 'It says something.', points: [{ emoji: '💡', heading: 'One thing', text: 'First', at: '1:05' }] }
 
 describe('video.summary', () => {
   test('summarizes the transcript with timestamps turned into seconds, those outside the video dropped', async () => {
-    const transports = model({ ...GOOD, points: [...GOOD.points, { text: 'Made up', at: '59:00' }] })
+    const transports = model({
+      ...GOOD,
+      points: [...GOOD.points, { heading: 'Invented', text: 'Made up', at: '59:00' }],
+    })
     const result = await createVideoSummary({ transports }, youtube([track('de', 'asr')])).call({ url: ID })
     expect(result).toEqual({
       videoId: ID,
       title: 'A video',
       tldr: 'It says something.',
-      points: [{ text: 'First', seconds: 65 }],
+      points: [{ emoji: '💡', heading: 'One thing', text: 'First', seconds: 65 }],
       truncated: false,
     })
     expect(transports.chatCalls[0]?.request.prompt).toContain('[1:05] spoken de')
+  })
+
+  test('a point without an emoji is kept without one', async () => {
+    const transports = model({ ...GOOD, points: [{ heading: 'One thing', text: 'First', at: '1:05' }] })
+    const result = await createVideoSummary({ transports }, youtube([track('de', 'asr')])).call({ url: ID })
+    expect(result.points).toEqual([{ emoji: '', heading: 'One thing', text: 'First', seconds: 65 }])
+    expect(transports.chatCalls).toHaveLength(1)
   })
 
   test('reads the spoken language, not a translated caption track of the preferred one', async () => {
@@ -59,7 +69,7 @@ describe('video.summary', () => {
   })
 
   test('no timestamp inside the video is INVALID_OUTPUT, never an empty summary', async () => {
-    const transports = model({ ...GOOD, points: [{ text: 'Made up', at: '59:00' }] })
+    const transports = model({ ...GOOD, points: [{ heading: 'Invented', text: 'Made up', at: '59:00' }] })
     const call = createVideoSummary({ transports }, youtube([track('de', 'asr')])).call({ url: ID })
     await expect(call).rejects.toMatchObject({ code: 'INVALID_OUTPUT' })
   })

@@ -15,7 +15,7 @@ const SUMMARY = {
   videoId: 'dQw4w9WgXcQ',
   title: 'T',
   tldr: 'Short.',
-  points: [{ text: 'P', seconds: 5 }],
+  points: [{ emoji: '💡', heading: 'H', text: 'P', seconds: 5 }],
   truncated: false,
 }
 

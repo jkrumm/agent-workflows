@@ -6,7 +6,7 @@
   background: #fff;
   color: #0f0f0f;
   font:
-    14px/1.5 Roboto,
+    15px/1.5 Roboto,
     Arial,
     sans-serif;
 }
@@ -49,8 +49,33 @@ html[dark] #agw-summary .agw-button {
   display: none;
 }
 
+#agw-summary .agw-label {
+  margin-top: 14px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+
+#agw-summary .agw-tldr {
+  margin-top: 4px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+#agw-summary .agw-divider {
+  margin: 14px 0 0;
+  border: 0;
+  border-top: 1px solid #e5e5e5;
+}
+
+html[dark] #agw-summary .agw-divider {
+  border-color: #3f3f3f;
+}
+
 #agw-summary .agw-points {
-  margin: 10px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -58,12 +83,40 @@ html[dark] #agw-summary .agw-button {
 #agw-summary .agw-point {
   display: flex;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 16px;
+}
+
+#agw-summary .agw-emoji {
+  flex: none;
+  width: 24px;
+  font-size: 18px;
+  line-height: 22px;
+  text-align: center;
+}
+
+#agw-summary .agw-main {
+  flex: 1;
+  min-width: 0;
+}
+
+#agw-summary .agw-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+#agw-summary .agw-heading {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+#agw-summary .agw-point .agw-text {
+  margin-top: 2px;
 }
 
 #agw-summary .agw-time {
   flex: none;
-  align-self: flex-start;
   padding: 0;
   border: 0;
   background: none;
