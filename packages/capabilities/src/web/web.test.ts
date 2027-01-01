@@ -809,6 +809,10 @@ describe('web.fetch', () => {
       const sentence = 'The first port keeps 65 W while all other ports are in use.'
       expect(isDiagramText([`${'12W 45W 65W 100W\n'.repeat(20)}${sentence}`])).toBe(false)
       expect(isDiagramText(['', ''])).toBe(false)
+      // A hostile token costs no more than its length.
+      const began = performance.now()
+      isDiagramText([`1${'a'.repeat(100_000)}1`])
+      expect(performance.now() - began).toBeLessThan(1_000)
     })
 
     test('a file that says it is a PDF and is not, and an oversized one, are failures the chain names', async () => {
