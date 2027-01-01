@@ -7,7 +7,8 @@ import { BrowserFailure, BrowserRefused } from './browser.ts'
 import type { HumanAnswer } from './human-assist.ts'
 import { WALL_INTERVAL_MS, WallMemory } from './wall.ts'
 import { type Pin, type ResolvedWebDeps, requireKey, webUsage, within } from './deps.ts'
-import { extractPdfPages, PdfTimeout } from './pdf.ts'
+import { extractPdfPages, isDiagramText, PdfTimeout } from './pdf.ts'
+import { MAX_RENDER_PAGES } from './pdf-render.ts'
 import { TAVILY_USD_PER_CREDIT } from './search.ts'
 import { assertPublicUrl, HostUnresolved, publicOnlyPolicy } from './ssrf.ts'
 import { alternateUrls, cleanUrl, incompleteReason, isCookieWall, isLoginWall, productIdNotice } from './pages.ts'
@@ -192,7 +193,8 @@ export class ReadCache {
 
   /** Keeps the read, unless a read that started later is already there (a slow read must not bury a fresh one). */
   set(key: string, read: Read, via: CachedRead['via'], startedAt: number): CachedRead {
-    const size = Buffer.byteLength(read.text) + Buffer.byteLength(read.linked ?? '')
+    const size =
+      Buffer.byteLength(read.text) + Buffer.byteLength(read.linked ?? '') + (read.diagram?.bytes.byteLength ?? 0)
     const newer = this.entries.get(key)
     if (newer && newer.at > startedAt) return { read, via, at: Date.now(), size }
     this.delete(key)
@@ -324,6 +326,8 @@ interface Read {
   capped?: boolean
   /** ISO time of the Internet Archive snapshot this text is, when it is one. */
   archivedAt?: string
+  /** The PDF whose text layer is a diagram, kept with its text for a caller that reads the pages as images. */
+  diagram?: PdfPages
 }
 
 /** The hostname of a URL, lowercased; never its path, query or credentials (a URL can carry secrets). Undefined for text that is no URL. */
@@ -468,8 +472,8 @@ async function direct(
   signal: AbortSignal,
   /** The address the page's relative links belong to, when it is not the one read: a raw archive capture keeps the original page's hrefs. */
   linksOf?: string,
-  /** Told of a PDF without a text layer. */
-  scanned?: (pdf: ScannedPdf) => void,
+  /** Told of a PDF without a text layer; set, a diagram PDF's bytes also stay with its read. */
+  scanned?: (pdf: PdfPages) => void,
 ): Promise<Read> {
   let current = startUrl
   for (let hop = 0; ; hop++) {
@@ -609,8 +613,11 @@ async function bodyOf(res: Response, signal: AbortSignal, limit: number) {
 
 const isPdfBytes = (bytes: Uint8Array) => new TextDecoder('latin1').decode(bytes.subarray(0, 5)) === '%PDF-'
 
-/** A PDF that parsed and holds no text on any page: its bytes, for a caller that reads the pages as images. */
-export interface ScannedPdf {
+/** A diagram PDF above this is read as text only: its bytes stay in the read cache, which holds 10 MB in all. */
+const MAX_DIAGRAM_BYTES = 5_000_000
+
+/** A parsed PDF whose text says too little (none, or a diagram's labels): its bytes, for a caller that reads the pages as images. */
+export interface PdfPages {
   finalUrl: string
   bytes: Uint8Array
   totalPages: number
@@ -622,7 +629,7 @@ async function pdfRead(
   capped: boolean,
   finalUrl: string,
   signal: AbortSignal,
-  scanned?: (pdf: ScannedPdf) => void,
+  scanned?: (pdf: PdfPages) => void,
 ): Promise<Read> {
   if (capped)
     throw new DirectFailure(`PDF larger than ${MAX_PDF_BYTES / 1_000_000} MB`, false, undefined, 'unsupported-type')
@@ -644,7 +651,12 @@ async function pdfRead(
         'no-text',
       )
     }
-    return { finalUrl, text, ...(totalPages > MAX_PDF_PAGES ? { capped: true } : {}) }
+    // Only a document whose every page gets rendered: a longer one would be answered from its start alone.
+    const diagram =
+      copy && copy.byteLength <= MAX_DIAGRAM_BYTES && totalPages <= MAX_RENDER_PAGES && isDiagramText(read)
+        ? { diagram: { finalUrl, bytes: copy, totalPages } }
+        : {}
+    return { finalUrl, text, ...(totalPages > MAX_PDF_PAGES ? { capped: true } : {}), ...diagram }
   } catch (error) {
     if (error instanceof DirectFailure) throw error
     if (signal.aborted) throw fail('CANCELLED', 'cancelled')
@@ -759,7 +771,7 @@ export const createFetch = (deps: ResolvedWebDeps) => {
   /** What the Stack Exchange API said about the daily quota and its `backoff`, for the whole process (the quota is per address). */
   const stackExchangeQuota = new StackExchangeQuota()
   /** The PDFs without a text layer met lately, each under the id its read's failure data names: what `web.read` renders. */
-  const scans = new Map<string, ScannedPdf>()
+  const scans = new Map<string, PdfPages>()
   /** Reads under way by render flag and URL; a parallel caller of the same page waits on it instead of reading again. */
   const inFlight = new Map<string, Promise<Found>>()
   const capability = defineCapability({
@@ -774,7 +786,7 @@ export const createFetch = (deps: ResolvedWebDeps) => {
       const key = ReadCache.key(url)
       // This read's own scan: its failure names it (joiners share the failure), so no later failure reaches an old one.
       let scanId: string | undefined
-      const keepScan = (pdf: ScannedPdf) => {
+      const keepScan = (pdf: PdfPages) => {
         scanId = crypto.randomUUID()
         scans.set(scanId, pdf)
         for (const oldest of scans.keys()) {
@@ -1230,6 +1242,8 @@ export const createFetch = (deps: ResolvedWebDeps) => {
     },
   })
   return Object.assign(capability, {
+    /** The diagram PDF behind the read of `url`, if that is what the cached read of it is. */
+    diagramOf: (url: string) => cache.get(ReadCache.key(url))?.read.diagram,
     /** The PDF without a text layer that the read behind `failure` met, if any. */
     scanOf: (failure: unknown) => {
       const data = (failure as { data?: { scan?: unknown } } | null | undefined)?.data

@@ -9,6 +9,7 @@ import { fakeTransports } from '@agent-workflows/testing/transports'
 import { resolveWebDeps, type WebDeps } from './deps.ts'
 import { BLOCK_REASONS, blockedReason, createWebCapabilities, fetchFacts, sourceRefused } from './index.ts'
 import { ReadCache } from './fetch.ts'
+import { isDiagramText } from './pdf.ts'
 import {
   BrowserFailure,
   type BrowserReadOptions,
@@ -765,6 +766,46 @@ describe('web.fetch', () => {
         )
       },
     )
+
+    test.skipIf(!Bun.which('pdftoppm'))(
+      'web.read answers a diagram PDF with a question from its page images, a prose one from its text',
+      async () => {
+        const n = net({
+          'https://example.com/diagram.pdf': asPdf(pdf('Six-Port Charging', '5W 5W 5W 5W 5W 5W 5W 5W 5W 5W 5W 5W')),
+          'https://example.com/prose.pdf': asPdf(pdf('The first port keeps 65 W while all six ports are in use.')),
+        })
+        const transports = fakeTransports({ anthropic: [{ text: '65 W: top left.' }, { text: '45 W: below it.' }] })
+        const read = createCapabilities({ transports, env: {} }, { ...n.deps, env: {} }).find(
+          (c) => c.id === 'web.read',
+        )!
+        const call = (input: object) =>
+          read.call(input as never, { addUsage: () => {} }) as Promise<{ extract: string; cached: boolean }>
+
+        const prose = await call({ url: 'https://example.com/prose.pdf', ask: 'which port keeps 65 W' })
+        expect(prose.extract).toContain('The first port keeps 65 W')
+        const unasked = await call({ url: 'https://example.com/diagram.pdf' })
+        expect(unasked.extract).toContain('5W 5W 5W')
+        expect(transports.chatCalls).toHaveLength(0)
+
+        // The second and third reads come from the cache, which still holds the pages.
+        const asked = await call({ url: 'https://example.com/diagram.pdf', ask: 'watts per port' })
+        expect(asked.cached).toBe(true)
+        expect(asked.extract).toContain('answered from images of all 2 pages')
+        expect(asked.extract).toContain('65 W: top left.')
+        await call({ url: 'https://example.com/diagram.pdf', ask: 'the second port' })
+        expect(transports.chatCalls.map((c) => c.request.images?.length)).toEqual([2, 2])
+      },
+    )
+
+    test('a diagram text layer is told from a table and from prose', () => {
+      expect(
+        isDiagramText(['Six-Port Charging\n12W 12W\n65W\n45W\n45W\n20W\n22.5W 22.5W 100W 100W 100W\n70W 30W']),
+      ).toBe(true)
+      expect(isDiagramText(['Port Output Power\nUSB-C1 Single port 100 W\nUSB-C2 Shared port 65 W'])).toBe(false)
+      const sentence = 'The first port keeps 65 W while all other ports are in use.'
+      expect(isDiagramText([`${'12W 45W 65W 100W\n'.repeat(20)}${sentence}`])).toBe(false)
+      expect(isDiagramText(['', ''])).toBe(false)
+    })
 
     test('a file that says it is a PDF and is not, and an oversized one, are failures the chain names', async () => {
       const n = net({ 'https://example.com/fake.pdf': asPdf('<html>nope</html>') })

@@ -3,6 +3,28 @@ import type { PdfReply, PdfRequest } from './pdf-worker.ts'
 /** The wall-clock limit of one parse; a PDF that takes longer is a hostile or broken file, not a slow one. */
 const PDF_PARSE_MS = 20_000
 
+/** Words among all tokens below this share, and the text layer is a drawing's labels, not something to read. */
+const DIAGRAM_WORD_SHARE = 0.15
+/** A line with this many words is a sentence, and a document that holds one is read as text. */
+const SENTENCE_WORDS = 8
+
+/**
+ * Whether a PDF's text layer is a diagram: nearly all figures and short labels, no sentences (a power table drawn as
+ * pictures reads back as loose watt numbers). A word is a token with three letters in a row that does not start with a digit.
+ */
+export function isDiagramText(pages: readonly string[]): boolean {
+  let tokens = 0
+  let words = 0
+  for (const line of pages.flatMap((page) => page.split('\n'))) {
+    const parts = line.split(/\s+/).filter(Boolean)
+    const inLine = parts.filter((part) => !/^\d/.test(part) && /\p{L}{3}/u.test(part)).length
+    if (inLine >= SENTENCE_WORDS) return false
+    tokens += parts.length
+    words += inLine
+  }
+  return tokens > 0 && words / tokens < DIAGRAM_WORD_SHARE
+}
+
 /** The parse ran past its time limit and the worker was terminated. */
 export class PdfTimeout extends Error {
   constructor(readonly ms: number) {
