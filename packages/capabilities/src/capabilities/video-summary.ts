@@ -55,9 +55,9 @@ Go through the entire video to its very end, not only the title or the opening. 
 
 "tldr": at most 60 words, the core message first.
 
-"points": the 5 to 10 most important points in the order of the video (fewer only when a very short video has fewer), spread over the whole video, the last ones from its final part. All points together stay under 200 words, so keep each short. Each point has:
+"points": the 5 to 10 most important points in the order of the video (fewer only when a very short video has fewer), spread over the whole video: take at least two from each third of its running time, the last ones from its closing part, and leave no long stretch without a point. All points together stay under 200 words, so keep each short. Each point has:
 - "emoji": one emoji that fits the point
-- "heading": 2 to 6 words that state the takeaway itself, so the heading alone tells something ("Sleep beats extra training", never "About sleep")
+- "heading": 2 to 6 words that state the takeaway itself, so the heading alone tells something ("Sleep beats extra training", never "About sleep"), on the same fact as "text"
 - "text": one short sentence of at most 20 words with the concrete fact: the number, name, reason or advice
 - "at": the [m:ss] timestamp of the transcript block where the point is made, copied exactly
 
