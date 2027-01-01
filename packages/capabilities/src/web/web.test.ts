@@ -6,6 +6,7 @@ import type { Usage } from '../context.ts'
 import { CapabilityCallError } from '../errors.ts'
 import { createRegistry } from '../registry.ts'
 import { fakeTransports } from '@agent-workflows/testing/transports'
+import { resolveRoute } from '@agent-workflows/routes'
 import { resolveWebDeps, type WebDeps } from './deps.ts'
 import { BLOCK_REASONS, blockedReason, createWebCapabilities, fetchFacts, sourceRefused } from './index.ts'
 import { ReadCache } from './fetch.ts'
@@ -794,6 +795,7 @@ describe('web.fetch', () => {
         expect(asked.extract).toContain('65 W: top left.')
         await call({ url: 'https://example.com/diagram.pdf', ask: 'the second port' })
         expect(transports.chatCalls.map((c) => c.request.images?.length)).toEqual([7, 7])
+        expect(transports.chatCalls[0]!.request.model).toBe(resolveRoute('vision.document').model)
       },
     )
 

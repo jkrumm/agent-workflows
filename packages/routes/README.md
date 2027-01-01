@@ -100,7 +100,7 @@ Constants in `_shared.ts`, spread like a tier (`{ wire: 'iu-openai', ...CRITIC.c
 |-|-|-|-|
 | `CRITIC` | Terra medium | `podcast.review` | Luna medium |
 
-`vision.describe` (behind `image.read`) spreads `FAST`: Haiku on the Messages wire, Luna low behind it on the chat wire. Image input rides `ChatRequest.images` on both wires; the effort pick is in `docs/shop.md` §Vision.
+`vision.document` (the pages of a scanned or diagram PDF in `web.read`) spreads `HARD`. `vision.describe` (behind `image.read`) spreads `FAST`: Haiku on the Messages wire, Luna low behind it on the chat wire. Image input rides `ChatRequest.images` on both wires; the effort pick is in `docs/shop.md` §Vision.
 
 `podcast.review` is the cross-family critic: a Claude critic of a Claude writer defeats it. The podcast writers' room moved to Claude in Wave 6 (the single calls and the writer's tool loop speak the Messages wire); its reviewers stay on other labs. `agw routes` shows `default` in the effort column where no effort is sent (the vendor's own level), and `none` where thinking is off.
 

@@ -44,6 +44,10 @@ const EXEMPT: readonly { route: RouteId; reason: string }[] = [
   { route: 'eval.judge', reason: underMinimum(1_738, "eval.judge's system, template and task line") },
   { route: 'factory.errandneeded', reason: underMinimum(1_875, "the check's system") },
   { route: 'triage', reason: underMinimum(1_334, "the memo task and output contract in triage's prompt") },
+  {
+    route: 'vision.document',
+    reason: underMinimum(491, "web.read's page-reading system and one request; the images differ per file"),
+  },
   { route: 'vision.describe', reason: underMinimum(605, "image.read's system and default question") },
 ]
 

@@ -130,7 +130,7 @@ async function askPages(
       })),
     )
     const completion = await complete(deps, {
-      routeId: 'vision.describe',
+      routeId: 'vision.document',
       system: SCAN_SYSTEM,
       prompt: `The images are ${seen}, in order.\n\nRequest: ${ask}`,
       images,
