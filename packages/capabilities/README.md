@@ -140,6 +140,10 @@ All are `POST` with a JSON body. The model comes from the route; an eval run's a
 
 **Token effect / cache effect.** Cost grows with the text: the whole input is sent once, output is capped by `maxWords` in the prompt (the ceiling is `maxOutputTokens`, default 8192, or 32000 when the route has an effort). The system prompt is fixed and first, so repeated calls share a cacheable prefix; the text follows it. IU's Messages wire reports no cost, so the cost comes from the route's Haiku 5.5 `rate` (`costSource: 'rate'`), cache reads and writes at their own rates. Prompts over 100K tokens bill at 5x on every column (the rate's `longPrompt` tier), and `costFromUsage` prices such a call at it. A route flip to a model with an effort turns adaptive thinking on: reasoning tokens bill as output and count against the ceiling.
 
+### `video.summary` — route `cheap.summarize` (`anthropic`), internal
+
+A YouTube video's `tldr` and timestamped `points` from `web.youtube`'s transcript in the spoken language; no captions is `NOT_FOUND`. The host's YouTube door is its one caller (host README §YouTube door).
+
 ### `llm.title` — route `cheap.title` (`anthropic`)
 
 `agw llm title [text] [--max-words 8]`. Input `{ text, maxWords = 8 }`, output `{ title }`. The first non-empty line is kept, with a leading `#`, a `Title:` label, quotes and a final period removed; nothing left is `INVALID_OUTPUT`.

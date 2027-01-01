@@ -1,0 +1,90 @@
+#agw-summary {
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid #e5e5e5;
+  border-radius: 12px;
+  background: #fff;
+  color: #0f0f0f;
+  font:
+    14px/1.5 Roboto,
+    Arial,
+    sans-serif;
+}
+
+html[dark] #agw-summary {
+  border-color: #3f3f3f;
+  background: #0f0f0f;
+  color: #f1f1f1;
+}
+
+#agw-summary p {
+  margin: 10px 0 0;
+}
+
+#agw-summary .agw-button {
+  width: 100%;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 18px;
+  background: #0f0f0f;
+  color: #fff;
+  font:
+    500 14px Roboto,
+    Arial,
+    sans-serif;
+  cursor: pointer;
+}
+
+html[dark] #agw-summary .agw-button {
+  background: #f1f1f1;
+  color: #0f0f0f;
+}
+
+#agw-summary .agw-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#agw-summary .agw-button[hidden] {
+  display: none;
+}
+
+#agw-summary .agw-points {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+#agw-summary .agw-point {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+#agw-summary .agw-time {
+  flex: none;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #065fd4;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+html[dark] #agw-summary .agw-time {
+  color: #3ea6ff;
+}
+
+#agw-summary .agw-note {
+  opacity: 0.7;
+}
+
+#agw-summary .agw-error {
+  color: #c00;
+}
+
+html[dark] #agw-summary .agw-error {
+  color: #ff8983;
+}

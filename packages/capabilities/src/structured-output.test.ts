@@ -4,6 +4,7 @@ import { createCapabilities } from './capabilities/index.ts'
 import { createRegistry } from './registry.ts'
 import { fakeTransports } from '@agent-workflows/testing/transports'
 import { extraction } from './capabilities/shop-compare.ts'
+import { answer as videoAnswer } from './capabilities/video-summary.ts'
 import { judgement } from './capabilities/shop-find.ts'
 import { isStrictCompatible, type JsonSchema } from './transports/index.ts'
 import { toJsonSchema } from './transports/json-schema.ts'
@@ -124,6 +125,7 @@ const CASES: { file: string; capability: string; inputs: Record<string, unknown>
 const DIRECT: { file: string; schema: z.ZodType }[] = [
   { file: 'capabilities/shop-compare.ts', schema: extraction },
   { file: 'capabilities/shop-find.ts', schema: judgement },
+  { file: 'capabilities/video-summary.ts', schema: videoAnswer },
 ]
 
 /** Files whose wire schema may hold an optional property, each with the reason. */
