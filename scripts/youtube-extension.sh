@@ -30,4 +30,6 @@ files=("$OUT"/*(.:t))
 ssh iumac "cd ~/Applications/$NAME 2>/dev/null && rm -f -- ${(j: :)files} || test ! -e ~/Applications/$NAME" \
   || die "could not clear the old files on the MacBook"
 macbook-file put "$OUT" --into '~/Applications'
+# The copy arrives with the default mode; config.json holds the token.
+ssh iumac "chmod 600 ~/Applications/$NAME/config.json" || die "could not restrict config.json on the MacBook"
 print "youtube-extension: delivered to ~/Applications/$NAME on the MacBook"
