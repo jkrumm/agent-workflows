@@ -10,7 +10,7 @@ const SENTENCE_WORDS = 8
 
 /** A table row puts different quantities side by side (`5V 3A`) or bare numbers; a drawing's labels share one unit. */
 function isRow(parts: readonly string[]): boolean {
-  const units = parts.filter((part) => /^\d/.test(part)).map((part) => /[^\d.,]*$/.exec(part)![0])
+  const units = parts.filter((part) => /^\d/.test(part)).map((part) => /[^\d.,;:]*(?=[.,;:]*$)/.exec(part)![0])
   return units.length > 1 && (units.includes('') || new Set(units).size > 1)
 }
 

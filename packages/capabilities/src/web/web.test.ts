@@ -799,7 +799,9 @@ describe('web.fetch', () => {
 
     test('a diagram text layer is told from a table and from prose', () => {
       expect(
-        isDiagramText(['Six-Port Charging\n12W 12W\n65W\n45W\n45W\n20W\n22.5W 100W22.5W 100W\n70W 30W\n12W 12W']),
+        isDiagramText([
+          'Six-Port Charging\n12W 12W\n65W, 45W.\n65W\n45W\n45W\n20W\n22.5W 100W22.5W 100W\n70W 30W\n12W 12W',
+        ]),
       ).toBe(true)
       expect(isDiagramText(['Port Output Power\nUSB-C1 Single port 100 W\nUSB-C2 Shared port 65 W'])).toBe(false)
       expect(isDiagramText([`Output Voltage Current Power\n${'5V 3A 15W\n'.repeat(20)}`])).toBe(false)
