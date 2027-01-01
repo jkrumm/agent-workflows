@@ -158,7 +158,7 @@ describe('multi-speaker (podcast production stage)', () => {
       routeId: 'audio.tts.gemini-flash',
       units: 'tokens',
     })
-    expect(event?.costUsd).toBeCloseTo((20 * 0.5 + 25 * 9) / 1_000_000, 12)
+    expect(event?.costUsd).toBeCloseTo((20 * 1 + 25 * 18) / 1_000_000, 12)
   })
 })
 
@@ -459,7 +459,7 @@ describe('billing and audio integrity', () => {
     expect((await speak(post({ model: LITE, input: 'Hallo.' }))).status).toBe(500)
     const [call] = calls(deps.usage.events)
     expect(call).toMatchObject({ status: 200, inputTokens: 40, costSource: 'rate' })
-    expect(call?.costUsd).toBeCloseTo((40 * 0.5) / 1e6, 12)
+    expect(call?.costUsd).toBeCloseTo((40 * 1) / 1e6, 12)
   })
 
   test('an odd unary byte count is trimmed to whole samples, so later chunks stay aligned', async () => {
