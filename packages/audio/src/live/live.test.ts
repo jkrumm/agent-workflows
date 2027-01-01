@@ -118,6 +118,31 @@ describe('create', () => {
     })
   })
 
+  test("the delegation's acknowledgement delay reaches the provider session; 801 is refused with 400", async () => {
+    const sent: Record<string, unknown>[] = []
+    const loop = loopbackUpstream()
+    const { manager } = setup({
+      upstream: {
+        ...loop,
+        createWebrtc: (input) => {
+          sent.push(input.session)
+          return loop.createWebrtc(input)
+        },
+      },
+    })
+    const door = createLiveDoor({ manager, auth: () => CALLER, routeId: 'audio.live', isOpen: () => true })
+    const post = async (delay: number) => {
+      const url = new URL('http://door/v1/live/sessions')
+      const body = JSON.stringify({ ...offer, delegation: { type: 'client', acknowledgement_delay_ms: delay } })
+      return (await door.route(new Request(url, { method: 'POST', body }), url)) as Response
+    }
+    const refused = await post(801)
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toMatchObject({ error: { code: 'invalid_request' } })
+    expect((await post(800)).status).toBe(201)
+    expect(sent.map((session) => session['delegation'])).toEqual([{ type: 'client', acknowledgement_delay_ms: 800 }])
+  })
+
   test('a sideband that cannot open fails the create and frees the slot: a session the door cannot cap is not handed out', async () => {
     const loop = loopbackUpstream()
     const { manager } = setup({

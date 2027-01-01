@@ -42,7 +42,13 @@ export const createBody = z.strictObject({
   instructions: z.string().max(65_536).optional(),
   speech_eagerness: z.enum(['low', 'medium', 'high']).optional(),
   /** The door supports client delegation only: the caller runs the work and answers on the attach socket. */
-  delegation: z.strictObject({ type: z.literal('client') }).optional(),
+  delegation: z
+    .strictObject({
+      type: z.literal('client'),
+      /** How long the provider waits before the voice acknowledges a delegation; absent, it does so at once. */
+      acknowledgement_delay_ms: z.number().int().min(0).max(800).optional(),
+    })
+    .optional(),
 })
 export type CreateBody = z.infer<typeof createBody>
 
@@ -55,7 +61,7 @@ export function sessionConfig(model: string, body: CreateBody): Record<string, u
     ...(Object.keys(audio).length > 0 ? { audio } : {}),
     ...(body.instructions ? { instructions: body.instructions } : {}),
     ...(body.speech_eagerness ? { speech_eagerness: body.speech_eagerness } : {}),
-    delegation: { type: 'client' },
+    delegation: body.delegation ?? { type: 'client' },
   }
 }
 

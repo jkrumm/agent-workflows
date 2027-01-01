@@ -29,7 +29,7 @@ one socket. The model id is the route `audio.live` (`packages/routes/src/table/a
 |-|-|
 | `transport` | `{ "type": "webrtc", "sdp": "<offer>" }`, or `{ "type": "websocket", "format": { "type": "audio/pcm", "rate": 24000 } }` (`format` optional) |
 | `voice`, `instructions`, `speech_eagerness` (`low`, `medium`, `high`) | optional, passed to the provider's session |
-| `delegation` | `{ "type": "client" }`, the only kind: the caller runs a delegated task and answers on the attach socket |
+| `delegation` | `{ "type": "client" }`, the only kind: the caller runs a delegated task and answers on the attach socket. Optional `acknowledgement_delay_ms` (integer, 0 to 800): how long the provider waits before the voice acknowledges the delegation; absent, it does so at once |
 
 Unknown fields are a 400. The answer is 201 with `id`, `transport` (the SDP answer for WebRTC), `attach_url`, `limits`
 (`max_seconds`, `idle_seconds`) and `run_id` (also the `agw-run-id` header). For WebRTC the media flows between the
