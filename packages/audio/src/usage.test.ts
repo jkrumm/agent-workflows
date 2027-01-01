@@ -13,7 +13,7 @@ describe('priceCall (legacy computeCost rates)', () => {
   test('Gemini TTS: input and audio-output tokens', () => {
     const p = priceCall(route('audio.tts.gemini-flash'), 200, { inputTokens: 100, outputTokens: 2500 })
     expect(p).toMatchObject({ units: 'tokens', quantity: 2600, costSource: 'rate', priceVerified: false })
-    expect(p.costUsd).toBeCloseTo((100 * 0.5 + 2500 * 9) / 1e6, 12)
+    expect(p.costUsd).toBeCloseTo((100 * 1 + 2500 * 18) / 1e6, 12)
   })
 
   test('ElevenLabs per 1k characters; a missing count is unknown, never 0', () => {

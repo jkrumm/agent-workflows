@@ -11,8 +11,8 @@ import { FAST } from './_shared.ts'
 // token-billed STT models (`audio-tokens`) carry a `price` (`../price.ts`). None is invoice-verified except
 // gpt-4o-mini-transcribe; each comment keeps legacy's source line (audio-gateway `src/usage.ts` RATES).
 //
-// Gemini 3.8 TTS: ai.google.dev pricing, GA 2026-09-22, list not invoice-verified. Output tokens are audio tokens,
-// 25 per second; audio-out is introductory through 2026-12-31 (then flash-lite 12, flash 18 USD/M).
+// Gemini 3.8 TTS: ai.google.dev pricing (Standard tier), read 2027-01-01, list not invoice-verified. Output tokens are
+// audio tokens, 25 per second.
 const PER_1K_CHARS = (usd: number) => ({ kind: 'unit', unit: 'character', usd, per: 1000 }) as const
 const PER_MINUTE = (usd: number) => ({ kind: 'unit', unit: 'second', usd, per: 60 }) as const
 
@@ -25,13 +25,13 @@ const routes = {
   'audio.tts.gemini-flash-lite': {
     wire: 'iu-gemini',
     model: 'gemini-3.8-flash-lite-tts',
-    rate: { inputPerM: 0.5, outputPerM: 6 },
+    rate: { inputPerM: 1, outputPerM: 12 },
   },
   // Briefings: the prep lane.
   'audio.tts.gemini-flash': {
     wire: 'iu-gemini',
     model: 'gemini-3.8-flash-tts',
-    rate: { inputPerM: 0.5, outputPerM: 9 },
+    rate: { inputPerM: 1, outputPerM: 18 },
   },
   // ElevenLabs on IU's Replicate route, per 1k characters at the vendor list rate (IU meters per prediction; legacy
   // usage.ts, 2026-09-10 invoice analysis). Turbo has no Replicate line item: assumed identical to flash. v3:
