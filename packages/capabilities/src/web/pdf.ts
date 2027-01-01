@@ -8,9 +8,14 @@ const DIAGRAM_WORD_SHARE = 0.15
 /** A line with this many words is a sentence, and a document that holds one is read as text. */
 const SENTENCE_WORDS = 8
 
+/** A figure with its unit is short; a longer token is not one, and the unit pattern backtracks on a long run of letters. */
+const MAX_FIGURE_CHARS = 32
+
 /** A table row puts different quantities side by side (`5V 3A`) or bare numbers; a drawing's labels share one unit. */
 function isRow(parts: readonly string[]): boolean {
-  const units = parts.filter((part) => /^\d/.test(part)).map((part) => /[^\d.,;:]*(?=[.,;:]*$)/.exec(part)![0])
+  const units = parts
+    .filter((part) => part.length <= MAX_FIGURE_CHARS && /^\d/.test(part))
+    .map((part) => /[^\d.,;:]*(?=[.,;:]*$)/.exec(part)![0])
   return units.length > 1 && (units.includes('') || new Set(units).size > 1)
 }
 
