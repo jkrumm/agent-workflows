@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help eval-mine-iris check check-fast static test test-files test-fast test-fast-steps test-steps first-steps usage test-timings fmt deploy verify version live-routes live-opencode install-opencode research-chrome shop-watch-setup shop-watch-teardown vault-steward-setup vault-steward-teardown hyperdx-apply hyperdx-export
+.PHONY: help youtube-extension eval-mine-iris check check-fast static test test-files test-fast test-fast-steps test-steps first-steps usage test-timings fmt deploy verify version live-routes live-opencode install-opencode research-chrome shop-watch-setup shop-watch-teardown vault-steward-setup vault-steward-teardown hyperdx-apply hyperdx-export
 
 help:
 	@echo "make check   install, mini-registry lint (when the dotfiles checkout is present), then make static, make usage and make test (the merge gate; TEST_WORKERS=n sets the workers; the files of .heavy-tests run after, HEAVY_WORKERS=n)"
@@ -20,6 +20,7 @@ help:
 	@echo "make live-routes one real call per route (anthropic, opencode, iu-openai text; ROUTES='a b' narrows), proved by its gateway usage row and run row; costs cents"
 	@echo "make hyperdx-apply  upsert the HyperDX dashboard agw and its alerts from packages/hyperdx/definitions (ARGS='--dry-run' prints the plan); hyperdx-export writes the live ones back"
 	@echo "make eval-mine-iris  write the cases of the iris-triage and iris-gist eval suites from the journal's recorded Iris calls into $$AGW_EVAL_DIR (private, never committed)"
+	@echo "make youtube-extension  build the YouTube Summarize browser extension with the door's address and token, and put it on the MacBook (DELIVER=0: build only)"
 	@echo "make version print the deployed commit sha (data/deployed-sha), one line, read-only"
 	@echo "make verify  prove the deployment: the pinned OpenCode present, the healths at the sha (the gateway at its build), agw smoke ping and audio ping with their journal rows, the door's auth, three real Haiku calls through the gateway with their usage rows"
 
@@ -178,6 +179,10 @@ deploy:
 
 verify:
 	@/bin/zsh scripts/verify.sh
+
+# The browser extension of the YouTube door (packages/youtube-extension/README.md). Mini only: the token and macbook-file.
+youtube-extension:
+	@DELIVER="$(DELIVER)" /bin/zsh scripts/youtube-extension.sh
 
 # The deployed commit sha, one line, read-only: what `make deploy` last left live (the factory checks a shipped commit against it).
 version:

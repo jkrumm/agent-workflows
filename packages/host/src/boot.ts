@@ -43,6 +43,7 @@ import { type LearningsStore, pgLearningsStore, withLearnedFacts, withLearningsF
 import { hostFleet } from './fleet/index.ts'
 import { fleetOperations } from './fleet/operations.ts'
 import { createImageDoor, type ImageDoor, type ImageDoorOptions } from './image-door/index.ts'
+import { createYoutubeDoor, type VideoSummary, type YoutubeDoor } from './youtube-door.ts'
 import { type ProcessServer, UPGRADED, type Upgraded } from './upgrade.ts'
 import { createReviewService, reviewOperations } from './review/index.ts'
 import { gitRunner } from './review/route.ts'
@@ -651,20 +652,27 @@ export async function bootProcess(
   }
 }
 
-/** What `boot` takes beyond a process's own options: the image door's tokens and seams. Without `door` the host serves none. */
+/** The host's doors: one caller-token file for both, and each one's test seams. */
+export interface HostDoorOptions extends ImageDoorOptions {
+  youtube?: { videoSummary?: VideoSummary; headersByMs?: number }
+}
+
+/** What `boot` takes beyond a process's own options: the doors' tokens and seams. Without `door` the host serves none. */
 export interface HostBootOptions extends BootOptions {
-  door?: ImageDoorOptions
+  door?: HostDoorOptions
 }
 
 /**
  * The host process: every workflow under `src/workflows`, the capabilities over HTTP, the retrospective, eval and
- * friction, and, given `door`, the image door (`src/image-door/`) beside the API.
+ * friction, and, given `door`, the image door (`src/image-door/`) and the YouTube door (`src/youtube-door.ts`) beside
+ * the API.
  */
-export function hostProcess(config: HostConfig, door?: ImageDoorOptions): ProcessDefinition {
+export function hostProcess(config: HostConfig, door?: HostDoorOptions): ProcessDefinition {
   let journal: ReturnType<typeof pgJournalReader> | undefined
   let fleet: ReturnType<typeof hostFleet> | undefined
   let reviewOps: Record<string, HostOperation> = {}
   let imageDoor: ImageDoor | undefined
+  let youtubeDoor: YoutubeDoor | undefined
   let runtime: Runtime | undefined
   let open = () => false
   let foreign: AnyWorkflow[] = []
@@ -771,13 +779,28 @@ export function hostProcess(config: HostConfig, door?: ImageDoorOptions): Proces
         isOpen: () => open(),
         logger,
       })
-      return [...workflows, ...imageDoor.workflows]
+      youtubeDoor = createYoutubeDoor({
+        tokens: door.tokens,
+        secret: base.secret,
+        videoSummary:
+          door.youtube?.videoSummary ?? ((input, context) => registry.call('video.summary', input, context)),
+        options: door.youtube,
+        runtime: () => {
+          if (!runtime) throw new Error('the host runtime is not built yet')
+          return runtime
+        },
+        isOpen: () => open(),
+        logger,
+      })
+      return [...workflows, ...imageDoor.workflows, ...youtubeDoor.workflows]
     },
     routes(process) {
       runtime = process.runtime
       open = process.isOpen
-      const mounted = imageDoor
-      return mounted ? [(request, url, server) => mounted.route(request, url, server)] : []
+      // The image door answers every other path under `/door` with its 404, so the YouTube door goes first.
+      return [youtubeDoor, imageDoor].flatMap((mounted) =>
+        mounted ? [(request: Request, url: URL, server: ProcessServer) => mounted.route(request, url, server)] : [],
+      )
     },
     foreign: () => foreign,
     reads: () => ({ ...(fleet ? fleetOperations(fleet.fleet) : {}), ...reviewOps }),
