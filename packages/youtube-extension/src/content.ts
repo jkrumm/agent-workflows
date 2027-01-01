@@ -33,14 +33,19 @@ function seek(seconds: number) {
 
 function summaryView(summary: Summary) {
   const view = element('div', 'agw-result')
-  view.append(element('p', 'agw-tldr', summary.tldr))
+  view.append(element('div', 'agw-label', 'TL;DR'), element('p', 'agw-tldr', summary.tldr))
+  view.append(element('hr', 'agw-divider'), element('div', 'agw-label', 'Key points'))
   const list = element('ul', 'agw-points')
   for (const point of summary.points) {
-    const item = element('li', 'agw-point')
     const time = element('button', 'agw-time', clock(point.seconds))
     time.type = 'button'
     time.addEventListener('click', () => seek(point.seconds))
-    item.append(time, element('span', 'agw-text', point.text))
+    const head = element('div', 'agw-head')
+    head.append(element('strong', 'agw-heading', point.heading), time)
+    const main = element('div', 'agw-main')
+    main.append(head, element('p', 'agw-text', point.text))
+    const item = element('li', 'agw-point')
+    item.append(element('span', 'agw-emoji', point.emoji), main)
     list.append(item)
   }
   view.append(list)

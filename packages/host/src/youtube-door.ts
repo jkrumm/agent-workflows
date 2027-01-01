@@ -28,7 +28,7 @@ const summary = z.object({
   videoId: z.string(),
   title: z.string(),
   tldr: z.string(),
-  points: z.array(z.object({ text: z.string(), seconds: z.number() })),
+  points: z.array(z.object({ emoji: z.string(), heading: z.string(), text: z.string(), seconds: z.number() })),
   truncated: z.boolean(),
 })
 
@@ -94,7 +94,7 @@ export function createYoutubeDoor(deps: YoutubeDoorDeps): YoutubeDoor {
 
   const workflow = defineWorkflow({
     id: WORKFLOW_ID,
-    version: '2027-01-01.1',
+    version: '2027-01-01.2',
     input: z.object({ caller: z.string().min(1), url: z.string() }),
     output: summary,
     async run(ctx, { url }) {

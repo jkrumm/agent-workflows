@@ -1,6 +1,6 @@
 # YouTube Summarize
 
-This unpacked Manifest V3 extension puts a Summarize button above the related videos on a YouTube watch page. Its panel shows a TL;DR and key points, and clicking a point's timestamp seeks the player. Only the service worker calls the host's [YouTube door](../host/README.md#youtube-door).
+This unpacked Manifest V3 extension puts a Summarize button above the related videos on a YouTube watch page. Its panel shows a TL;DR and key points (emoji, heading, one sentence), and clicking a point's timestamp seeks the player. Only the service worker calls the host's [YouTube door](../host/README.md#youtube-door).
 
 **Install or update**, on the mini:
 

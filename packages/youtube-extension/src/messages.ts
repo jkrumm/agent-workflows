@@ -7,7 +7,7 @@ export interface SummarizeRequest {
 export interface Summary {
   title: string
   tldr: string
-  points: { text: string; seconds: number }[]
+  points: { emoji: string; heading: string; text: string; seconds: number }[]
   truncated: boolean
 }
 
