@@ -87,7 +87,7 @@ const EXTRACT_SYSTEM =
   '{"values":[{"criterion":1,"value":"...","source":"specs","number":null}]}.'
 
 /** "a; b, c" → three values. A comma without a space stays, so "max 3,5 cm" is one. */
-export function splitCriteria(ask: string): string[] {
+function splitCriteria(ask: string): string[] {
   const parts = ask
     .split(/;|\n|,\s+/)
     .map((p) => p.trim())
