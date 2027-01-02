@@ -50,6 +50,7 @@ jobs:
     # `!cancelled()`: `proven` is skipped on a pull request, and without a status function that skips this job too.
     if: ${{ !cancelled() && needs.proven.outputs.run == '' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:18
