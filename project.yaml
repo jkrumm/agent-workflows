@@ -24,6 +24,30 @@ steps:
   tests: { make: test-files, remote: true, dockerfile: tools/step-image/Dockerfile }
   # the lead's wrapper takes no slot (checks.ownSlots), so test-fast is placed on its own; the wrapper's own step stays on the mini
   check-fast: { make: check-fast, remote: false }
+# Versions the repo cannot take yet; drop a row when what holds it moves.
+hygiene:
+  holds:
+    - {
+        name: typescript,
+        version: '7.1',
+        reason: 'basalt-config 2.7.1 toolPins fixes 7.0.2, and make static compares the two',
+      }
+    - {
+        name: oxlint-tsgolint,
+        version: '7.1',
+        reason: '@effect/tsgo takes one oxlint and tsgolint pair a release: the one with 7.1.2000 refuses oxlint 1.96.0, which basalt-config pins',
+      }
+    - {
+        name: '@effect/tsgo',
+        version: '0',
+        reason: 'releases after 0.77.1 refuse oxlint 1.96.0, which basalt-config pins; it moves with that pin',
+      }
+    - {
+        name: ubuntu,
+        ecosystem: docker,
+        version: '27',
+        reason: 'tools/step-image mirrors the CI runner (ubuntu-latest, Ubuntu 24.04) and takes PostgreSQL from noble-pgdg',
+      }
 signals:
   github:
     author: jkrumm
