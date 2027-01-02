@@ -50,7 +50,7 @@ async function onDisk(root: string, rel: string): Promise<string | null> {
 }
 
 /** The refusal for a private folder, naming the rule. */
-export const privateRefusal = (requested: string) =>
+const privateRefusal = (requested: string) =>
   `"${requested}": the diary and the person notes (${PRIVATE_VAULT_PREFIXES.join(', ')}) are never a podcast source`
 
 const escapes = (rel: string) => rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)
