@@ -12,7 +12,11 @@
     "docs/pictures/overview.ts",
     "oxfmt.config.ts",
     "scripts/live-probe.ts",
-    "scripts/live-session.ts"
+    "scripts/live-session.ts",
+    "packages/youtube-extension/build.ts",
+    "packages/youtube-extension/src/background.ts",
+    "packages/youtube-extension/src/content.ts",
+    "packages/youtube-extension/src/content.css"
   ],
   "ignorePatterns": ["docs/spikes/**", "packages/host/src/workflows/*/eval/fixture/**"],
   "ignoreDependencies": ["@effect/tsgo", "fallow"]
