@@ -142,7 +142,7 @@ All are `POST` with a JSON body. The model comes from the route; an eval run's a
 
 ### `video.summary` — route `cheap.summarize` (`anthropic`), internal
 
-A YouTube video's `tldr` and timestamped `points` from `web.youtube`'s transcript in the spoken language; no captions is `NOT_FOUND`. The host's YouTube door is its one caller (host README §YouTube door).
+A YouTube video's `tldr` and timestamped `points` from `web.youtube`'s transcript in the original audio's language, written in German for a German video and in English for every other one; no captions is `NOT_FOUND`. The host's YouTube door is its one caller (host README §YouTube door).
 
 ### `llm.title` — route `cheap.title` (`anthropic`)
 
