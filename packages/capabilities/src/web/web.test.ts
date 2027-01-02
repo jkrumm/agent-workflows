@@ -2860,6 +2860,18 @@ describe('web.youtube', () => {
     expect(usage.map((u) => u.model)).toEqual(['youtube'])
   })
 
+  test('the original audio names its language, a dub and the default flag do not', async () => {
+    const audioTracks = [{ audioTrackId: 'de-DE.10', audioIsDefault: true }, { audioTrackId: 'en-US.4' }]
+    const n = net({
+      [PLAYER]: player(undefined, {
+        captions: { playerCaptionsTracklistRenderer: { captionTracks: [track('en', 'asr')], audioTracks } },
+      }),
+      [CAPTIONS]: json(json3),
+      'https://www.youtube.com/watch': status(404),
+    })
+    expect(await run(n.deps).call('web.youtube', { url: ID })).toMatchObject({ originalLanguage: 'en-US' })
+  })
+
   test('the XML shape the Android client answers with parses too; a manual track beats an auto one', async () => {
     const n = net({
       [PLAYER]: player([track('de', 'asr'), track('de')]),

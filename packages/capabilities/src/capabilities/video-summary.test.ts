@@ -11,15 +11,20 @@ const track = (languageCode: string, kind?: string) => ({
   ...(kind ? { kind } : {}),
 })
 
-/** YouTube as `web.youtube` sees it: one video of 100 s with the given caption tracks. */
-function youtube(tracks: ReturnType<typeof track>[]) {
+/** YouTube as `web.youtube` sees it: one video of 100 s with the given caption and audio tracks. */
+function youtube(tracks: ReturnType<typeof track>[], audio: string[] = []) {
   const fetch = async (url: string) => {
     if (url.includes('/youtubei/')) {
       return Response.json({
         playabilityStatus: { status: 'OK' },
         videoDetails: { title: 'A video', lengthSeconds: '100' },
         microformat: { playerMicroformatRenderer: { publishDate: '2026-01-01' } },
-        captions: { playerCaptionsTracklistRenderer: { captionTracks: tracks } },
+        captions: {
+          playerCaptionsTracklistRenderer: {
+            captionTracks: tracks,
+            audioTracks: audio.map((audioTrackId) => ({ audioTrackId })),
+          },
+        },
       })
     }
     const language = new URL(url).searchParams.get('l')
@@ -59,6 +64,40 @@ describe('video.summary', () => {
     const transports = model(GOOD)
     await createVideoSummary({ transports }, youtube([track('de'), track('en', 'asr')])).call({ url: ID })
     expect(transports.chatCalls[0]?.request.prompt).toContain('spoken en')
+  })
+
+  const dubbed = [track('ar', 'asr'), track('de', 'asr'), track('en-US', 'asr'), track('fr', 'asr')]
+  const promptOf = async (tracks: ReturnType<typeof track>[], audio: string[] = []) => {
+    const transports = model(GOOD)
+    await createVideoSummary({ transports }, youtube(tracks, audio)).call({ url: ID })
+    return transports.chatCalls[0]?.request.prompt
+  }
+
+  test('of several auto tracks the original audio is read, not the first, and summarized in English', async () => {
+    const prompt = await promptOf(dubbed, ['ar.10', 'de-DE.10', 'en-US.10', 'fr.4'])
+    expect(prompt).toContain('spoken fr')
+    expect(prompt).toContain('written in English')
+  })
+
+  test('a German original is read and summarized in German, its manual track before the auto one', async () => {
+    const prompt = await promptOf([...dubbed, track('de-DE')], ['de-DE.4', 'en-US.10'])
+    expect(prompt).toContain('spoken de-DE')
+    expect(prompt).toContain('written in German')
+  })
+
+  test('several auto tracks and no original: English where there is one', async () => {
+    expect(await promptOf(dubbed)).toContain('spoken en-US')
+  })
+
+  test('several auto tracks, no original and no English: the preferred track, as web.youtube picks it', async () => {
+    const prompt = await promptOf([track('ar', 'asr'), track('de', 'asr')])
+    expect(prompt).toContain('spoken de')
+  })
+
+  test('a single auto track in another language is summarized in English', async () => {
+    const prompt = await promptOf([track('fr', 'asr')])
+    expect(prompt).toContain('spoken fr')
+    expect(prompt).toContain('written in English')
   })
 
   test('a video without captions is NOT_FOUND and no model is called', async () => {
